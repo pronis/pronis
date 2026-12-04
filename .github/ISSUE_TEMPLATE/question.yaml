@@ -1,0 +1,15 @@
+name: Question
+description: Something you want to understand before you can go on
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the open and closed issues first, and the documentation's hubs. A question whose answer should have been in a page becomes a documentation issue once it is answered.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to know?
+      description: The question, and what you were doing when it came up.
+    validations:
+      required: true

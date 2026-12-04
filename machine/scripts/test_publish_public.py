@@ -148,3 +148,67 @@ def test_the_hook_checks_a_push_to_github_and_lets_one_to_forgejo_through(box, t
     assert push("forgejo", "https://forge.invalid/hai/myrepo.git").returncode == 0
     refused = push("origin", "https://github.com/pronis/myrepo.git")
     assert refused.returncode == 1 and SECRET not in refused.stdout + refused.stderr
+
+
+# --check-main: hai-os's main takes only bug fixes; everything else comes by pull request (CONTRIBUTING.md).
+
+def test_main_takes_only_fix_commits(box):
+    repo, _ = box
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, "c.txt", msg="fix(sync): a push no longer stalls")
+    commit(repo, "d.txt", msg="fix: one more")
+    assert pp.check_main(push_lines(repo, base), repo) == []
+    feat = commit(repo, "e.txt", msg="feat(lane): look before building")
+    commit(repo, "f.txt", msg="fixes the docs")  # not the fix type
+    refused = pp.check_main(push_lines(repo, base), repo)
+    assert [line.split(" ", 1)[1] for line in refused] == ["fixes the docs", "feat(lane): look before building"]
+    assert refused[1].startswith(feat[:7])
+
+
+def test_a_branch_push_and_a_merge_from_the_remote_are_not_held(box):
+    repo, _ = box
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, "c.txt", msg="feat: on a branch")
+    head = git(repo, "rev-parse", "HEAD")
+    assert pp.check_main([f"refs/heads/topic {head} refs/heads/topic {ZEROS}"], repo) == []
+    # Commits already on the remote's main are not this push's: only what it adds is checked.
+    assert pp.check_main(push_lines(repo, head), repo) == []
+    git(repo, "checkout", "-qb", "side", base)
+    commit(repo, "d.txt", msg="fix: on the side")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-edit", "side")
+    assert pp.check_main(push_lines(repo, head), repo) == []
+
+
+def test_the_hook_holds_main_in_hai_os_only(tmp_path):
+    """The hook is hai-os's: in its own checkout (or a worktree of it) a push onto main carrying a
+    feature is refused; the same hook linked into a sidecar lets it through."""
+    scripts = Path(__file__).parent
+    hai = tmp_path / "hai-os"
+    (hai / "machine/scripts").mkdir(parents=True)
+    for name in ("pre-push-check.sh", "publish_public.py"):
+        (hai / "machine/scripts" / name).write_bytes((scripts / name).read_bytes())
+    (hai / "EvolveJarvis").symlink_to(scripts.parents[1] / "EvolveJarvis")
+    git(hai, "init", "-q", "-b", "main")
+    git(hai, "add", "-A")
+    git(hai, "commit", "-qm", "base")
+    base = git(hai, "rev-parse", "HEAD")
+    side = tmp_path / "surface"
+    side.mkdir()
+    git(side, "init", "-q", "-b", "main")
+    for repo in (hai, side):
+        commit(repo, "x.txt", msg="feat: a feature")
+    wt = tmp_path / "wt"
+    git(hai, "worktree", "add", "-q", "--detach", str(wt), "HEAD")
+    hook = hai / "machine/scripts/pre-push-check.sh"
+
+    def push(repo, remote):
+        lines = f"refs/heads/main {git(repo, 'rev-parse', 'HEAD')} refs/heads/main {remote}\n"
+        return subprocess.run(["sh", str(hook), "origin", "https://github.com/pronis/x.git"], cwd=repo, input=lines,
+                              capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
+
+    for repo in (hai, wt):
+        refused = push(repo, base)
+        assert refused.returncode == 1, refused.stderr
+        assert "feat: a feature" in refused.stderr and "CONTRIBUTING.md" in refused.stderr
+    assert push(side, ZEROS).returncode == 0

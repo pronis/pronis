@@ -1,0 +1,15 @@
+# Groups the pull requests in GitHub's generated release notes by the type label the
+# pull request title check sets (.github/workflows/pr-title.yml). A fix pushed straight to
+# main has no pull request, so it appears only in the compare link under the notes.
+changelog:
+  categories:
+    - title: Breaking changes
+      labels: [breaking]
+    - title: New features
+      labels: [enhancement]
+    - title: Bug fixes
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Other changes
+      labels: ["*"]

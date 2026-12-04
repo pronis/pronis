@@ -64,7 +64,7 @@ Pronis can be used two ways: you run your own, or a friend who runs one lends yo
 | **Someone who wants to design their own AI system** | [The Blueprint](#the-blueprint-build-it-yourself), then [`ENGINEERING.md`](machine/alignment/ENGINEERING.md) and [`DECISIONS.md`](DECISIONS.md). |
 | **Curious about local models for coding** | [What a local model can code](docs/research/2026-11-local-coding-bench.md): measured on real past commits, with what helped and what did not. |
 | **Reviewing its security** | [`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md) and [`SECURITY.md`](SECURITY.md). |
-| **Thinking of contributing** | [`COLLABORATING.md`](COLLABORATING.md). |
+| **Thinking of contributing** | [`CONTRIBUTING.md`](CONTRIBUTING.md). |
 
 ## What it does
 
@@ -215,13 +215,13 @@ At the end, give me: what is installed, what hai-doctor says, every change you m
 - **[`ENGINEERING.md`](machine/alignment/ENGINEERING.md)**: the rules every agent that builds Pronis works by.
 - **[`SYSTEM.md`](SYSTEM.md)**: every component on one page, with its port, its contract and where its decisions live.
 - **[`DECISIONS.md`](DECISIONS.md)**: what was decided, what was turned down and why. Search it before proposing a change.
-- **[`COLLABORATING.md`](COLLABORATING.md)**: how the project thinks about change, so a proposal fits on the first try.
+- **[`CONTRIBUTING.md`](CONTRIBUTING.md)**: how the project thinks about change, so a proposal fits on the first try.
 - **[`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md)**: the threat model, read against the system as it runs.
 - **[`SECURITY.md`](SECURITY.md)**: how to report a vulnerability privately.
 
 ## Status
 
-Pronis is one person's daily system, opened up early. It changes fast, its interfaces are not frozen, and the installer is tested on a handful of machines. Issues and pull requests are welcome; read [`COLLABORATING.md`](COLLABORATING.md) first.
+Pronis is one person's daily system, opened up early. It changes fast, its interfaces are not frozen, and the installer is tested on a handful of machines. Issues and pull requests are welcome; read [`CONTRIBUTING.md`](CONTRIBUTING.md) first.
 
 ## Licence
 

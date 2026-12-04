@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How a change lands
+    url: https://github.com/pronis/pronis/blob/main/CONTRIBUTING.md#how-a-change-lands
+    about: Read this first. A bug fix you can make yourself may go straight in as a pull request with its issue.
