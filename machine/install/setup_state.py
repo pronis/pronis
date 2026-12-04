@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import companions  # noqa: E402
 import engine_config  # noqa: E402
+import migrate_pronis  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
 
@@ -115,15 +116,21 @@ def _repositories(root: Path) -> dict:
 
 
 def _names(root: Path) -> dict:
-    """Folder names (D.180): named here first, since nothing renames a folder unseen; Run setup renames them."""
+    """Folder names (D.180) and the box's own folders' Pronis name (migrate_pronis): named here first, since nothing
+    renames a folder unseen; Run setup renames them."""
     old_names = rename_folders.pending(root)
+    folders = migrate_pronis.pending(Path.home())
+    missing = sorted({*old_names, *folders})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
                   f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
                   "the old name kept as a link")
+    elif folders:
+        detail = (f"{len(folders)} of this box's own folders ({', '.join(folders)}) still have the old hai name; "
+                  "Run setup renames each to pronis, stopping and starting the services that use them, the old name kept as a link")
     else:
         detail = "every checkout has its GitHub name"
-    return _step("names", "folder names", old_names, detail, fix="machine/install/install.sh")
+    return _step("names", "folder names", missing, detail, fix="machine/install/install.sh")
 
 
 def _shared_memoryfield(root: Path) -> dict:
