@@ -288,6 +288,8 @@ def test_a_goal_in_an_empty_repository_looks_first_and_the_planner_hears_what_wa
     assert "Follow this skill, look-first" in prompt and "a Vulkan PBR renderer" in prompt
     # It is told what code will check, so it does not learn the limits by failing them.
     assert "Apache-2.0" in prompt and "1000 MB" in prompt and "api.github.com/search/repositories" in prompt
+    # GitHub's default search never reads a README, where a collection of samples names its parts.
+    assert "in:name,description,topics,readme" in prompt
     assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/vk-pbr"
     assert [p.get("role") for p in result.planning][:1] == ["look"]
     planned = plan_argv[-1]

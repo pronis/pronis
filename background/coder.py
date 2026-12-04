@@ -2498,7 +2498,10 @@ instead of from nothing. You write no code and change no file.
 - GitHub's search: read the URL https://api.github.com/search/repositories?q=<words joined by +>&sort=stars&per_page=10
   with your `read` tool. It answers JSON: each repository's `html_url`, `description`,
   `stargazers_count`, `license` and `pushed_at`. Search one idea at a time in the goal's own
-  domain words; a search ANDs its words, so a long phrase finds nothing.
+  domain words; a search ANDs its words, so a long phrase finds nothing. It matches only names,
+  descriptions and topics: add +in:name,description,topics,readme to the words to match README
+  text too, which finds a collection of samples whose description does not name the topic. Those
+  results are noisier: open a hit before you count it.
 - One repository: read https://api.github.com/repos/<owner>/<name>, and its README at
   https://raw.githubusercontent.com/<owner>/<name>/HEAD/README.md.
 - `web_search` for the obvious name and phrasing of the goal.
