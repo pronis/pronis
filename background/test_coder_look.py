@@ -175,7 +175,7 @@ def test_build_still_checks_its_candidates_resolve_and_names_no_repo() -> None:
 
 def test_the_permissive_set_and_size_limit_are_catalogue_settings(tmp_path: Path) -> None:
     text = coder.TIERS.read_text(encoding="utf-8")
-    edited = re.sub(r"(?m)^licences = .*$", 'licences = ["MIT"]', text.replace("max_size_mb = 100", "max_size_mb = 5"))
+    edited = re.sub(r"(?m)^licences = .*$", 'licences = ["MIT"]', text.replace("max_size_mb = 1000", "max_size_mb = 5"))
     assert edited.count("max_size_mb = 5") == 1 and edited.count('licences = ["MIT"]') == 1
     path = tmp_path / "tiers.toml"
     path.write_text(edited, encoding="utf-8")
@@ -275,7 +275,7 @@ def test_a_goal_in_an_empty_repository_looks_first_and_the_planner_hears_what_wa
     prompt = look_argv[-1]
     assert "Follow this skill, look-first" in prompt and "a Vulkan PBR renderer" in prompt
     # It is told what code will check, so it does not learn the limits by failing them.
-    assert "Apache-2.0" in prompt and "100 MB" in prompt and "api.github.com/search/repositories" in prompt
+    assert "Apache-2.0" in prompt and "1000 MB" in prompt and "api.github.com/search/repositories" in prompt
     assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/vk-pbr"
     assert [p.get("role") for p in result.planning][:1] == ["look"]
     planned = plan_argv[-1]

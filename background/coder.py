@@ -1011,8 +1011,9 @@ class LookRules:
     #: SPDX ids a picked project may carry: permissive, so the run's code can go anywhere.
     licences: tuple[str, ...] = ("MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", "Unlicense")
     #: The largest repository, by GitHub's `size`, the run fetches; a renderer with its assets
-    #: can run to gigabytes the box's disk pays for.
-    max_size_mb: int = 100
+    #: can run to gigabytes the box's disk pays for. It counts the history the shallow fetch
+    #: skips, so it over-counts: 100 refused SaschaWillems/Vulkan (223 MB), the closest PBR start.
+    max_size_mb: int = 1000
 
 
 def _look_rules(raw: dict) -> LookRules:
