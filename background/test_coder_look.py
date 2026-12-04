@@ -219,11 +219,16 @@ def omp_session(final: str) -> str:
     return "\n".join(json.dumps(r) for r in rows) + "\n"
 
 
+STOPPED = object()
+
+
 def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str] | None = None,
               web: bool = True, repos: dict[str, dict] | None = None, planner: str = "omp-x", coder_tier: str = "",
-              rules: coder.LookRules | None = None, down: dict[str, int] | None = None):
+              rules: coder.LookRules | None = None, down: dict[str, int] | None = None,
+              written: list[str] | None = None, asked: list | None = None):
     """A lane whose planner is an omp tier: each look run answers the next of `looks` (a reply,
-    or None for a run that crashed), the planner then plans `PLAN`; claude does the rest."""
+    or None for a run that crashed, or STOPPED for one that read and was stopped before answering),
+    the planner then plans `PLAN`; claude does the rest. The tool-less writer answers `written`."""
     claude = fake_claude(PLAN, act=lambda model, prompt, cwd: (cwd / "draw.txt").write_text("x") and "drew")
     omp_calls: list[tuple[str, list[str]]] = []
 
@@ -237,10 +242,19 @@ def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str]
         said = json.dumps(PLAN) if role == "plan" else looks[sum(r == "look" for r, _ in omp_calls) - 1]
         if said is None:
             return subprocess.CompletedProcess(argv, 1, "502 no model answers", "")
+        if said is STOPPED:
+            (session_dir / f"run-{len(omp_calls)}.jsonl").write_text(omp_session(""), encoding="utf-8")
+            return subprocess.CompletedProcess(argv, 1, "stopped by the run monitor: step_budget, 31 > 30", "")
         (session_dir / f"run-{len(omp_calls)}.jsonl").write_text(omp_session(said), encoding="utf-8")
         return subprocess.CompletedProcess(argv, 0, said, "")
 
     monkeypatch.setattr(coder, "pasta_problem", lambda: None)
+
+    def write(prompt, *, model, timeout, **_):
+        (asked if asked is not None else []).append((model, prompt))
+        return (written or []).pop(0)
+
+    monkeypatch.setattr(coder, "ask_model", write)
     if repos is None:
         (tmp_path / "gh").mkdir()
         url, _ = upstream(tmp_path / "gh")
@@ -490,3 +504,23 @@ def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     assert plan.step_budget == coder.MonitorLimits().planner_step_budget
     assert look.repeated_call is False and look.step_budget == plan.step_budget
     assert plan.repeated_call is True
+
+
+def test_a_look_stopped_at_its_budget_answers_from_what_it_read(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 11's look made its 30 calls and was stopped before answering, and ended as BUILD.
+    # Like the planner's, its reading is handed to the same model with no tools, to answer from.
+    asked: list = []
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[STOPPED], written=[answer()], asked=asked)
+    assert [role for role, _ in calls] == ["look", "plan"]
+    model, prompt = asked[0]
+    assert model == "any-local"
+    assert 'read {"path": "README.md"}:\n# pbr' in prompt and "You can read nothing more" in prompt
+    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/vk-pbr"
+    assert [p.get("role") for p in result.planning][:2] == ["look", "look-from-notes"]
+
+
+def test_a_look_that_read_nothing_still_ends_as_build(tmp_path: Path, monkeypatch) -> None:
+    asked: list = []
+    result, _, _ = look_lane(tmp_path, monkeypatch, looks=[None], asked=asked)
+    assert asked == [] and result.look["verdict"] == "BUILD"
+    assert result.look["reason"].startswith("the look run failed: ")
