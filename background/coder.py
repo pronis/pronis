@@ -2514,17 +2514,17 @@ def look_context(limits: MonitorLimits | None, max_time_s: int) -> str:
 
 
 def look_first(
-    goal: str, *, run: Callable[..., StepResult], planner: Tier, rules: LookRules,
+    goal: str, *, run: Callable[..., StepResult], tier: Tier | None, rules: LookRules,
     limits: MonitorLimits | None, max_time_s: int, web: bool,
 ) -> tuple[dict, list[dict]]:
-    """The look step (docs/coding-lane.md, "Looking first"): the planner's tier, when it is an
-    omp one, searches for a project to start from; code checks its answer (`check_look`) and
+    """The look step (docs/coding-lane.md, "Looking first"): `tier`, an omp one (`look_tier`),
+    searches for a project to start from; code checks its answer (`check_look`) and
     sends a refusal back once. Returns the record, whose `verdict` is always set (`BUILD` when
     the step was skipped, crashed or refused twice), and the runs it made."""
     if not web:
         return {"verdict": "BUILD", "skipped": "this run has no internet"}, []
-    if planner.runner != "omp":
-        return {"verdict": "BUILD", "skipped": f"the planner's tier {planner.name} is not an omp tier"}, []
+    if tier is None:
+        return {"verdict": "BUILD", "skipped": "neither the planner's tier nor a pinned coding tier is an omp tier"}, []
     skill = inline_skill(SkillRef("look-first", "curated", LOOK_SKILL, ""))
     prompt = LOOK_PROMPT.format(context=look_context(limits, max_time_s), skill=skill, goal=goal,
                                 licences=", ".join(rules.licences), max_size_mb=rules.max_size_mb)
@@ -2532,7 +2532,7 @@ def look_first(
     refused = ""
     for _ in range(2):
         again = f"\n\nYour previous answer was refused: {refused}. Look again, and reply with a corrected answer."
-        step = run(planner.name, prompt + (again if refused else ""), read_only=True, web=True, limits=limits,
+        step = run(tier.name, prompt + (again if refused else ""), read_only=True, web=True, limits=limits,
                    tools=OMP_LOOK_TOOLS)
         steps.append({**step_dict(step), "role": "look"})
         try:
@@ -2544,6 +2544,15 @@ def look_first(
             said = " ".join(step.text.split())[-300:] or f"exit {step.exit_code}"
             return {"verdict": "BUILD", "reason": f"the look run failed: {said}"}, steps
     return {"verdict": "BUILD", "reason": f"refused twice: {refused}"}, steps
+
+
+def look_tier(catalogue: Catalogue, planner: Tier) -> Tier | None:
+    """Who looks: the search is the local model's (the owner, 2026-12-04), so the planner's tier
+    when it is an omp one, else the coding tier the run is pinned to when that is; else nobody."""
+    if planner.runner == "omp":
+        return planner
+    pinned = catalogue.tier(catalogue.pinned) if catalogue.pinned else None
+    return pinned if pinned is not None and pinned.runner == "omp" else None
 
 
 #: How long fetching a chosen project may take: `[look] max_size_mb` over a slow link.
@@ -3104,8 +3113,11 @@ def orchestrate(
         except CoderError as err:
             rejected = str(err)
     if plan is None and is_empty_start(cwd, result.base):
-        result.look, looked = look_first(goal, run=run, planner=planner, rules=catalogue.look,
-                                         limits=planner_limits, max_time_s=max_time_s, web=web)
+        looker = look_tier(catalogue, planner)
+        # The planner's tool-call budget: a look is a read of about the planner's length.
+        look_limits = dataclasses.replace(catalogue.monitor, step_budget=catalogue.monitor.planner_step_budget)
+        result.look, looked = look_first(goal, run=run, tier=looker, rules=catalogue.look,
+                                         limits=look_limits, max_time_s=max_time_s, web=web)
         result.planning.extend(looked)
         if result.look["verdict"] in ("USE", "FORK"):
             result.look = start_from(cwd, result.look, result.base)

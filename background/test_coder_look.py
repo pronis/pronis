@@ -210,7 +210,7 @@ def omp_session(final: str) -> str:
 
 
 def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str] | None = None,
-              web: bool = True, repos: dict[str, dict] | None = None):
+              web: bool = True, repos: dict[str, dict] | None = None, planner: str = "omp-x", coder_tier: str = ""):
     """A lane whose planner is an omp tier: each look run answers the next of `looks` (a reply,
     or None for a run that crashed), the planner then plans `PLAN`; claude does the rest."""
     claude = fake_claude(PLAN, act=lambda model, prompt, cwd: (cwd / "draw.txt").write_text("x") and "drew")
@@ -237,10 +237,26 @@ def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str]
     monkeypatch.setattr(coder, "_http_get", github(repos))
     root, _ = git_repo(tmp_path, files if files is not None else {"README.md": "# pbr\n"})
     tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
-    lane = dataclasses.replace(catalogue(), tiers=tiers, planner="omp-x")
+    lane = dataclasses.replace(catalogue(), tiers=tiers, planner=planner or catalogue().planner)
+    lane = lane.pin(coder=coder_tier) if coder_tier else lane
     result = coder.orchestrate("a Vulkan PBR renderer", cwd=root, session_dir=tmp_path / "s", catalogue=lane,
                                runner=runner, web=web)
     return result, omp_calls, root
+
+
+def test_a_cloud_planner_with_a_local_coder_looks_on_the_coder(tmp_path: Path, monkeypatch) -> None:
+    # The lane's usual greenfield setup: a cloud planner, the Tiiny pinned to code. The search
+    # is the local model's (the owner, 2026-12-04), so it runs on the pinned omp coder.
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer()], planner="", coder_tier="omp-x")
+    assert calls and calls[0][0] == "look"
+    assert result.look["verdict"] == "FORK" and "start" in result.look
+    assert "--model=hai/any-local" in calls[0][1] or "hai/any-local" in " ".join(calls[0][1])
+
+
+def test_no_omp_tier_at_all_skips_the_look_and_says_why(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[], planner="")
+    assert not calls
+    assert result.look["verdict"] == "BUILD" and "omp" in result.look["skipped"]
 
 
 def tools_of(argv: list[str]) -> str:
