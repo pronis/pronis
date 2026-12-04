@@ -83,6 +83,10 @@ licences = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", 
 # the largest repository it fetches, by GitHub's size of the whole repository with its history
 # (more than the shallow fetch brings); a disk guard, not a judge of how much code is readable
 max_size_mb = 1000
+# how many answers the look may give; a refused one goes back with its reason until then
+tries = 2
+# seconds the fetch of the picked project may take
+fetch_timeout_s = 600
 
 # What stops a running agent (docs/coding-lane.md §4, background/run_monitor.py). The
 # monitor only counts what the agent did, never whether the work is good; a trigger stops

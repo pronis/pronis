@@ -1014,14 +1014,20 @@ class LookRules:
     #: can run to gigabytes the box's disk pays for. It counts the history the shallow fetch
     #: skips, so it over-counts: 100 refused SaschaWillems/Vulkan (223 MB), the closest PBR start.
     max_size_mb: int = 1000
+    #: How many answers the look may give: a refused one goes back with its reason until then.
+    tries: int = 2
+    #: How long fetching the chosen project may take: `max_size_mb` over a slow link.
+    fetch_timeout_s: int = 600
 
 
 def _look_rules(raw: dict) -> LookRules:
     default = LookRules()
     rules = LookRules(licences=tuple(str(x) for x in raw.get("licences", default.licences)),
-                      max_size_mb=int(raw.get("max_size_mb", default.max_size_mb)))
-    if not rules.licences or rules.max_size_mb < 1:
-        raise CoderError("[look] wants at least one licence and max_size_mb of 1 or more")
+                      max_size_mb=int(raw.get("max_size_mb", default.max_size_mb)),
+                      tries=int(raw.get("tries", default.tries)),
+                      fetch_timeout_s=int(raw.get("fetch_timeout_s", default.fetch_timeout_s)))
+    if not rules.licences or min(rules.max_size_mb, rules.tries, rules.fetch_timeout_s) < 1:
+        raise CoderError("[look] wants at least one licence, and max_size_mb, tries and fetch_timeout_s of 1 or more")
     return rules
 
 
@@ -2521,7 +2527,7 @@ def look_first(
     """The look step (docs/coding-lane.md, "Looking first"): `tier`, an omp one (`look_tier`),
     searches for a project to start from; code checks its answer (`check_look`) and
     sends a refusal back once. Returns the record, whose `verdict` is always set (`BUILD` when
-    the step was skipped, crashed or refused twice), and the runs it made."""
+    the step was skipped, crashed or refused `rules.tries` times), and the runs it made."""
     if not web:
         return {"verdict": "BUILD", "skipped": "this run has no internet"}, []
     if tier is None:
@@ -2531,7 +2537,7 @@ def look_first(
                                 licences=", ".join(rules.licences), max_size_mb=rules.max_size_mb)
     steps: list[dict] = []
     refused = ""
-    for _ in range(2):
+    for _ in range(rules.tries):
         again = f"\n\nYour previous answer was refused: {refused}. Look again, and reply with a corrected answer."
         step = run(tier.name, prompt + (again if refused else ""), read_only=True, web=True, limits=limits,
                    tools=OMP_LOOK_TOOLS)
@@ -2544,7 +2550,7 @@ def look_first(
             # A run that crashed or ran out its budget has nothing to correct.
             said = " ".join(step.text.split())[-300:] or f"exit {step.exit_code}"
             return {"verdict": "BUILD", "reason": f"the look run failed: {said}"}, steps
-    return {"verdict": "BUILD", "reason": f"refused twice: {refused}"}, steps
+    return {"verdict": "BUILD", "reason": f"refused on every try ({rules.tries}): {refused}"}, steps
 
 
 def look_tier(catalogue: Catalogue, planner: Tier) -> Tier | None:
@@ -2556,11 +2562,7 @@ def look_tier(catalogue: Catalogue, planner: Tier) -> Tier | None:
     return pinned if pinned is not None and pinned.runner == "omp" else None
 
 
-#: How long fetching a chosen project may take: `[look] max_size_mb` over a slow link.
-FETCH_TIMEOUT_S = 600
-
-
-def start_from(cwd: Path, look: dict, base: str) -> dict:
+def start_from(cwd: Path, look: dict, base: str, *, timeout_s: int) -> dict:
     """Start the run from a checked `USE` or `FORK`: its default branch fetched shallow
     (`--depth 1`) at the commit it has now, laid over `base` as one commit on the run's own
     branch. The chosen project's files win a clash, so its LICENSE stays as it wrote it.
@@ -2570,7 +2572,7 @@ def start_from(cwd: Path, look: dict, base: str) -> dict:
     # shortcut: submodules and Git LFS files arrive as pointers; fetch them once a picked project needs them.
     try:
         git(cwd, "-c", "core.askPass=true", "fetch", "-q", "--depth", "1", "--no-tags", repo["clone_url"],
-            repo["default_branch"] or "HEAD", timeout=FETCH_TIMEOUT_S)
+            repo["default_branch"] or "HEAD", timeout=timeout_s)
         sha = git(cwd, "rev-parse", "FETCH_HEAD^{commit}").strip()
         git(cwd, "checkout", "FETCH_HEAD", "--", ".")
         start = commit(cwd, f"start from {look['chosen']} at {sha}")
@@ -3121,7 +3123,7 @@ def orchestrate(
                                          limits=look_limits, max_time_s=max_time_s, web=web)
         result.planning.extend(looked)
         if result.look["verdict"] in ("USE", "FORK"):
-            result.look = start_from(cwd, result.look, result.base)
+            result.look = start_from(cwd, result.look, result.base, timeout_s=catalogue.look.fetch_timeout_s)
             if "start" in result.look:
                 # The run's own work is what comes after the chosen code: a rejected plan or the
                 # clean-up's diff is measured from here, and the start's dependencies get installed.

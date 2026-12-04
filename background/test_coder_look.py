@@ -175,12 +175,14 @@ def test_build_still_checks_its_candidates_resolve_and_names_no_repo() -> None:
 
 def test_the_permissive_set_and_size_limit_are_catalogue_settings(tmp_path: Path) -> None:
     text = coder.TIERS.read_text(encoding="utf-8")
-    edited = re.sub(r"(?m)^licences = .*$", 'licences = ["MIT"]', text.replace("max_size_mb = 1000", "max_size_mb = 5"))
-    assert edited.count("max_size_mb = 5") == 1 and edited.count('licences = ["MIT"]') == 1
+    edited = text
+    for key, value in (("licences", '["MIT"]'), ("max_size_mb", "5"), ("tries", "1"), ("fetch_timeout_s", "30")):
+        edited, n = re.subn(rf"(?m)^{key} = .*$", f"{key} = {value}", edited)
+        assert n == 1, key
     path = tmp_path / "tiers.toml"
     path.write_text(edited, encoding="utf-8")
     look = coder.load_catalogue(path).look
-    assert look == coder.LookRules(licences=("MIT",), max_size_mb=5)
+    assert look == coder.LookRules(licences=("MIT",), max_size_mb=5, tries=1, fetch_timeout_s=30)
     # The tracked catalogue keeps the defaults.
     assert coder.load_catalogue(coder.TIERS).look == coder.LookRules()
     assert {"MIT", "Apache-2.0", "BSD-3-Clause"} <= set(coder.LookRules().licences)
@@ -210,7 +212,8 @@ def omp_session(final: str) -> str:
 
 
 def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str] | None = None,
-              web: bool = True, repos: dict[str, dict] | None = None, planner: str = "omp-x", coder_tier: str = ""):
+              web: bool = True, repos: dict[str, dict] | None = None, planner: str = "omp-x", coder_tier: str = "",
+              rules: coder.LookRules | None = None):
     """A lane whose planner is an omp tier: each look run answers the next of `looks` (a reply,
     or None for a run that crashed), the planner then plans `PLAN`; claude does the rest."""
     claude = fake_claude(PLAN, act=lambda model, prompt, cwd: (cwd / "draw.txt").write_text("x") and "drew")
@@ -239,6 +242,7 @@ def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str]
     tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
     lane = dataclasses.replace(catalogue(), tiers=tiers, planner=planner or catalogue().planner)
     lane = lane.pin(coder=coder_tier) if coder_tier else lane
+    lane = dataclasses.replace(lane, look=rules) if rules else lane
     result = coder.orchestrate("a Vulkan PBR renderer", cwd=root, session_dir=tmp_path / "s", catalogue=lane,
                                runner=runner, web=web)
     return result, omp_calls, root
@@ -292,6 +296,13 @@ def test_a_refused_answer_is_sent_back_once_with_its_reason(tmp_path: Path, monk
     assert len(looks) == 2
     assert "Your previous answer was refused: acme/vk-pbr is licensed GPL-3.0" in looks[1][-1]
     assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "other/renderer"
+
+
+def test_the_number_of_tries_is_the_setting(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=["nothing found", "unused"],
+                                 rules=coder.LookRules(tries=1))
+    assert [role for role, _ in calls] == ["look", "plan"]
+    assert result.look["verdict"] == "BUILD" and result.look["reason"].startswith("refused on every try (1)")
 
 
 def test_two_refusals_plan_as_build_with_the_reason_recorded(tmp_path: Path, monkeypatch) -> None:
@@ -397,6 +408,6 @@ def test_a_start_that_fails_after_the_fetch_leaves_nothing_of_it(tmp_path: Path,
     monkeypatch.setattr(coder, "commit", refuse)
     checked = coder.check_look(coder.parse_look(answer()), RULES, http=github(
         {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT}))
-    look = coder.start_from(root, checked, base)
+    look = coder.start_from(root, checked, base, timeout_s=60)
     assert look["verdict"] == "BUILD" and "disk full" in look["reason"]
     assert not (root / "src").exists() and not coder.git(root, "status", "--porcelain").strip()
