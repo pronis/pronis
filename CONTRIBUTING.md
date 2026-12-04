@@ -100,6 +100,7 @@ The title follows [Conventional Commits](https://www.conventionalcommits.org/): 
 - **The scope** is optional: the part the change is about, in lowercase, as people name it (`lane`, `install`, `sync`, `surface`, `bench`).
 - **The text after the colon** starts in lowercase, says what the change makes true rather than what you did, and has no full stop. The whole title stays within 100 characters.
 - **A `!` before the colon** (`feat(sync)!: …`) marks a change that breaks something people rely on, or needs a step on their box; the description then has a paragraph starting `BREAKING CHANGE:` that says what to do.
+- **The label follows the type.** Once the title passes, the pull request gets its type's label: `feat` gets `enhancement`, `fix` gets `bug`, `docs` gets `documentation`, `perf` gets `performance`, every other type a label of its own name, and a `!` adds `breaking`. Issues use the same labels, so `label:bug` lists the bug reports and the fixes together, and GitHub's generated release notes group a release's pull requests by them. Change the title and the label follows. A pull request from a fork cannot be labelled by the check, so the owner labels it.
 
 The commit on `main` then reads:
 
@@ -154,7 +155,7 @@ Feel free to add panels just for yourself. An addon is the way to do it: it can 
 
 ## Tell us what you hit
 
-Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on GitHub (`github.com/pronis/pronis/issues`), after a look at the open ones. The new-issue page offers four kinds, each labelled for you: a bug report (`bug`), a feature request (`enhancement`), a page that is wrong or missing (`documentation`) and a question (`question`). Bug reports and feature requests also ask which part of Pronis they are about, using the same parts as the documentation's hubs. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
+Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on GitHub (`github.com/pronis/pronis/issues`), after a look at the open ones. The new-issue page offers four kinds, each labelled for you: a bug report (`bug`), a feature request (`enhancement`), a page that is wrong or missing (`documentation`) and a question (`question`); a bug report also gets GitHub's issue type Bug, and a feature request the type Feature. Bug reports and feature requests also ask which part of Pronis they are about, using the same parts as the documentation's hubs. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
 
 ## Become a collaborator, own a part
 

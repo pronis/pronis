@@ -25,3 +25,38 @@ jobs:
             exit 1
           fi
           case "$TITLE" in *.) echo "::error::The title ends with a full stop; drop it."; exit 1 ;; esac
+
+  # The title's type becomes a label, so a filter, a project board or the release notes can
+  # group pull requests, and a fix and its bug report share `bug`. The title is the source:
+  # a type label that no longer matches it is removed. A fork's pull request gets a read-only
+  # token, so only pull requests from this repository's branches are labelled.
+  label:
+    name: Label by type
+    needs: title
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Set the type label
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          type=${TITLE%%[(!:]*}
+          case "$type" in
+            feat) want=enhancement ;; fix) want=bug ;; docs) want=documentation ;; perf) want=performance ;;
+            *) want=$type ;;
+          esac
+          breaking=
+          printf '%s\n' "$TITLE" | grep -qE '^[a-z]+(\([^)]*\))?!:' && breaking=breaking
+          have=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+          for label in enhancement bug documentation refactor performance test build ci chore revert breaking; do
+            [ "$label" = "$want" ] || [ "$label" = "$breaking" ] && continue
+            printf '%s\n' "$have" | grep -qx "$label" && gh api -X DELETE "repos/$REPO/issues/$PR/labels/$label" >/dev/null
+          done
+          set -- -f "labels[]=$want"
+          [ -z "$breaking" ] || set -- "$@" -f "labels[]=breaking"
+          gh api "repos/$REPO/issues/$PR/labels" "$@" --jq '[.[].name]|join(", ")'

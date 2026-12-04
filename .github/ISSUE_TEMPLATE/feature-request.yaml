@@ -1,6 +1,7 @@
 name: Feature request
 description: Something Pronis should do that it does not
 labels: [enhancement]
+type: Feature
 body:
   - type: markdown
     attributes:
