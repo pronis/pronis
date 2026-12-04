@@ -315,6 +315,8 @@ def test_a_goal_in_a_repository_with_code_never_looks(tmp_path: Path, monkeypatc
     assert "looked for" not in calls[0][1][-1]
 
 
+# --- starting from the chosen code -------------------------------------------------
+
 
 def upstream(tmp_path: Path) -> tuple[str, str]:
     """A bare repository standing in for the chosen project on GitHub: its file:// URL and head."""
@@ -331,3 +333,54 @@ def upstream(tmp_path: Path) -> tuple[str, str]:
     bare = tmp_path / "upstream.git"
     coder.git(tmp_path, "clone", "-q", "--bare", str(src), str(bare))
     return f"file://{bare}", head
+
+
+def test_a_fork_starts_the_run_from_the_chosen_code_at_a_pinned_commit(tmp_path: Path, monkeypatch) -> None:
+    url, head = upstream(tmp_path)
+    repos = {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT}
+    result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()], repos=repos)
+    log = coder.git(root, "log", "--format=%s", "--reverse").splitlines()
+    start = f"start from {GOOD} at {head}"
+    # The owner's start, then one commit of the chosen code, then the run's own work.
+    assert log[:2] == ["start", start] and log[2].startswith("task 1")
+    assert (root / "LICENSE").read_text() == "MIT License, Acme\n"
+    assert (root / "src" / "pbr.cpp").exists()
+    # A shallow fetch: the chosen project's history never reaches the run's repository.
+    first = coder.git(tmp_path / "upstream", "rev-list", "--max-parents=0", "HEAD").strip()
+    with pytest.raises(coder.CoderError):
+        coder.git(root, "cat-file", "-e", f"{first}^{{commit}}")
+    start_commit = coder.git(root, "rev-list", "-1", "--grep", "^start from", "HEAD").strip()
+    assert result.base == start_commit
+    assert result.look["commit"] == head and result.look["start"] == start_commit
+    recorded = json.loads((tmp_path / "s" / "look.json").read_text())
+    assert recorded["chosen"] == GOOD and recorded["commit"] == head and recorded["repo"]["licence"] == "MIT"
+    planned = calls[-1][1][-1]
+    assert f"starts from {GOOD} at commit {head}" in planned and "keep its LICENSE" in planned
+    assert "IBL" in planned
+
+
+def test_a_fetch_that_fails_plans_as_build_with_the_reason(tmp_path: Path, monkeypatch) -> None:
+    repos = {"acme/vk-pbr": {**MIT, "clone_url": f"file://{tmp_path}/nowhere.git"}, "other/renderer": MIT}
+    result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()], repos=repos)
+    assert result.look["verdict"] == "BUILD" and "could not be fetched" in result.look["reason"]
+    assert coder.git(root, "log", "--format=%s").splitlines()[-1] == "start"
+    assert not coder.git(root, "log", "--format=%s", "--grep", "^start from").strip()
+    assert "failed" in calls[-1][1][-1]
+
+
+def test_a_start_that_fails_after_the_fetch_leaves_nothing_of_it(tmp_path: Path, monkeypatch) -> None:
+    url, _ = upstream(tmp_path)
+    root, base = git_repo(tmp_path, {"README.md": "# pbr\n"})
+    real = coder.commit
+
+    def refuse(repo, message):
+        if message.startswith("start from"):
+            raise coder.CoderError("git commit failed: disk full")
+        return real(repo, message)
+
+    monkeypatch.setattr(coder, "commit", refuse)
+    checked = coder.check_look(coder.parse_look(answer()), RULES, http=github(
+        {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT}))
+    look = coder.start_from(root, checked, base)
+    assert look["verdict"] == "BUILD" and "disk full" in look["reason"]
+    assert not (root / "src").exists() and not coder.git(root, "status", "--porcelain").strip()

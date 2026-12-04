@@ -1938,7 +1938,7 @@ def _check_pointer(repo: Path) -> None:
         raise CoderError(f"the .git pointer of {repo} changed since the run's worktree was made; not running git over it")
 
 
-def git(repo: Path, *args: str) -> str:
+def git(repo: Path, *args: str, timeout: float | None = None) -> str:
     _check_pointer(repo)
     # Over a tree an agent wrote, host git must not run its fsmonitor or hooks.
     proc = subprocess.run(
@@ -1947,6 +1947,7 @@ def git(repo: Path, *args: str) -> str:
          "-c", "commit.gpgsign=false", *args],
         capture_output=True,
         text=True,
+        timeout=timeout,
     )
     if proc.returncode:
         raise CoderError(f"git {' '.join(args)} failed in {repo}: {proc.stderr.strip()}")
@@ -2545,6 +2546,31 @@ def look_first(
     return {"verdict": "BUILD", "reason": f"refused twice: {refused}"}, steps
 
 
+#: How long fetching a chosen project may take: `[look] max_size_mb` over a slow link.
+FETCH_TIMEOUT_S = 600
+
+
+def start_from(cwd: Path, look: dict, base: str) -> dict:
+    """Start the run from a checked `USE` or `FORK`: its default branch fetched shallow
+    (`--depth 1`) at the commit it has now, laid over `base` as one commit on the run's own
+    branch. The chosen project's files win a clash, so its LICENSE stays as it wrote it.
+    Returns `look` with `commit` (the project's) and `start` (the run's), or as `BUILD`
+    with the reason when the fetch fails; nothing of a failed fetch is left behind."""
+    repo = look["repo"]
+    # shortcut: submodules and Git LFS files arrive as pointers; fetch them once a picked project needs them.
+    try:
+        git(cwd, "-c", "core.askPass=true", "fetch", "-q", "--depth", "1", "--no-tags", repo["clone_url"],
+            repo["default_branch"] or "HEAD", timeout=FETCH_TIMEOUT_S)
+        sha = git(cwd, "rev-parse", "FETCH_HEAD^{commit}").strip()
+        git(cwd, "checkout", "FETCH_HEAD", "--", ".")
+        start = commit(cwd, f"start from {look['chosen']} at {sha}")
+    except (CoderError, subprocess.TimeoutExpired) as err:
+        _undo(cwd, base)
+        said = " ".join(str(err).split())[-300:]
+        return {**look, "verdict": "BUILD", "reason": f"{look['chosen']} could not be fetched: {said}"}
+    return {**look, "commit": sha, "start": start}
+
+
 def look_note(look: dict) -> str:
     """What the planner is told of the look step; empty when the repository already held code."""
     if not look:
@@ -2560,8 +2586,12 @@ def look_note(look: dict) -> str:
         return ("This repository is empty. A search for an existing project to build on judged that none"
                 " of the closest three fits, so the plan builds from nothing; use them as references for how"
                 f" they do what the goal needs, and copy code from one only where its licence allows:\n{listed}")
-    return (f"This repository is empty. A search for an existing project to build on chose {look['chosen']}"
-            f" ({look['verdict']}). The candidates it weighed:\n{listed}")
+    chosen = next(c for c in look["candidates"] if c["url"] == look["chosen"])
+    return (f"This repository was empty, so the run starts from {look['chosen']} at commit {look['commit']}"
+            f" ({look['repo']['licence']}), chosen as {look['verdict']} by a search for an existing project and"
+            f" fetched into the repository as its first commit. It covers {chosen['covers']}; it lacks"
+            f" {chosen['lacks']}. Plan against that code: read what the goal touches first, keep its LICENSE,"
+            f" and plan only what the goal needs beyond it. The candidates the search weighed:\n{listed}")
 
 
 PLAN_FROM_NOTES_PROMPT = """{prompt}
@@ -3077,6 +3107,15 @@ def orchestrate(
         result.look, looked = look_first(goal, run=run, planner=planner, rules=catalogue.look,
                                          limits=planner_limits, max_time_s=max_time_s, web=web)
         result.planning.extend(looked)
+        if result.look["verdict"] in ("USE", "FORK"):
+            result.look = start_from(cwd, result.look, result.base)
+            if "start" in result.look:
+                # The run's own work is what comes after the chosen code: a rejected plan or the
+                # clean-up's diff is measured from here, and the start's dependencies get installed.
+                result.base = result.look["start"]
+                prepared = prepare_repo(cwd)
+        session_dir.mkdir(parents=True, exist_ok=True)
+        (session_dir / "look.json").write_text(json.dumps(result.look, indent=2), encoding="utf-8")
     looked_for = look_note(result.look)
     for _ in range(0 if plan is not None else 2):
         prompt = PLANNER_PROMPT.format(
