@@ -748,8 +748,8 @@ def auth_refused(stderr: str) -> bool:
 
 
 def repo_branch(branch: str, base: str) -> str:
-    """The branch a repository worked on as `branch` has on the git server `base`: publish_public.py pushes
-    every public copy to `main`, the engine's `evolve` included."""
+    """The branch a repository worked on as `branch` has on the git server `base`: every public
+    copy on GitHub has `main`, the engine's `evolve` included."""
     return "main" if base.rstrip("/") == PUBLIC_BASE else branch
 
 

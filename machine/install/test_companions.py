@@ -260,7 +260,7 @@ def test_the_public_organisation_names_repos_without_the_prefix_and_lacks_the_pr
     assert companions.repo_name("texting", pub) == ""
     assert companions.repo_name("memoryfield", pub) == ""
     assert companions.repo_name("hai-texting", "https://forge.example/hai") == "hai-texting"
-    # Every public copy is pushed to `main`, the engine's `evolve` included (publish_public.py).
+    # Every public copy has `main`, the engine's `evolve` included.
     assert companions.repo_branch("evolve", pub) == "main"
     assert companions.repo_branch("evolve", "https://forge.example/hai") == "evolve"
 

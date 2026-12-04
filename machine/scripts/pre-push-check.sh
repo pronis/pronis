@@ -11,6 +11,6 @@ if [ "$(git rev-parse --path-format=absolute --git-common-dir)" = \
   printf '%s\n' "$refs" | "$py" "$here/publish_public.py" --check-main || exit 1
 fi
 [ -d "$HOME/.config/hai/publish" ] || exit 0
-# Only GitHub holds the history as made; Forgejo, until the move, takes the private one the publish rewrites.
+# Only a push to GitHub is checked.
 case "${2:-}" in https://github.com/*|git@github.com:*|ssh://git@github.com/*) ;; *) exit 0 ;; esac
 printf '%s\n' "$refs" | "$py" "$here/publish_public.py" --check-push
