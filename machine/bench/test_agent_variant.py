@@ -183,7 +183,7 @@ def test_an_agent_told_its_context_gets_what_the_lane_tells_its_agents(tmp_path,
     made.run(repo, "the goal")
     told = prompts[0]
     assert told.startswith("the goal\n\n") and "PREPARED-SENTENCE" in told
-    assert "no network" in told and "failed commands in a row" in told and "30 minutes" in told
+    assert "no network" in told and "tool calls in a row that fail as tools" in told and "30 minutes" in told
 
 
 def test_an_omp_agent_is_told_its_sandbox_unless_the_plan_says_false(tmp_path):
