@@ -103,17 +103,23 @@ def test_build_needs_no_chosen_url() -> None:
 # --- the checks against GitHub -----------------------------------------------------
 
 
-def github(repos: dict[str, dict], pages: tuple[str, ...] = ("https://example.org/vulkan-tutorial",)):
-    """GitHub's API for `repos` (`owner/name` -> its fields) and any other page in `pages`."""
+def github(repos: dict[str, dict], pages: tuple[str, ...] = ("https://example.org/vulkan-tutorial",),
+           down: dict[str, int] | None = None):
+    """GitHub's API for `repos` (`owner/name` -> its fields) and any other page in `pages`;
+    a URL in `down` gives no answer (status 0) that many times first."""
     asked: list[str] = []
+    down = dict(down or {})
 
     def http(url: str) -> tuple[int, bytes]:
         asked.append(url)
+        if down.get(url, 0) > 0:
+            down[url] -= 1
+            return 0, b""
         prefix = "https://api.github.com/repos/"
         if url.startswith(prefix):
             name = url.removeprefix(prefix)
             if name in repos:
-                return 200, json.dumps({"full_name": name, "default_branch": "main",
+                return 200, json.dumps({"full_name": name, "default_branch": "main", "pushed_at": "2026-11-26T08:00:00Z",
                                         "clone_url": f"https://github.com/{name}.git", **repos[name]}).encode()
             return 404, b'{"message": "Not Found"}'
         return (200, b"<html>") if url in pages else (404, b"")
@@ -176,13 +182,15 @@ def test_build_still_checks_its_candidates_resolve_and_names_no_repo() -> None:
 def test_the_permissive_set_and_size_limit_are_catalogue_settings(tmp_path: Path) -> None:
     text = coder.TIERS.read_text(encoding="utf-8")
     edited = text
-    for key, value in (("licences", '["MIT"]'), ("max_size_mb", "5"), ("tries", "1"), ("fetch_timeout_s", "30")):
+    for key, value in (("licences", '["MIT"]'), ("max_size_mb", "5"), ("tries", "1"), ("fetch_timeout_s", "30"),
+                       ("check_tries", "4"), ("check_wait_s", "0")):
         edited, n = re.subn(rf"(?m)^{key} = .*$", f"{key} = {value}", edited)
         assert n == 1, key
     path = tmp_path / "tiers.toml"
     path.write_text(edited, encoding="utf-8")
     look = coder.load_catalogue(path).look
-    assert look == coder.LookRules(licences=("MIT",), max_size_mb=5, tries=1, fetch_timeout_s=30)
+    assert look == coder.LookRules(licences=("MIT",), max_size_mb=5, tries=1, fetch_timeout_s=30,
+                                 check_tries=4, check_wait_s=0)
     # The tracked catalogue keeps the defaults.
     assert coder.load_catalogue(coder.TIERS).look == coder.LookRules()
     assert {"MIT", "Apache-2.0", "BSD-3-Clause"} <= set(coder.LookRules().licences)
@@ -213,7 +221,7 @@ def omp_session(final: str) -> str:
 
 def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str] | None = None,
               web: bool = True, repos: dict[str, dict] | None = None, planner: str = "omp-x", coder_tier: str = "",
-              rules: coder.LookRules | None = None):
+              rules: coder.LookRules | None = None, down: dict[str, int] | None = None):
     """A lane whose planner is an omp tier: each look run answers the next of `looks` (a reply,
     or None for a run that crashed), the planner then plans `PLAN`; claude does the rest."""
     claude = fake_claude(PLAN, act=lambda model, prompt, cwd: (cwd / "draw.txt").write_text("x") and "drew")
@@ -237,7 +245,7 @@ def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str]
         (tmp_path / "gh").mkdir()
         url, _ = upstream(tmp_path / "gh")
         repos = {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": {**MIT, "clone_url": url}}
-    monkeypatch.setattr(coder, "_http_get", github(repos))
+    monkeypatch.setattr(coder, "_http_get", github(repos, down=down))
     root, _ = git_repo(tmp_path, files if files is not None else {"README.md": "# pbr\n"})
     tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
     lane = dataclasses.replace(catalogue(), tiers=tiers, planner=planner or catalogue().planner)
@@ -298,6 +306,33 @@ def test_a_refused_answer_is_sent_back_once_with_its_reason(tmp_path: Path, monk
     assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "other/renderer"
 
 
+KHRONOS_API = "https://api.github.com/repos/acme/vk-pbr"
+QUICK = coder.LookRules(check_wait_s=0)
+
+
+def test_a_url_that_gives_no_answer_is_asked_again() -> None:
+    http = github({"acme/vk-pbr": MIT, "other/renderer": MIT}, down={KHRONOS_API: 2})
+    checked = coder.check_look(coder.parse_look(answer()), QUICK, http=http)
+    assert checked["repo"]["full_name"] == "acme/vk-pbr"
+    assert http.asked.count(KHRONOS_API) == 3
+
+
+def test_a_url_that_never_answers_is_the_network_not_the_model() -> None:
+    http = github({"acme/vk-pbr": MIT, "other/renderer": MIT}, down={KHRONOS_API: 9})
+    with pytest.raises(coder.LookUnreachable, match="could not be checked .nothing answered, 3 tries"):
+        coder.check_look(coder.parse_look(answer()), QUICK, http=http)
+
+
+def test_a_network_failure_plans_as_build_without_asking_the_model_again(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 8: the box's network dropped, the model was told its real repository "does not
+    # resolve", and its second answer named repositories that do not exist.
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(), answer()], rules=QUICK,
+                                 down={KHRONOS_API: 9})
+    assert [role for role, _ in calls] == ["look", "plan"]
+    assert result.look["verdict"] == "BUILD" and "could not be checked" in result.look["reason"]
+    assert "Your previous answer was refused" not in calls[-1][1][-1]
+
+
 def test_the_number_of_tries_is_the_setting(tmp_path: Path, monkeypatch) -> None:
     result, calls, _ = look_lane(tmp_path, monkeypatch, looks=["nothing found", "unused"],
                                  rules=coder.LookRules(tries=1))
@@ -322,10 +357,39 @@ def test_a_crashed_look_run_plans_as_build_without_asking_again(tmp_path: Path, 
 
 
 def test_a_build_verdict_hands_the_candidates_to_the_planner_as_references(tmp_path: Path, monkeypatch) -> None:
-    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen="")])
+    build = answer(verdict="BUILD", chosen="")
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[build, build])
     assert result.look["verdict"] == "BUILD" and "reason" not in result.look
+    assert result.look["review"] == "BUILD became BUILD on GitHub's facts"
     planned = calls[-1][1][-1]
     assert "as references" in planned and "https://github.com/other/renderer" in planned
+
+
+def test_a_build_is_judged_again_on_githubs_facts_and_may_become_a_fork(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 8's first answer was BUILD on facts it misread: an MIT repository, pushed that week,
+    # it called "BSD-3-Clause, dated 2018".
+    result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen=""), answer()])
+    assert [role for role, _ in calls] == ["look", "look", "plan"]
+    review = calls[1][1][-1]
+    assert "Code read these facts about your candidates from GitHub's API" in review
+    assert "https://github.com/acme/vk-pbr: licence MIT (allowed)" in review and "last pushed 2026-11-26" in review
+    assert "Only these may be USE or FORK:\n- https://github.com/acme/vk-pbr\n- https://github.com/other/renderer" in review
+    assert result.look["verdict"] == "FORK" and "start" in result.look
+    assert result.look["review"] == "BUILD became FORK on GitHub's facts"
+    assert result.look["candidates"][0]["github"]["licence"] == "MIT"
+
+
+def test_a_build_with_nothing_it_may_fork_is_not_judged_again(tmp_path: Path, monkeypatch) -> None:
+    gpl = {"acme/vk-pbr": {"license": {"spdx_id": "GPL-3.0"}, "size": 10},
+           "other/renderer": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}}
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen="")], repos=gpl)
+    assert [role for role, _ in calls] == ["look", "plan"]
+    assert result.look["verdict"] == "BUILD" and "review" not in result.look
+
+
+def test_a_refused_review_keeps_the_first_build(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen=""), "no json"])
+    assert result.look["verdict"] == "BUILD" and result.look["review"].startswith("refused, the first answer stands")
 
 
 def test_a_run_without_the_internet_skips_the_look_and_says_so(tmp_path: Path, monkeypatch) -> None:

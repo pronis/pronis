@@ -87,6 +87,9 @@ max_size_mb = 1000
 tries = 2
 # seconds the fetch of the picked project may take
 fetch_timeout_s = 600
+# how many times a URL that gave no answer or a server error is asked again, and the seconds between
+check_tries = 3
+check_wait_s = 20
 
 # What stops a running agent (docs/coding-lane.md §4, background/run_monitor.py). The
 # monitor only counts what the agent did, never whether the work is good; a trigger stops

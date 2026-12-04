@@ -1018,6 +1018,10 @@ class LookRules:
     tries: int = 2
     #: How long fetching the chosen project may take: `max_size_mb` over a slow link.
     fetch_timeout_s: int = 600
+    #: How many times code asks a URL that gave no answer or a server error, and the seconds
+    #: between: the box's network drops for a minute at times (lane run 8, 2026-12-04).
+    check_tries: int = 3
+    check_wait_s: int = 20
 
 
 def _look_rules(raw: dict) -> LookRules:
@@ -1025,9 +1029,13 @@ def _look_rules(raw: dict) -> LookRules:
     rules = LookRules(licences=tuple(str(x) for x in raw.get("licences", default.licences)),
                       max_size_mb=int(raw.get("max_size_mb", default.max_size_mb)),
                       tries=int(raw.get("tries", default.tries)),
-                      fetch_timeout_s=int(raw.get("fetch_timeout_s", default.fetch_timeout_s)))
-    if not rules.licences or min(rules.max_size_mb, rules.tries, rules.fetch_timeout_s) < 1:
-        raise CoderError("[look] wants at least one licence, and max_size_mb, tries and fetch_timeout_s of 1 or more")
+                      fetch_timeout_s=int(raw.get("fetch_timeout_s", default.fetch_timeout_s)),
+                      check_tries=int(raw.get("check_tries", default.check_tries)),
+                      check_wait_s=int(raw.get("check_wait_s", default.check_wait_s)))
+    if not rules.licences or min(rules.max_size_mb, rules.tries, rules.fetch_timeout_s, rules.check_tries) < 1 \
+            or rules.check_wait_s < 0:
+        raise CoderError("[look] wants at least one licence, max_size_mb, tries, fetch_timeout_s and check_tries"
+                         " of 1 or more, and check_wait_s of 0 or more")
     return rules
 
 
@@ -2511,6 +2519,33 @@ The goal:
 {goal}"""
 
 
+LOOK_REVIEW = """
+
+You already answered:
+{answer}
+
+Code read these facts about your candidates from GitHub's API. Where they differ from what you wrote, the facts are right:
+{facts}
+
+Your verdict was BUILD. Judge it again with these facts, by the skill's rule: FORK when one of them is most of the goal and the gap is a part; BUILD when the gap is the program. Only these may be USE or FORK:
+{eligible}
+Open what you need to judge them (a README, a file tree through GitHub's API at https://api.github.com/repos/<owner>/<repo>/git/trees/<branch>?recursive=1, a source file). BUILD is still a right answer when it holds. Reply with the same JSON object, corrected."""
+
+
+def look_facts(answer: dict, rules: LookRules) -> str:
+    lines = []
+    for c in answer["candidates"]:
+        f = c.get("github")
+        if f is None:
+            lines.append(f"- {c['url']}: not a GitHub repository")
+            continue
+        allowed = "allowed" if f["licence"] in rules.licences else "not allowed"
+        lines.append(f"- {c['url']}: licence {f['licence'] or 'none'} ({allowed}), {f['size_kb'] // 1024} MB of"
+                     f" history, last pushed {f['pushed']}, {f['stars']} stars{', archived' if f['archived'] else ''};"
+                     f" {f['description']}")
+    return "\n".join(lines)
+
+
 def look_context(limits: MonitorLimits | None, max_time_s: int) -> str:
     """Where a look run runs and what stops it (ENGINEERING.md, "told its limits")."""
     budget = f"at most {limits.step_budget} tool calls and " if limits else ""
@@ -2536,21 +2571,44 @@ def look_first(
     prompt = LOOK_PROMPT.format(context=look_context(limits, max_time_s), skill=skill, goal=goal,
                                 licences=", ".join(rules.licences), max_size_mb=rules.max_size_mb)
     steps: list[dict] = []
+
+    def ask(text: str, role: str) -> StepResult:
+        step = run(tier.name, text, read_only=True, web=True, limits=limits, tools=OMP_LOOK_TOOLS)
+        steps.append({**step_dict(step), "role": role})
+        return step
+
     refused = ""
     for _ in range(rules.tries):
         again = f"\n\nYour previous answer was refused: {refused}. Look again, and reply with a corrected answer."
-        step = run(tier.name, prompt + (again if refused else ""), read_only=True, web=True, limits=limits,
-                   tools=OMP_LOOK_TOOLS)
-        steps.append({**step_dict(step), "role": "look"})
+        step = ask(prompt + (again if refused else ""), "look")
         try:
-            return check_look(parse_look(step.text), rules), steps
+            answer = parse_look(step.text)
+            checked = check_look(answer, rules)
+            break
+        except LookUnreachable as err:
+            # Not the model's mistake: asking it again only invites a guess (lane run 8).
+            return {**answer, "verdict": "BUILD", "chosen": "",
+                    "reason": f"its answer could not be checked: {err}"}, steps
         except CoderError as err:
             refused = str(err)
         if not step.ok:
             # A run that crashed or ran out its budget has nothing to correct.
             said = " ".join(step.text.split())[-300:] or f"exit {step.exit_code}"
             return {"verdict": "BUILD", "reason": f"the look run failed: {said}"}, steps
-    return {"verdict": "BUILD", "reason": f"refused on every try ({rules.tries}): {refused}"}, steps
+    else:
+        return {"verdict": "BUILD", "reason": f"refused on every try ({rules.tries}): {refused}"}, steps
+    eligible = [c for c in checked["candidates"] if "github" in c and can_start_from(c["github"], rules)]
+    if checked["verdict"] != "BUILD" or not eligible:
+        return checked, steps
+    # A small model judges on what it misread (lane run 8 called an MIT repository pushed last week
+    # "BSD-3-Clause, dated 2018"): it answers once more with GitHub's facts in front of it.
+    step = ask(prompt + LOOK_REVIEW.format(answer=json.dumps(answer, indent=1), facts=look_facts(checked, rules),
+                                           eligible="\n".join(f"- {c['url']}" for c in eligible)), "look-review")
+    try:
+        reviewed = check_look(parse_look(step.text), rules)
+    except CoderError as err:
+        return {**checked, "review": f"refused, the first answer stands: {err}"}, steps
+    return {**reviewed, "review": f"{checked['verdict']} became {reviewed['verdict']} on GitHub's facts"}, steps
 
 
 def look_tier(catalogue: Catalogue, planner: Tier) -> Tier | None:
@@ -2859,13 +2917,42 @@ def _http_get(url: str) -> tuple[int, bytes]:
         return 0, b""
 
 
+def github_facts(info: dict) -> dict:
+    """What GitHub's API says of a repository, as the look's review and its record show it."""
+    return {"licence": str((info.get("license") or {}).get("spdx_id") or ""),
+            "size_kb": int(info.get("size") or 0), "pushed": str(info.get("pushed_at") or "")[:10],
+            "stars": int(info.get("stargazers_count") or 0), "archived": bool(info.get("archived")),
+            "description": " ".join(str(info.get("description") or "").split())[:300]}
+
+
+def can_start_from(facts: dict, rules: LookRules) -> bool:
+    return facts["licence"] in rules.licences and facts["size_kb"] <= rules.max_size_mb * 1024
+
+
+class LookUnreachable(CoderError):
+    """A URL the look named gave no answer, or a server error, on every try: the network's
+    fault or GitHub's, so the model's answer is not refused for it."""
+
+
 def check_look(answer: dict, rules: LookRules, *, http: Callable[[str], tuple[int, bytes]] | None = None) -> dict:
     """`answer` (from `parse_look`) checked against what code can see: every candidate's URL
     answers, and a `USE` or `FORK` names a GitHub repository whose licence and size, read off
     GitHub's API and never the model's word, meet `rules`. The checked answer gains `repo`;
-    a refusal is a `CoderError` naming the reason. `http` defaults to `_http_get`, looked up
-    when called so a test's fake reaches the lane's own call."""
-    http = http or _http_get
+    a refusal is a `CoderError` naming the reason, and `LookUnreachable` when a URL could not be
+    asked at all. `http` defaults to `_http_get`, looked up when called so a test's fake reaches
+    the lane's own call."""
+    get = http or _http_get
+
+    def http(url: str) -> tuple[int, bytes]:
+        for n in range(rules.check_tries):
+            status, body = get(url)
+            if 0 < status < 500:
+                return status, body
+            if n + 1 < rules.check_tries and rules.check_wait_s:
+                time.sleep(rules.check_wait_s)
+        said = f"HTTP {status}" if status else "nothing answered"
+        raise LookUnreachable(f"{url} could not be checked ({said}, {rules.check_tries} tries)")
+
     found: dict[str, dict] = {}
     for candidate in answer["candidates"]:
         url = candidate["url"]
@@ -2882,6 +2969,9 @@ def check_look(answer: dict, rules: LookRules, *, http: Callable[[str], tuple[in
             raise CoderError(f"GitHub refused to look up {url} (HTTP {status}, most likely its hourly rate limit)")
         if not 200 <= status < 400:
             raise CoderError(f"{url} does not resolve ({f'HTTP {status}' if status else 'no answer'})")
+    answer = {**answer, "candidates": [
+        {**c, "github": github_facts(info)} if (info := found.get(_url_key(c["url"]))) else c
+        for c in answer["candidates"]]}
     if answer["verdict"] == "BUILD":
         return answer
     info = found.get(_url_key(answer["chosen"]))
