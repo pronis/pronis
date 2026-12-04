@@ -125,7 +125,7 @@ def _github(root: Path) -> dict:
     old_names = rename_folders.pending(root) if due else []
     missing = sorted({*on_forgejo, *old_names})
     if on_forgejo:
-        detail = (f"{len(on_forgejo)} checkouts still sync with Forgejo, which stops soon; Run setup backs them up, "
+        detail = (f"{len(on_forgejo)} checkouts still point at Forgejo, which has stopped, so they get no updates; Run setup backs them up, "
                   "moves them and gives each folder its GitHub name, the old name kept as a link")
     elif old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
