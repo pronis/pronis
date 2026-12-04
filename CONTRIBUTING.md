@@ -1,4 +1,4 @@
-# Collaborating on Pronis
+# Contributing to Pronis
 
 This page is for anyone who wants to change Pronis: fix something, add a feature, or argue that something should work differently. It says how the project thinks about change, so that a proposal fits on the first try. The rules it gathers live elsewhere (each section links where); this page explains why they exist and shows them on real cases.
 
@@ -62,14 +62,27 @@ They also stay interchangeable, and we do not maintain them. We pin a version an
 
 ## How a change lands
 
-Collaborators who run a box have write access, and every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit.
+Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit.
 
-Never work around a gate: not the trust dial, not an approval card, not a failing check. If one blocks you, report that it blocked you and why; a gate that is wrong gets fixed in the open, never bypassed. Beyond that, how much ceremony a change needs depends on what it touches:
+Never work around a gate: not the trust dial, not an approval card, not a failing check. If one blocks you, report that it blocked you and why; a gate that is wrong gets fixed in the open, never bypassed.
 
-- **A bug fix** can go straight to `main`, without a pull request, once the gate passes. Add a test that fails without the fix.
+Because people run `main` every day, it takes changes in two ways only:
+
+- **A bug fix goes straight to `main`**, as one commit whose message starts with `fix:` (or `fix(<area>):`), once the gate passes, with a test that fails without the fix. A wrong sentence in a page or a test that went stale is a bug too (`fix(docs):`, `fix(test):`). On a box set up by `install.sh`, a `pre-push` hook refuses a push to `main` that carries any other kind of commit. Only the repository's admins can push to `main` at all; everyone else opens a pull request, for a fix too.
+- **Everything else comes as a pull request:** a feature, a refactor, a change to how something already works, a reorganised set of pages, anything that takes more than one commit. Work on a branch and open the pull request as a draft with its first commit, so everyone sees what is in progress and can say early when it clashes with their own work; mark it ready for review when it is done. The owner merges it with **squash and merge**: the whole pull request becomes one commit on `main`, titled with the pull request's title and carrying its description, so `main` reads as one line per change while the branch's commits stay on the pull request.
+
+Before you open a pull request or an issue:
+
+- **Look at what is already open.** Run `gh pr list` and `gh issue list --search "<a few words>"` (or look at the Pull requests and Issues tabs). If someone is already on it, comment there or link to it rather than opening a second one.
+- **One topic per pull request.** Two unrelated changes are two pull requests, so each can be reviewed, merged or reverted on its own.
+- **Title it as the commit it will become**, in the conventional form (`feat(lane): …`, `docs: …`, `refactor(sync): …`): it is the line `main` will show.
+- **Say why, what and how you checked it.** The description says what problem the change solves, what it changes, and how you verified it (the tests you ran, what you looked at on a running box), and names any `DECISIONS.md` entry it adds or overrules. The template GitHub opens with has these headings.
+
+What goes where:
+
+- **An idea or a problem you cannot fix yourself** goes in an issue on GitHub (`github.com/pronis/pronis/issues`). An issue is also the light way to say you have started on something before there is a branch worth showing. Open a pull request when you know how to implement the change; until then the discussion on the issue decides its shape.
 - **A new feature** may land before it is fully polished, as long as someone owns it and keeps improving it. Nobody depends on it yet, so it takes nothing away from anyone. The Inbox drafts a reply to each waiting message, but its prompts and its setup on the AI side are not tuned yet, so the shipped layout leaves the panel out until you add it; hai-money runs, but its categories still need checking by hand. Both were added features with an owner, so both could land early. Say on its `?` page what does not work yet, and make it an addon that is off by default if it acts on anything by itself.
-- **An idea or a problem you cannot fix yourself** goes in an issue on Forgejo, or on GitHub (`github.com/pronis`) once the cutover lands. Open a pull request only when you know how to implement the change; otherwise the issue is the better start, and the discussion there decides the shape. Bug fixes are the exception, as above.
-- **A change to how something already works** goes through a pull request on Forgejo, or on GitHub once the cutover lands, all the more as it gets bigger: other people use the current behaviour and may rely on it. Say what problem it solves, and if it overrules an entry in `DECISIONS.md`, say which one and why. The reasoning behind a behaviour change goes into `DECISIONS.md` with the change.
+- **A change to how something already works** needs the most care, all the more as it gets bigger: other people use the current behaviour and may rely on it. Say what problem it solves, and if it overrules an entry in `DECISIONS.md`, say which one and why. The reasoning behind a behaviour change goes into `DECISIONS.md` in the same pull request.
 
 Getting your own box running is [Your first Pronis box](docs/tutorials/first-box.md).
 
@@ -101,7 +114,7 @@ Feel free to add panels just for yourself. An addon is the way to do it: it can 
 
 ## Tell us what you hit
 
-Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on the Forgejo server, or on GitHub (`github.com/pronis`) once the cutover lands. Until then the owner's box announces new issues as they come in; that announcement goes away at the cutover. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
+Report any feedback: a bug, something confusing, a page that did not answer your question, a default that did not suit you. Open an issue on GitHub (`github.com/pronis/pronis/issues`), after a look at the open ones. Feedback from someone running a box that is not the owner's is exactly how the problems that only show on other machines get found.
 
 ## Become a collaborator, own a part
 

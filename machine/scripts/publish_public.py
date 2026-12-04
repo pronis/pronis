@@ -12,6 +12,7 @@ name-rules.txt where repos.toml says names=true, binary-rules.txt for paths comp
 
     EvolveJarvis/.venv/bin/python machine/scripts/publish_public.py [--push] [repo ...]
     git hook (pre-push-check.sh):  publish_public.py --check-push < pre-push lines
+                                   publish_public.py --check-main < pre-push lines   (hai-os only)
 """
 
 from __future__ import annotations
@@ -172,6 +173,21 @@ def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF) -> l
     return sorted(msgs)
 
 
+FIX = re.compile(r"fix(\([^)]*\))?!?: ")
+
+
+def check_main(lines: list[str], repo: Path = Path(".")) -> list[str]:
+    """`<short sha> <subject>` for each commit a push adds to main that is not a bug fix (CONTRIBUTING.md:
+    anything else comes by pull request and is squash-merged on GitHub, so it never arrives by push)."""
+    onto_main = [line for line in lines if line.split()[2:3] == ["refs/heads/main"]]
+    out = []
+    for revs in outgoing(repo, onto_main):
+        log = subprocess.run(["git", "-C", repo, "log", "--no-merges", "--format=%h %s", *revs, "--"],
+                             capture_output=True, check=True, text=True).stdout
+        out += [line for line in log.splitlines() if not FIX.match(line.partition(" ")[2])]
+    return out
+
+
 def _commit_of(repo: Path, revs: list[str], blob: str) -> str:
     out = subprocess.run(["git", "-C", repo, "log", *revs, "--format=%h", "-1", f"--find-object={blob}", "--"],
                          capture_output=True, text=True).stdout.strip()
@@ -255,7 +271,14 @@ def main() -> int:
     ap.add_argument("repos", nargs="*")
     ap.add_argument("--push", action="store_true")
     ap.add_argument("--check-push", action="store_true", help="refuse the pre-push lines on stdin if a rule matches")
+    ap.add_argument("--check-main", action="store_true", help="refuse the pre-push lines on stdin if main gets a non-fix commit")
     args = ap.parse_args()
+    if args.check_main:
+        held = check_main(sys.stdin.read().splitlines())
+        if held:
+            print("main takes only bug fixes, one commit titled `fix:` or `fix(<area>):`; anything else goes on a branch"
+                  " and a pull request (CONTRIBUTING.md). Not a fix:", *held, sep="\n  ", file=sys.stderr)
+        return 1 if held else 0
     if args.check_push:
         refusals = check_push(sys.stdin.read().splitlines())
         print("\n".join(refusals))

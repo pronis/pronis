@@ -1,0 +1,40 @@
+name: Bug report
+description: Something you ran behaves wrongly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One problem per issue: if you found several, a separate issue for each lets them be fixed and closed one at a time. Search the open issues first; if yours is there, add what you saw to it.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: What you did and what came back. Paste a command and its output, or an error, as text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How can it be reproduced?
+      description: The fewest steps that show it, from a box running the commit below. Steps anyone can run as written work best.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The commit your box was on. `git -C <your pronis checkout> rev-parse HEAD` prints it.
+    validations:
+      required: true
+  - type: input
+    id: box
+    attributes:
+      label: Your box
+      description: The Linux distribution and desktop, and the model box if one was involved (for example Ubuntu 26.04, KDE Plasma, Tiiny).

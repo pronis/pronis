@@ -32,12 +32,12 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 ## Git
 
 - A new repo, addon, package, unit or command takes a plain name, never the `hai-` prefix (owner, 2026-12-02); the existing `hai-*` names change only with the rename (`docs/plans/2026-11-30-fosdem-and-going-public.md`, chunk 8).
-- Commit on `main` with a pathspec, even when a peer session's hunks ride along; split only when the mix would break HEAD. Never stash on this checkout.
+- Only a bug fix lands on `main` directly: one `fix:` commit with a pathspec, even when a peer session's hunks ride along; never stash on this checkout. Anything else goes on a branch in its own worktree (`git worktree add ~/.cache/worktrees/<topic> -b <topic> origin/main`, never a branch switch in this live checkout) with a draft PR, squash-merged by the owner (`CONTRIBUTING.md`, "How a change lands"); the `pre-push` hook refuses the rest.
 - `git_sync` pushes, pulls and restarts what changed once a day (`hai-git-sync.timer`, D.179), so a commit is still the publish: verify before committing, and restart the unit your change needs yourself.
 - `EvolveJarvis` works on branch `main` (its `evolve` until the move to GitHub) and commits code and tests only, never a real name other than the owner's (D.177).
 - A catalogue pin bump deploys every commit between the old and new pin: check `git log <oldpin>..<newpin>` for others' commits first, and `git branch -f main` an addon commit made on a detached HEAD before pinning it, or the next git_sync tick moves it off.
 - A dependency bump in EvolveJarvis relocks (`uv lock`) every sidecar that path-depends on openjarvis in the same change, or their gates go red at `uv sync --locked`.
-- The coding lane (`background/coder.py`, `docs/coding-lane.md`) runs in the background and lands on `hai-coder/<run>`; that branch is the lane's own, any other branch needs a request.
+- The coding lane (`background/coder.py`, `docs/coding-lane.md`) runs in the background and lands on `hai-coder/<run>`, a branch that is the lane's own.
 
 ## Checks
 
