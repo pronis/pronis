@@ -85,7 +85,7 @@ A squash merge turns the pull request into one commit: its title becomes the com
 The title follows [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): what is now true`, for example `feat(lane): a goal in an empty repository starts by looking for a project to build on`. A check on every pull request refuses any other shape. The type says what kind of change it is:
 
 | Type | The change |
-|---|---|
+| --- | --- |
 | `feat` | Something new people can do or see |
 | `fix` | Something that behaved wrongly now behaves rightly; the only type that may go straight to `main` |
 | `docs` | Pages only, no code |
