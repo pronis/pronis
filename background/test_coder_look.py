@@ -360,7 +360,7 @@ def test_a_build_verdict_hands_the_candidates_to_the_planner_as_references(tmp_p
     build = answer(verdict="BUILD", chosen="")
     result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[build, build])
     assert result.look["verdict"] == "BUILD" and "reason" not in result.look
-    assert result.look["review"] == "BUILD became BUILD on GitHub's facts"
+    assert result.look["review"] == "BUILD stood on GitHub's facts"
     planned = calls[-1][1][-1]
     assert "as references" in planned and "https://github.com/other/renderer" in planned
 

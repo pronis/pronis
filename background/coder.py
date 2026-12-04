@@ -2608,7 +2608,8 @@ def look_first(
         reviewed = check_look(parse_look(step.text), rules)
     except CoderError as err:
         return {**checked, "review": f"refused, the first answer stands: {err}"}, steps
-    return {**reviewed, "review": f"{checked['verdict']} became {reviewed['verdict']} on GitHub's facts"}, steps
+    moved = "stood" if reviewed["verdict"] == checked["verdict"] else f"became {reviewed['verdict']}"
+    return {**reviewed, "review": f"{checked['verdict']} {moved} on GitHub's facts"}, steps
 
 
 def look_tier(catalogue: Catalogue, planner: Tier) -> Tier | None:
