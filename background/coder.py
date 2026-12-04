@@ -78,7 +78,9 @@ import time
 import tempfile
 import threading
 import tomllib
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -997,6 +999,27 @@ class SkillRules:
     context: tuple[str, ...] = CONTEXT_FIELDS
 
 
+@dataclass(frozen=True)
+class LookRules:
+    """`tiers.toml [look]`: what a project the look step picks must meet before the run starts
+    from its code (docs/coding-lane.md, "Looking first"). Read off GitHub's API, never the model."""
+
+    #: SPDX ids a picked project may carry: permissive, so the run's code can go anywhere.
+    licences: tuple[str, ...] = ("MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", "Unlicense")
+    #: The largest repository, by GitHub's `size`, the run fetches; a renderer with its assets
+    #: can run to gigabytes the box's disk pays for.
+    max_size_mb: int = 100
+
+
+def _look_rules(raw: dict) -> LookRules:
+    default = LookRules()
+    rules = LookRules(licences=tuple(str(x) for x in raw.get("licences", default.licences)),
+                      max_size_mb=int(raw.get("max_size_mb", default.max_size_mb)))
+    if not rules.licences or rules.max_size_mb < 1:
+        raise CoderError("[look] wants at least one licence and max_size_mb of 1 or more")
+    return rules
+
+
 def _skill_rules(raw: dict) -> SkillRules:
     default = SkillRules()
     passes = {**default.passes, **{str(k): int(v) for k, v in (raw.get("passes") or {}).items()}}
@@ -1067,6 +1090,8 @@ class Catalogue:
     ask: str = ""
     #: `[lane] concurrency`: how many independent tasks run at once; 1 is one after another.
     concurrency: int = 2
+    #: `[look]`: what a project the look step picks must meet.
+    look: LookRules = field(default_factory=LookRules)
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -1175,6 +1200,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         tests=str(roles.get("tests", "during")),
         ask=str(roles.get("ask", "")),
         concurrency=int((data.get("lane") or {}).get("concurrency", 2)),
+        look=_look_rules(data.get("look") or {}),
     )
     if catalogue.concurrency < 1:
         raise CoderError("[lane] concurrency is 1 (one task at a time) or more")
@@ -2619,6 +2645,111 @@ def parse_kinds(text: str) -> list[str]:
     raw = found["kinds"] if found and isinstance(found["kinds"], list) else []
     kinds = [" ".join(str(k).split())[:160] for k in raw if isinstance(k, str) and k.strip()]
     return kinds[:MAX_KINDS]
+
+
+#: What a repository may hold at its base and still be a goal from nothing: a README, a licence
+#: and git's own dotfiles, which GitHub's new-repository form adds.
+EMPTY_START_FILE = re.compile(r"(?i)(readme|licen[cs]e|copying|notice)(\.[a-z0-9]+)?|\.git(ignore|attributes|keep)")
+LOOK_VERDICTS = ("USE", "FORK", "BUILD")
+LOOK_FIELDS = ("url", "licence", "covers", "lacks")
+GITHUB_REPO = re.compile(r"https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?")
+GITHUB_API = "https://api.github.com/repos/"
+HTTP_TIMEOUT_S = 20
+
+
+def is_empty_start(cwd: Path, base: str) -> bool:
+    """Whether a run starts from nothing: `base` holds no file but an `EMPTY_START_FILE`."""
+    names = git(cwd, "ls-tree", "-r", "--name-only", base).splitlines()
+    return all(EMPTY_START_FILE.fullmatch(name) for name in names)
+
+
+def _url_key(url: str) -> str:
+    """One spelling of a URL, so the model's `chosen` matches its candidate's however written."""
+    if found := GITHUB_REPO.fullmatch(url):
+        return f"github.com/{found[1]}/{found[2]}".lower()
+    return url.rstrip("/")
+
+
+def parse_look(text: str) -> dict:
+    """The last JSON object with `verdict` in a reply to `LOOK_PROMPT`, its shape checked;
+    a `CoderError` says what is wrong, in words the retry hands back to the model."""
+    found = _last_object_with(text, "verdict")
+    if found is None:
+        raise CoderError("the reply holds no JSON object with `verdict`")
+    raw = found.get("candidates")
+    if not isinstance(raw, list) or len(raw) != 3 or not all(isinstance(c, dict) for c in raw):
+        raise CoderError("`candidates` must list exactly three candidates, each an object")
+    candidates = []
+    for n, raw_candidate in enumerate(raw, 1):
+        candidate = {k: " ".join(str(raw_candidate.get(k) or "").split())[:400] for k in LOOK_FIELDS}
+        if missing := [k for k in LOOK_FIELDS if not candidate[k]]:
+            raise CoderError(f"candidate {n} has no {', '.join(missing)}")
+        if not candidate["url"].startswith(("https://", "http://")):
+            raise CoderError(f"candidate {n}'s url {candidate['url']!r} is not a web address")
+        candidates.append(candidate)
+    verdict = str(found.get("verdict") or "").strip().upper()
+    if verdict not in LOOK_VERDICTS:
+        raise CoderError(f"`verdict` is {found.get('verdict')!r}, not one of {', '.join(LOOK_VERDICTS)}")
+    chosen = ""
+    if verdict != "BUILD":
+        said = str(found.get("chosen") or "").strip()
+        chosen = next((c["url"] for c in candidates if _url_key(c["url"]) == _url_key(said)), "")
+        if not chosen:
+            raise CoderError(f"`chosen` ({said!r}) must be one of the three candidates' urls for {verdict}")
+    return {"candidates": candidates, "verdict": verdict, "chosen": chosen}
+
+
+def _http_get(url: str) -> tuple[int, bytes]:
+    """GET `url`: its status and up to 1 MB of its body; status 0 when nothing answered."""
+    accept = "application/vnd.github+json" if url.startswith(GITHUB_API) else "*/*"
+    request = urllib.request.Request(url, headers={"User-Agent": "hai-os-coder", "Accept": accept})
+    try:
+        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_S) as reply:
+            return reply.status, reply.read(1_000_000)
+    except urllib.error.HTTPError as err:
+        return err.code, b""
+    except OSError:  # URLError, a timeout, a refused connection
+        return 0, b""
+
+
+def check_look(answer: dict, rules: LookRules, *, http: Callable[[str], tuple[int, bytes]] = _http_get) -> dict:
+    """`answer` (from `parse_look`) checked against what code can see: every candidate's URL
+    answers, and a `USE` or `FORK` names a GitHub repository whose licence and size, read off
+    GitHub's API and never the model's word, meet `rules`. The checked answer gains `repo`;
+    a refusal is a `CoderError` naming the reason."""
+    found: dict[str, dict] = {}
+    for candidate in answer["candidates"]:
+        url = candidate["url"]
+        if repo := GITHUB_REPO.fullmatch(url):
+            status, body = http(f"{GITHUB_API}{repo[1]}/{repo[2]}")
+            if status == 200:
+                try:
+                    found[_url_key(url)] = json.loads(body)
+                except ValueError:
+                    status = 0
+        else:
+            status, _ = http(url)
+        if status in (403, 429):
+            raise CoderError(f"GitHub refused to look up {url} (HTTP {status}, most likely its hourly rate limit)")
+        if not 200 <= status < 400:
+            raise CoderError(f"{url} does not resolve ({f'HTTP {status}' if status else 'no answer'})")
+    if answer["verdict"] == "BUILD":
+        return answer
+    info = found.get(_url_key(answer["chosen"]))
+    if info is None:
+        raise CoderError(f"{answer['chosen']} is not a GitHub repository; {answer['verdict']} starts from one")
+    name = str(info.get("full_name") or answer["chosen"])
+    licence = str((info.get("license") or {}).get("spdx_id") or "")
+    if licence in ("", "NOASSERTION"):
+        raise CoderError(f"{name} has no licence GitHub recognises, so its code cannot be reused")
+    if licence not in rules.licences:
+        raise CoderError(f"{name} is licensed {licence}, not one of {', '.join(rules.licences)}")
+    size = int(info.get("size") or 0)
+    if size > rules.max_size_mb * 1024:
+        raise CoderError(f"{name} is {size} KB, over the {rules.max_size_mb} MB limit")
+    return {**answer, "repo": {"full_name": name, "licence": licence, "size_kb": size,
+                               "default_branch": str(info.get("default_branch") or ""),
+                               "clone_url": str(info.get("clone_url") or "")}}
 
 
 def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | None = None) -> list[TaskRecord]:

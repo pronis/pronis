@@ -75,6 +75,14 @@ prefer_pass = 0.8
 [lane]
 concurrency = 2
 
+# What a project the look step picks must meet before a goal in an empty repository starts from
+# its code (docs/coding-lane.md, "Looking first"). Both are read off GitHub's API, never the model.
+[look]
+# SPDX ids a picked project may carry
+licences = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", "Unlicense"]
+# the largest repository it fetches, by GitHub's size of the whole repository
+max_size_mb = 100
+
 # What stops a running agent (docs/coding-lane.md §4, background/run_monitor.py). The
 # monitor only counts what the agent did, never whether the work is good; a trigger stops
 # the process and the task counts as a failed attempt with the trigger as its reason, so
