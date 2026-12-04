@@ -974,6 +974,14 @@ def test_a_timed_out_command_raises_and_is_killed() -> None:
         plugin.Stoppable()([sys.executable, "-c", "import time; time.sleep(60)"], timeout=0.5)
 
 
+def test_the_suite_points_coder_away_under_both_its_names(tmp_path: Path) -> None:
+    import coder as top
+
+    assert top is not coder  # conftest's `coder` and this file's `background.coder` are two objects
+    for name in ("RUNS", "GOALS", "GOAL_RUNS", "USAGE", "PAGES"):
+        assert getattr(coder, name).is_relative_to(tmp_path), name
+
+
 def test_a_stopped_coding_run_says_stopped(tmp_path: Path) -> None:
     runner = plugin.Stoppable()
     runner.stop()
