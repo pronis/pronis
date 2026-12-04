@@ -122,7 +122,7 @@ def _github(root: Path) -> dict:
     checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink())] if due else []
     on_forgejo = [p.name for p in checkouts
                   if '[remote "forgejo"]' in _read(p / ".git" / "config")]
-    # The same run gives each folder its GitHub name (D.180) and the box's own folders their Pronis name (migrate_pronis): named here first, since nothing renames a folder unseen.
+    # The same run gives each folder its GitHub name (D.180) and the box's own folders their pronis name (migrate_pronis): named here first, since nothing renames a folder unseen.
     old_names = rename_folders.pending(root) if due else []
     folders = migrate_pronis.pending(Path.home())
     missing = sorted({*on_forgejo, *old_names, *folders})
