@@ -5,8 +5,10 @@ Nothing here reaches the network: every GitHub answer comes from a fake `http`."
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -15,6 +17,17 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import coder  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch) -> None:
+    """A test that forgot its fake fails here instead of asking GitHub."""
+    def refuse(url: str) -> tuple[int, bytes]:
+        raise AssertionError(f"a test reached the network: {url}")
+
+    monkeypatch.setattr(coder, "_http_get", refuse)
+    # and git, for the fetch of a chosen project, reaches only a local stand-in.
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
 
 
 def git_repo(tmp_path: Path, files: dict[str, str]) -> tuple[Path, str]:
@@ -172,3 +185,149 @@ def test_the_permissive_set_and_size_limit_are_catalogue_settings(tmp_path: Path
     assert coder.load_catalogue(coder.TIERS).look == coder.LookRules()
     assert {"MIT", "Apache-2.0", "BSD-3-Clause"} <= set(coder.LookRules().licences)
     assert "GPL-3.0" not in coder.LookRules().licences
+
+
+# --- the look step in the lane -----------------------------------------------------
+
+
+from test_coder import catalogue, fake_claude, host_side  # noqa: E402
+
+LOOK_MARK = "You are the first step of an automated coding run"
+PLAN = {"tasks": [{"title": "draw", "tier": "haiku", "instruction": "write draw.txt"}]}
+
+
+def omp_session(final: str) -> str:
+    """An omp read-only run that read one URL and then said `final`, in omp's own row shapes."""
+    rows = [
+        {"type": "session", "version": 3, "id": "p1"},
+        {"type": "message", "message": {"role": "assistant", "content": [
+            {"type": "toolCall", "id": "c1", "name": "read", "arguments": {"path": "README.md"}}]}},
+        {"type": "message", "message": {"role": "toolResult", "toolCallId": "c1", "toolName": "read",
+                                        "content": [{"type": "text", "text": "# pbr"}], "isError": False}},
+        {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": final}]}},
+    ]
+    return "\n".join(json.dumps(r) for r in rows) + "\n"
+
+
+def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str] | None = None,
+              web: bool = True, repos: dict[str, dict] | None = None):
+    """A lane whose planner is an omp tier: each look run answers the next of `looks` (a reply,
+    or None for a run that crashed), the planner then plans `PLAN`; claude does the rest."""
+    claude = fake_claude(PLAN, act=lambda model, prompt, cwd: (cwd / "draw.txt").write_text("x") and "drew")
+    omp_calls: list[tuple[str, list[str]]] = []
+
+    def runner(argv, **kwargs):
+        if "--session-dir" not in argv:
+            return claude(argv, **kwargs)
+        role = "look" if LOOK_MARK in argv[-1] else "plan"
+        omp_calls.append((role, list(argv)))
+        session_dir = host_side(argv, argv[argv.index("--session-dir") + 1])
+        session_dir.mkdir(parents=True, exist_ok=True)
+        said = json.dumps(PLAN) if role == "plan" else looks[sum(r == "look" for r, _ in omp_calls) - 1]
+        if said is None:
+            return subprocess.CompletedProcess(argv, 1, "502 no model answers", "")
+        (session_dir / f"run-{len(omp_calls)}.jsonl").write_text(omp_session(said), encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0, said, "")
+
+    monkeypatch.setattr(coder, "pasta_problem", lambda: None)
+    if repos is None:
+        (tmp_path / "gh").mkdir()
+        url, _ = upstream(tmp_path / "gh")
+        repos = {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": {**MIT, "clone_url": url}}
+    monkeypatch.setattr(coder, "_http_get", github(repos))
+    root, _ = git_repo(tmp_path, files if files is not None else {"README.md": "# pbr\n"})
+    tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
+    lane = dataclasses.replace(catalogue(), tiers=tiers, planner="omp-x")
+    result = coder.orchestrate("a Vulkan PBR renderer", cwd=root, session_dir=tmp_path / "s", catalogue=lane,
+                               runner=runner, web=web)
+    return result, omp_calls, root
+
+
+def tools_of(argv: list[str]) -> str:
+    return next(a for a in argv if a.startswith("--tools=")).removeprefix("--tools=")
+
+
+def test_a_goal_in_an_empty_repository_looks_first_and_the_planner_hears_what_was_found(
+    tmp_path: Path, monkeypatch
+) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer()])
+    assert [role for role, _ in calls] == ["look", "plan"]
+    look_argv, plan_argv = calls[0][1], calls[1][1]
+    # The look searches; the planner keeps its own read-only tools.
+    assert tools_of(look_argv) == "read,glob,grep,web_search"
+    assert tools_of(plan_argv) == coder.OMP_READER_TOOLS
+    prompt = look_argv[-1]
+    assert "Follow this skill, look-first" in prompt and "a Vulkan PBR renderer" in prompt
+    # It is told what code will check, so it does not learn the limits by failing them.
+    assert "Apache-2.0" in prompt and "100 MB" in prompt and "api.github.com/search/repositories" in prompt
+    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/vk-pbr"
+    assert [p.get("role") for p in result.planning][:1] == ["look"]
+    planned = plan_argv[-1]
+    assert "acme/vk-pbr" in planned and "Vulkan setup, glTF loading" in planned and "IBL" in planned
+
+
+def test_a_refused_answer_is_sent_back_once_with_its_reason(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "gh").mkdir()
+    url, _ = upstream(tmp_path / "gh")
+    gpl = {"acme/vk-pbr": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}, "other/renderer": {**MIT, "clone_url": url}}
+    good = answer(chosen="https://github.com/other/renderer")
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(), good], repos=gpl)
+    looks = [argv for role, argv in calls if role == "look"]
+    assert len(looks) == 2
+    assert "Your previous answer was refused: acme/vk-pbr is licensed GPL-3.0" in looks[1][-1]
+    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "other/renderer"
+
+
+def test_two_refusals_plan_as_build_with_the_reason_recorded(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=["nothing found", "still nothing"])
+    assert [role for role, _ in calls] == ["look", "look", "plan"]
+    assert result.look["verdict"] == "BUILD"
+    assert "no JSON object" in result.look["reason"]
+    assert "the search for an existing project to build on failed" in calls[-1][1][-1]
+    assert result.ok, result.as_dict()
+
+
+def test_a_crashed_look_run_plans_as_build_without_asking_again(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[None])
+    assert [role for role, _ in calls] == ["look", "plan"]
+    assert result.look["verdict"] == "BUILD" and "the look run failed" in result.look["reason"]
+    assert result.tasks
+
+
+def test_a_build_verdict_hands_the_candidates_to_the_planner_as_references(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen="")])
+    assert result.look["verdict"] == "BUILD" and "reason" not in result.look
+    planned = calls[-1][1][-1]
+    assert "as references" in planned and "https://github.com/other/renderer" in planned
+
+
+def test_a_run_without_the_internet_skips_the_look_and_says_so(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[], web=False)
+    assert [role for role, _ in calls] == ["plan"]
+    assert result.look["verdict"] == "BUILD" and "no internet" in result.look["skipped"]
+    assert "no existing project was looked for" in calls[0][1][-1]
+
+
+def test_a_goal_in_a_repository_with_code_never_looks(tmp_path: Path, monkeypatch) -> None:
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[], files={"main.cpp": "int main() {}\n"})
+    assert [role for role, _ in calls] == ["plan"]
+    assert result.look == {}
+    assert "looked for" not in calls[0][1][-1]
+
+
+
+def upstream(tmp_path: Path) -> tuple[str, str]:
+    """A bare repository standing in for the chosen project on GitHub: its file:// URL and head."""
+    src = tmp_path / "upstream"
+    src.mkdir()
+    coder.git(src, "init", "-q", "-b", "main")
+    (src / "LICENSE").write_text("MIT License, Acme\n")
+    (src / "README.md").write_text("# vk-pbr\n")
+    (src / "src").mkdir()
+    (src / "src" / "main.cpp").write_text("int main() { return 0; }\n")
+    coder.commit(src, "one")
+    (src / "src" / "pbr.cpp").write_text("// brdf\n")
+    head = coder.commit(src, "two")
+    bare = tmp_path / "upstream.git"
+    coder.git(tmp_path, "clone", "-q", "--bare", str(src), str(bare))
+    return f"file://{bare}", head

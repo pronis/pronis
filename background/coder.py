@@ -550,6 +550,7 @@ def sandbox_argv(
     helper: str = "",
     mounts: Sequence[tuple[Path, str]] = (),
     web: bool = False,
+    tools: str = "",
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -578,7 +579,7 @@ def sandbox_argv(
         binary=SANDBOX_OMP,
         hook=f"{SANDBOX_POLICY}/omp_hook.js",
         thinking=thinking,
-        tools=OMP_READER_TOOLS if read_only else OMP_TOOLS + (",task" if helper else ""),
+        tools=tools or (OMP_READER_TOOLS if read_only else OMP_TOOLS + (",task" if helper else "")),
     )
     inner = [*head, *inner[1:]]
     passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
@@ -633,10 +634,12 @@ def run_step(
     mounts: Sequence[tuple[Path, str]] = (),
     kind: str = "",
     web: bool = False,
+    tools: str = "",
 ) -> StepResult:
     """Run one level to completion in its own omp process.
 
     `web` gives the run the internet (`sandbox_argv`), refused on a box whose pasta cannot hold it.
+    `tools` replaces the run's omp tool list (`OMP_READER_TOOLS` or `OMP_TOOLS`) when given.
 
     `kind` is the `x-hai-kind` the run's provider headers send.
 
@@ -668,6 +671,7 @@ def run_step(
             helper=helper,
             mounts=mounts,
             web=web,
+            tools=tools,
         )
         trigger: Trigger | None = None
         if monitor is not None and runner is subprocess.run:
@@ -1845,8 +1849,8 @@ def run_tier(
     Both branches end at `record_run`, because this is the one function every
     lane goes through — `run_levels`, `orchestrate` and the bench arms all call
     it, and a row written anywhere else would miss whichever lane was added
-    next. `web` gives a `claude` tier its web tools and an `omp` tier the internet; `tools` reaches only a
-    `claude` tier.
+    next. `web` gives a `claude` tier its web tools and an `omp` tier the internet; `tools` is a
+    `claude` tier's tool list, or an `omp` tier's in omp's names (`OMP_TOOLS`).
 
     `monitor` is the limits of `tiers.toml [monitor]`; a run gets its own counter from them.
     The `ctx` runner makes one completion and calls no tool, so there is nothing to count."""
@@ -1889,7 +1893,7 @@ def run_tier(
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
             thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
-            helper=tier.helper, mounts=mounts, kind=kind or "", web=web,
+            helper=tier.helper, mounts=mounts, kind=kind or "", web=web, tools=tools or "",
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(
@@ -2461,6 +2465,105 @@ def agents_environment(web: bool) -> str:
                    " renders to an image file, on the box's CPU Vulkan or OpenGL driver if it has one.")
 
 
+#: The look step's skill: batman-new's step 1, kept in this repository so every box has it.
+LOOK_SKILL = Path(__file__).resolve().parent / "skills" / "look-first" / "SKILL.md"
+#: An omp look run's tools: the planner's read-only three, and the web search. `read` also
+#: reads a URL, which is how it reaches GitHub's API.
+OMP_LOOK_TOOLS = OMP_READER_TOOLS + ",web_search"
+
+LOOK_PROMPT = """You are the first step of an automated coding run, before any plan is written.
+The repository is empty, and the goal below asks for a program to be built in it. Find out
+whether an open-source project already does most of it, so the run can start from that code
+instead of from nothing. You write no code and change no file.
+
+{context}
+
+{skill}How to search from here:
+- GitHub's search: read the URL https://api.github.com/search/repositories?q=<words joined by +>&sort=stars&per_page=10
+  with your `read` tool. It answers JSON: each repository's `html_url`, `description`,
+  `stargazers_count`, `license` and `pushed_at`. Search one idea at a time in the goal's own
+  domain words; a search ANDs its words, so a long phrase finds nothing.
+- One repository: read https://api.github.com/repos/<owner>/<name>, and its README at
+  https://raw.githubusercontent.com/<owner>/<name>/HEAD/README.md.
+- `web_search` for the obvious name and phrasing of the goal.
+GitHub answers about 60 API reads an hour from this box. A reply that says "rate limit" means
+stop searching and answer with what you have.
+
+What happens to your answer. Code checks it before the run uses it: every candidate's url must
+load; for USE or FORK the chosen project must be one of your three and a GitHub repository, its
+licence is read from GitHub (not from what you write) and must be one of {licences}, and the
+repository must be under {max_size_mb} MB. An answer that fails a check is refused. USE or FORK
+makes the run fetch that repository's current code as its starting point; BUILD starts from
+nothing, with your three candidates handed to the planner as references.
+
+Reply with one JSON object, and nothing after it:
+{{"candidates": [{{"url": "https://github.com/<owner>/<name>", "licence": "<its SPDX id>", "covers": "<what of the goal it already does>", "lacks": "<what of the goal it does not do>"}}, {{...}}, {{...}}], "verdict": "USE, FORK or BUILD", "chosen": "<the chosen candidate's url for USE or FORK; empty for BUILD>"}}
+
+The goal:
+{goal}"""
+
+
+def look_context(limits: MonitorLimits | None, max_time_s: int) -> str:
+    """Where a look run runs and what stops it (ENGINEERING.md, "told its limits")."""
+    budget = f"at most {limits.step_budget} tool calls and " if limits else ""
+    return (f"You run in a read-only sandbox with the internet. Your tools: read (a file of the repository,"
+            f" or a URL), glob, grep and web_search; nothing else, and nothing you run can install or write."
+            f" You have {budget}{max_time_s // 60} minutes, and a run stopped by either limit has found"
+            f" nothing, so answer well before them.")
+
+
+def look_first(
+    goal: str, *, run: Callable[..., StepResult], planner: Tier, rules: LookRules,
+    limits: MonitorLimits | None, max_time_s: int, web: bool,
+) -> tuple[dict, list[dict]]:
+    """The look step (docs/coding-lane.md, "Looking first"): the planner's tier, when it is an
+    omp one, searches for a project to start from; code checks its answer (`check_look`) and
+    sends a refusal back once. Returns the record, whose `verdict` is always set (`BUILD` when
+    the step was skipped, crashed or refused twice), and the runs it made."""
+    if not web:
+        return {"verdict": "BUILD", "skipped": "this run has no internet"}, []
+    if planner.runner != "omp":
+        return {"verdict": "BUILD", "skipped": f"the planner's tier {planner.name} is not an omp tier"}, []
+    skill = inline_skill(SkillRef("look-first", "curated", LOOK_SKILL, ""))
+    prompt = LOOK_PROMPT.format(context=look_context(limits, max_time_s), skill=skill, goal=goal,
+                                licences=", ".join(rules.licences), max_size_mb=rules.max_size_mb)
+    steps: list[dict] = []
+    refused = ""
+    for _ in range(2):
+        again = f"\n\nYour previous answer was refused: {refused}. Look again, and reply with a corrected answer."
+        step = run(planner.name, prompt + (again if refused else ""), read_only=True, web=True, limits=limits,
+                   tools=OMP_LOOK_TOOLS)
+        steps.append({**step_dict(step), "role": "look"})
+        try:
+            return check_look(parse_look(step.text), rules), steps
+        except CoderError as err:
+            refused = str(err)
+        if not step.ok:
+            # A run that crashed or ran out its budget has nothing to correct.
+            said = " ".join(step.text.split())[-300:] or f"exit {step.exit_code}"
+            return {"verdict": "BUILD", "reason": f"the look run failed: {said}"}, steps
+    return {"verdict": "BUILD", "reason": f"refused twice: {refused}"}, steps
+
+
+def look_note(look: dict) -> str:
+    """What the planner is told of the look step; empty when the repository already held code."""
+    if not look:
+        return ""
+    if "skipped" in look:
+        return f"This repository is empty, and no existing project was looked for ({look['skipped']}): plan to build from nothing."
+    if "reason" in look:
+        return (f"This repository is empty, and the search for an existing project to build on failed"
+                f" ({look['reason'][:300]}): plan to build from nothing.")
+    listed = "\n".join(f"- {c['url']} ({c['licence']}): covers {c['covers']}; lacks {c['lacks']}"
+                       for c in look["candidates"])
+    if look["verdict"] == "BUILD":
+        return ("This repository is empty. A search for an existing project to build on judged that none"
+                " of the closest three fits, so the plan builds from nothing; use them as references for how"
+                f" they do what the goal needs, and copy code from one only where its licence allows:\n{listed}")
+    return (f"This repository is empty. A search for an existing project to build on chose {look['chosen']}"
+            f" ({look['verdict']}). The candidates it weighed:\n{listed}")
+
+
 PLAN_FROM_NOTES_PROMPT = """{prompt}
 
 You have already read the repository for this plan, and what your tools returned and what
@@ -2605,6 +2708,8 @@ class OrchestraResult:
     reason: str = ""
     #: The kinds of work the skill search ran on (`KINDS_PROMPT`).
     kinds: list[str] = field(default_factory=list)
+    #: The look step's record (`look_first`); empty when the repository already held code.
+    look: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -2712,11 +2817,13 @@ def _http_get(url: str) -> tuple[int, bytes]:
         return 0, b""
 
 
-def check_look(answer: dict, rules: LookRules, *, http: Callable[[str], tuple[int, bytes]] = _http_get) -> dict:
+def check_look(answer: dict, rules: LookRules, *, http: Callable[[str], tuple[int, bytes]] | None = None) -> dict:
     """`answer` (from `parse_look`) checked against what code can see: every candidate's URL
     answers, and a `USE` or `FORK` names a GitHub repository whose licence and size, read off
     GitHub's API and never the model's word, meet `rules`. The checked answer gains `repo`;
-    a refusal is a `CoderError` naming the reason."""
+    a refusal is a `CoderError` naming the reason. `http` defaults to `_http_get`, looked up
+    when called so a test's fake reaches the lane's own call."""
+    http = http or _http_get
     found: dict[str, dict] = {}
     for candidate in answer["candidates"]:
         url = candidate["url"]
@@ -2910,13 +3017,13 @@ def orchestrate(
 
     def run(
         tier_name: str, prompt: str, *, read_only: bool = False, web: bool | None = None,
-        limits: MonitorLimits | None = None, cwd: Path = cwd,
+        limits: MonitorLimits | None = None, cwd: Path = cwd, tools: str | None = None,
     ) -> StepResult:
         if web is None:  # unset: the run's flag, for editing runs only
             web = task_web and not read_only
         step = run_tier(
             catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
-            max_time_s=max_time_s, read_only=read_only, web=web, runner=runner,
+            max_time_s=max_time_s, read_only=read_only, web=web, runner=runner, tools=tools,
             # An executor is counted; a read-only run only when handed its own `limits`.
             monitor=limits if read_only else catalogue.monitor,
         )
@@ -2966,9 +3073,14 @@ def orchestrate(
             result.tasks = parse_plan(plan, catalogue, catalogue_skills)
         except CoderError as err:
             rejected = str(err)
+    if plan is None and is_empty_start(cwd, result.base):
+        result.look, looked = look_first(goal, run=run, planner=planner, rules=catalogue.look,
+                                         limits=planner_limits, max_time_s=max_time_s, web=web)
+        result.planning.extend(looked)
+    looked_for = look_note(result.look)
     for _ in range(0 if plan is not None else 2):
         prompt = PLANNER_PROMPT.format(
-            context=planner_context(planner_limits, max_time_s, web),
+            context=planner_context(planner_limits, max_time_s, web) + (f"\n\n{looked_for}" if looked_for else ""),
             tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), skills=skills_block, goal=goal,
             rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
         )
