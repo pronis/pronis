@@ -42,6 +42,10 @@ NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"
 # Commands every sandboxed agent gets beside the system's (`tools/micromamba`), last on PATH.
 TOOLS = Path(__file__).resolve().parent / "tools"
 SANDBOX_TOOLS = "/opt/hai-tools"
+# Preloaded into every program inside, so a crash there never reaches the desktop's crash
+# handler (nodump/nodump.c says how); built on first use, like micromamba is fetched.
+NODUMP = Path(__file__).resolve().parent / "nodump"
+SANDBOX_NODUMP = "/opt/hai-nodump.so"
 SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64"))
 # The sandbox's /dev has no GPU nodes, but glvnd still picks NVIDIA's EGL vendor
 # where the host has one, and Xvfb segfaults in it: point glvnd at Mesa instead.
@@ -117,6 +121,31 @@ def denied_root(path: Path) -> str | None:
     return None
 
 
+def nodump_shim() -> Path | None:
+    """`nodump.so`, built from `nodump.c` when missing or older than it.
+
+    None, said on stderr, where it cannot be built: the sandbox still runs, and a crash
+    inside can then reach the desktop's crash handler as it did before."""
+    source, built = NODUMP / "nodump.c", NODUMP / "nodump.so"
+    if built.exists() and built.stat().st_mtime >= source.stat().st_mtime:
+        return built
+    cc = shutil.which("cc")
+    if cc is None:
+        print("sandbox: no C compiler (cc), so a crash inside can reach the desktop's crash handler", file=sys.stderr)
+        return None
+    partial = built.with_name(f".nodump.{os.getpid()}.so")
+    try:
+        subprocess.run([cc, "-shared", "-fPIC", "-O2", "-o", str(partial), str(source)],
+                       check=True, capture_output=True, text=True, timeout=60)
+        os.replace(partial, built)
+    except (OSError, subprocess.SubprocessError) as exc:
+        partial.unlink(missing_ok=True)
+        print(f"sandbox: nodump.so did not build ({exc}), so a crash inside can reach the desktop's crash handler",
+              file=sys.stderr)
+        return None
+    return built
+
+
 def bwrap_argv(
     cmd: Sequence[str],
     repo_copy: Path,
@@ -185,6 +214,9 @@ def bwrap_argv(
     for path in RO_BIND:
         argv += ["--ro-bind", path, path]
     argv += ["--ro-bind", str(NAME_FILE), "/NAME", "--ro-bind", str(TOOLS), SANDBOX_TOOLS]
+    nodump = nodump_shim()
+    if nodump is not None:
+        argv += ["--ro-bind", str(nodump), SANDBOX_NODUMP]
     for target, link in SYMLINK:
         argv += ["--symlink", target, link]
     argv += extra
@@ -206,6 +238,9 @@ def bwrap_argv(
     # HOME on the tmpfs: the child gets a writable home that is discarded with
     # the sandbox, instead of a bind of the real one.
     argv += ["--setenv", "HOME", home]
+    if nodump is not None:
+        # ASan refuses to start unless its runtime is loaded first, and the shim is.
+        argv += ["--setenv", "LD_PRELOAD", SANDBOX_NODUMP, "--setenv", "ASAN_OPTIONS", "verify_asan_link_order=0"]
     if MESA_EGL.exists():
         argv += ["--setenv", "__EGL_VENDOR_LIBRARY_FILENAMES", str(MESA_EGL)]
     if allowlist:

@@ -262,3 +262,44 @@ def test_micromamba_is_on_the_path_and_runs_the_copy_it_fetched(tmp_path):
     result = subprocess.run(sandbox.bwrap_argv(["/bin/sh", "-c", f"{fetched} && command -v micromamba && micromamba create -y"], repo_copy),
                             check=False, capture_output=True, text=True, timeout=10)
     assert result.stdout.split("\n")[:2] == [f"{sandbox.SANDBOX_TOOLS}/micromamba", "fetched create -y"], result.stderr
+
+
+# A program run inside: reports whether it starts dumpable, whether a crash handler is
+# installed, and what its fatal-signal path leaves, without crashing (the signal stays blocked).
+CRASH_PROBE = r"""
+#include <signal.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+int main(void) {
+    struct sigaction sa;
+    sigaction(SIGSEGV, NULL, &sa);
+    printf("start=%d handler=%d\n", prctl(PR_GET_DUMPABLE), sa.sa_handler != SIG_DFL);
+    sigset_t block;
+    sigemptyset(&block);
+    sigaddset(&block, SIGSEGV);
+    sigprocmask(SIG_BLOCK, &block, NULL);
+    if (sa.sa_handler != SIG_DFL) sa.sa_handler(SIGSEGV);
+    printf("after=%d\n", prctl(PR_GET_DUMPABLE));
+    fflush(stdout);
+    _exit(0);
+}
+"""
+
+
+def test_a_crash_inside_never_reaches_the_desktops_crash_handler(tmp_path):
+    """The seventh lane run's agent crashed its own program 16 times in one night, and each
+    crash went through systemd-coredump to KDE's DrKonqi on the owner's desktop (2026-12-04);
+    no core-size limit stops that hand-off. Every program inside makes itself non-dumpable as
+    a fatal signal arrives, so the kernel never calls core_pattern; until then it stays
+    dumpable, because a non-dumpable program is one gdb cannot read."""
+    if shutil.which("cc") is None:
+        pytest.skip("no C compiler to build the probe")
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+    (repo_copy / "probe.c").write_text(CRASH_PROBE)
+    subprocess.run(["cc", "-o", str(repo_copy / "probe"), str(repo_copy / "probe.c")], check=True)
+    _skip_if_bwrap_unusable()
+    result = subprocess.run(sandbox.bwrap_argv([f"{sandbox.SANDBOX_ROOT}/probe"], repo_copy),
+                            check=False, capture_output=True, text=True, timeout=10)
+    assert result.stdout.split() == ["start=1", "handler=1", "after=0"], result.stderr
