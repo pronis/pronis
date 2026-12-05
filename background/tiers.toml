@@ -35,6 +35,9 @@ ask = "sonnet"
 # the tier its plan gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
 ladder = ["ctx-any-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
+# A run pinned to one tier (the cockpit's coder pick) has no rung to climb, so a rejected task
+# retries on that tier this many times instead, each retry fixing the judged work in place.
+pinned_retries = 3
 # How long, in seconds, a read-only claude run (the planner, a judge) that meets the subscription's
 # limit waits for the reset and asks again, before its task stops as blocked with its work kept; 0 never waits.
 quota_wait_s = 21600

@@ -1115,6 +1115,9 @@ class Catalogue:
     #: `[roles] quota_wait_s`: how long a read-only claude run (planner, judge) that meets the
     #: subscription's limit waits for it to reset and asks again; 0 never waits.
     quota_wait_s: int = 6 * 3600
+    #: `[roles] pinned_retries`: how often a run pinned to one tier retries a rejected task
+    #: there, in place of the ladder it gave up.
+    pinned_retries: int = 3
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -1150,7 +1153,7 @@ class Catalogue:
 
     def attempts(self, start: str) -> list[str]:
         """The tiers a task tries in order: its own, retried, then every rung above it."""
-        tiers = [start] * (1 + self.same_tier_retries)
+        tiers = [start] * (1 + (self.pinned_retries if self.pinned else self.same_tier_retries))
         if start in self.ladder:
             tiers += self.ladder[self.ladder.index(start) + 1 :]
         return tiers
@@ -1217,6 +1220,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         cleanup=str(roles.get("cleanup", "")),
         ladder=tuple(roles.get("ladder") or ()),
         same_tier_retries=int(roles.get("same_tier_retries", 1)),
+        pinned_retries=int(roles.get("pinned_retries", 3)),
         skills=_skill_rules(data.get("skills") or {}),
         selection=_selection(data.get("selection") or {}),
         monitor=_monitor_limits(data.get("monitor") or {}),
@@ -1228,6 +1232,8 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
     )
     if catalogue.quota_wait_s < 0:
         raise CoderError("[roles] quota_wait_s is seconds, 0 or more (0 never waits)")
+    if catalogue.pinned_retries < 0:
+        raise CoderError("[roles] pinned_retries is a count, 0 or more (0 never retries)")
     if catalogue.concurrency < 1:
         raise CoderError("[lane] concurrency is 1 (one task at a time) or more")
     if catalogue.tests not in TEST_MODES:

@@ -1610,6 +1610,16 @@ def test_how_long_a_run_waits_for_the_subscription_limit_is_a_setting(tmp_path: 
         coder.load_catalogue(toml)
 
 
+def test_how_often_a_pinned_run_retries_a_task_is_a_setting(tmp_path: Path) -> None:
+    assert coder.load_catalogue().pinned_retries == 3
+    toml = tmp_path / "tiers.toml"
+    toml.write_text(coder.TIERS.read_text().replace("pinned_retries = 3", "pinned_retries = 0"))
+    assert coder.load_catalogue(toml).pin(coder="haiku").attempts("haiku") == ["haiku"]
+    toml.write_text(coder.TIERS.read_text().replace("pinned_retries = 3", "pinned_retries = -1"))
+    with pytest.raises(coder.CoderError, match="pinned_retries"):
+        coder.load_catalogue(toml)
+
+
 def test_a_plan_naming_an_unknown_tier_is_sent_back_once_then_refused(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "t", "tier": "gpt-9", "instruction": "do it"}]}
@@ -1669,7 +1679,10 @@ def test_a_pinned_coding_tier_runs_every_task_and_never_climbs() -> None:
     assert [t.name for t in pinned.offered()] == ["haiku"]
     plan = coder.parse_plan('{"tasks": [{"title": "t", "tier": "opus", "instruction": "x"}]}', pinned)
     assert plan[0].tier == "haiku"
-    assert pinned.attempts("haiku") == ["haiku", "haiku"]
+    # With no rung above it, the pinned tier is retried `pinned_retries` times instead
+    # (lane run 16's task died at its second attempt, its retry fixing what the judge named).
+    assert pinned.attempts("haiku") == ["haiku"] * (1 + pinned.pinned_retries)
+    assert dataclasses.replace(pinned, pinned_retries=1).attempts("haiku") == ["haiku", "haiku"]
     # Nothing picked is today's run: the plan picks, the ladder climbs.
     assert catalogue().pin() == catalogue()
 
