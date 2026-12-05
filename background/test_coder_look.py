@@ -51,28 +51,28 @@ def test_an_empty_start_looks_first(tmp_path: Path) -> None:
 
 
 def test_a_readme_licence_and_git_dotfiles_still_count_as_empty(tmp_path: Path) -> None:
-    root, base = git_repo(tmp_path, {"README.md": "# pbr\n", "LICENSE": "MIT\n", ".gitignore": "build/\n"})
+    root, base = git_repo(tmp_path, {"README.md": "# wiki\n", "LICENSE": "MIT\n", ".gitignore": "build/\n"})
     assert coder.is_empty_start(root, base)
 
 
 def test_a_repository_with_code_never_looks(tmp_path: Path) -> None:
-    root, base = git_repo(tmp_path, {"README.md": "# pbr\n", "src/main.cpp": "int main() {}\n"})
+    root, base = git_repo(tmp_path, {"README.md": "# wiki\n", "src/main.cpp": "int main() {}\n"})
     assert not coder.is_empty_start(root, base)
 
 
 # --- the answer --------------------------------------------------------------------
 
 
-GOOD = "https://github.com/acme/vk-pbr"
+GOOD = "https://github.com/acme/starter"
 
 
 def answer(verdict: str = "FORK", chosen: str = GOOD, candidates: list[dict] | None = None) -> str:
     """A reply shaped like a local model's: prose, then the JSON object last."""
     if candidates is None:
         candidates = [
-            {"url": GOOD, "licence": "MIT", "covers": "Vulkan setup, glTF loading", "lacks": "IBL"},
-            {"url": "https://github.com/other/renderer", "licence": "Apache-2.0", "covers": "PBR", "lacks": "Vulkan"},
-            {"url": "https://example.org/vulkan-tutorial", "licence": "CC0", "covers": "a tutorial", "lacks": "code"},
+            {"url": GOOD, "licence": "MIT", "covers": "the editor, the storage", "lacks": "search"},
+            {"url": "https://github.com/other/project", "licence": "Apache-2.0", "covers": "a wiki", "lacks": "markdown"},
+            {"url": "https://example.org/a-tutorial", "licence": "CC0", "covers": "a tutorial", "lacks": "code"},
         ]
     return "I searched GitHub.\n" + json.dumps({"candidates": candidates, "verdict": verdict, "chosen": chosen})
 
@@ -81,8 +81,8 @@ def test_a_good_answer_parses() -> None:
     parsed = coder.parse_look(answer())
     assert parsed["verdict"] == "FORK" and parsed["chosen"] == GOOD
     assert len(parsed["candidates"]) == 3
-    assert parsed["candidates"][0] == {"url": GOOD, "licence": "MIT", "covers": "Vulkan setup, glTF loading",
-                                       "lacks": "IBL"}
+    assert parsed["candidates"][0] == {"url": GOOD, "licence": "MIT", "covers": "the editor, the storage",
+                                       "lacks": "search"}
 
 
 @pytest.mark.parametrize(("text", "reason"), [
@@ -103,7 +103,7 @@ def test_build_needs_no_chosen_url() -> None:
 # --- the checks against GitHub -----------------------------------------------------
 
 
-def github(repos: dict[str, dict], pages: tuple[str, ...] = ("https://example.org/vulkan-tutorial",),
+def github(repos: dict[str, dict], pages: tuple[str, ...] = ("https://example.org/a-tutorial",),
            down: dict[str, int] | None = None):
     """GitHub's API for `repos` (`owner/name` -> its fields) and any other page in `pages`;
     a URL in `down` gives no answer (status 0) that many times first."""
@@ -133,48 +133,48 @@ RULES = coder.LookRules()
 
 
 def test_a_good_fork_is_checked_against_github_and_keeps_githubs_licence() -> None:
-    http = github({"acme/vk-pbr": MIT, "other/renderer": {"license": {"spdx_id": "Apache-2.0"}, "size": 9}})
+    http = github({"acme/starter": MIT, "other/project": {"license": {"spdx_id": "Apache-2.0"}, "size": 9}})
     checked = coder.check_look(coder.parse_look(answer()), RULES, http=http)
-    assert checked["repo"] == {"full_name": "acme/vk-pbr", "licence": "MIT", "size_kb": 2_000,
-                               "default_branch": "main", "clone_url": "https://github.com/acme/vk-pbr.git"}
+    assert checked["repo"] == {"full_name": "acme/starter", "licence": "MIT", "size_kb": 2_000,
+                               "default_branch": "main", "clone_url": "https://github.com/acme/starter.git"}
     # Every candidate was looked up, and none twice.
     asked = http.asked  # type: ignore[attr-defined]
     assert len(asked) == len(set(asked)) == 3
 
 
 def test_a_candidate_url_that_does_not_resolve_is_refused() -> None:
-    http = github({"acme/vk-pbr": MIT})  # other/renderer answers 404
-    with pytest.raises(coder.CoderError, match="other/renderer.*does not resolve"):
+    http = github({"acme/starter": MIT})  # other/project answers 404
+    with pytest.raises(coder.CoderError, match="other/project.*does not resolve"):
         coder.check_look(coder.parse_look(answer()), RULES, http=http)
 
 
 def test_a_gpl_repository_is_refused_whatever_the_model_said_its_licence_was() -> None:
-    http = github({"acme/vk-pbr": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}, "other/renderer": MIT})
+    http = github({"acme/starter": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}, "other/project": MIT})
     with pytest.raises(coder.CoderError, match="GPL-3.0.*not one of"):
         coder.check_look(coder.parse_look(answer()), RULES, http=http)
 
 
 def test_a_repository_with_no_licence_is_refused() -> None:
-    http = github({"acme/vk-pbr": {"license": None, "size": 10}, "other/renderer": MIT})
+    http = github({"acme/starter": {"license": None, "size": 10}, "other/project": MIT})
     with pytest.raises(coder.CoderError, match="no licence"):
         coder.check_look(coder.parse_look(answer()), RULES, http=http)
 
 
 def test_a_repository_over_the_size_limit_is_refused() -> None:
-    http = github({"acme/vk-pbr": {**MIT, "size": 900_000}, "other/renderer": MIT})
+    http = github({"acme/starter": {**MIT, "size": 900_000}, "other/project": MIT})
     with pytest.raises(coder.CoderError, match="900000 KB.*limit"):
         coder.check_look(coder.parse_look(answer()), coder.LookRules(max_size_mb=100), http=http)
 
 
 def test_a_chosen_project_off_github_is_refused() -> None:
-    off = "https://example.org/vulkan-tutorial"
-    http = github({"acme/vk-pbr": MIT, "other/renderer": MIT})
+    off = "https://example.org/a-tutorial"
+    http = github({"acme/starter": MIT, "other/project": MIT})
     with pytest.raises(coder.CoderError, match="not a GitHub repository"):
         coder.check_look(coder.parse_look(answer(chosen=off)), RULES, http=http)
 
 
 def test_build_still_checks_its_candidates_resolve_and_names_no_repo() -> None:
-    http = github({"acme/vk-pbr": MIT, "other/renderer": MIT})
+    http = github({"acme/starter": MIT, "other/project": MIT})
     checked = coder.check_look(coder.parse_look(answer(verdict="BUILD", chosen="")), RULES, http=http)
     assert checked["verdict"] == "BUILD" and "repo" not in checked
 
@@ -213,7 +213,7 @@ def omp_session(final: str) -> str:
         {"type": "message", "message": {"role": "assistant", "content": [
             {"type": "toolCall", "id": "c1", "name": "read", "arguments": {"path": "README.md"}}]}},
         {"type": "message", "message": {"role": "toolResult", "toolCallId": "c1", "toolName": "read",
-                                        "content": [{"type": "text", "text": "# pbr"}], "isError": False}},
+                                        "content": [{"type": "text", "text": "# wiki"}], "isError": False}},
         {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": final}]}},
     ]
     return "\n".join(json.dumps(r) for r in rows) + "\n"
@@ -258,14 +258,14 @@ def look_lane(tmp_path: Path, monkeypatch, *, looks: list, files: dict[str, str]
     if repos is None:
         (tmp_path / "gh").mkdir()
         url, _ = upstream(tmp_path / "gh")
-        repos = {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": {**MIT, "clone_url": url}}
+        repos = {"acme/starter": {**MIT, "clone_url": url}, "other/project": {**MIT, "clone_url": url}}
     monkeypatch.setattr(coder, "_http_get", github(repos, down=down))
-    root, _ = git_repo(tmp_path, files if files is not None else {"README.md": "# pbr\n"})
+    root, _ = git_repo(tmp_path, files if files is not None else {"README.md": "# wiki\n"})
     tiers = {**catalogue().tiers, "omp-x": coder.Tier("omp-x", "omp", "hai/any-local", "x")}
     lane = dataclasses.replace(catalogue(), tiers=tiers, planner=planner or catalogue().planner)
     lane = lane.pin(coder=coder_tier) if coder_tier else lane
     lane = dataclasses.replace(lane, look=rules) if rules else lane
-    result = coder.orchestrate("a Vulkan PBR renderer", cwd=root, session_dir=tmp_path / "s", catalogue=lane,
+    result = coder.orchestrate("a self-hosted wiki", cwd=root, session_dir=tmp_path / "s", catalogue=lane,
                                runner=runner, web=web)
     return result, omp_calls, root
 
@@ -299,42 +299,42 @@ def test_a_goal_in_an_empty_repository_looks_first_and_the_planner_hears_what_wa
     assert tools_of(look_argv) == "read,glob,grep,web_search"
     assert tools_of(plan_argv) == coder.OMP_READER_TOOLS
     prompt = look_argv[-1]
-    assert "Follow this skill, look-first" in prompt and "a Vulkan PBR renderer" in prompt
+    assert "Follow this skill, look-first" in prompt and "a self-hosted wiki" in prompt
     # It is told what code will check, so it does not learn the limits by failing them.
     assert "Apache-2.0" in prompt and "1000 MB" in prompt and "api.github.com/search/repositories" in prompt
     # GitHub's default search never reads a README, where a collection of samples names its parts.
     assert "in:name,description,topics,readme" in prompt
-    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/vk-pbr"
+    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/starter"
     assert [p.get("role") for p in result.planning][:1] == ["look"]
     planned = plan_argv[-1]
-    assert "acme/vk-pbr" in planned and "Vulkan setup, glTF loading" in planned and "IBL" in planned
+    assert "acme/starter" in planned and "the editor, the storage" in planned and "search" in planned
 
 
 def test_a_refused_answer_is_sent_back_once_with_its_reason(tmp_path: Path, monkeypatch) -> None:
     (tmp_path / "gh").mkdir()
     url, _ = upstream(tmp_path / "gh")
-    gpl = {"acme/vk-pbr": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}, "other/renderer": {**MIT, "clone_url": url}}
-    good = answer(chosen="https://github.com/other/renderer")
+    gpl = {"acme/starter": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}, "other/project": {**MIT, "clone_url": url}}
+    good = answer(chosen="https://github.com/other/project")
     result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(), good], repos=gpl)
     looks = [argv for role, argv in calls if role == "look"]
     assert len(looks) == 2
-    assert "Your previous answer was refused: acme/vk-pbr is licensed GPL-3.0" in looks[1][-1]
-    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "other/renderer"
+    assert "Your previous answer was refused: acme/starter is licensed GPL-3.0" in looks[1][-1]
+    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "other/project"
 
 
-KHRONOS_API = "https://api.github.com/repos/acme/vk-pbr"
+STARTER_API = "https://api.github.com/repos/acme/starter"
 QUICK = coder.LookRules(check_wait_s=0)
 
 
 def test_a_url_that_gives_no_answer_is_asked_again() -> None:
-    http = github({"acme/vk-pbr": MIT, "other/renderer": MIT}, down={KHRONOS_API: 2})
+    http = github({"acme/starter": MIT, "other/project": MIT}, down={STARTER_API: 2})
     checked = coder.check_look(coder.parse_look(answer()), QUICK, http=http)
-    assert checked["repo"]["full_name"] == "acme/vk-pbr"
-    assert http.asked.count(KHRONOS_API) == 3
+    assert checked["repo"]["full_name"] == "acme/starter"
+    assert http.asked.count(STARTER_API) == 3
 
 
 def test_a_url_that_never_answers_is_the_network_not_the_model() -> None:
-    http = github({"acme/vk-pbr": MIT, "other/renderer": MIT}, down={KHRONOS_API: 9})
+    http = github({"acme/starter": MIT, "other/project": MIT}, down={STARTER_API: 9})
     with pytest.raises(coder.LookUnreachable, match="could not be checked .nothing answered, 3 tries"):
         coder.check_look(coder.parse_look(answer()), QUICK, http=http)
 
@@ -343,7 +343,7 @@ def test_a_network_failure_plans_as_build_without_asking_the_model_again(tmp_pat
     # Lane run 8: the box's network dropped, the model was told its real repository "does not
     # resolve", and its second answer named repositories that do not exist.
     result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(), answer()], rules=QUICK,
-                                 down={KHRONOS_API: 9})
+                                 down={STARTER_API: 9})
     assert [role for role, _ in calls] == ["look", "plan"]
     assert result.look["verdict"] == "BUILD" and "could not be checked" in result.look["reason"]
     assert "Your previous answer was refused" not in calls[-1][1][-1]
@@ -378,7 +378,7 @@ def test_a_build_verdict_hands_the_candidates_to_the_planner_as_references(tmp_p
     assert result.look["verdict"] == "BUILD" and "reason" not in result.look
     assert result.look["review"] == "BUILD stood on GitHub's facts"
     planned = calls[-1][1][-1]
-    assert "as references" in planned and "https://github.com/other/renderer" in planned
+    assert "as references" in planned and "https://github.com/other/project" in planned
 
 
 def test_a_build_is_judged_again_on_githubs_facts_and_may_become_a_fork(tmp_path: Path, monkeypatch) -> None:
@@ -388,16 +388,16 @@ def test_a_build_is_judged_again_on_githubs_facts_and_may_become_a_fork(tmp_path
     assert [role for role, _ in calls] == ["look", "look", "plan"]
     review = calls[1][1][-1]
     assert "Code read these facts about your candidates from GitHub's API" in review
-    assert "https://github.com/acme/vk-pbr: licence MIT (allowed)" in review and "last pushed 2026-11-26" in review
-    assert "Only these may be USE or FORK:\n- https://github.com/acme/vk-pbr\n- https://github.com/other/renderer" in review
+    assert "https://github.com/acme/starter: licence MIT (allowed)" in review and "last pushed 2026-11-26" in review
+    assert "Only these may be USE or FORK:\n- https://github.com/acme/starter\n- https://github.com/other/project" in review
     assert result.look["verdict"] == "FORK" and "start" in result.look
     assert result.look["review"] == "BUILD became FORK on GitHub's facts"
     assert result.look["candidates"][0]["github"]["licence"] == "MIT"
 
 
 def test_a_build_with_nothing_it_may_fork_is_not_judged_again(tmp_path: Path, monkeypatch) -> None:
-    gpl = {"acme/vk-pbr": {"license": {"spdx_id": "GPL-3.0"}, "size": 10},
-           "other/renderer": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}}
+    gpl = {"acme/starter": {"license": {"spdx_id": "GPL-3.0"}, "size": 10},
+           "other/project": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}}
     result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen="")], repos=gpl)
     assert [role for role, _ in calls] == ["look", "plan"]
     assert result.look["verdict"] == "BUILD" and "review" not in result.look
@@ -431,11 +431,11 @@ def upstream(tmp_path: Path) -> tuple[str, str]:
     src.mkdir()
     coder.git(src, "init", "-q", "-b", "main")
     (src / "LICENSE").write_text("MIT License, Acme\n")
-    (src / "README.md").write_text("# vk-pbr\n")
+    (src / "README.md").write_text("# starter\n")
     (src / "src").mkdir()
     (src / "src" / "main.cpp").write_text("int main() { return 0; }\n")
     coder.commit(src, "one")
-    (src / "src" / "pbr.cpp").write_text("// brdf\n")
+    (src / "src" / "core.cpp").write_text("// core\n")
     head = coder.commit(src, "two")
     bare = tmp_path / "upstream.git"
     coder.git(tmp_path, "clone", "-q", "--bare", str(src), str(bare))
@@ -444,14 +444,14 @@ def upstream(tmp_path: Path) -> tuple[str, str]:
 
 def test_a_fork_starts_the_run_from_the_chosen_code_at_a_pinned_commit(tmp_path: Path, monkeypatch) -> None:
     url, head = upstream(tmp_path)
-    repos = {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT}
+    repos = {"acme/starter": {**MIT, "clone_url": url}, "other/project": MIT}
     result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()], repos=repos)
     log = coder.git(root, "log", "--format=%s", "--reverse").splitlines()
     start = f"start from {GOOD} at {head}"
     # The owner's start, then one commit of the chosen code, then the run's own work.
     assert log[:2] == ["start", start] and log[2].startswith("task 1")
     assert (root / "LICENSE").read_text() == "MIT License, Acme\n"
-    assert (root / "src" / "pbr.cpp").exists()
+    assert (root / "src" / "core.cpp").exists()
     # A shallow fetch: the chosen project's history never reaches the run's repository.
     first = coder.git(tmp_path / "upstream", "rev-list", "--max-parents=0", "HEAD").strip()
     with pytest.raises(coder.CoderError):
@@ -463,11 +463,11 @@ def test_a_fork_starts_the_run_from_the_chosen_code_at_a_pinned_commit(tmp_path:
     assert recorded["chosen"] == GOOD and recorded["commit"] == head and recorded["repo"]["licence"] == "MIT"
     planned = calls[-1][1][-1]
     assert f"starts from {GOOD} at commit {head}" in planned and "keep its LICENSE" in planned
-    assert "IBL" in planned
+    assert "search" in planned
 
 
 def test_a_fetch_that_fails_plans_as_build_with_the_reason(tmp_path: Path, monkeypatch) -> None:
-    repos = {"acme/vk-pbr": {**MIT, "clone_url": f"file://{tmp_path}/nowhere.git"}, "other/renderer": MIT}
+    repos = {"acme/starter": {**MIT, "clone_url": f"file://{tmp_path}/nowhere.git"}, "other/project": MIT}
     result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()], repos=repos)
     assert result.look["verdict"] == "BUILD" and "could not be fetched" in result.look["reason"]
     assert coder.git(root, "log", "--format=%s").splitlines()[-1] == "start"
@@ -477,7 +477,7 @@ def test_a_fetch_that_fails_plans_as_build_with_the_reason(tmp_path: Path, monke
 
 def test_a_start_that_fails_after_the_fetch_leaves_nothing_of_it(tmp_path: Path, monkeypatch) -> None:
     url, _ = upstream(tmp_path)
-    root, base = git_repo(tmp_path, {"README.md": "# pbr\n"})
+    root, base = git_repo(tmp_path, {"README.md": "# wiki\n"})
     real = coder.commit
 
     def refuse(repo, message):
@@ -487,15 +487,15 @@ def test_a_start_that_fails_after_the_fetch_leaves_nothing_of_it(tmp_path: Path,
 
     monkeypatch.setattr(coder, "commit", refuse)
     checked = coder.check_look(coder.parse_look(answer()), RULES, http=github(
-        {"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT}))
+        {"acme/starter": {**MIT, "clone_url": url}, "other/project": MIT}))
     look = coder.start_from(root, checked, base, timeout_s=60)
     assert look["verdict"] == "BUILD" and "disk full" in look["reason"]
     assert not (root / "src").exists() and not coder.git(root, "status", "--porcelain").strip()
 
 
 def upstream_with_a_submodule(tmp_path: Path) -> tuple[str, str]:
-    """An upstream whose `external/lib` is a submodule pinned below its library's tip, like
-    Vulkan-glTF-PBR's glm and gli: the upstream's file:// URL and the pinned commit."""
+    """An upstream whose `external/lib` is a submodule pinned below its library's tip, as
+    real projects pin theirs: the upstream's file:// URL and the pinned commit."""
     lib = tmp_path / "lib"
     lib.mkdir()
     coder.git(lib, "init", "-q", "-b", "main")
@@ -520,13 +520,13 @@ def upstream_with_a_submodule(tmp_path: Path) -> tuple[str, str]:
 
 
 def test_a_forks_submodules_arrive_at_the_commits_it_pins(tmp_path: Path, monkeypatch) -> None:
-    # Lane run 12 forked Vulkan-glTF-PBR with glm and gli as empty folders. Its agents cannot run
+    # Lane run 12 forked a project whose submodules landed as empty folders. Its agents cannot run
     # git (their sandbox holds no git directory), so the first one spent 80 calls guessing versions.
     (tmp_path / "gh").mkdir()
     url, pinned = upstream_with_a_submodule(tmp_path / "gh")
     monkeypatch.setattr(coder, "SUBMODULE_PROTOCOLS", ("https", "file"))
     result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()],
-                                    repos={"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT})
+                                    repos={"acme/starter": {**MIT, "clone_url": url}, "other/project": MIT})
     assert result.look["verdict"] == "FORK" and result.look["submodules"] == "fetched"
     assert (root / "external" / "lib" / "lib.h").read_text() == "// pinned\n"
     assert coder.git(root / "external" / "lib", "rev-parse", "HEAD").strip() == pinned
@@ -539,7 +539,7 @@ def test_a_submodule_off_https_is_never_fetched(tmp_path: Path, monkeypatch) -> 
     (tmp_path / "gh").mkdir()
     url, pinned = upstream_with_a_submodule(tmp_path / "gh")
     result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()],
-                                    repos={"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT})
+                                    repos={"acme/starter": {**MIT, "clone_url": url}, "other/project": MIT})
     assert result.look["verdict"] == "FORK" and result.look["submodules"].startswith("could not be fetched")
     assert not any((root / "external" / "lib").iterdir())
     planned = calls[-1][1][-1]
@@ -548,7 +548,7 @@ def test_a_submodule_off_https_is_never_fetched(tmp_path: Path, monkeypatch) -> 
 
 def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
-    # losing the PBR renderer it had found. A look only reads; its step budget bounds a stuck one.
+    # losing the project it had found. A look only reads; its step budget bounds a stuck one.
     seen: list = []
     real = coder.RunMonitor
     monkeypatch.setattr(coder, "RunMonitor", lambda limits: seen.append(limits) or real(limits))
@@ -567,8 +567,8 @@ def test_a_look_stopped_at_its_budget_answers_from_what_it_read(tmp_path: Path, 
     assert [role for role, _ in calls] == ["look", "plan"]
     model, prompt = asked[0]
     assert model == "any-local"
-    assert 'read {"path": "README.md"}:\n# pbr' in prompt and "You can read nothing more" in prompt
-    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/vk-pbr"
+    assert 'read {"path": "README.md"}:\n# wiki' in prompt and "You can read nothing more" in prompt
+    assert result.look["verdict"] == "FORK" and result.look["repo"]["full_name"] == "acme/starter"
     assert [p.get("role") for p in result.planning][:2] == ["look", "look-from-notes"]
 
 

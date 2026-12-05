@@ -7,7 +7,7 @@ description: Before a program is built from nothing, find whether an open-source
 
 Search before a line is written. A project that already does the job, under a licence that lets it be reused, saves the whole run; a gap that is real is worth building.
 
-- Search GitHub for the idea in its own domain words, one idea per search: the program's kind ("vulkan pbr renderer"), then its key parts ("gltf viewer vulkan", "image based lighting"). A search ANDs its words, so a whole sentence finds nothing.
+- Search GitHub for the idea in its own domain words, one idea per search: the program's kind ("self-hosted wiki"), then its key parts ("markdown editor", "full-text search"). A search ANDs its words, so a whole sentence finds nothing.
 - Search the web for the obvious name and the obvious phrasing of the goal: tutorials and samples often live in one well-known repository.
 - Open the most promising results: the description, the README, the licence, when it was last pushed, how many stars. A popular, recently pushed, permissively licensed project beats a closer match nobody maintains.
 

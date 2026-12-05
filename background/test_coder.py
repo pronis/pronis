@@ -905,7 +905,7 @@ def test_a_tiers_own_time_limit_replaces_the_runs(tmp_path: Path, monkeypatch) -
 def test_a_tiers_own_step_budget_replaces_the_monitors(tmp_path: Path, monkeypatch) -> None:
     """The Tiiny's Qwen makes about one tool call a minute: at the monitor's 150 calls, an agent
     still building its program would be stopped and reset 2.5 hours into its 4-hour backstop
-    (the fifth PBR lane run, 2026-12-03)."""
+    (the fifth lane run, 2026-12-03)."""
     path = tmp_path / "tiers.toml"
     path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/m"\nuse_for = "x"\nstep_budget = 400\n'
                     '[tiers.r]\nrunner = "omp"\nmodel = "hai/m"\nuse_for = "x"\n')
@@ -1324,7 +1324,7 @@ def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> Non
 
 
 def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: Path) -> None:
-    # The sixth PBR lane run lost four hours of a building program to the reset (2026-12-03).
+    # The sixth lane run lost four hours of a building program to the reset (2026-12-03).
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write part1.txt and ok.txt"}]}
     seen: list[bool] = []
@@ -1352,7 +1352,7 @@ def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: 
 def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_not_redone(tmp_path: Path) -> None:
     # Lane run 13 (2026-12-05): the Tiiny's first attempt built and ran, and was rejected for a timer
     # that wraps each second; the reset threw 74 minutes away and the retry, writing everything
-    # again, made new mistakes in the shader.
+    # again, made new mistakes.
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
     seen: list[str] = []
@@ -1431,22 +1431,23 @@ def test_an_undone_attempt_is_kept_as_a_commit_off_the_branch(tmp_path: Path) ->
 
 
 def test_an_environment_an_agent_installed_stays_out_of_every_commit_and_outlives_an_undo(tmp_path: Path) -> None:
-    # Lane run 13 (2026-12-05) installed 2.8 GB of conda-forge packages into /repo/tools: the
-    # judge's diff, the rejected attempt's commit and the branch would each have carried it.
+    # Lane run 13 (2026-12-05) installed 2.8 GB of packages into /repo/tools: the judge's diff,
+    # the rejected attempt's commit and the branch would each have carried it. A conda prefix
+    # and a Python venv, each known by the file its installer leaves.
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write a.txt"}]}
-    envs = ("tools", "build/env")
+    envs = {"tools": "conda-meta/history", "build/env": "pyvenv.cfg"}
     found: list[bool] = []
 
     def act(model, prompt, cwd):
         if "the clean-up" in prompt:
             return "nothing to tidy"
-        found.append(all((cwd / env / "bin" / "glslc").exists() for env in envs))
-        for env in envs:
-            (cwd / env / "conda-meta").mkdir(parents=True, exist_ok=True)
-            (cwd / env / "conda-meta" / "history").write_text("==> 2026-12-05 <==\n")
+        found.append(all((cwd / env / "bin" / "tool").exists() for env in envs))
+        for env, marker in envs.items():
+            (cwd / env / marker).parent.mkdir(parents=True, exist_ok=True)
+            (cwd / env / marker).write_text("made by the installer\n")
             (cwd / env / "bin").mkdir(exist_ok=True)
-            (cwd / env / "bin" / "glslc").write_text("compiler\n")
+            (cwd / env / "bin" / "tool").write_text("compiler\n")
         (cwd / "a.txt").write_text(model)
         return "wrote a.txt"
 
@@ -1461,11 +1462,11 @@ def test_an_environment_an_agent_installed_stays_out_of_every_commit_and_outlive
     task = result.tasks[0]
     assert task.status == "done" and len(task.attempts) == 2, result.as_dict()
     assert found == [False, True], "the undo deleted the environment the first attempt installed"
-    assert len(diffs) == 2 and all("a.txt" in d and "conda-meta" not in d for d in diffs)
+    assert len(diffs) == 2 and all("a.txt" in d and "bin/tool" not in d for d in diffs)
     for commit in (task.attempts[0].kept, task.commit, "HEAD"):
         assert commit
         assert coder.git(root, "ls-tree", "-r", "--name-only", commit).split() == ["README", "a.txt"], commit
-    assert all((root / env / "bin" / "glslc").exists() for env in envs)
+    assert all((root / env / "bin" / "tool").exists() for env in envs)
 
 
 def ledger() -> list[dict]:
@@ -1539,7 +1540,7 @@ def test_a_spent_subscription_stops_the_run_instead_of_climbing_the_ladder(tmp_p
 
 def judge_on_spent_subscription(spent: int, resets_in_s: int):
     """A claude whose judge meets the subscription's 5-hour limit `spent` times (the
-    fifteenth PBR lane run's words and rate_limit_event, 2026-12-05), then keeps the task."""
+    fifteenth lane run's words and rate_limit_event, 2026-12-05), then keeps the task."""
     plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "write a.txt"}]}
     seen = {"judged": 0, "acted": 0}
 
@@ -2491,12 +2492,14 @@ def test_the_planner_is_told_its_own_limits(tmp_path: Path, monkeypatch) -> None
 def test_the_planner_is_told_where_its_agents_run_and_how_long_a_task_gets(tmp_path: Path, monkeypatch) -> None:
     # Opus planned "install with sudo apt; if you lack sudo, stop and report blocked" for a local agent
     # with no sudo but micromamba on its PATH, and a first task the Tiiny's Qwen could not write in
-    # its 30 minutes (PBR goal run, 2026-12-03).
+    # its 30 minutes (lane run, 2026-12-03).
     web = coder.planner_context(None, 600, web=True)
     assert "sudo" in web and "micromamba create -y -p" in web and "conda-forge" in web
     assert "No agent has a display" in web
-    # The fourth PBR lane agent spent its second hour on a bare segfault the validation layer names.
-    assert "vulkan-validation-layers" in web and "VK_LAYER_PATH=<folder>/share/vulkan/explicit_layer.d" in web
+    # A lane agent spent its second hour on a bare segfault its library's validation layer names.
+    # The advice is about any library, never one domain's: the prompt goes to every run.
+    assert "validation layer or a sanitizer" in web
+    assert not re.search(r"vulkan|glslc|shaderc|VK_", web, re.IGNORECASE)
     offline = coder.planner_context(None, 600)
     assert "sudo" in offline and "micromamba" not in offline and "cannot download" in offline
     # Lane run 12's planner told a Tiiny agent to run `git submodule update`; its sandbox holds no git

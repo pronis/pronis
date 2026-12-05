@@ -1011,9 +1011,9 @@ class LookRules:
 
     #: SPDX ids a picked project may carry: permissive, so the run's code can go anywhere.
     licences: tuple[str, ...] = ("MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", "Unlicense")
-    #: The largest repository, by GitHub's `size`, the run fetches; a renderer with its assets
+    #: The largest repository, by GitHub's `size`, the run fetches; a project with its assets
     #: can run to gigabytes the box's disk pays for. It counts the history the shallow fetch
-    #: skips, so it over-counts: 100 refused SaschaWillems/Vulkan (223 MB), the closest PBR start.
+    #: skips, so it over-counts: a limit of 100 refused the best start of a lane run (223 MB).
     max_size_mb: int = 1000
     #: How many answers the look may give: a refused one goes back with its reason until then.
     tries: int = 2
@@ -1977,12 +1977,19 @@ def git(repo: Path, *args: str, timeout: float | None = None, env: dict[str, str
     return proc.stdout
 
 
+#: The file each installer leaves at the root of an environment it made: a conda or micromamba
+#: prefix, a Python venv. An agent installs what it is missing into the repository it works in.
+ENVIRONMENT_MARKERS = ("conda-meta/history", "pyvenv.cfg")
+
+
 def keep_out_environments(repo: Path) -> None:
-    """List each conda environment an agent made in `repo` (a folder holding `conda-meta/history`,
-    as `micromamba create -p` leaves) in its `info/exclude`: no commit or judged diff carries it,
-    and an undo's `git clean` keeps it for the next attempt. One install ran to 2.8 GB (lane run 13)."""
-    made = git(repo, "ls-files", "-o", "--exclude-standard", "--", ":(glob)**/conda-meta/history").splitlines()
-    envs = [f"/{path.removesuffix('conda-meta/history')}" for path in made if path != "conda-meta/history"]
+    """List each package environment an agent made in `repo` (a folder holding one of
+    `ENVIRONMENT_MARKERS`) in its `info/exclude`: no commit or judged diff carries it, and an
+    undo's `git clean` keeps it for the next attempt. One install ran to 2.8 GB (lane run 13)."""
+    made = git(repo, "ls-files", "-o", "--exclude-standard", "--",
+               *(f":(glob)**/{marker}" for marker in ENVIRONMENT_MARKERS)).splitlines()
+    envs = [f"/{path.removesuffix(marker)}" for path in made for marker in ENVIRONMENT_MARKERS
+            if path.endswith(f"/{marker}")]
     if not envs:
         return
     exclude = repo / git(repo, "rev-parse", "--git-path", "info/exclude").strip()
@@ -2527,15 +2534,14 @@ def agents_environment(web: bool) -> str:
         said += (" This run has the internet: the local-model agents install tools and libraries from"
                  " conda-forge with the `micromamba` command on their PATH"
                  " (`micromamba create -y -p <folder> -c conda-forge <packages>`, programs then in"
-                 " `<folder>/bin`; `shaderc` gives glslc, `glslang` glslangValidator, and"
-                 " `vulkan-validation-layers` the Vulkan validation layer, which names the wrong call where a"
-                 " Vulkan program only segfaults: run it with `VK_LAYER_PATH=<folder>/share/vulkan/explicit_layer.d"
-                 " LD_LIBRARY_PATH=<folder>/lib VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`), and Python"
-                 " packages with pip or uv. A project that needs such a folder to build says so in its README.")
+                 " `<folder>/bin`), and Python"
+                 " packages with pip or uv. A project that needs such a folder to build says so in its README."
+                 " Where a program only crashes, its library's validation layer or a sanitizer, installed"
+                 " the same way, names the wrong call.")
     else:
         said += " This run has no internet: the agents cannot download or install anything."
     return said + (" No agent has a display or a GPU: a graphical program is checked through a mode that"
-                   " renders to an image file, on the box's CPU Vulkan or OpenGL driver if it has one.")
+                   " renders to an image file, on a CPU driver if the box has one.")
 
 
 #: The look step's skill: batman-new's step 1, kept in this repository so every box has it.
@@ -3694,7 +3700,7 @@ def _run_task(
             return
         if n < len(climb) and _ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s):
             # The owner, 2026-12-03: a limit is a checkpoint, and the retry keeps going from the
-            # work; the sixth PBR lane run lost four hours of a building program to the reset.
+            # work; the sixth lane run lost four hours of a building program to the reset.
             retry = ("\nAn earlier attempt at this task was stopped by its limit, not judged wrong;"
                      f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}\n")
             continue

@@ -4,7 +4,7 @@
 
 ## Why
 
-A goal run on an empty repository starts from nothing every time. In the PBR greenfield (a C++ and Vulkan renderer, `docs/research/2026-12-02-pbr-greenfield-harnesses.md`), none of the seven lane runs produced a PBR image; each began from an empty folder, and its first task was writing the Vulkan setup that permissively licensed projects already contain (a thousand lines before the first build, by the research page's count). A person starting the same project would search first, as the owner's `batman-new` skill makes Claude do: does it exist, can it be used or forked, or is building justified.
+A goal run on an empty repository starts from nothing every time. In the lane's greenfield test (`docs/research/2026-12-02-pbr-greenfield-harnesses.md`), none of the first seven runs produced a working program; each began from an empty folder, and its first task was writing the setup code that permissively licensed projects already contain (a thousand lines before the first build, by the research page's count). A person starting the same project would search first, as the owner's `batman-new` skill makes Claude do: does it exist, can it be used or forked, or is building justified.
 
 The owner's direction (2026-12-04): the local model does that search itself, as part of the lane, and no cloud reasoning comes in until every lane option has been tried. A proposal where the planner names a project to fork was rejected for that reason: the local model searches, code checks what it found.
 
@@ -44,5 +44,5 @@ Each chunk is verified before the next starts. Tests are written first and seen 
 
 ## Afterwards (not in this pull request)
 
-- Rerun the PBR goal from this branch as lane 8 (`pbr-coder8`, `--web`, the launch of lane 7), only once the Tiiny is free under the model-box rule, and grade it like lane 7 in the research page.
+- Rerun the greenfield test goal from this branch as lane 8 (`pbr-coder8`, `--web`, the launch of lane 7), only once the Tiiny is free under the model-box rule, and grade it like lane 7 in the research page.
 - The other steps of the approved direction, each its own pull request: a skill drafted for the hard part (`needs_skill`), the planner's test as the task's check, and continuing after a judged rejection on a goal from nothing (that one changes D.182 and needs the owner's answer first).

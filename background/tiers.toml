@@ -148,7 +148,7 @@ edit = "replace"
 # running and its work dropped (2026-12-03); the run monitor's step budget stops a stuck agent.
 max_time_s = 14400
 # At about one tool call a minute, the monitor's 150 would stop an agent 2.5 hours into those
-# 4: the fifth PBR lane run's first agent was at 121 calls after 140 minutes, still building
+# 4: the fifth lane run's first agent was at 121 calls after 140 minutes, still building
 # (2026-12-03). The repeated-call and failure counts still stop a stuck one.
 step_budget = 400
 
@@ -182,7 +182,7 @@ step_budget = 400
 bench_only = true
 helper = "hai/deepseek/deepseek-v4.1-flash"
 
-# any-local's reply cap too (hai-surface/omp-hai-models.yml): at omp's 4096 the thirteenth PBR
+# any-local's reply cap too (hai-surface/omp-hai-models.yml): at omp's 4096 the thirteenth
 # lane run lost four whole-file writes (2026-12-05).
 [tiers.tiiny-helped.omp_model]
 maxTokens = 16384
