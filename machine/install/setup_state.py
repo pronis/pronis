@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import companions  # noqa: E402
 import engine_config  # noqa: E402
+import migrate_pronis  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
 
@@ -121,9 +122,10 @@ def _github(root: Path) -> dict:
     checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink())] if due else []
     on_forgejo = [p.name for p in checkouts
                   if '[remote "forgejo"]' in _read(p / ".git" / "config")]
-    # The same run gives each folder its GitHub name (D.180): named here first, since nothing renames a folder unseen.
+    # The same run gives each folder its GitHub name (D.180) and the box's own folders their pronis name (migrate_pronis): named here first, since nothing renames a folder unseen.
     old_names = rename_folders.pending(root) if due else []
-    missing = sorted({*on_forgejo, *old_names})
+    folders = migrate_pronis.pending(Path.home())
+    missing = sorted({*on_forgejo, *old_names, *folders})
     if on_forgejo:
         detail = (f"{len(on_forgejo)} checkouts still point at Forgejo, which has stopped, so they get no updates; Run setup backs them up, "
                   "moves them and gives each folder its GitHub name, the old name kept as a link")
@@ -131,6 +133,9 @@ def _github(root: Path) -> dict:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
                   f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
                   "the old name kept as a link")
+    elif folders:
+        detail = (f"{len(folders)} of this box's own folders ({', '.join(folders)}) still have the old hai name; "
+                  "Run setup renames each to pronis, stopping and starting the services that use them, the old name kept as a link")
     else:
         detail = "every checkout syncs with GitHub under its GitHub name"
     return _step("github", "move to GitHub", missing, detail, fix="machine/install/install.sh")
