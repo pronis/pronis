@@ -1349,6 +1349,57 @@ def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: 
     assert "its work is still in the repository" in retry and "undone" not in retry
 
 
+def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_not_redone(tmp_path: Path) -> None:
+    # Lane run 13 (2026-12-05): the Tiiny's first attempt built and ran, and was rejected for a timer
+    # that wraps each second; the reset threw 74 minutes away and the retry, writing everything
+    # again, made new mistakes in the shader.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append(app.read_text() if app.exists() else "")
+        app.write_text("app with the timer fixed\n" if seen[-1] else "app with a wrapping timer\n")
+        return "wrote app.txt"
+
+    judged: list[str] = []
+
+    def judge(prompt, cwd):
+        judged.append(prompt)
+        return ("VERDICT: fail\nWHY: the timer wraps." if "wrapping timer" in (cwd / "app.txt").read_text()
+                else "VERDICT: pass\nWHY: ok.")
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    task = result.tasks[0]
+    assert [a.tier for a in task.attempts] == ["haiku", "haiku"] and task.status == "done", result.as_dict()
+    assert seen == ["", "app with a wrapping timer\n"], "the same-tier retry did not find the judged work"
+    assert task.attempts[0].kept, "the rejected attempt was not kept for grading"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p][-1]
+    assert "the timer wraps" in retry and "still in the repository" in retry and "undone" not in retry
+
+
+def test_a_judged_attempt_whose_check_failed_is_still_undone(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        seen.append((cwd / "app.txt").exists())
+        (cwd / "app.txt").write_text(model)
+        return "wrote app.txt"
+
+    runner = fake_claude(plan, act=act)
+    check = [sys.executable, "-c", "import pathlib, sys; sys.exit(len(sys.argv) and 1)"]
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                      runner=runner, check=check)
+    assert seen[:2] == [False, False], "a retry started from work whose check failed"
+
+
 def test_the_lane_tier_with_any_locals_limits_has_its_reply_cap() -> None:
     # Lane run 13 (2026-12-05) on tiiny-helped, whose limits are any-local's (D.182), lost whole-file
     # writes cut at omp's 4096 tokens: any-local's cap had gone to 16384 and this tier's had not.

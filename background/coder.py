@@ -3647,6 +3647,13 @@ def _run_task(
             retry = ("\nAn earlier attempt at this task was stopped by its limit, not judged wrong;"
                      f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}\n")
             continue
+        if n < len(climb) and climb[n] == tier_name and step.ok and not step.trigger and checked.ok:
+            # Judged wrong after its check passed: the same model fixes what the judge names rather
+            # than writing it all again (lane run 13 rewrote a built program and made new mistakes).
+            retry = ("\nAn earlier attempt at this task passed the repository check but was judged wrong;"
+                     " its work is still in the repository. Read it, fix what the judge names and keep"
+                     f" what is right. The judge said: {why}\n")
+            continue
         _undo(cwd, head)
         retry = f"\nAn earlier attempt at this task was rejected and undone, because: {why}\n"
     task.status = "failed"
