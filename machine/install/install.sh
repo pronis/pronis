@@ -51,7 +51,6 @@ if [ "$MOVE_DRY" = 0 ] && [ -z "${HAI_MOVED:-}" ] && [ -x "$MOVE_PY" ] && on_for
       git -C "$d" remote 2>/dev/null | grep -qx forgejo || continue
       [ "$(python3 "$ROOT/machine/install/companions.py" is-private "$n")" = 1 ] || continue
       r="$(python3 "$ROOT/machine/install/companions.py" repo-name "$n" https://github.com/pronis)"
-      [ -n "$r" ] || continue  # not on GitHub before the cutover, and then nothing moves
       url="https://github.com/pronis/$r.git"
       GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git ls-remote "$url" HEAD >/dev/null 2>&1 || echo "$n"
     done
@@ -93,12 +92,10 @@ NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for ever
 # The server the checkout itself came from, so a box built from one server takes the rest from it too.
 GIT_BASE="${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}"
 GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
-# The repository `$1` is called on $GIT_BASE ("" when that server does not carry it): companions.py repo_name.
+# The repository `$1` is called on $GIT_BASE: companions.py repo_name.
 repo_name() { python3 "$ROOT/machine/install/companions.py" repo-name "$1" "$GIT_BASE"; }
 repo_branch() { python3 "$ROOT/machine/install/companions.py" repo-branch "$1" "$GIT_BASE"; }
-# The remote a fresh clone gets: `forgejo` until machine/sync/remotes.toml says cutover, then `origin` (GitHub).
-SYNC_REMOTE="$(python3 "$ROOT/machine/install/companions.py" remote-name)"
-CUTOVER="$(python3 "$ROOT/machine/install/companions.py" cutover)"
+SYNC_REMOTE=origin
 # Repositories step 2 did not get (not on the server, or private and refused for want of a login): later steps skip them.
 ABSENT=""
 PYTHON_PIN="${HAI_PYTHON:-3.12}"
@@ -342,14 +339,9 @@ if [ "$DRY" != 1 ] && [ -d "$REPOS/.git" ]; then
   flock -n 9 || { note "git sync is mid-pass — waiting for it (up to 5 minutes)"; flock -w 300 9; } \
     || fail "git sync still holds $REPOS/.git/hai-git-sync.lock after 5 minutes"
 fi
-# Until the cutover the remote is named `forgejo`, not `origin`: machine/sync/git_sync.py syncs a
-# repository only when it has a remote by that name, and skips anything else — so a box cloned as
-# `origin` looks healthy in the timer's log while never fetching or pushing anything. After the
-# cutover `origin` is the GitHub remote and nothing is renamed.
 for entry in $REPO_LIST; do
   name="${entry%%:*}"; branch="$(repo_branch "${entry#*:}")"; dir="$REPOS/$name"; remote_name="$(repo_name "$name")"
   if [ ! -d "$dir/.git" ]; then
-    if [ -z "$remote_name" ]; then note "$name is not published at $GIT_BASE — skipped"; ABSENT="$ABSENT $name"; continue; fi
     if [ "$(python3 "$ROOT/machine/install/companions.py" is-private "$name")" = 1 ]; then
       # A private repository needs a GitHub login: refused, the box goes on without it.
       run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE --branch $branch $GIT_BASE/$remote_name.git $dir || { echo '   $name is private and git has no GitHub login:'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; }"
@@ -359,25 +351,13 @@ for entry in $REPO_LIST; do
     fi
     continue
   fi
-  # A checkout cloned before 2026-09-18 calls that same remote `origin`. Rename
-  # it, but only when it points at $GIT_BASE — a checkout whose origin is GitHub
-  # is somebody else's remote and git_sync is right to leave it alone.
-  if [ "$CUTOVER" != 1 ] && ! git -C "$dir" remote get-url forgejo >/dev/null 2>&1 \
-     && [ "$(git -C "$dir" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$remote_name.git" ]; then
-    run "git -C $dir remote rename origin forgejo"
-  fi
-  if git -C "$dir" remote get-url forgejo >/dev/null 2>&1; then
-    remote=forgejo
-  else
-    remote=origin
-  fi
+  remote=origin
   if ! git -C "$dir" remote get-url "$remote" >/dev/null 2>&1; then
     # The checkouts on the owner's boxes are carried by Syncthing and have no
     # remote to fetch from — their content is already whatever the other box has.
     note "$name has no remote (Syncthing checkout) — left as is"
   else
-    # Only a remote of ours is probed for push access: forgejo, or origin once the box lives on GitHub.
-    if [ "$remote" = forgejo ] || [ "$CUTOVER" = 1 ]; then PUSH_PROBE="${PUSH_PROBE:-$dir}"; PROBE_REMOTE="${PROBE_REMOTE:-$remote}"; fi
+    PUSH_PROBE="${PUSH_PROBE:-$dir}"; PROBE_REMOTE="${PROBE_REMOTE:-$remote}"
     run "git -C $dir fetch --quiet $remote $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
   fi
 done
@@ -408,22 +388,12 @@ run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
 
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 
-# The composition root is cloned by hand before this script exists on the box
-# (docs/tutorials/first-box.md), so it is the one checkout the loop never sees —
-# and the one whose commits matter most. Same rename, same rule.
-if [ "$CUTOVER" != 1 ] && ! git -C "$ROOT" remote get-url forgejo >/dev/null 2>&1 \
-   && [ "$(git -C "$ROOT" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$(repo_name hai-os).git" ]; then
-  run "git -C $ROOT remote rename origin forgejo"
-fi
-
 # The shared memoryfield (D.52): learned pages every instance on this git server
 # reads and writes. Not in REPO_LIST — it has no code to `uv sync`, and it is private,
-# so a base without it, or a clone refused for want of a login, is a note, not a failure;
+# so a clone refused for want of a login is a note, not a failure;
 # pages stay local until it is cloned.
-if [ ! -d "$REPOS/hai-memoryfield/.git" ] && [ -z "$(repo_name hai-memoryfield)" ]; then
-  note "no hai-memoryfield at $GIT_BASE — learned pages stay on this box"
-elif [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
-  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(repo_name hai-memoryfield).git $REPOS/hai-memoryfield 2>/dev/null || { echo '   no hai-memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; [ $CUTOVER = 1 ] && python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
+if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
+  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(repo_name hai-memoryfield).git $REPOS/hai-memoryfield 2>/dev/null || { echo '   no hai-memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
 fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
@@ -458,11 +428,10 @@ done
 
 if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
   probe_out="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git -C "$PUSH_PROBE" push --dry-run "$PROBE_REMOTE" HEAD 2>&1)" && probe=0 || probe=$?
-  # Only an http(s) remote has a web page to mint a token on; the userinfo (a stored token) never reaches the screen.
-  remote="$(git -C "$PUSH_PROBE" config --get "remote.$PROBE_REMOTE.url")"
+  # Only GitHub has a token page to name.
+  remote="$(git -C "$PUSH_PROBE" config --get "remote.$PROBE_REMOTE.url" | sed 's|//[^/@]*@|//|')"  # a token stored in the URL is never printed
   case "$remote" in
     https://github.com/*) dashboard="https://github.com/settings/personal-access-tokens" ;;
-    http://*|https://*) dashboard="$(echo "$remote" | sed 's|//[^/@]*@|//|; s|/[^/]*/[^/]*$||')/user/settings/applications" ;;
     *) dashboard="" ;;
   esac
   if [ "$probe" = 0 ]; then

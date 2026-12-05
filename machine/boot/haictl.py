@@ -171,7 +171,7 @@ def degraded(rows: list[dict]) -> bool:
 
 
 def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
-    """No remote this box syncs (`forgejo`, or `origin` after the move to GitHub) means this composition
+    """No remote this box syncs (`origin`) means this composition
     root has nothing to sync against: git_sync.py would report "no sync remote, skipped" for every
     repository, quietly (machine/sync/README.md). The remote is picked by git_sync's own `pick_remote`.
     A read-only query, so it runs the same under --dry-run as install.sh's own remote checks do."""
@@ -181,7 +181,7 @@ def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
         text=True,
         check=False,
     )
-    return result.returncode == 0 and git_sync.pick_remote(result.stdout.split(), root) is not None
+    return result.returncode == 0 and git_sync.pick_remote(result.stdout.split()) is not None
 
 
 def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]]:

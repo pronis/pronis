@@ -14,17 +14,13 @@ SCRIPT = Path(companions.__file__)
 
 
 @pytest.fixture(autouse=True)
-def home(tmp_path, monkeypatch, tmp_path_factory):
+def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("HAI_COMPANIONS_CATALOGUE", raising=False)
     # The box's own desktop entries and icons stay out: an installed Thunderbird would give its row an icon.
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system-share"))
     monkeypatch.setattr(companions, "SYSTEM_EXPORTS", [])
-    # A test reads the move to GitHub as not yet made unless it says otherwise, never the checkout's own flag.
-    flag = tmp_path_factory.mktemp("cutover") / "remotes.toml"  # outside HOME, which some tests list
-    flag.write_text("cutover = false\n")
-    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
     return tmp_path
 
 
@@ -234,7 +230,7 @@ def test_openjarvis_rows_exclude_each_other(home):
     assert (home / ".config/hai/companions").read_text() == "openjarvis-upstream\n"
 
 
-def test_git_base_comes_from_hai_git_base_else_the_forgejo_remote(monkeypatch):
+def test_git_base_comes_from_hai_git_base_else_the_origin_remote(monkeypatch):
     monkeypatch.setenv("HAI_GIT_BASE", "https://forge.example/hai/")
     assert companions.git_base() == "https://forge.example/hai"
     monkeypatch.delenv("HAI_GIT_BASE")
@@ -246,33 +242,23 @@ def test_git_base_comes_from_hai_git_base_else_the_forgejo_remote(monkeypatch):
     assert companions.git_base() == "https://github.com/x"
 
 
-def test_the_public_organisation_names_repos_without_the_prefix_and_lacks_the_private_ones():
+def test_the_public_organisation_names_repos_without_the_prefix():
     pub = "https://github.com/pronis/"
     assert companions.repo_name("hai-os", pub) == "pronis"
     assert companions.repo_name("EvolveJarvis", pub) == "engine"
     assert companions.repo_name("hai-context", pub) == "context"
-    assert companions.repo_name("hai-texting", pub) == ""
-    assert companions.repo_name("hai-memoryfield", pub) == ""
+    assert companions.repo_name("hai-texting", pub) == "texting"
+    assert companions.repo_name("hai-memoryfield", pub) == "memoryfield"
     # The renamed directory names resolve to the same repositories.
     assert companions.repo_name("pronis", pub) == "pronis"
     assert companions.repo_name("engine", pub) == "engine"
     assert companions.repo_name("context", pub) == "context"
-    assert companions.repo_name("texting", pub) == ""
-    assert companions.repo_name("memoryfield", pub) == ""
+    assert companions.repo_name("texting", pub) == "texting"
+    assert companions.repo_name("memoryfield", pub) == "memoryfield"
     assert companions.repo_name("hai-texting", "https://forge.example/hai") == "hai-texting"
     # Every public copy has `main`, the engine's `evolve` included.
     assert companions.repo_branch("evolve", pub) == "main"
     assert companions.repo_branch("evolve", "https://forge.example/hai") == "evolve"
-
-
-def test_git_base_falls_back_to_the_origin_of_a_fresh_clone(monkeypatch):
-    monkeypatch.delenv("HAI_GIT_BASE", raising=False)
-    def run(argv, **k):
-        if argv[-1] == "forgejo":
-            raise subprocess.CalledProcessError(2, argv)
-        return subprocess.CompletedProcess(argv, 0, stdout="https://github.com/pronis/pronis.git\n")
-    monkeypatch.setattr(companions.subprocess, "run", run)
-    assert companions.git_base() == "https://github.com/pronis"
 
 
 AI_ROWS = {"claude", "omp", "openjarvis", "openjarvis-upstream", "anneal", "gliner-pii-large", "gliner-pii-base", "gliner-pii"}
@@ -350,21 +336,7 @@ def test_an_installed_thunderbird_lends_the_card_its_own_icon(home, monkeypatch)
     assert companions.app_icon(tb) == gui
 
 
-def _cutover(monkeypatch, tmp_path, on=True):
-    flag = tmp_path / "remotes.toml"
-    flag.write_text(f"cutover = {str(on).lower()}\n")
-    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
-
-
-def test_before_the_cutover_a_fresh_clone_is_named_forgejo_and_private_repos_are_absent(monkeypatch, tmp_path):
-    _cutover(monkeypatch, tmp_path, on=False)
-    assert companions.remote_name() == "forgejo"
-    assert companions.repo_name("hai-texting", companions.PUBLIC_BASE) == ""
-
-
-def test_after_the_cutover_a_fresh_clone_is_named_origin_and_private_repos_have_their_public_names(monkeypatch, tmp_path):
-    _cutover(monkeypatch, tmp_path)
-    assert companions.remote_name() == "origin"
+def test_private_repos_have_their_public_names_on_github():
     for private in sorted(companions.UNPUBLISHED):
         assert companions.is_private(private)
         assert companions.repo_name(private, companions.PUBLIC_BASE) == companions.public_name(private)

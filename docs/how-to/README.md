@@ -22,7 +22,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 
 ## Share it
 
-- [**Share Pronis over Tailscale**](share-hai-os-over-tailscale.md) — the repositories on a self-hosted Forgejo reachable only inside the tailnet: the access policy that keeps invited users out of everything but the git server, the hardened `app.ini`, and what Syncthing still carries afterwards.
+- [**Share Pronis over Tailscale**](share-hai-os-over-tailscale.md) — the access policy that lets guests and members reach the model-sharing door and nothing else, how to add or remove a guest, and how to check nothing is published to the internet.
 - [**Pool several laptops into one model**](pool-laptops.md) — when splitting a model across laptops pays (one too big for any of them) and when a mixture-of-experts model from RAM is the better answer, keeping the unauthenticated worker reachable only from your own devices, and the two drop-ins that switch it on and off.
 
 ## Build on it

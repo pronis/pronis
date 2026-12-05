@@ -8,14 +8,14 @@ replaces it. Syncthing keeps the per-box state that has no history.
 
 What it will do, per repository, on the branch that is already checked out:
 
-* fetch from the box's remote (`forgejo`, or `origin` once the box has moved to GitHub, see `remote_of`);
+* fetch from the box's remote (`origin`, see `remote_of`);
 * fast-forward the branch to the remote, unless an operation is in progress
   or an incoming commit touches a file with an uncommitted edit here;
 * when both sides committed, merge the remote in and push, but only when
   `git merge-tree` shows the merge applies cleanly;
 * push commits that exist here and not there, never forced — unless the checkout
   says `git config hai.push false`, for a repository this box may read but not
-  write (a Forgejo branch its account is not allowed to push): it is then still
+  write (a branch its account is not allowed to push): it is then still
   fetched and merged, and its own commits stay here without a notice;
 * restart each running systemd unit whose code changed after it started
   (`restart_stale`, see machine/sync/README.md), even when the server is asleep.
@@ -75,38 +75,23 @@ import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, onc
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.name import NAME  # noqa: E402
 
-#: The remote every checkout is expected to share until the box moves. A repository
-#: without a remote this box syncs is skipped rather than guessed at — a checkout
-#: with only a GitHub `origin` is somebody else's repository that happens to live here.
+#: A repository without a remote this box syncs is skipped rather than guessed at. OLD_REMOTE is
+#: the Forgejo server's name, kept only so a box that has not been moved yet is still synced and found by the move.
 OLD_REMOTE = "forgejo"
 NEW_REMOTE = "origin"
-#: Tracked switch for the move to GitHub; the GitHub copy of hai-os must say so too.
 REMOTES_FILE = companions.REMOTES_FILE
 
 
-def cutover(root: Path | None = None) -> bool:
-    """Whether this checkout's `remotes.toml` says boxes move to GitHub now."""
-    try:
-        return companions.cutover(root or ROOT)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
-        raise GitError(f"{REMOTES_FILE} unreadable: {exc}") from exc
+def remote_of(repo: Path) -> str | None:
+    """The remote this box syncs `repo` with, or None."""
+    return pick_remote(git(repo, "remote", check=False).split())
 
 
-def remote_of(repo: Path, root: Path | None = None) -> str | None:
-    """The remote this box syncs `repo` with, or None.
-
-    `forgejo` while the checkout has one — so while `cutover` is false nothing about a
-    box's remotes changes — else `origin`, but only once this box's `remotes.toml` says
-    cutover (a moved box has no `forgejo`; a checkout with only a GitHub `origin` before
-    that is somebody else's repository and is left alone)."""
-    return pick_remote(git(repo, "remote", check=False).split(), root)
-
-
-def pick_remote(names: list[str], root: Path | None = None) -> str | None:
+def pick_remote(names: list[str]) -> str | None:
     """`remote_of` for a checkout whose remote names are already known (haictl reads them through its own runner)."""
     if OLD_REMOTE in names:
         return OLD_REMOTE
-    if NEW_REMOTE in names and cutover(root):
+    if NEW_REMOTE in names:
         return NEW_REMOTE
     return None
 
@@ -277,10 +262,10 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """Clone each `CLONED` repository that has no directory yet; one line per clone.
 
     Only an absent path is cloned into, so nothing on disk is ever replaced. A
-    server without the repository (a collaborator's Forgejo, a GitHub base) is
+    server without the repository (a collaborator's own git server) is
     a quiet report line, never a notice: pages simply stay on that box.
     """
-    remote = remote_of(root, root)
+    remote = remote_of(root)
     url = git(root, "remote", "get-url", remote, check=False) if remote else ""
     server = url.removesuffix("/hai-os.git").removesuffix("/pronis.git")
     if server == url:
@@ -1517,18 +1502,18 @@ def move_all(root: Path, dry_run: bool = False, say=None) -> list[str]:
     return reports
 
 
-def sync(repo: Path, dry_run: bool = False, root: Path | None = None) -> str:
+def sync(repo: Path, dry_run: bool = False) -> str:
     """Bring one repository level with its remote. Returns a one-line report.
 
     The move to GitHub is never made here: a person starts it (`--move`, install.sh)."""
-    return _sync(repo, dry_run, root or ROOT)
+    return _sync(repo, dry_run)
 
 
-def _sync(repo: Path, dry_run: bool, root: Path) -> str:
+def _sync(repo: Path, dry_run: bool) -> str:
     name = repo.name
-    rname = remote_of(repo, root)
+    rname = remote_of(repo)
     if rname is None:
-        return f"{name}: no {OLD_REMOTE} remote, skipped"
+        return f"{name}: no sync remote, skipped"
 
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if branch == "HEAD":
@@ -1686,7 +1671,7 @@ def main(argv: list[str] | None = None) -> int:
             and github_ready(args.root)):
         reports.append(f"{found[0].name}: {MOVE_DUE}")
         print(reports[-1], flush=True)
-    probe = next((r for r in found if remote_of(r, args.root)), None)
+    probe = next((r for r in found if remote_of(r)), None)
     if args.restart_only:
         pass  # install.sh has just cloned and synced; only the restarts are left
     elif probe is not None and not server_answers(probe):
@@ -1701,7 +1686,7 @@ def main(argv: list[str] | None = None) -> int:
             print(report, flush=True)
         for repo in found:
             try:
-                reports.append(sync(repo, dry_run=args.dry_run, root=args.root))
+                reports.append(sync(repo, dry_run=args.dry_run))
             except (GitError, subprocess.TimeoutExpired) as exc:
                 reports.append(f"{repo.name}: {exc}")
             print(reports[-1], flush=True)

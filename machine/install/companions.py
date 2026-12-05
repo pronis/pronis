@@ -19,7 +19,7 @@ and where it unpacks under $HOME, no sudo), OR a `command` (printed for the owne
 run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs),
 OR neither, when its `post_<id>` step is the whole install (voice syncs a uv environment).
 A release url may start with `{git_base}`, the box's git organisation (HAI_GIT_BASE as install.sh reads it, else the
-hai-os checkout's `forgejo` or `origin` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
+hai-os checkout's `origin` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
 sends the box's stored git login for that server with the download, since the repo is private.
 A row with `"offer": False` is left out of the setup card's list but installs through `add`. Rows sharing a `group`
 are alternatives, so naming one in `choose` or `add` unticks the others of its group (the last named wins); each
@@ -670,19 +670,16 @@ def machine() -> str:
 
 def git_base(root: Path | None = None) -> str:
     """The box's git server organisation, or "" when it has none: HAI_GIT_BASE (install.sh's variable), else
-    the organisation of the hai-os checkout's `forgejo` remote, or its `origin` once there is none. One reader for release links and addon clones."""
+    the organisation of the hai-os checkout's `origin` remote. One reader for release links and addon clones."""
     base = os.environ.get("HAI_GIT_BASE")
     if base:
         return base.rstrip("/")
-    # A fresh clone of the public repo has only `origin` until install.sh renames it.
-    for remote in ("forgejo", "origin"):
-        try:
-            url = subprocess.run(["git", "-C", str(root or Path(__file__).resolve().parents[2]), "remote", "get-url", remote],
-                                 capture_output=True, text=True, timeout=10, check=True).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            continue
-        return url.rsplit("/", 1)[0] if "/" in url else ""
-    return ""
+    try:
+        url = subprocess.run(["git", "-C", str(root or Path(__file__).resolve().parents[2]), "remote", "get-url", "origin"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return url.rsplit("/", 1)[0] if "/" in url else ""
 
 
 # The public organisation drops the hai- prefix (the composition root is `pronis`, the engine `engine`) and
@@ -698,7 +695,7 @@ def public_name(name: str) -> str:
     return PUBLIC_NAMES.get(name, name.removeprefix("hai-"))
 
 
-#: Tracked switch for the move to GitHub (machine/sync/README.md); git_sync reads it through `cutover`.
+#: Tracked switch for the move to GitHub (machine/sync/README.md); the setup card reads it through `cutover`.
 REMOTES_FILE = Path("machine") / "sync" / "remotes.toml"
 
 
@@ -711,19 +708,12 @@ def cutover(root: Path | None = None) -> bool:
         return False
 
 
-def remote_name() -> str:
-    """The remote a fresh clone is made with: `forgejo` until the cutover (git_sync syncs that name), then `origin`."""
-    return "origin" if cutover() else "forgejo"
-
-
 def repo_name(name: str, base: str) -> str:
-    """The name repository `name` has on the git server `base`; "" when that server does not carry it.
+    """The name repository `name` has on the git server `base`.
 
-    The private repositories are on GitHub only after the cutover; their clone then needs a login (`LOGIN_HELP`)."""
+    The private repositories are on GitHub too; their clone needs a login (`LOGIN_HELP`)."""
     if base.rstrip("/") != PUBLIC_BASE:
         return name
-    if name in UNPUBLISHED and not cutover():
-        return ""
     return public_name(name)
 
 
@@ -806,12 +796,6 @@ def main(argv: list[str]) -> int:
         elif argv[:1] == ["repo-name"] and len(argv) == 3:
             print(repo_name(argv[1], argv[2]))
             return 0
-        elif argv == ["remote-name"]:
-            print(remote_name())
-            return 0
-        elif argv == ["cutover"]:
-            print("1" if cutover() else "0")
-            return 0
         elif argv == ["login-help"]:
             print(LOGIN_HELP)
             return 0
@@ -822,7 +806,7 @@ def main(argv: list[str]) -> int:
             print(repo_branch(argv[1], argv[2]))
             return 0
         elif argv and argv != ["read"]:
-            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | remote-name | cutover | login-help | is-private NAME | repo-name NAME BASE | repo-branch BRANCH BASE]", file=sys.stderr)
+            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | login-help | is-private NAME | repo-name NAME BASE | repo-branch BRANCH BASE]", file=sys.stderr)
             return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)
