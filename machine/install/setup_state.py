@@ -150,9 +150,7 @@ def _shared_memoryfield(root: Path) -> dict:
     return _step("memoryfield", "shared memoryfield", missing,
                  "learned pages shared between boxes" if not missing
                  else "learned pages stay on this box", blocking=False,
-                 fix=("gh auth login, then gh auth setup-git (the memoryfield is private), then re-run machine/install/install.sh"
-                      if companions.cutover() else
-                      f"git clone --origin forgejo <git server>/hai/hai-memoryfield.git {root / 'hai-memoryfield'}"))
+                 fix="gh auth login, then gh auth setup-git (the memoryfield is private), then re-run machine/install/install.sh")
 
 
 def _dependencies(root: Path) -> dict:

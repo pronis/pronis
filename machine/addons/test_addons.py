@@ -19,9 +19,6 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     for var in ("HAI_ADDONS_CATALOGUE", "HAI_REPOS", "HAI_COMPANIONS_CATALOGUE", "XDG_CACHE_HOME"):
         monkeypatch.delenv(var, raising=False)
-    # A test reads the move to GitHub as not yet made unless it says otherwise, never the checkout's own flag.
-    (tmp_path / "remotes.toml").write_text("cutover = false\n")
-    monkeypatch.setenv("HAI_CUTOVER_FILE", str(tmp_path / "remotes.toml"))
     return tmp_path / "home"
 
 
@@ -492,7 +489,7 @@ def test_guard2_every_catalogue_entry_validates():
 
 @pytest.fixture
 def remote(tmp_path):
-    """A local repo standing in for the Forgejo one: (url, pinned commit, later commit)."""
+    """A local repo standing in for the addon's own one: (url, pinned commit, later commit)."""
     src = tmp_path / "src"
     src.mkdir()
     git = lambda *a: subprocess.run(["git", "-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t", *a],
@@ -518,12 +515,12 @@ def test_enable_clones_a_missing_checkout_at_the_pin(world, remote):
     dest = world.repos / "hai-far"
     head = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     assert head == remote[1] and not (dest / "later.txt").exists()
-    assert subprocess.run(["git", "-C", str(dest), "remote"], capture_output=True, text=True).stdout.split() == ["forgejo"]
+    assert subprocess.run(["git", "-C", str(dest), "remote"], capture_output=True, text=True).stdout.split() == ["origin"]
     assert addons.rows(*world.args())[0]["description"] == "Lives elsewhere."
 
 
 def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp_path, monkeypatch):
-    """The catalogue names supported addons by repo name; HAI_GIT_BASE wins, else hai-os's forgejo remote."""
+    """The catalogue names supported addons by repo name; HAI_GIT_BASE wins, else hai-os's origin remote."""
     src = Path(remote[0])
     base = tmp_path / "server"
     base.mkdir()
@@ -533,10 +530,10 @@ def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp
     assert addons.clone("far", world.catalogue, world.repos) is True
     monkeypatch.delenv("HAI_GIT_BASE")
     _REAL_RUN(["git", "init", "-q", str(world.repos)], check=True)
-    _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "forgejo", f"{base}/hai-os.git"], check=True)
+    _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "origin", f"{base}/hai-os.git"], check=True)
     assert addons.repo_url("hai-far", world.repos) == f"{base}/hai-far.git"
     assert addons.repo_url("https://elsewhere/x.git", world.repos) == "https://elsewhere/x.git"
-    subprocess.run(["git", "-C", str(world.repos), "remote", "remove", "forgejo"], check=True)
+    subprocess.run(["git", "-C", str(world.repos), "remote", "remove", "origin"], check=True)
     with pytest.raises(addons.CloneFailed, match="no HAI_GIT_BASE and no git remote"):
         addons.repo_url("hai-far", world.repos)
 
@@ -544,16 +541,13 @@ def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp
 _REAL_RUN = subprocess.run  # taken before no_network_git patches it: adding a remote reaches no server
 
 
-def _github_cutover(world, monkeypatch, tmp_path):
-    flag = tmp_path / "remotes.toml"
-    flag.write_text("cutover = true\n")
-    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
+def _github_origin(world):
     _REAL_RUN(["git", "init", "-q", str(world.repos)], check=True)
     _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "origin", "https://github.com/pronis/pronis.git"], check=True)
 
 
-def test_after_the_cutover_an_addon_clone_is_named_origin(world, remote, tmp_path, monkeypatch):
-    _github_cutover(world, monkeypatch, tmp_path)
+def test_an_addon_clone_is_named_origin_beside_a_github_root(world, remote):
+    _github_origin(world)
     far(world, remote)
     assert addons.clone("far", world.catalogue, world.repos) is True
     dest = world.repos / "hai-far"
@@ -576,7 +570,7 @@ def test_a_private_addon_refused_for_want_of_a_login_prints_the_steps_and_the_in
             pass
 
     monkeypatch.setattr(addons.subprocess, "run", _REAL_RUN)  # a loopback server of this test, not a real one
-    _github_cutover(world, monkeypatch, tmp_path)
+    _github_origin(world)
     server = http.server.HTTPServer(("127.0.0.1", 0), Refuse)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -644,11 +638,10 @@ def test_the_real_catalogue_names_repos_on_the_boxs_server():
     assert rows and all("/" not in r["repo"] for r in rows.values())
 
 
-def test_the_public_organisation_maps_names_and_refuses_private_addons(world, monkeypatch):
+def test_the_public_organisation_maps_names_private_addons_included(world, monkeypatch):
     monkeypatch.setenv("HAI_GIT_BASE", "https://github.com/pronis")
     assert addons.repo_url("hai-research", world.repos) == "https://github.com/pronis/research.git"
-    with pytest.raises(addons.CloneFailed, match="hai-money is not published at https://github.com/pronis"):
-        addons.repo_url("hai-money", world.repos)
+    assert addons.repo_url("hai-money", world.repos) == "https://github.com/pronis/money.git"
 
 
 def test_clone_never_touches_an_existing_checkout(world, remote):
@@ -1163,7 +1156,7 @@ def test_stability_is_one_of_three_words_and_reaches_the_card(tmp_path, world):
     assert by_id["far"]["stability"] == "experimental" and by_id["plain"]["stability"] is None
 
 
-def test_on_the_public_server_an_addon_a_switch_cannot_fetch_is_in_development(world, monkeypatch):
+def test_on_the_public_server_an_addon_dropped_from_the_public_copy_is_in_development(world, monkeypatch):
     world.catalogue["secret"] = {"repo": "hai-texting", "commit": "", "dir": "hai-texting", "default": False,
                                  "name": "Messages", "description": "Not published."}
     world.catalogue["far"] = {"repo": "hai-far", "commit": "", "dir": "hai-far", "default": False,
@@ -1174,7 +1167,7 @@ def test_on_the_public_server_an_addon_a_switch_cannot_fetch_is_in_development(w
     (world.args()[1] / "hai-far2").mkdir()
     monkeypatch.setenv("HAI_GIT_BASE", "https://github.com/pronis")
     public = {r["id"]: r["unpublished"] for r in addons.rows(*world.args())}
-    assert public == {"secret": True, "far": False, "part": True, "plain": False}
+    assert public == {"secret": False, "far": False, "part": True, "plain": False}
     monkeypatch.setenv("HAI_GIT_BASE", "https://git.example.org/hai")
     assert not any(r["unpublished"] for r in addons.rows(*world.args()))
 
