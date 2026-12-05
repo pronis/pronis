@@ -35,6 +35,9 @@ ask = "sonnet"
 # the tier its plan gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
 ladder = ["ctx-any-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
+# How long, in seconds, a read-only claude run (the planner, a judge) that meets the subscription's
+# limit waits for the reset and asks again, before its task stops as blocked with its work kept; 0 never waits.
+quota_wait_s = 21600
 # Who runs a task's tests: "during", the agent itself before it stops (it is given a command
 # that prints only the failures); "after", only the lane's --check once the agent has stopped,
 # which keeps test output out of a small model's window but needs a check. `--tests` overrides it.

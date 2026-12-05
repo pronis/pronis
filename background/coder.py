@@ -250,7 +250,8 @@ SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_KEY|_KEY$|CREDENTIAL", re.IGNO
 #: The subscription's own limit, which no other tier can get around: `haiku`, `sonnet` and
 #: `opus` all exhaust together, so a run that meets it stops instead of climbing the ladder
 #: (measured 2026-09-15: "You've hit your session limit · resets 12:20am").
-QUOTA_EXHAUSTED = re.compile(r"session limit|usage limit|rate limit", re.IGNORECASE)
+#: Since 2026-12 it names the window: "You've hit your 5-hour limit · resets 3:10pm".
+QUOTA_EXHAUSTED = re.compile(r"session limit|usage limit|rate limit|hour limit|weekly limit", re.IGNORECASE)
 
 MAX_TASKS = 8
 #: A task class is a label a record is counted by, so it is kept short and comparable.
@@ -1111,6 +1112,9 @@ class Catalogue:
     concurrency: int = 2
     #: `[look]`: what a project the look step picks must meet.
     look: LookRules = field(default_factory=LookRules)
+    #: `[roles] quota_wait_s`: how long a read-only claude run (planner, judge) that meets the
+    #: subscription's limit waits for it to reset and asks again; 0 never waits.
+    quota_wait_s: int = 6 * 3600
 
     def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -1220,7 +1224,10 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         ask=str(roles.get("ask", "")),
         concurrency=int((data.get("lane") or {}).get("concurrency", 2)),
         look=_look_rules(data.get("look") or {}),
+        quota_wait_s=int(roles.get("quota_wait_s", 6 * 3600)),
     )
+    if catalogue.quota_wait_s < 0:
+        raise CoderError("[roles] quota_wait_s is seconds, 0 or more (0 never waits)")
     if catalogue.concurrency < 1:
         raise CoderError("[lane] concurrency is 1 (one task at a time) or more")
     if catalogue.tests not in TEST_MODES:
@@ -2003,6 +2010,15 @@ def _keep(repo: Path, head: str) -> str:
         return ""
     tree = git(repo, "write-tree").strip()
     return git(repo, "commit-tree", tree, "-p", head, "-m", "rejected attempt").strip()
+
+
+def quota_pause(step: StepResult, left_s: float) -> float:
+    """How long to wait for the subscription limit `step` met: until a minute past the reset
+    its stream names, 15 minutes when it names none, never past `left_s` nor under a minute."""
+    resets = [w["resets_at"] for w in rate_limits(step.session_path).values()
+              if w["used"] >= 1 and isinstance(w.get("resets_at"), int | float)]
+    pause = max(resets) - time.time() + 60 if resets else 900
+    return max(60.0, min(pause, left_s))
 
 
 def _ran_out(step: StepResult, limit_s: int) -> bool:
@@ -3201,9 +3217,12 @@ def ledger_row(
     }
 
 
+JUDGE_SILENT = "the judge did not answer"
+
+
 def parse_verdict(step: StepResult) -> tuple[str, str]:
     if not step.ok:
-        return "fail", f"the judge did not answer: {step.text[:500]}"
+        return "fail", f"{JUDGE_SILENT}: {step.text[:500]}"
     verdicts = re.findall(r"VERDICT:\s*(pass|fail)\b", step.text, re.IGNORECASE)
     why = re.search(r"WHY:\s*(.+)", step.text, re.DOTALL)
     if not verdicts:
@@ -3250,18 +3269,27 @@ def orchestrate(
     ) -> StepResult:
         if web is None:  # unset: the run's flag, for editing runs only
             web = task_web and not read_only
-        step = run_tier(
-            catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
-            max_time_s=max_time_s, read_only=read_only, web=web, runner=runner, tools=tools,
-            # An executor is counted; a read-only run only when handed its own `limits`.
-            monitor=limits if read_only else catalogue.monitor,
-        )
-        with cost_lock:  # fanned-out tasks add from their own threads
-            result.cost_usd += step.cost_usd
-            # The same split as `run_tier`'s `fenced` row key.
-            if catalogue.tier(tier_name).runner != "omp":
-                result.unfenced_cost_usd += step.cost_usd
-        return step
+        waited = 0.0
+        while True:
+            step = run_tier(
+                catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
+                max_time_s=max_time_s, read_only=read_only, web=web, runner=runner, tools=tools,
+                # An executor is counted; a read-only run only when handed its own `limits`.
+                monitor=limits if read_only else catalogue.monitor,
+            )
+            with cost_lock:  # fanned-out tasks add from their own threads
+                result.cost_usd += step.cost_usd
+                # The same split as `run_tier`'s `fenced` row key.
+                if catalogue.tier(tier_name).runner != "omp":
+                    result.unfenced_cost_usd += step.cost_usd
+            # A read-only run changed nothing, so asking again after the limit resets is safe; lane
+            # run 15's judge met the 5-hour limit and a finished, passing task was counted rejected.
+            if not (read_only and not step.ok and QUOTA_EXHAUSTED.search(step.text)
+                    and waited < catalogue.quota_wait_s):
+                return step
+            pause = quota_pause(step, catalogue.quota_wait_s - waited)
+            time.sleep(pause)
+            waited += pause
 
     def from_notes(tier: Tier, prompt: str) -> StepResult:
         """`tier`'s model with no tool loop (through hai-context), to write an answer from what an
@@ -3654,6 +3682,10 @@ def _run_task(
         record_attempt(ledger_row(task, goal, catalogue.tier(tier_name), step, checked, verdict, why))
         if not step.ok and QUOTA_EXHAUSTED.search(step.text):
             _undo(cwd, head)
+            task.status = "blocked"
+            return
+        if why.startswith(JUDGE_SILENT) and QUOTA_EXHAUSTED.search(why):
+            # The work was never judged: keep it in place and stop, as a spent coder does.
             task.status = "blocked"
             return
         if verdict == "pass":

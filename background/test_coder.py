@@ -1537,6 +1537,78 @@ def test_a_spent_subscription_stops_the_run_instead_of_climbing_the_ladder(tmp_p
     assert "session limit" in result.reason and not result.ok
 
 
+def judge_on_spent_subscription(spent: int, resets_in_s: int):
+    """A claude whose judge meets the subscription's 5-hour limit `spent` times (the
+    fifteenth PBR lane run's words and rate_limit_event, 2026-12-05), then keeps the task."""
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "write a.txt"}]}
+    seen = {"judged": 0, "acted": 0}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen["acted"] += 1
+        (cwd / "a.txt").write_text("built\n")
+        return "wrote a.txt"
+
+    fake = fake_claude(plan, act=act)
+
+    def runner(argv, **kwargs):
+        if "You are reviewing one task" in kwargs["input"]:
+            seen["judged"] += 1
+            if seen["judged"] <= spent:
+                event = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "unifiedWindows": {
+                    "five_hour": {"utilization": 1.03, "resetsAt": int(time.time()) + resets_in_s, "status": "rejected"},
+                    "seven_day": {"utilization": 0.15, "resetsAt": int(time.time()) + 400_000, "status": "allowed"}}}}
+                said = stream("You've hit your 5-hour limit · resets 3:10pm (Europe/Brussels)", is_error=True)
+                return subprocess.CompletedProcess(argv, 1, json.dumps(event) + "\n" + said, "")
+        return fake(argv, **kwargs)
+
+    return plan, seen, runner
+
+
+def test_a_judge_that_meets_the_subscription_limit_waits_for_the_reset_and_judges_the_same_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Lane run 15: the local agent finished its task in 166 minutes and its check passed, then
+    # the judge met the 5-hour limit; counted as a rejection, the run failed with the work done.
+    root = repo(tmp_path)
+    _, seen, runner = judge_on_spent_subscription(spent=2, resets_in_s=600)
+    slept: list[float] = []
+    monkeypatch.setattr(coder.time, "sleep", slept.append)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
+                               check=[sys.executable, "-c", "pass"])
+    assert result.tasks[0].status == "done" and seen == {"judged": 3, "acted": 1}
+    assert len(slept) == 2 and all(600 <= s <= 600 + 120 for s in slept)
+    assert (root / "a.txt").read_text() == "built\n"
+
+
+def test_a_judge_still_limited_after_the_longest_wait_blocks_the_task_and_keeps_its_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = repo(tmp_path)
+    _, seen, runner = judge_on_spent_subscription(spent=99, resets_in_s=4000)
+    slept: list[float] = []
+    monkeypatch.setattr(coder.time, "sleep", slept.append)
+    lane = dataclasses.replace(catalogue(same_tier_retries=1), quota_wait_s=6000)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=lane, runner=runner,
+                               check=[sys.executable, "-c", "pass"])
+    assert result.tasks[0].status == "blocked" and seen["acted"] == 1
+    assert sum(slept) <= 6000 and len(slept) == 2
+    assert "5-hour limit" in result.reason and not result.ok
+    assert (root / "a.txt").read_text() == "built\n"
+
+
+def test_how_long_a_run_waits_for_the_subscription_limit_is_a_setting(tmp_path: Path) -> None:
+    shipped = coder.load_catalogue()
+    assert shipped.quota_wait_s == 6 * 3600
+    toml = tmp_path / "tiers.toml"
+    toml.write_text(coder.TIERS.read_text().replace("quota_wait_s = 21600", "quota_wait_s = 0"))
+    assert coder.load_catalogue(toml).quota_wait_s == 0
+    toml.write_text(coder.TIERS.read_text().replace("quota_wait_s = 21600", "quota_wait_s = -1"))
+    with pytest.raises(coder.CoderError, match="quota_wait_s"):
+        coder.load_catalogue(toml)
+
+
 def test_a_plan_naming_an_unknown_tier_is_sent_back_once_then_refused(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "t", "tier": "gpt-9", "instruction": "do it"}]}
