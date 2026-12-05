@@ -78,6 +78,11 @@ Before you open a pull request or an issue:
 - **Title it as the commit it will become** (below): it is the line `main` will show.
 - **Say why, what and how you checked it.** The description says what problem the change solves, what it changes, and how you verified it (the tests you ran, what you looked at on a running box), and names any `DECISIONS.md` entry it adds or overrules. The template GitHub opens with has these headings.
 
+Before it is marked ready, and again before it is merged:
+
+- **Check it was thought through.** Ask what else the change makes wrong or leaves behind: code, tests, settings, setup steps and pages elsewhere in the codebase (`git grep` the names it changes). Fix them in the same pull request, so it finishes what its title says.
+- **Keep the title and description true.** When the pull request changes, edit its title and description so they say what it now does and why; they become the commit on `main`, never a comment below it.
+
 ### The title and the squash commit
 
 A squash merge turns the pull request into one commit: its title becomes the commit's first line, with GitHub adding the pull request's number, and its description becomes the commit's body. Write both for someone reading `git log` a year from now.
