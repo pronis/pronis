@@ -1991,14 +1991,15 @@ ENVIRONMENT_MARKERS = ("conda-meta/history", "pyvenv.cfg")
 def keep_out_environments(repo: Path) -> None:
     """List each package environment an agent made in `repo` (a folder holding one of
     `ENVIRONMENT_MARKERS`) in its `info/exclude`: no commit or judged diff carries it, and an
-    undo's `git clean` keeps it for the next attempt. One install ran to 2.8 GB (lane run 13)."""
-    made = git(repo, "ls-files", "-o", "--exclude-standard", "--",
+    undo's `git clean` keeps it for the next attempt. One install ran to 2.8 GB (lane run 13).
+    The attempt's own `.gitignore` is not trusted to hide it: an undo resets that file away first."""
+    exclude = (Path(repo) / git(repo, "rev-parse", "--git-path", "info/exclude").strip()).resolve()
+    made = git(repo, "ls-files", "-o", *([f"--exclude-from={exclude}"] if exclude.is_file() else []), "--",
                *(f":(glob)**/{marker}" for marker in ENVIRONMENT_MARKERS)).splitlines()
     envs = [f"/{path.removesuffix(marker)}" for path in made for marker in ENVIRONMENT_MARKERS
             if path.endswith(f"/{marker}")]
     if not envs:
         return
-    exclude = repo / git(repo, "rev-parse", "--git-path", "info/exclude").strip()
     exclude.parent.mkdir(parents=True, exist_ok=True)
     with exclude.open("a") as out:
         out.writelines(f"{env}\n" for env in envs)

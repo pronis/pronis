@@ -1505,6 +1505,33 @@ def test_an_environment_an_agent_installed_stays_out_of_every_commit_and_outlive
     assert all((root / env / "bin" / "tool").exists() for env in envs)
 
 
+def test_an_environment_the_attempts_own_gitignore_hid_outlives_an_undo(tmp_path: Path) -> None:
+    # Lane run 17 (2026-12-05): the first attempt installed a validation layer into /repo/.env2
+    # and listed it in its own .gitignore. The undo reset that .gitignore away, then `git clean`
+    # deleted the environment, so the last attempt debugged crashes without the tool.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write a.txt"}]}
+    found: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        found.append((cwd / ".env2" / "bin" / "tool").exists())
+        (cwd / ".env2" / "conda-meta").mkdir(parents=True, exist_ok=True)
+        (cwd / ".env2" / "conda-meta" / "history").write_text("made by the installer\n")
+        (cwd / ".env2" / "bin").mkdir(exist_ok=True)
+        (cwd / ".env2" / "bin" / "tool").write_text("validation layer\n")
+        (cwd / ".gitignore").write_text(".env2/\n")
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    verdicts = iter(["VERDICT: fail\nWHY: try again.", "VERDICT: pass\nWHY: ok."])
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: next(verdicts))
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    assert result.tasks[0].status == "done" and len(result.tasks[0].attempts) == 2, result.as_dict()
+    assert found == [False, True], "the undo deleted the environment the attempt's .gitignore had hidden"
+
+
 def ledger() -> list[dict]:
     return [json.loads(line) for f in sorted(coder.USAGE.glob("*.jsonl")) for line in f.read_text().splitlines()]
 
