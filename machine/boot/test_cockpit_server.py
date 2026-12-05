@@ -86,7 +86,7 @@ def test_a_missing_token_file_refuses_data(tmp_path):
         server.shutdown()
 
 
-@pytest.mark.parametrize("pkg", ["pronis_surface", "hai_surface"])
+@pytest.mark.parametrize("pkg", ["surface", "hai_surface"])
 def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monkeypatch, pkg):
     """`/addons/` goes through hai-surface's addon_routes.py against the real addons.py (D.152),
     under the package's name before and after rename R2."""
@@ -99,7 +99,7 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
     for rel in ("machine/addons/addons.py", "machine/install/companions.py"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(real / rel, root / rel)
-    source = next(d for d in (real / "hai-surface/src/pronis_surface", real / "hai-surface/src/hai_surface")
+    source = next(d for d in (real / "hai-surface/src/surface", real / "hai-surface/src/hai_surface")
                   if (d / "addon_routes.py").is_file())
     (root / "hai-surface/src" / pkg).mkdir(parents=True)
     for name in ("addon_routes.py", "addon_seam.py"):

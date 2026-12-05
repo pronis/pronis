@@ -89,7 +89,7 @@ class Handler(SimpleHTTPRequestHandler):
         cockpit = Path(self.directory).resolve()
         # Loaded by path, so hai-surface's alias package cannot help: a checkout before rename R2 has the old folder.
         found = [p for p in (cockpit.parent / "src" / pkg / "addon_routes.py"
-                             for pkg in ("pronis_surface", "hai_surface")) if p.is_file()]
+                             for pkg in ("surface", "hai_surface")) if p.is_file()]
         spec = importlib.util.spec_from_file_location("addon_routes", found[0]) if found else None
         if spec is None or spec.loader is None or not Path(spec.origin or "").is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
