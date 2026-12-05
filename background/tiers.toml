@@ -177,6 +177,11 @@ step_budget = 400
 bench_only = true
 helper = "hai/deepseek/deepseek-v4.1-flash"
 
+# any-local's reply cap too (hai-surface/omp-hai-models.yml): at omp's 4096 the thirteenth PBR
+# lane run lost four whole-file writes (2026-12-05).
+[tiers.tiiny-helped.omp_model]
+maxTokens = 16384
+
 # The tiiny tier with an hour: separates running out of time from not understanding (run E).
 [tiers.tiiny-60]
 runner = "omp"

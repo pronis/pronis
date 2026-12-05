@@ -1349,6 +1349,15 @@ def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: 
     assert "its work is still in the repository" in retry and "undone" not in retry
 
 
+def test_the_lane_tier_with_any_locals_limits_has_its_reply_cap() -> None:
+    # Lane run 13 (2026-12-05) on tiiny-helped, whose limits are any-local's (D.182), lost whole-file
+    # writes cut at omp's 4096 tokens: any-local's cap had gone to 16384 and this tier's had not.
+    tier = coder.load_catalogue(coder.TIERS).tier("tiiny-helped")
+    entry = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text().split("- id: any-local\n")[1].split("- id:")[0]
+    cap = re.search(r"\n\s+maxTokens: (\d+)\n", entry)
+    assert cap and tier.omp_model.get("maxTokens") == int(cap.group(1)) == 16384
+
+
 def test_an_undone_attempt_is_kept_as_a_commit_off_the_branch(tmp_path: Path) -> None:
     # The bench graded rejected work as the untouched start state; it must be able to grade the work.
     root = repo(tmp_path)
