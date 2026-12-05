@@ -2466,7 +2466,10 @@ def planner_context(limits: MonitorLimits | None, max_time_s: int, web: bool = F
 def agents_environment(web: bool) -> str:
     """What the planner is told of the agents' sandbox (machine/bench/sandbox.py)."""
     said = ("The agents that do the tasks run in a sandbox with no sudo and no system package manager"
-            " (apt, pacman), whatever `whoami` says there: never plan an install through them.")
+            " (apt, pacman), whatever `whoami` says there: never plan an install through them."
+            " A local-model agent's sandbox holds the repository's files but not its git directory, so it"
+            " cannot run git there (no log, diff, checkout or submodule update); the run commits its work,"
+            " so never plan a git step for one.")
     if web:
         said += (" This run has the internet: the local-model agents install tools and libraries from"
                  " conda-forge with the `micromamba` command on their PATH"

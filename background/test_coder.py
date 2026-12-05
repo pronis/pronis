@@ -2327,6 +2327,10 @@ def test_the_planner_is_told_where_its_agents_run_and_how_long_a_task_gets(tmp_p
     assert "vulkan-validation-layers" in web and "VK_LAYER_PATH=<folder>/share/vulkan/explicit_layer.d" in web
     offline = coder.planner_context(None, 600)
     assert "sudo" in offline and "micromamba" not in offline and "cannot download" in offline
+    # Lane run 12's planner told a Tiiny agent to run `git submodule update`; its sandbox holds no git
+    # directory, so the agent cloned library tags by guesswork for 80 calls.
+    for told in (web, offline):
+        assert "cannot run git" in told and "never plan a git step" in told
     _, _, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
     assert re.search(r"An agent on it has \d+ minutes for a task", asked[0][1])
 
