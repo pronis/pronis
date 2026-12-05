@@ -45,7 +45,7 @@ Conversation turns are the exception. They are not written to a file, only held 
 
 ## Technical details
 
-**Opening.** The code lives in `hai-surface/src/hai_surface/runs.py` (reads the lanes' records), `hai-surface/src/hai_surface/translate.py` (turns them into ledger rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
+**Opening.** The code lives in `hai-surface/src/surface/runs.py` (reads the lanes' records), `hai-surface/src/surface/translate.py` (turns them into ledger rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
 
 **What appears here.** The sync job's wait for a running row is described in `machine/sync/README.md`.
 

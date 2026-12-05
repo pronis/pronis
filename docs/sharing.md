@@ -247,7 +247,7 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 
 ## Technical details
 
-**Introduction.** The cockpit side is `hai-surface/src/hai_surface/handlers/sharing.py` and `hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives in `hai-context` (`guests.py`); the plan and its reasons are in `docs/plans/2026-10-30-sharing-inference.md`.
+**Introduction.** The cockpit side is `hai-surface/src/surface/handlers/sharing.py` and `hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives in `hai-context` (`guests.py`); the plan and its reasons are in `docs/plans/2026-10-30-sharing-inference.md`.
 
 **What a friend can and cannot do.**
 

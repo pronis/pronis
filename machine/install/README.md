@@ -63,7 +63,7 @@ machine/install/setup_state.py     # one JSON object: {"done": …, "steps": [..
 
 The same six steps, graded off disk: the checkouts, their venvs, the per-principal tokens, the units, every key of the engine config in `engine_config.py`'s table, and the model backend. Nothing is started and nothing is probed, so it answers with the whole composition down — which is the box that needs telling. `done` ignores the model backend, because a re-run never installs one. A first, blocking step names every folder still under its old name (D.180), so the card turns red and its button runs this script, which gives each folder its GitHub name with a link left at the old one.
 
-It restates this script's `REPO_LIST` and `PRINCIPALS` rather than parsing the shell, and `test_setup_state.py` reads both back out of `install.sh` so a drift fails there instead of turning the cockpit's banner into a confident lie. The cockpit is its one caller today: `hai-surface` spawns it (`src/hai_surface/setup.py`) and the header banner offers the button that re-runs the installer in a terminal tab.
+It restates this script's `REPO_LIST` and `PRINCIPALS` rather than parsing the shell, and `test_setup_state.py` reads both back out of `install.sh` so a drift fails there instead of turning the cockpit's banner into a confident lie. The cockpit is its one caller today: `hai-surface` spawns it (`src/surface/setup.py`) and the header banner offers the button that re-runs the installer in a terminal tab.
 
 ## Adding what an existing engine config lacks — `engine_config.py`
 

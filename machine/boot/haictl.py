@@ -319,7 +319,7 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-llama-embed.service",
 )
 
-#: hai-surface/src/hai_surface/terminal.py's own TMUX_SOCKET — hai-os python
+#: hai-surface/src/surface/terminal.py's own TMUX_SOCKET — hai-os python
 #: cannot import that sidecar's venv-only package (RULES.md), so this is
 #: restated, same as background/coder.py and hai-surface/terminals.toml
 #: already restate other cross-repo constants.

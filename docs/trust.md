@@ -124,7 +124,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 ## Technical details
 
-**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/hai_surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
+**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
 
 **Settings.** The positions' presets themselves are `TRUST_TABLE` in `background/trust.py`, and their default is the table above.
 
@@ -133,5 +133,5 @@ When you pick a model a friend lends you, the request goes to their box through 
 **What costs money.**
 
 - The coder lane's own runs are in `~/.local/state/hai/coder/runs.jsonl`.
-- Interactive Claude Code is priced from its transcripts by `hai-surface/src/hai_surface/agent_spend.py`.
+- Interactive Claude Code is priced from its transcripts by `hai-surface/src/surface/agent_spend.py`.
 - The split of the day's tokens is left out until `background/observe.py` has written a snapshot.

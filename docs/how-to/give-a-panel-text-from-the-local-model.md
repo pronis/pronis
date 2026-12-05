@@ -2,7 +2,7 @@
 
 For a cockpit panel that should show a few sentences written by the local model from several sources (the way the Morning page shows its direction). Why it is built in stages rather than one prompt: [Small questions, then one answer](../local-model.md).
 
-The code is in `hai-surface/src/hai_surface/`; `brief.py` is the worked example.
+The code is in `hai-surface/src/surface/`; `brief.py` is the worked example.
 
 ## 1. Write one gather function per source
 

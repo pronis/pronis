@@ -271,7 +271,7 @@ def test_the_ai_apps_are_a_section_and_voice_belongs_to_its_addon():
 
 def test_cinny_shows_the_version_the_messages_addon_installs():
     # hai-texting's install-cinny is Cinny's only installer: the row only names its pin, so the two must agree.
-    matrix = Path(companions.__file__).resolve().parents[2] / "hai-texting" / "src" / "hai_texting" / "matrix.py"
+    matrix = Path(companions.__file__).resolve().parents[2] / "hai-texting" / "src" / "texting" / "matrix.py"
     if not matrix.exists():
         pytest.skip("no hai-texting checkout beside this one")
     pin = re.search(r'^CINNY_VERSION = "([^"]+)"', matrix.read_text(), re.M)

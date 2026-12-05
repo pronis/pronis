@@ -340,7 +340,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 
 - Any tier can plan, with the omp planner on read-only tools (D.91), and `--list-tiers` has marked every tier as planning since D.91.
 - While it lives, the run keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps. That file is separate from `runs.jsonl`, which holds one spend row per agent step.
-- The coder button is implemented in `hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/hai/coder/runs/<run>/result.json`.
+- The coder button is implemented in `hai-surface`, `src/surface/coding.py` and `cockpit/coder.js`. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/hai/coder/runs/<run>/result.json`.
 
 **1. Plan.**
 

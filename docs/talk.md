@@ -197,7 +197,7 @@ If you continue the same talk on both boxes before Syncthing has carried the las
 
 ## Technical details
 
-**Opening.** The code lives in `hai-surface`: `cockpit/talk.js` (the list of past talks), `cockpit/app.js` (the conversation itself) and `src/hai_surface/talks.py` (where past talks are kept).
+**Opening.** The code lives in `hai-surface`: `cockpit/talk.js` (the list of past talks), `cockpit/app.js` (the conversation itself) and `src/surface/talks.py` (where past talks are kept).
 
 **One conversation at a time, the others kept.** Talks from before this keep no lines, talks from before 11 November 2026 show all of an answer's lines above it, and talks from 11 to 14 November 2026 still show the text written before each tool, between the lines. Talks from before 18 November 2026 have no dim lines.
 
