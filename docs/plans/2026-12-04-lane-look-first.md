@@ -1,0 +1,48 @@
+# Plan: the coding lane looks for an existing project before it builds from nothing
+
+**Date:** 2026-12-04 · **Area:** the coding lane (`background/coder.py`, `docs/coding-lane.md`) · **Status:** approved by the owner on 2026-12-04 ("agreed on the 4 step stuff for the lane"); chunks 1 to 4 built in pull request #3 (D.184), the lane 8 rerun not yet
+
+## Why
+
+A goal run on an empty repository starts from nothing every time. In the lane's greenfield test (`docs/research/2026-12-02-pbr-greenfield-harnesses.md`), none of the first seven runs produced a working program; each began from an empty folder, and its first task was writing the setup code that permissively licensed projects already contain (a thousand lines before the first build, by the research page's count). A person starting the same project would search first, as the owner's `batman-new` skill makes Claude do: does it exist, can it be used or forked, or is building justified.
+
+The owner's direction (2026-12-04): the local model does that search itself, as part of the lane, and no cloud reasoning comes in until every lane option has been tried. A proposal where the planner names a project to fork was rejected for that reason: the local model searches, code checks what it found.
+
+## The four steps
+
+1. **Code triggers it.** A goal run whose repository is empty at its base (only `git init`ed, so its branch starts from the empty commit of `add_worktree`, or holding nothing but a README, a LICENSE and git's dotfiles) runs a look step before the planner, every time. A run on a repository with code never does.
+2. **The local model searches.** The look step runs on the planner's tier when it is `omp` (the Tiiny's local model today), else on the pinned coding tier when that is, read-only, with the internet: omp's keyless `web_search` and GitHub's unauthenticated search API (`https://api.github.com/search/repositories?q=…`, through its fetch tool). Its prompt carries `batman-new` step 1 as its skill, vendored into the repository so every box has it (the plugin is the owner's own, so copying it is fine), and says what it can reach and what it cannot.
+3. **A fixed answer, checked by code.** The model replies with one JSON object: three candidates, each `{url, licence, covers, lacks}`, a verdict `USE`, `FORK` or `BUILD`, and the chosen URL. Code then checks every claim it can: each URL resolves; for `USE` or `FORK` the chosen URL is one of the three and is a GitHub repository, whose licence code reads from GitHub's API (never from the model) and finds in a permissive set (a setting, default MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, Zlib, ISC, Unlicense), and whose size is under a limit (a setting). A failed check is sent back with its reason, once; a second failure plans as `BUILD`, with the reason recorded.
+4. **USE or FORK starts from that code.** Code fetches the chosen repository at its default branch's current commit into the run's repository as one commit ("start from <url> at <sha>"), keeping its LICENSE, and records the URL, commit and licence in the run's `look.json` and the run page. The planner is told it plans against that code: what it covers and what it lacks. `BUILD` plans from nothing, and the planner is still handed the three candidates as references.
+
+## Chunks
+
+Each chunk is verified before the next starts. Tests are written first and seen failing for the missing behaviour.
+
+### Chunk 1: trigger and answer checking (pure code)
+
+- **Files:** `background/coder.py` (an `is_empty_start(cwd, base)` check; `parse_look(text)` and `check_look(answer, http=…)` returning the checked answer or the reason it was refused), `background/test_coder.py`.
+- **Constraints:** stdlib only (`urllib.request` for GitHub's API, with a timeout); the HTTP call is a parameter so tests pass a fake; licence and size come from GitHub's answer, never from the model; the permissive set and the size limit are settings in the catalogue (`tiers.toml`), with the defaults above.
+- **Done-check:** unit tests for an empty repository, a README-only one and one with code; for an answer with fewer than three candidates, an unknown verdict, a chosen URL outside the three, a URL that does not resolve, a GPL repository, a repository over the size limit and a good answer.
+
+### Chunk 2: the look step in `orchestrate`
+
+- **Files:** `background/coder.py` (`LOOK_PROMPT`, the vendored skill text, the call before the planner loop in `orchestrate`, one retry with the refusal's reason), `background/skills/look-first/SKILL.md` or the lane's existing skill root, whichever `skill_catalogue` already reads, `background/test_coder.py`.
+- **Constraints:** read-only, web on, the planner's tier and its tool-call budget; a run without the internet skips the step and says so in the planner's prompt and the run's record; a crashed look run never ends the lane: it plans as `BUILD`.
+- **Done-check:** an end-to-end lane test with a fake `omp` that answers `FORK` with a local bare repository standing in for GitHub (the HTTP fake answers its licence), from `orchestrate` to the planner's prompt; plus a refused answer retried once, then `BUILD`.
+
+### Chunk 3: start from the chosen code
+
+- **Files:** `background/coder.py` (fetch at a pinned commit, one commit on the run's branch, `look.json` in the session folder, the planner's prompt gains the start), `background/test_coder.py`.
+- **Constraints:** the fetch is shallow (`--depth 1`) and lands only on the run's own branch (`hai-coder/<run>`), never the owner's; the licence file stays; a fetch that fails plans as `BUILD` with the reason.
+- **Done-check:** the end-to-end test from chunk 2 sees the start commit, the LICENSE and the URL and commit in `look.json` and in the planner's prompt.
+
+### Chunk 4: docs, decision, gate
+
+- **Files:** `docs/coding-lane.md` (a "Looking first" part under "1. Plan", and the run page's new line), `DECISIONS.md` (the next free number: the trigger, the checks, the rejected planner-picks option), the run page in hai-surface only if it shows `look.json` (a second pull request there, merged together).
+- **Done-check:** `EvolveJarvis/.venv/bin/python -m pytest -q background machine/bench` unsandboxed, the gate's closing line quoted, the draft pull request marked ready only after the owner has looked.
+
+## Afterwards (not in this pull request)
+
+- Rerun the greenfield test goal from this branch as lane 8 (`pbr-coder8`, `--web`, the launch of lane 7), only once the Tiiny is free under the model-box rule, and grade it like lane 7 in the research page.
+- The other steps of the approved direction, each its own pull request: a skill drafted for the hard part (`needs_skill`), the planner's test as the task's check, and continuing after a judged rejection on a goal from nothing (that one changes D.182 and needs the owner's answer first).
