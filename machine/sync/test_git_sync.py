@@ -1067,7 +1067,7 @@ def test_every_unit_git_sync_restarts_has_a_holders_entry():
 def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
     # The lanes are restated from hai-surface's runs.SOURCES; a new lane needs a decision here.
     spec = importlib.util.spec_from_file_location(
-        "surface_runs", git_sync.ROOT / "hai-surface" / "src" / "hai_surface" / "runs.py")
+        "surface_runs", git_sync.ROOT / "hai-surface" / "src" / "surface" / "runs.py")
     runs = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runs)
     state = Path.home() / ".local" / "state" / "hai"

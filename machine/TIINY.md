@@ -33,7 +33,7 @@ The contract Pronis was built against, and the points still open, are on the mem
   ~/.local/share/hai/root/machine/scripts/tiiny_probe.py --box tiiny
 ```
 
-It reads the box's address from `boxes.json` and its key from the key file (never printing it), then reports, for each open point, what the box answered: whether chat needs a `Host` header, which load verb it knows, the bodies for a model that is not running and for a locked box, whether a stream carries `usage`, the busy answer, and tokens per second. Each finding goes onto the memoryfield page, and each point that differs from what `hai-context/src/hai_context/boxes.py` assumes (its `tiiny:` comments) is a fix there with a test.
+It reads the box's address from `boxes.json` and its key from the key file (never printing it), then reports, for each open point, what the box answered: whether chat needs a `Host` header, which load verb it knows, the bodies for a model that is not running and for a locked box, whether a stream carries `usage`, the busy answer, and tokens per second. Each finding goes onto the memoryfield page, and each point that differs from what `hai-context/src/context/boxes.py` assumes (its `tiiny:` comments) is a fix there with a test.
 
 ## 4. When it does not answer
 
@@ -62,7 +62,7 @@ Why: on 2026-11-12 the box dropped off USB twice, each time after about 15 minut
 - `~/.config/hai/boxes.json`: `{"boxes": {"<name>": {"url", "serial", "host"?, "pause_s", "rest_ratio", "person_rest_ratio"?, "person_rest_max_s"?}}}`, written by the cockpit; `host` is set by hand only if the probe shows the box needs one; the two rest settings are §5.
 - `~/.config/hai/credentials/box-<name>`: the box's key, mode 0600.
 - `~/.config/hai/sharing.json` `boxes`: the boxes whose running model is lent.
-- Code: `hai-context/src/hai_context/boxes.py` (the lane), hai-surface `src/hai_surface/boxes.py` (discovery and the key).
+- Code: `hai-context/src/context/boxes.py` (the lane), hai-surface `src/surface/boxes.py` (discovery and the key).
 
 ## What this replaces
 

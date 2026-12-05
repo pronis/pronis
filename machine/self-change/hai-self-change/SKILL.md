@@ -51,7 +51,7 @@ touches approval, taint, egress or credentials.
 ```
 scripts/propose-change.py \
   --repo ~/.local/share/hai/root/hai-context --title "Cache the embedding call" \
-  --file src/hai_context/memory/plugin.py --file tests/test_plugin.py \
+  --file src/context/memory/plugin.py --file tests/test_plugin.py \
   --change "memoise the embedding call so a repeated query does not re-embed" \
   --observable "pytest tests/test_plugin.py prints one more passing test" \
   --dry-run

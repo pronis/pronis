@@ -47,7 +47,7 @@ needs_conductor = pytest.mark.skipif(
 OK = dict(
     repo="~/.local/share/hai/root/hai-context",
     title="Cache the embedding call",
-    files=["src/hai_context/memory/plugin.py", "tests/test_plugin.py"],
+    files=["src/context/memory/plugin.py", "tests/test_plugin.py"],
     change="memoise the embedding call so a repeated query does not re-embed",
     observable="pytest tests/test_plugin.py prints one more passing test",
 )
