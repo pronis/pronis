@@ -555,8 +555,8 @@ def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     look_lane(tmp_path, monkeypatch, looks=[answer()])
     look, plan = seen[:2]  # the look, then the omp planner; the task's agents after them
     assert plan.step_budget == coder.MonitorLimits().planner_step_budget
-    assert look.repeated_call is False and look.step_budget == plan.step_budget
-    assert plan.repeated_call is True
+    assert look.repeated_calls == 0 and look.step_budget == plan.step_budget
+    assert plan.repeated_calls == coder.MonitorLimits().repeated_calls > 0
 
 
 def test_a_look_stopped_at_its_budget_answers_from_what_it_read(tmp_path: Path, monkeypatch) -> None:

@@ -37,10 +37,25 @@ def _alive(pid: int) -> bool:
 # --- the rule itself -------------------------------------------------------
 
 
-def test_a_repeated_identical_call_fires_at_the_second() -> None:
+def test_a_repeated_identical_call_fires_at_the_third() -> None:
+    # Lane run 14's agent, its context just compacted, ran one grep twice, and the stop at the
+    # second call reset 68 minutes of good work; a stuck agent makes the call a third time.
     mon = RunMonitor(MonitorLimits())
+    assert mon.observe("grep", {"path": "a"}, ok=True) is None
+    assert mon.observe("grep", {"path": "a"}, ok=True) is None
+    assert mon.observe("grep", {"path": "a"}, ok=True) == Trigger("repeated_call", 'grep {"path": "a"}')
+
+
+def test_how_many_identical_calls_in_a_row_stop_the_agent_is_a_setting() -> None:
+    mon = RunMonitor(MonitorLimits(repeated_calls=2))
     assert mon.observe("read", {"path": "a"}, ok=True) is None
     assert mon.observe("read", {"path": "a"}, ok=True) == Trigger("repeated_call", 'read {"path": "a"}')
+
+
+def test_a_different_call_between_two_repeats_starts_the_count_again() -> None:
+    mon = RunMonitor(MonitorLimits())
+    for path in ("a", "a", "b", "a", "a", "b"):
+        assert mon.observe("read", {"path": path}, ok=True) is None
 
 
 def test_a_different_argument_is_not_a_repeat() -> None:
@@ -67,7 +82,7 @@ def test_the_call_past_the_step_budget_fires() -> None:
 
 
 def test_the_repeat_rule_can_be_turned_off() -> None:
-    mon = RunMonitor(MonitorLimits(repeated_call=False))
+    mon = RunMonitor(MonitorLimits(repeated_calls=0))
     assert mon.observe("read", {"path": "a"}, ok=True) is None
     assert mon.observe("read", {"path": "a"}, ok=True) is None
 
@@ -77,7 +92,12 @@ def test_the_repeat_rule_can_be_turned_off() -> None:
 
 def test_the_shipped_catalogue_carries_its_monitor_settings() -> None:
     limits = coder.load_catalogue().monitor
-    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_call=True)
+    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_calls=3)
+
+
+def test_one_identical_call_in_a_row_is_refused_as_a_setting() -> None:
+    with pytest.raises(ValueError, match="repeated_calls"):
+        run_monitor.parse_limits({"repeated_calls": 1})
 
 
 def test_a_catalogue_without_a_monitor_table_gets_the_defaults(tmp_path: Path) -> None:
@@ -138,10 +158,11 @@ def run_watched_claude(tmp_path: Path, rows: list[dict], limits: MonitorLimits):
     return step, procs[0], time.monotonic() - started
 
 
-def test_a_claude_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path) -> None:
+def test_a_claude_that_repeats_one_call_is_stopped_at_the_third(tmp_path: Path) -> None:
     rows = [
         tool_use("t1", "Read", file_path="a"), tool_result("t1"),
         tool_use("t2", "Read", file_path="a"), tool_result("t2"),
+        tool_use("t4", "Read", file_path="a"), tool_result("t4"),
         tool_use("t3", "Read", file_path="b"), tool_result("t3"),
     ]
     step, proc, took = run_watched_claude(tmp_path, rows, MonitorLimits())
@@ -149,7 +170,7 @@ def test_a_claude_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path)
     assert step.trigger == {"kind": "repeated_call", "detail": 'Read {"file_path": "a"}'}
     assert "run monitor" in step.text and "repeated_call" in step.text
     assert proc.poll() is not None and took < 20, "the agent was not stopped while it ran"
-    assert "t3" not in step.session_path.read_text(), "the stop came after the third call"
+    assert "t3" not in step.session_path.read_text(), "the stop came after the fourth call"
 
 
 def test_a_claude_that_fails_three_times_in_a_row_is_stopped_at_the_third(tmp_path: Path) -> None:
@@ -234,9 +255,10 @@ def run_watched_omp(tmp_path: Path, rows: list[dict], limits: MonitorLimits, mon
     return step, procs[0]
 
 
-def test_an_omp_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path, monkeypatch) -> None:
+def test_an_omp_that_repeats_one_call_is_stopped_at_the_third(tmp_path: Path, monkeypatch) -> None:
     rows = [omp_start("a", "read", path="x"), omp_result("a", "read"),
             omp_start("b", "read", path="x"), omp_result("b", "read"),
+            omp_start("d", "read", path="x"), omp_result("d", "read"),
             omp_start("c", "read", path="y"), omp_result("c", "read")]
     step, proc = run_watched_omp(tmp_path, rows, MonitorLimits(), monkeypatch)
     assert not step.ok

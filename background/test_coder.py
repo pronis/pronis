@@ -2571,8 +2571,11 @@ def test_an_agent_on_a_model_box_is_told_its_time_the_boxs_rest_and_what_stops_i
     assert "30 minutes" in said and "rests" in said
     assert "150 tool calls" in said and "5 tool calls in a row that fail as tools" in said
     assert "exits nonzero does not count" in said
+    assert "same tool call 3 times in a row" in said
     claude = dataclasses.replace(tier, runner="claude", model="sonnet")
     assert "5 failed commands in a row" in coder.agent_budget(claude, coder.MonitorLimits(), 900)
+    assert "same tool call 3 times in a row" in coder.agent_budget(claude, coder.MonitorLimits(), 900)
+    assert "same tool call" not in coder.agent_budget(tier, coder.MonitorLimits(repeated_calls=0), 900)
     cloud = dataclasses.replace(tier, model="hai/deepseek/deepseek-v4.1-flash", max_time_s=0)
     said = coder.agent_budget(cloud, None, 900)
     assert "15 minutes" in said and "rests" not in said and "tool calls" not in said

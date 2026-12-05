@@ -2107,6 +2107,8 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
         said += (f" You are also stopped after {limits.step_budget} tool calls, or after"
                  f" {limits.consecutive_failures} failed commands in a row (a failing test run counts), so read"
                  " what a failure says before running anything again.")
+    if limits is not None and limits.repeated_calls:
+        said += f" Making the same tool call {limits.repeated_calls} times in a row also stops you."
     return said
 
 
@@ -3295,7 +3297,7 @@ def orchestrate(
         # The planner's tool-call budget: a look is a read of about the planner's length.
         # It only reads, so a URL read twice (a 404 retried, lane run 10) costs a call, never the look.
         look_limits = dataclasses.replace(catalogue.monitor, step_budget=catalogue.monitor.planner_step_budget,
-                                          repeated_call=False)
+                                          repeated_calls=0)
         result.look, looked = look_first(goal, run=run, write=from_notes, tier=looker, rules=catalogue.look,
                                          limits=look_limits, max_time_s=max_time_s, web=web)
         result.planning.extend(looked)

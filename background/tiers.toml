@@ -100,8 +100,10 @@ check_wait_s = 20
 consecutive_failures = 5
 # the call past this many tool calls stops the agent (one good omp run made 317)
 step_budget = 150
-# the same tool with the same arguments twice in a row stops the agent
-repeated_call = true
+# this many calls in a row of the same tool with the same arguments stop the agent (0: never).
+# At 2, lane run 14's agent was stopped for running one grep twice after its context compacted,
+# and 68 minutes of good work were reset (2026-12-05); a stuck agent repeats a third time.
+repeated_calls = 3
 # an omp planner (a local or open model) stops past this many tool calls, and one call with
 # no tools writes the plan from what it read; the Tiiny's Qwen read 32-40 files and never
 # wrote one (2026-11-12). A claude planner is not counted.
