@@ -1370,6 +1370,44 @@ def test_an_undone_attempt_is_kept_as_a_commit_off_the_branch(tmp_path: Path) ->
     assert result.as_dict()["tasks"][0]["attempts"][0]["kept"] == task.attempts[0].kept
 
 
+def test_an_environment_an_agent_installed_stays_out_of_every_commit_and_outlives_an_undo(tmp_path: Path) -> None:
+    # Lane run 13 (2026-12-05) installed 2.8 GB of conda-forge packages into /repo/tools: the
+    # judge's diff, the rejected attempt's commit and the branch would each have carried it.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write a.txt"}]}
+    envs = ("tools", "build/env")
+    found: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        found.append(all((cwd / env / "bin" / "glslc").exists() for env in envs))
+        for env in envs:
+            (cwd / env / "conda-meta").mkdir(parents=True, exist_ok=True)
+            (cwd / env / "conda-meta" / "history").write_text("==> 2026-12-05 <==\n")
+            (cwd / env / "bin").mkdir(exist_ok=True)
+            (cwd / env / "bin" / "glslc").write_text("compiler\n")
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    diffs: list[str] = []
+
+    def judge(prompt, cwd):
+        diffs.append(prompt)
+        return "VERDICT: fail\nWHY: try again." if len(diffs) == 1 else "VERDICT: pass\nWHY: ok."
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    task = result.tasks[0]
+    assert task.status == "done" and len(task.attempts) == 2, result.as_dict()
+    assert found == [False, True], "the undo deleted the environment the first attempt installed"
+    assert len(diffs) == 2 and all("a.txt" in d and "conda-meta" not in d for d in diffs)
+    for commit in (task.attempts[0].kept, task.commit, "HEAD"):
+        assert commit
+        assert coder.git(root, "ls-tree", "-r", "--name-only", commit).split() == ["README", "a.txt"], commit
+    assert all((root / env / "bin" / "glslc").exists() for env in envs)
+
+
 def ledger() -> list[dict]:
     return [json.loads(line) for f in sorted(coder.USAGE.glob("*.jsonl")) for line in f.read_text().splitlines()]
 

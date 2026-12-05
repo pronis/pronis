@@ -1970,8 +1970,27 @@ def git(repo: Path, *args: str, timeout: float | None = None, env: dict[str, str
     return proc.stdout
 
 
-def commit(repo: Path, message: str) -> str:
+def keep_out_environments(repo: Path) -> None:
+    """List each conda environment an agent made in `repo` (a folder holding `conda-meta/history`,
+    as `micromamba create -p` leaves) in its `info/exclude`: no commit or judged diff carries it,
+    and an undo's `git clean` keeps it for the next attempt. One install ran to 2.8 GB (lane run 13)."""
+    made = git(repo, "ls-files", "-o", "--exclude-standard", "--", ":(glob)**/conda-meta/history").splitlines()
+    envs = [f"/{path.removesuffix('conda-meta/history')}" for path in made if path != "conda-meta/history"]
+    if not envs:
+        return
+    exclude = repo / git(repo, "rev-parse", "--git-path", "info/exclude").strip()
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a") as out:
+        out.writelines(f"{env}\n" for env in envs)
+
+
+def stage(repo: Path) -> None:
+    keep_out_environments(repo)
     git(repo, "add", "-A")
+
+
+def commit(repo: Path, message: str) -> str:
+    stage(repo)
     git(repo, "commit", "-q", "--allow-empty", "-m", message)
     return git(repo, "rev-parse", "HEAD").strip()
 
@@ -1979,7 +1998,7 @@ def commit(repo: Path, message: str) -> str:
 def _keep(repo: Path, head: str) -> str:
     """The work past `head` as a commit no branch points at, or "" when there is none.
     Reachable by its id until git's gc prunes it (two weeks by default)."""
-    git(repo, "add", "-A")
+    stage(repo)
     if not git(repo, "diff", "--cached", "--name-only", head).strip():
         return ""
     tree = git(repo, "write-tree").strip()
@@ -3555,7 +3574,7 @@ def _run_task(
         elif not checked.ok:
             why = f"`{check_text}` failed after it:\n{checked.tail}"
         else:
-            git(cwd, "add", "-A")
+            stage(cwd)
             diff = git(cwd, "diff", "--cached", head)
             judged = run(
                 catalogue.judge,
