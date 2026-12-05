@@ -2038,6 +2038,8 @@ def test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_a
         tmp_path: Path) -> None:
     build, verify = coder.engineering("Build"), coder.engineering("Plan and verify")
     assert build.count("\n- ") >= 5 and verify.count("\n- ") >= 3
+    # Lane run 13's judge, grading a fork of another project, asked for Pronis's install.sh.
+    assert "`machine/install/install.sh` in Pronis, the README's setup steps in a project without" in build
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "write x.txt"}]}
 

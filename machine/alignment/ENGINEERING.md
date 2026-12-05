@@ -12,7 +12,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - Keep the source: raw input is stored as it came, so it can be processed another way later.
 - A choice or a number someone else could set differently (a limit, a size, a timeout, a number of tries, a threshold, an hour) is a setting with a safe default, never a constant; only mechanism, such as a protocol's fixed value, stays in code.
 - Nothing personal in a tracked file: no hostname, username, home path, key or real name, except the owner's own name (D.177). A list of people or their ids is the owner's config, read when needed; the code holds only the mechanism.
-- A change to the machine lands in `machine/install/install.sh`, idempotent, so another box gets it by re-running it.
+- A change to the machine lands in the repository's setup, idempotent, so another box gets it by re-running it: `machine/install/install.sh` in Pronis, the README's setup steps in a project without such a script.
 - Model calls and agent runs go through hai-context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
 - An AI the system runs is told its context and its limits in its prompt: where it runs, what it can reach, what it cannot do (network, installs, tools), and how to check its work. A limit it finds by failing costs its whole budget.
 - A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.
