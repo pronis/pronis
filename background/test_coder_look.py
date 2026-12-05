@@ -395,6 +395,26 @@ def test_a_build_is_judged_again_on_githubs_facts_and_may_become_a_fork(tmp_path
     assert result.look["candidates"][0]["github"]["licence"] == "MIT"
 
 
+def test_a_review_answers_only_its_verdict_and_keeps_the_checked_candidates(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 16's review turned BUILD into a right FORK, but rewrote the candidates into two
+    # half objects, and that refusal threw the FORK away.
+    halves = json.dumps({"candidates": [{"url": GOOD, "covers": "most of it"}, {"lacks": "one part"}],
+                         "verdict": "FORK", "chosen": GOOD})
+    result, calls, _ = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen=""), halves])
+    assert "holding only `verdict` and `chosen`" in calls[1][1][-1]
+    assert result.look["verdict"] == "FORK" and result.look["chosen"] == GOOD
+    assert result.look["review"] == "BUILD became FORK on GitHub's facts"
+    assert len(result.look["candidates"]) == 3 and result.look["candidates"][0]["github"]["licence"] == "MIT"
+
+
+def test_a_review_may_fork_only_what_was_eligible(tmp_path: Path, monkeypatch) -> None:
+    gpl = {"acme/starter": {"license": {"spdx_id": "MIT"}, "size": 10},
+           "other/project": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}}
+    elsewhere = json.dumps({"verdict": "FORK", "chosen": "https://github.com/other/project"})
+    result, _, _ = look_lane(tmp_path, monkeypatch, looks=[answer(verdict="BUILD", chosen=""), elsewhere], repos=gpl)
+    assert result.look["verdict"] == "BUILD" and result.look["review"].startswith("refused, the first answer stands")
+
+
 def test_a_build_with_nothing_it_may_fork_is_not_judged_again(tmp_path: Path, monkeypatch) -> None:
     gpl = {"acme/starter": {"license": {"spdx_id": "GPL-3.0"}, "size": 10},
            "other/project": {"license": {"spdx_id": "GPL-3.0"}, "size": 10}}

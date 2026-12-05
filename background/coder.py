@@ -2604,7 +2604,7 @@ Code read these facts about your candidates from GitHub's API. Where they differ
 
 Your verdict was BUILD. Judge it again with these facts, by the skill's rule: FORK when one of them is most of the goal and the gap is a part; BUILD when the gap is the program. Only these may be USE or FORK:
 {eligible}
-Open what you need to judge them (a README, a file tree through GitHub's API at https://api.github.com/repos/<owner>/<repo>/git/trees/<branch>?recursive=1, a source file). BUILD is still a right answer when it holds. Reply with the same JSON object, corrected."""
+Open what you need to judge them (a README, a file tree through GitHub's API at https://api.github.com/repos/<owner>/<repo>/git/trees/<branch>?recursive=1, a source file). BUILD is still a right answer when it holds. Reply with a JSON object holding only `verdict` and `chosen`."""
 
 
 def look_facts(answer: dict, rules: LookRules) -> str:
@@ -2687,7 +2687,7 @@ def look_first(
     step = ask(prompt + LOOK_REVIEW.format(answer=json.dumps(answer, indent=1), facts=look_facts(checked, rules),
                                            eligible="\n".join(f"- {c['url']}" for c in eligible)), "look-review")
     try:
-        reviewed = check_look(parse_look(step.text), rules)
+        reviewed = check_look({**answer, **parse_review(step.text, answer["candidates"])}, rules)
     except CoderError as err:
         return {**checked, "review": f"refused, the first answer stands: {err}"}, steps
     moved = "stood" if reviewed["verdict"] == checked["verdict"] else f"became {reviewed['verdict']}"
@@ -3011,6 +3011,19 @@ def parse_look(text: str) -> dict:
         if not candidate["url"].startswith(("https://", "http://")):
             raise CoderError(f"candidate {n}'s url {candidate['url']!r} is not a web address")
         candidates.append(candidate)
+    return {"candidates": candidates, **_verdict_of(found, candidates)}
+
+
+def parse_review(text: str, candidates: list[dict]) -> dict:
+    """The `verdict` and `chosen` of a reply to `LOOK_REVIEW`, `chosen` one of `candidates`;
+    the review's own candidates, if any, are ignored, since code already checked the first ones."""
+    found = _last_object_with(text, "verdict")
+    if found is None:
+        raise CoderError("the reply holds no JSON object with `verdict`")
+    return _verdict_of(found, candidates)
+
+
+def _verdict_of(found: dict, candidates: list[dict]) -> dict:
     verdict = str(found.get("verdict") or "").strip().upper()
     if verdict not in LOOK_VERDICTS:
         raise CoderError(f"`verdict` is {found.get('verdict')!r}, not one of {', '.join(LOOK_VERDICTS)}")
@@ -3020,7 +3033,7 @@ def parse_look(text: str) -> dict:
         chosen = next((c["url"] for c in candidates if _url_key(c["url"]) == _url_key(said)), "")
         if not chosen:
             raise CoderError(f"`chosen` ({said!r}) must be one of the three candidates' urls for {verdict}")
-    return {"candidates": candidates, "verdict": verdict, "chosen": chosen}
+    return {"verdict": verdict, "chosen": chosen}
 
 
 def _http_get(url: str) -> tuple[int, bytes]:
