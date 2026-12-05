@@ -3,7 +3,7 @@
 Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_probe.py [--box tiiny] [--load MODEL]
        [--out FILE]   (run unsandboxed, on the box the Tiiny is plugged into)
 
-hai-context's box lane (`hai-context/src/hai_context/boxes.py`, D.105) was built against a
+hai-context's box lane (`hai-context/src/context/boxes.py`, D.105) was built against a
 contract read from third-party clients' source; every line marked `tiiny:` there is a guess
 until a unit answers. Run this once the Tiiny is plugged in, unlocked in the TiinyOS app and its
 key saved in the cockpit's setup card (machine/TIINY.md). It reads the box's address from

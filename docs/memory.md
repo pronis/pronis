@@ -93,7 +93,7 @@ Every write says where it came from: your decision, something a tool observed, s
 
 ## Technical details
 
-**Introduction.** The memory code lives in `hai-context/src/hai_context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `hai-memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
+**Introduction.** The memory code lives in `hai-context/src/context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `hai-memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
 
 **Facts.** The agent saves a fact you ask it to remember with its `remember` tool. Which facts were reviewed is kept in `memory_facts.reviewed.json`, as hashes of their text. The jobs that carry facts between computers are `stores` and `stores-import`, through `.hai-shared/stores/`; a review crosses when `stores-import` runs on the other computer.
 

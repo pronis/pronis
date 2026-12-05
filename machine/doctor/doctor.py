@@ -161,7 +161,7 @@ PARTS: tuple[Part, ...] = (
     Part("research", "import", "~/.local/share/hai/root/hai-research/src", wired=False,
          module="hai_research.wiki", call=_check_research,
          note="library reaching the model through the context proxy (:18701) — no port of its own"),
-    Part("hands", "path", "~/.local/share/hai/root/hai-hands/src/hai_hands", wired=False,
+    Part("hands", "path", "~/.local/share/hai/root/hai-hands/src", wired=False,
          note="MCP server over stdio-per-client, no daemon"),
     Part("background", "path", str(REPO_ROOT / "background"), wired=False,
          note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
@@ -340,7 +340,7 @@ def probe_queue(
     """The perception queue: how deep it is, and how long its head has waited.
 
     Depth is ``acked=0`` — an event the door committed that no consumer has
-    retired (``hai-senses/src/hai_senses/queue.py:118``). Read-only, over its
+    retired (``hai-senses/src/senses/queue.py:118``). Read-only, over its
     own connection: this must never block or disturb the door writing to it.
 
     Depth alone is not the fault. Depth plus a head nothing has read is: that is

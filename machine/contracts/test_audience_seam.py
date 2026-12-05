@@ -25,9 +25,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-IDENTITY = ROOT / "hai-context" / "src" / "hai_context" / "identity.py"
+IDENTITY = ROOT / "hai-context" / "src" / "context" / "identity.py"
 JUDGE = ROOT / "background" / "plugin.py"
-SYNTH = ROOT / "hai-research" / "src" / "hai_research" / "synth.py"
+SYNTH = ROOT / "hai-research" / "src" / "research" / "synth.py"
 COMPOSE = ROOT / "machine" / "alignment" / "compose.py"
 
 HEADER = re.compile(r'^AUDIENCE_HEADER = "([^"]+)"$', re.MULTILINE)

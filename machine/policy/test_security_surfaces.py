@@ -27,14 +27,14 @@ def test_a_diff_touching_a_declared_path_is_flagged():
     # The egress fence's keyword-only filter argument lives in scroll.py, and the
     # names come back repo-relative from a diff taken inside hai-context.
     hits = touched(
-        ["src/hai_context/scroll.py", "README.md"],
+        ["src/context/scroll.py", "README.md"],
         prefix_for(ROOT / "hai-context"),
     )
-    assert hits == ["hai-context/src/hai_context/scroll.py"]
+    assert hits == ["hai-context/src/context/scroll.py"]
 
 
 def test_a_diff_touching_nothing_declared_is_quiet():
-    assert touched(["src/hai_context/refine.py", "tests/test_refine.py"],
+    assert touched(["src/context/refine.py", "tests/test_refine.py"],
                    prefix_for(ROOT / "hai-context")) == []
 
 
@@ -48,12 +48,12 @@ def test_the_standalone_invocation_conductor_would_call():
     # The seam the batch report uses: names on stdin, one line out, exit 1.
     r = subprocess.run(
         [sys.executable, str(SCRIPT), "-C", str(ROOT / "hai-hands"), "-"],
-        input="src/hai_hands/blocklist.py\ndocs/notes.md\n",
+        input="src/hands/blocklist.py\ndocs/notes.md\n",
         capture_output=True, text=True,
     )
     assert r.returncode == 1, r
     assert r.stdout.strip() == (
-        "security surfaces touched: hai-hands/src/hai_hands/blocklist.py"
+        "security surfaces touched: hai-hands/src/hands/blocklist.py"
     )
 
     quiet = subprocess.run(

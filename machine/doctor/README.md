@@ -101,9 +101,9 @@ model endpoint      up       — GET http://127.0.0.1:18703/health -> 200 {"stat
 surface :18700      up       — GET http://127.0.0.1:18700/ -> 426 Failed to open a WebSocket connection: invalid Connection header: close. You cannot access a WebSocket server directly with a browser. You need a WebSocket clie…
 context :18701      up       — GET http://127.0.0.1:18701/healthz -> 200 ok
 senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
-voice               up       — ~/Documents/GitHub/hai-os/hai-voice/src/hai_voice: readable directory, 11 entries
+voice               up       — ~/Documents/GitHub/hai-os/hai-voice/src/voice: readable directory, 11 entries
 texting             up       — ~/Documents/GitHub/hai-os/hai-texting/src: readable directory, 1 entries
-research            up       — ~/Documents/GitHub/hai-os/hai-research/src/hai_research: readable directory, 22 entries
+research            up       — ~/Documents/GitHub/hai-os/hai-research/src/research: readable directory, 22 entries
 local tokens        up       — /tmp/claude-1000/hai-smoke.TyqvPk/tokens: 7 principals (cockpit, doctor, evals, gateway, scheduler, senses, surface)
 anneal mcp          up       — ~/.local/bin/anneal-memory: executable, present (not invoked)
 vault               up       — ~/Documents/vault: readable directory, 38 entries

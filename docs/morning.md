@@ -220,7 +220,7 @@ Mail, your notes, your browsing and your facts are yours and, for mail, other pe
 
 ## Technical details
 
-**The page.** The code lives in `hai-surface`: `src/hai_surface/morning.py` (mail, with `sources.engine_mail` and `sources.connect_mail` for the engine's accounts), `agenda.py` (calendar and tasks), `brief.py` (the model's texts), `day.py` (the day and the journal), `facts.py` (the memory review), and `cockpit/morning.js` for the page. The decision behind it is D.70 in `DECISIONS.md`.
+**The page.** The code lives in `hai-surface`: `src/surface/morning.py` (mail, with `sources.engine_mail` and `sources.connect_mail` for the engine's accounts), `agenda.py` (calendar and tasks), `brief.py` (the model's texts), `day.py` (the day and the journal), `facts.py` (the memory review), and `cockpit/morning.js` for the page. The decision behind it is D.70 in `DECISIONS.md`.
 
 **Small questions first, then the note.** In the code this is `stages.py`, and `brief.PIPELINES` declares the two texts; another panel that needs the local model declares its own steps the same way ([why, and how](local-model.md)).
 

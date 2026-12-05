@@ -67,7 +67,7 @@ def test_repo_filter_and_unknown_repo(root: Path) -> None:
 
 
 def test_path_filter_finds_commits_touching_a_file(root: Path) -> None:
-    commit(root / "hai-surface", "src/hai_surface/jarvis_live.py", "touches live")
+    commit(root / "hai-surface", "src/surface/jarvis_live.py", "touches live")
     commit(root / "hai-surface", "docs/x.md", "touches docs")
     text = commits.recent(path="jarvis_live", root=root)
     assert "touches live" in text and "touches docs" not in text
