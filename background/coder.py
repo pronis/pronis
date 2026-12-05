@@ -1953,7 +1953,7 @@ def _check_pointer(repo: Path) -> None:
         raise CoderError(f"the .git pointer of {repo} changed since the run's worktree was made; not running git over it")
 
 
-def git(repo: Path, *args: str, timeout: float | None = None) -> str:
+def git(repo: Path, *args: str, timeout: float | None = None, env: dict[str, str] | None = None) -> str:
     _check_pointer(repo)
     # Over a tree an agent wrote, host git must not run its fsmonitor or hooks.
     proc = subprocess.run(
@@ -1963,6 +1963,7 @@ def git(repo: Path, *args: str, timeout: float | None = None) -> str:
         capture_output=True,
         text=True,
         timeout=timeout,
+        env=env,
     )
     if proc.returncode:
         raise CoderError(f"git {' '.join(args)} failed in {repo}: {proc.stderr.strip()}")
@@ -2647,7 +2648,7 @@ def start_from(cwd: Path, look: dict, base: str, *, timeout_s: int) -> dict:
     Returns `look` with `commit` (the project's) and `start` (the run's), or as `BUILD`
     with the reason when the fetch fails; nothing of a failed fetch is left behind."""
     repo = look["repo"]
-    # shortcut: submodules and Git LFS files arrive as pointers; fetch them once a picked project needs them.
+    # shortcut: Git LFS files arrive as pointers; fetch them once a picked project needs them.
     try:
         git(cwd, "-c", "core.askPass=true", "fetch", "-q", "--depth", "1", "--no-tags", repo["clone_url"],
             repo["default_branch"] or "HEAD", timeout=timeout_s)
@@ -2658,7 +2659,32 @@ def start_from(cwd: Path, look: dict, base: str, *, timeout_s: int) -> dict:
         _undo(cwd, base)
         said = " ".join(str(err).split())[-300:]
         return {**look, "verdict": "BUILD", "reason": f"{look['chosen']} could not be fetched: {said}"}
+    if (cwd / ".gitmodules").exists():
+        look = {**look, **fetch_submodules(cwd, timeout_s=timeout_s)}
     return {**look, "commit": sha, "start": start}
+
+
+#: The transports a fetched project's submodules may come over. Its .gitmodules is its own: a
+#: file:// or ssh URL there would copy a repository of this box, or one its keys reach, into the
+#: run's folder, where the agents read it.
+SUBMODULE_PROTOCOLS = ("https",)
+
+
+def fetch_submodules(cwd: Path, *, timeout_s: int) -> dict:
+    """Check out the start's submodules at the commits it pins, shallow, here on the host: an
+    agent's sandbox holds no git directory, so it can never do it. `submodules` is "fetched",
+    or why not, with the folders left empty and `pins` naming each one's commit."""
+    # The variable, not `protocol.*.allow`: when set, git reads it over every protocol setting.
+    only = {**os.environ, "GIT_ALLOW_PROTOCOL": ":".join(SUBMODULE_PROTOCOLS)}
+    try:
+        git(cwd, "-c", "core.askPass=true", "submodule", "update", "-q", "--init", "--recursive", "--depth", "1",
+            timeout=timeout_s, env=only)
+        return {"submodules": "fetched"}
+    except (CoderError, subprocess.TimeoutExpired) as err:
+        git(cwd, "submodule", "deinit", "-q", "-f", "--all")
+        pins = [line.split(maxsplit=3) for line in git(cwd, "ls-files", "-s").splitlines()]
+        return {"submodules": "could not be fetched: " + " ".join(str(err).split())[-300:],
+                "pins": "; ".join(f"{path} at {sha}" for mode, sha, _, path in pins if mode == "160000")}
 
 
 def look_note(look: dict) -> str:
@@ -2681,7 +2707,18 @@ def look_note(look: dict) -> str:
             f" ({look['repo']['licence']}), chosen as {look['verdict']} by a search for an existing project and"
             f" fetched into the repository as its first commit. It covers {chosen['covers']}; it lacks"
             f" {chosen['lacks']}. Plan against that code: read what the goal touches first, keep its LICENSE,"
-            f" and plan only what the goal needs beyond it. The candidates the search weighed:\n{listed}")
+            f" and plan only what the goal needs beyond it.{submodule_note(look)} The candidates the search weighed:\n{listed}")
+
+
+def submodule_note(look: dict) -> str:
+    """What the planner hears of the start's submodules, from what `start_from` recorded."""
+    said = look.get("submodules")
+    if said == "fetched":
+        return " Its submodules are checked out at the commits it pins."
+    if not said:
+        return ""
+    return (f" Its submodules {said}, so their folders are empty; the agents cannot run git, so a task"
+            f" that needs one clones it at the commit the project pins ({look.get('pins', '')}, URLs in .gitmodules).")
 
 
 PLAN_FROM_NOTES_PROMPT = """{prompt}

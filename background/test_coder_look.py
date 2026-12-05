@@ -493,6 +493,59 @@ def test_a_start_that_fails_after_the_fetch_leaves_nothing_of_it(tmp_path: Path,
     assert not (root / "src").exists() and not coder.git(root, "status", "--porcelain").strip()
 
 
+def upstream_with_a_submodule(tmp_path: Path) -> tuple[str, str]:
+    """An upstream whose `external/lib` is a submodule pinned below its library's tip, like
+    Vulkan-glTF-PBR's glm and gli: the upstream's file:// URL and the pinned commit."""
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    coder.git(lib, "init", "-q", "-b", "main")
+    (lib / "lib.h").write_text("// pinned\n")
+    pinned = coder.commit(lib, "pinned")
+    (lib / "lib.h").write_text("// newer, which the project does not build with\n")
+    coder.commit(lib, "newer")
+    bare_lib = tmp_path / "lib.git"
+    coder.git(tmp_path, "clone", "-q", "--bare", str(lib), str(bare_lib))
+    # GitHub serves a pinned commit by its id; a local bare repository only when told to.
+    coder.git(bare_lib, "config", "uploadpack.allowReachableSHA1InWant", "true")
+    src = tmp_path / "upstream"
+    src.mkdir()
+    coder.git(src, "init", "-q", "-b", "main")
+    (src / "LICENSE").write_text("MIT License, Acme\n")
+    coder.git(src, "-c", "protocol.file.allow=always", "submodule", "add", "-q", f"file://{bare_lib}", "external/lib")
+    coder.git(src / "external" / "lib", "checkout", "-q", pinned)
+    coder.commit(src, "one")
+    bare = tmp_path / "upstream.git"
+    coder.git(tmp_path, "clone", "-q", "--bare", str(src), str(bare))
+    return f"file://{bare}", pinned
+
+
+def test_a_forks_submodules_arrive_at_the_commits_it_pins(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 12 forked Vulkan-glTF-PBR with glm and gli as empty folders. Its agents cannot run
+    # git (their sandbox holds no git directory), so the first one spent 80 calls guessing versions.
+    (tmp_path / "gh").mkdir()
+    url, pinned = upstream_with_a_submodule(tmp_path / "gh")
+    monkeypatch.setattr(coder, "SUBMODULE_PROTOCOLS", ("https", "file"))
+    result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()],
+                                    repos={"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT})
+    assert result.look["verdict"] == "FORK" and result.look["submodules"] == "fetched"
+    assert (root / "external" / "lib" / "lib.h").read_text() == "// pinned\n"
+    assert coder.git(root / "external" / "lib", "rev-parse", "HEAD").strip() == pinned
+    assert "submodules are checked out" in calls[-1][1][-1]
+
+
+def test_a_submodule_off_https_is_never_fetched(tmp_path: Path, monkeypatch) -> None:
+    # A fetched project writes its own .gitmodules: a file:// URL there would copy a repository of
+    # this box into the run's folder, where the agents read it.
+    (tmp_path / "gh").mkdir()
+    url, pinned = upstream_with_a_submodule(tmp_path / "gh")
+    result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()],
+                                    repos={"acme/vk-pbr": {**MIT, "clone_url": url}, "other/renderer": MIT})
+    assert result.look["verdict"] == "FORK" and result.look["submodules"].startswith("could not be fetched")
+    assert not any((root / "external" / "lib").iterdir())
+    planned = calls[-1][1][-1]
+    assert f"external/lib at {pinned}" in planned and "empty" in planned
+
+
 def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
     # losing the PBR renderer it had found. A look only reads; its step budget bounds a stuck one.
