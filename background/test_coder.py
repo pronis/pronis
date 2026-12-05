@@ -1383,6 +1383,42 @@ def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_
     assert "the timer wraps" in retry and "still in the repository" in retry and "undone" not in retry
 
 
+def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path) -> None:
+    # Lane run 17 (2026-12-05): the third attempt, continuing two attempts' work, was stopped at
+    # five failed reads and undone to the task's empty start, so the fourth wrote it all again.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[tuple[str, bool]] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append((app.read_text() if app.exists() else "", (cwd / "junk.txt").exists()))
+        if len(seen) == 1:
+            app.write_text("app with a wrapping timer\n")
+        elif len(seen) == 2:
+            app.write_text("broken\n")
+            (cwd / "junk.txt").write_text("x\n")
+        else:
+            app.write_text("app with the timer fixed\n")
+        return "worked on app.txt"
+
+    def judge(prompt, cwd):
+        return ("VERDICT: fail\nWHY: the timer wraps." if "wrapping" in (cwd / "app.txt").read_text()
+                else "VERDICT: pass\nWHY: ok.")
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    check = [sys.executable, "-c", "import os, sys; sys.exit(os.path.exists('junk.txt'))"]
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
+                               runner=runner, check=check)
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert seen[2] == ("app with a wrapping timer\n", False), "the undone retry did not put the earlier work back"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+             and "the clean-up" not in p][-1]
+    assert "undone" in retry and "work from before it is back in the repository" in retry
+
+
 def test_a_judged_attempt_whose_check_failed_is_still_undone(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}

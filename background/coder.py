@@ -3691,6 +3691,9 @@ def _run_task(
         catalogue.attempts(task.tier), task.tier, task.klass, tier_records or {}, catalogue.selection)
     refused: list[str] = []
     retry = ""
+    # The kept work a retry is continuing, put back when that retry is undone (lane run 17's
+    # third attempt, stopped at five failed reads, was undone to the task's empty start).
+    carried = ""
     for n, tier_name in enumerate(climb, 1):
         head, step, checked, verdict, why = attempt(tier_name, skill_block, retry)
         if step.not_cleared:
@@ -3722,6 +3725,7 @@ def _run_task(
             # work; the sixth lane run lost four hours of a building program to the reset.
             retry = ("\nAn earlier attempt at this task was stopped by its limit, not judged wrong;"
                      f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}\n")
+            carried = task.attempts[-1].kept or carried
             continue
         if n < len(climb) and climb[n] == tier_name and step.ok and not step.trigger and checked.ok:
             # Judged wrong after its check passed: the same model fixes what the judge names rather
@@ -3729,9 +3733,18 @@ def _run_task(
             retry = ("\nAn earlier attempt at this task passed the repository check but was judged wrong;"
                      " its work is still in the repository. Read it, fix what the judge names and keep"
                      f" what is right. The judge said: {why}\n")
+            carried = task.attempts[-1].kept or carried
             continue
         _undo(cwd, head)
         retry = f"\nAn earlier attempt at this task was rejected and undone, because: {why}\n"
+        if carried and n < len(climb) and climb[n] == tier_name:
+            # Back as uncommitted work, as it was when that attempt started on it.
+            git(cwd, "read-tree", "-u", "--reset", carried)
+            git(cwd, "reset", "-q")
+            retry = retry.rstrip("\n") + (" The work from before it is back in the repository, as the attempt"
+                                          " before it left it; read it and carry on from there.\n")
+        else:
+            carried = ""
     task.status = "failed"
     if refused and not task.attempts:
         # Else a failed task with no attempt says nothing to the person reviewing the run.
