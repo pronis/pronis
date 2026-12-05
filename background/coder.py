@@ -2424,8 +2424,7 @@ For every task, pick the cheapest tier that will do it reliably. The tiers:
 {tiers}
 
 Rules for the plan:
-- 1 to {max_tasks} tasks, in the order they must run. Fewer, larger tasks beat many
-  tiny ones when the pieces touch the same code.
+- 1 to {max_tasks} tasks, in the order they must run. {size_rule}
 {check_rule}
 - An instruction is self-contained: name the files and functions to change, the exact
   behaviour and output formats (quote the goal's formats, never paraphrase them), and
@@ -2436,10 +2435,7 @@ Rules for the plan:
 - Do not plan a clean-up or review task; one runs after all of yours.
 - Give every task a `class`: a short kebab-case label for the kind of work
   (`cockpit-ui`, `python-cli`, `test-fix`), reused across tasks of the same kind.
-- Give every task a `kind`: `adopt` (use a repository or skill that already exists; wire
-  it in, write little), `build` (new code; the default), or `interface` (changes a UI or an
-  interface other code depends on; it will not run below a stronger tier, so say so in
-  the instruction instead of splitting it small).
+{kind_rule}
 - A tier's lines below its description are its record in this lane, per class: runs, how
   many the check and the judge kept, mean cost. Prefer a tier with a good record for the
   class; the lane overrides a pick whose record is poor.
@@ -2466,6 +2462,26 @@ Reply with the plan as one JSON object, and nothing after it:
 
 The goal:
 {goal}"""
+
+def plan_size_lines(catalogue: Catalogue, max_time_s: int) -> dict[str, str]:
+    """The plan rules on how big a task is. A run pinned to one coding tier has no stronger tier
+    to send an interface change to, so each task is sized to what one agent on that tier finishes."""
+    kind = ("- Give every task a `kind`: `adopt` (use a repository or skill that already exists; wire\n"
+            "  it in, write little), `build` (new code; the default), or `interface` (changes a UI or an\n"
+            "  interface other code depends on")
+    if not catalogue.pinned:
+        return {"size_rule": "Fewer, larger tasks beat many\n  tiny ones when the pieces touch the same code.",
+                "kind_rule": kind + "; it will not run below a stronger tier, so say so in\n"
+                                    "  the instruction instead of splitting it small)."}
+    tier = catalogue.tier(catalogue.pinned)
+    limits = tier_limits(tier, catalogue.monitor)
+    return {"size_rule": (f"Every task runs on {tier.name}, the only tier of this run: size each one so"
+                          f" that one agent on it finishes it, building and testing included, within"
+                          f" {limits.step_budget} tool calls and {(tier.max_time_s or max_time_s) // 60} minutes."
+                          " Split a large change into tasks that each build and pass on their own, even where"
+                          " they touch the same code, and never tell an agent to use another tier."),
+            "kind_rule": kind + ")."}
+
 
 def planner_context(limits: MonitorLimits | None, max_time_s: int, web: bool = False) -> str:
     """Where the planner runs and what stops it (ENGINEERING.md, "told its limits"):
@@ -3314,7 +3330,8 @@ def orchestrate(
     for _ in range(0 if plan is not None else 2):
         prompt = PLANNER_PROMPT.format(
             context=planner_context(planner_limits, max_time_s, web) + (f"\n\n{looked_for}" if looked_for else ""),
-            tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), skills=skills_block, goal=goal,
+            tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), **plan_size_lines(catalogue, max_time_s),
+            skills=skills_block, goal=goal,
             rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
         )
         if rejected:

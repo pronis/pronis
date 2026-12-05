@@ -2433,6 +2433,24 @@ def test_the_planner_is_told_where_its_agents_run_and_how_long_a_task_gets(tmp_p
         assert "cannot run git" in told and "never plan a git step" in told
     _, _, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
     assert re.search(r"An agent on it has \d+ minutes for a task", asked[0][1])
+    assert coder.plan_size_lines(catalogue(), 1800)["kind_rule"] in asked[0][1]
+
+
+def test_a_planner_of_a_run_pinned_to_one_tier_sizes_each_task_to_what_that_tier_finishes() -> None:
+    # Lane run 14's planner was told an interface task "will not run below a stronger tier, so say so
+    # in the instruction instead of splitting it small" in a run pinned to the Tiiny: it wrote one
+    # 5000-character task ("Run it on a strong tier. Do not split it.") that the Tiiny's agent left
+    # unbuilt at its 400-call budget, and the run's other two tasks never ran (2026-12-05).
+    lane = catalogue()
+    free = coder.plan_size_lines(lane, 1800)
+    assert "stronger tier" in free["kind_rule"] and "Fewer, larger tasks" in free["size_rule"]
+    tier = dataclasses.replace(lane.tiers["haiku"], step_budget=400, max_time_s=14400)
+    pinned = dataclasses.replace(lane, tiers={**lane.tiers, "haiku": tier}).pin(coder="haiku")
+    told = coder.plan_size_lines(pinned, 1800)
+    assert "stronger tier" not in told["kind_rule"] and "`interface`" in told["kind_rule"]
+    assert "Fewer, larger tasks" not in told["size_rule"]
+    assert "haiku" in told["size_rule"] and "400 tool calls and 240 minutes" in told["size_rule"]
+    assert "build and pass on their own" in told["size_rule"]
 
 
 def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_its_reading(
