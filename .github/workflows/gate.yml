@@ -24,6 +24,6 @@ jobs:
         run: .github/ci/compose.sh
       - name: Run the gate
         run: |
-          PYTEST_ADDOPTS="-rs $(sed -n 's/^\([^#].*\)/--deselect=\1/p' .github/ci/skipped-tests.txt | tr '\n' ' ')"
+          PYTEST_ADDOPTS="-rfEs $(sed -n 's/^\([^#].*\)/--deselect=\1/p' .github/ci/skipped-tests.txt | tr '\n' ' ')"
           export PYTEST_ADDOPTS
           ./.conductor-check

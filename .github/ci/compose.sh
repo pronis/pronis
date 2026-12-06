@@ -15,6 +15,8 @@ if command -v sudo >/dev/null; then
   sudo apt-get update -qq
   sudo apt-get install -y -qq bubblewrap passt tmux >/dev/null
   sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+  # Where a box's package manager puts it; the runner's is in /usr/local.
+  [ -e /usr/bin/node ] || sudo ln -s "$(command -v node)" /usr/bin/node
 fi
 
 UV_VERSION=0.12.16
