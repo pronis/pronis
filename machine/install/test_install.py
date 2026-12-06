@@ -376,7 +376,7 @@ def test_the_installer_says_whether_the_git_server_accepts_a_push(box: dict, tmp
 
 
 def test_the_push_checks_guard_hai_os_on_every_box_and_every_checkout_on_the_owners(box: dict) -> None:
-    """hai-os's main takes only bug fixes on every box (D.183). After the move to GitHub a push lands on
+    """hai-os's main takes only bug fixes on every box (D.183). A push lands on
     the public history, so the owner's box also checks every checkout's (D.179); a friend's box has no
     rules to check against, so its sidecars get no hook."""
     make_checkouts(box)
@@ -1179,110 +1179,6 @@ def test_an_outdated_companion_is_updated_without_asking_and_a_failed_update_is_
     assert "Install these updates now?" not in result.stdout
     assert "Olda -> 2" in result.stdout
     assert "a companion update failed" in result.stdout.split("hai-install: not everything finished:")[1]
-
-
-def _box_on_forgejo(box: dict, rc: int) -> Path:
-    """A box whose engine checkout still syncs with Forgejo; its interpreter is a stub that logs the move call."""
-    engine = box["repos"] / "EvolveJarvis"
-    subprocess.run(["git", "init", "--quiet", str(engine)], check=True)
-    subprocess.run(["git", "-C", str(engine), "remote", "add", "forgejo", "file:///nowhere"], check=True)
-    log = box["repos"] / "move.log"
-    (engine / ".venv" / "bin").mkdir(parents=True)
-    stub(engine / ".venv" / "bin", "python", f'echo "$*" >> {log}\nexit {rc}')
-    return log
-
-
-def test_a_box_still_on_forgejo_is_moved_first_and_the_install_starts_over(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    result = install(box, "--help")
-    assert result.returncode == 0, result.stderr
-    assert "moving this box from Forgejo to GitHub" in result.stdout
-    (call,) = log.read_text().splitlines()  # once: the restarted install does not move again
-    assert call.endswith(f"machine/sync/git_sync.py --move --root {box['repos']}")
-    assert "Usage" in result.stdout or "install" in result.stdout.lower()
-
-
-def test_a_move_that_fails_stops_the_install_before_anything_else(box: dict) -> None:
-    _box_on_forgejo(box, 1)
-    result = install(box)
-    assert result.returncode == 1
-    assert "the move to GitHub stopped" in result.stderr
-    assert not box["calls"].exists()  # no step after it ran
-
-
-def test_a_dry_run_never_moves(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    install(box, "--dry-run")
-    assert "--move" not in (log.read_text() if log.exists() else "")
-
-
-def _private_checkout_on_forgejo(box: dict) -> Path:
-    """hai-texting is private on GitHub; GitHub itself is an empty local folder, so no test reaches it.
-
-    Returns that folder: a bare texting.git created in it is what a GitHub login makes readable."""
-    texting = box["repos"] / "hai-texting"
-    subprocess.run(["git", "init", "--quiet", str(texting)], check=True)
-    subprocess.run(["git", "-C", str(texting), "remote", "add", "forgejo", "file:///nowhere"], check=True)
-    github = box["repos"] / "github"
-    github.mkdir()
-    box["env"].update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.file://{github}/.insteadOf",
-                      GIT_CONFIG_VALUE_0="https://github.com/pronis/")
-    return github
-
-
-def test_without_a_github_login_for_a_private_checkout_nothing_moves(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    _private_checkout_on_forgejo(box)
-    stub(Path(box["env"]["PATH"].split(":")[0]), "gh", f'echo "gh $*" >> {log}\nexit 0')
-    result = install(box, "--help")  # run by an agent: no terminal to log in on
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert not log.exists() or "gh " not in log.read_text()  # never started without a terminal
-    assert "hai-texting is private on GitHub and git has no GitHub login yet" in result.stdout
-    assert "gh auth login, then gh auth setup-git" in result.stdout
-    assert "nothing was moved" in result.stderr
-    assert "runs without that part" not in result.stdout  # it does not run on: it stops
-    # A half-moved box (public checkouts on GitHub, private ones left on a Forgejo about to stop)
-    # is what an agent-run install made on a friend's box, 2026-12-02.
-    assert not log.exists() or "--move" not in log.read_text()
-
-
-def test_on_a_terminal_the_installer_asks_for_the_github_login_before_the_move(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    github = _private_checkout_on_forgejo(box)
-    bin_dir = Path(box["env"]["PATH"].split(":")[0])
-    # The login makes the private copy readable, as gh auth setup-git does on a real box.
-    stub(bin_dir, "gh", f'echo "gh $*" >> {log}\n[ "$2" = status ] && exit 1\n'
-                        f'[ "$2" = setup-git ] && git init --quiet --bare {github}/texting.git\nexit 0')
-    parent, child = pty.openpty()
-    proc = subprocess.Popen(["sh", str(INSTALL), "--help"], env=box["env"], stdin=child,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    os.close(child)
-    out = proc.stdout.read()
-    assert proc.wait(timeout=180) == 0, out
-    os.close(parent)
-    calls = log.read_text().splitlines()
-    assert calls[:3] == ["gh auth status --hostname github.com",
-                         "gh auth login --hostname github.com --git-protocol https",
-                         "gh auth setup-git --hostname github.com"]
-    assert calls[3].endswith("--move --root " + str(box["repos"]))
-
-
-def test_on_a_terminal_a_login_that_still_cannot_read_a_private_copy_moves_nothing(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    _private_checkout_on_forgejo(box)
-    bin_dir = Path(box["env"]["PATH"].split(":")[0])
-    # Logged in, but as an account the pronis organisation has not let in: still unreadable.
-    stub(bin_dir, "gh", f'echo "gh $*" >> {log}\n[ "$2" = status ] && exit 1\nexit 0')
-    parent, child = pty.openpty()
-    proc = subprocess.Popen(["sh", str(INSTALL), "--help"], env=box["env"], stdin=child,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    os.close(child)
-    out = proc.stdout.read()
-    assert proc.wait(timeout=180) == 1, out
-    os.close(parent)
-    assert "gh auth login --hostname github.com --git-protocol https" in log.read_text()
-    assert "--move" not in log.read_text()
-    assert "nothing was moved" in out
 
 
 def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -> None:

@@ -1,2 +1,2 @@
-# Read by a box still on a forgejo remote: true tells git_sync to move it onto GitHub (README, "Moving to GitHub").
+# Nothing in this checkout reads this file. It stays for boxes running older code that have not moved off the discontinued Forgejo yet: they read it from the GitHub copy of main and move onto GitHub when it says `cutover = true`.
 cutover = true

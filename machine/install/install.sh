@@ -29,52 +29,6 @@ HERE="$(cd "$(dirname "$0")" && pwd -P)"
 . "$HERE/../boot/journal-tee.sh"
 journal_tee hai-install
 ROOT="$(cd "$HERE/../.." && pwd)"
-# A box still on Forgejo moves onto GitHub first, once the GitHub copy says the move is due
-# (docs/plans/2026-12-01-github-cutover.md): git_sync bundles every repository before changing
-# it, then this script starts over from the moved checkout, whose remotes the steps below read.
-on_forgejo() {
-  for d in "$ROOT" "${HAI_REPOS:-$ROOT}"/*/; do
-    git -C "$d" remote 2>/dev/null | grep -qx forgejo && return 0
-  done
-  return 1
-}
-case " $* " in *" --dry-run "*) MOVE_DRY=1 ;; *) MOVE_DRY=0 ;; esac
-MOVE_PY="${HAI_REPOS:-$ROOT}/EvolveJarvis/.venv/bin/python"
-if [ "$MOVE_DRY" = 0 ] && [ -z "${HAI_MOVED:-}" ] && [ -x "$MOVE_PY" ] && on_forgejo; then
-  echo "== moving this box from Forgejo to GitHub; each folder then takes its GitHub name, the old name kept as a link"
-  # A private repository moves only with the person's GitHub login. Without it the box would
-  # half-move: public checkouts on GitHub, private ones left on a Forgejo about to stop. So ask
-  # for the login on a terminal, and with none (an agent running this) move nothing yet.
-  unreadable() {
-    for d in "$ROOT" "${HAI_REPOS:-$ROOT}"/*/; do
-      n="$(basename "$d")"
-      git -C "$d" remote 2>/dev/null | grep -qx forgejo || continue
-      [ "$(python3 "$ROOT/machine/install/companions.py" is-private "$n")" = 1 ] || continue
-      r="$(python3 "$ROOT/machine/install/companions.py" repo-name "$n" https://github.com/pronis)"
-      url="https://github.com/pronis/$r.git"
-      GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git ls-remote "$url" HEAD >/dev/null 2>&1 || echo "$n"
-    done
-  }
-  locked="$(unreadable)"
-  if [ -n "$locked" ]; then
-    for n in $locked; do echo "   $n is private on GitHub and git has no GitHub login yet"; done
-    if command -v gh >/dev/null 2>&1 && [ -t 0 ]; then
-      gh auth status --hostname github.com >/dev/null 2>&1 || gh auth login --hostname github.com --git-protocol https || true
-      gh auth setup-git --hostname github.com || true
-      locked="$(unreadable)"
-    fi
-  fi
-  if [ -n "$locked" ]; then
-    # Its closing line ("runs without that part") is for a fresh install; here nothing runs yet.
-    python3 "$ROOT/machine/install/companions.py" login-help | grep -v '^Until then' | sed 's/^/     /'
-    echo "     Logged in already? Your GitHub account must be a member of the pronis organisation: ask whoever invited you."
-    echo "hai-install: FAIL — git cannot read $(echo $locked | sed 's/ /, /g') on GitHub yet, so nothing was moved; log in as above, then run the install again" >&2
-    exit 1
-  fi
-  "$MOVE_PY" "$ROOT/machine/sync/git_sync.py" --move --root "${HAI_REPOS:-$ROOT}" \
-    || { echo "hai-install: FAIL — the move to GitHub stopped; nothing after the backup changed" >&2; exit 1; }
-  HAI_MOVED=1 exec "$0" "$@"
-fi
 DREAM_TOML="${HAI_DREAM_TOML:-$ROOT/background/dream.toml}"
 # The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and
 # the only file the dial is ever written to.
@@ -382,8 +336,8 @@ fi
 # function the marketplace's enable runs. An existing checkout is left as is, since each box
 # keeps its own pin; the catalogue's commit is what a fresh box takes.
 run "python3 $ROOT/machine/addons/addons.py clone"
-# Each checkout takes its GitHub name, a link left at the old one (D.180), in the run that moves the box to GitHub
-# or the one the setup card starts after naming the folders; the daily sync never renames anything.
+# Each checkout takes its GitHub name, a link left at the old one (D.180), in the run the setup card starts after
+# naming the folders; the daily sync never renames anything.
 run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
 
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again

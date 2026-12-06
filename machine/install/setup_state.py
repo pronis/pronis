@@ -73,7 +73,7 @@ def read(root: str | None = None) -> dict:
     """
     here = Path(root or DEFAULT_ROOT).expanduser()
     steps = [
-        _github(here),
+        _names(here),
         _repositories(here),
         _dependencies(here),
         _tokens(),
@@ -114,33 +114,16 @@ def _repositories(root: Path) -> dict:
                  f"{len(REPOS) - len(missing)}/{len(REPOS)} in {root}")
 
 
-def _github(root: Path) -> dict:
-    """The move to GitHub (D.179): blocking once this checkout says the move is due and a
-    checkout still syncs with Forgejo, so the card's button is what starts it."""
-    due = companions.cutover(root)
-    checkouts = [root, *sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink())] if due else []
-    on_forgejo = [p.name for p in checkouts
-                  if '[remote "forgejo"]' in _read(p / ".git" / "config")]
-    # The same run gives each folder its GitHub name (D.180): named here first, since nothing renames a folder unseen.
-    old_names = rename_folders.pending(root) if due else []
-    missing = sorted({*on_forgejo, *old_names})
-    if on_forgejo:
-        detail = (f"{len(on_forgejo)} checkouts still point at Forgejo, which has stopped, so they get no updates; Run setup backs them up, "
-                  "moves them and gives each folder its GitHub name, the old name kept as a link")
-    elif old_names:
+def _names(root: Path) -> dict:
+    """Folder names (D.180): named here first, since nothing renames a folder unseen; Run setup renames them."""
+    old_names = rename_folders.pending(root)
+    if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
                   f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
                   "the old name kept as a link")
     else:
-        detail = "every checkout syncs with GitHub under its GitHub name"
-    return _step("github", "move to GitHub", missing, detail, fix="machine/install/install.sh")
-
-
-def _read(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except (FileNotFoundError, NotADirectoryError):
-        return ""
+        detail = "every checkout has its GitHub name"
+    return _step("names", "folder names", old_names, detail, fix="machine/install/install.sh")
 
 
 def _shared_memoryfield(root: Path) -> dict:

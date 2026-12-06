@@ -501,7 +501,7 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
         return False
     # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
-    remote = _git_sync().remote_of(root) or _git_sync().NEW_REMOTE
+    remote = _git_sync().remote_of(root) or "origin"
     steps = [("clone", ["git", "clone", "--quiet", "--origin", remote, repo_url(row["repo"], root), str(dest)])]
     if row["commit"]:
         steps.append(("checkout", ["git", "-C", str(dest), "checkout", "--quiet", row["commit"]]))
@@ -535,7 +535,7 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if head == row["commit"]:
         return False
-    for label, argv in (("fetch", [*git, "fetch", "--quiet", _git_sync().remote_of(dest) or _git_sync().NEW_REMOTE]),
+    for label, argv in (("fetch", [*git, "fetch", "--quiet", _git_sync().remote_of(dest) or "origin"]),
                         ("checkout", [*git, "checkout", "--quiet", row["commit"]])):
         try:
             done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=100)

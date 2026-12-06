@@ -6,7 +6,7 @@ Syncthing used to carry the `.git` directories between the boxes. That is what m
 
 `git_sync.py` walks the composition root and every sidecar checkout inside it, and on the branch each one already has checked out:
 
-1. fetches from the box's remote, `origin` (a box still on a `forgejo` remote is moved first, see "Moving to GitHub");
+1. fetches from the box's remote, `origin`;
 2. fast-forwards to the remote, unless a git operation is in progress or an incoming commit touches a file with an uncommitted edit here;
 3. merges the remote in when both sides committed, but only when `git merge-tree` shows the merge applies cleanly;
 4. pushes commits that exist here and not there.
@@ -19,23 +19,13 @@ The merge is a merge commit rather than a rebase, so local commits keep the hash
 
 Two details worth knowing before changing it. It only ever touches the current branch, because a checkout can sit on a feature branch or at an addon pin, and a sync that assumed `main` would fight that. And it probes the server once before the loop and exits when nothing answers: the server can be unreachable (a laptop offline), and without the probe nine fetches each wait out their own timeout while the next tick queues up behind them.
 
-### Moving to GitHub
+### Folder names and GitHub
 
-`machine/sync/remotes.toml` holds one tracked flag, `cutover`, shipped as `true`; it is what a box still on Forgejo reads to learn the move is due. The move happens only when a person starts it: `machine/install/install.sh` runs `git_sync.py --move` first thing on a box that still has a `forgejo` remote, then starts over from the moved checkout. On a box whose own `remotes.toml` already says `cutover = true` (the last commit Forgejo carries says so), the cockpit's setup card offers the move: its button runs `install.sh` in a terminal tab, which asks for the GitHub login first when a private checkout needs one. Before moving anything it checks that git can read the GitHub copy of every private checkout still on Forgejo; when one stays unreadable (no terminal to log in on, as when an agent runs the install, or an account the organisation has not let in), it names them, prints the login steps and exits with nothing moved, since a half-moved box would leave its private checkouts on a Forgejo about to stop. A timer pass never moves anything; once the GitHub copy of hai-os says `cutover = true` (read from a shallow throwaway repository under `~/.cache/hai/cutover-check.git`, so a box never moves onto a history that predates the cutover), it only raises a notice saying the move is ready. The GitHub URL comes from `companions.py` (`PUBLIC_BASE`, `public_name`), the one map of local directory names to GitHub names; the private addons live under the same organisation.
+Every box syncs with `origin`, the GitHub copy of each repository. The URL comes from `companions.py` (`PUBLIC_BASE`, `public_name`), the one map of local directory names to GitHub names; the private addons live under the same organisation. A checkout with no `origin` (a box cloned from the discontinued Forgejo server, whose `forgejo` remote nothing reads any more) is skipped as "no sync remote".
 
-The move needs nothing from Forgejo, which may already be gone, and loses nothing:
+`machine/sync/remotes.toml` is read by nothing in this checkout. It stays, shipped as `cutover = true`, for boxes running older code that never moved off Forgejo: they read it from the GitHub copy of `main` to learn the move is due.
 
-1. **Backup first.** Each repository is bundled whole (`git bundle create --all`, verified) into `~/.local/state/hai/before-github/<repo>-<id>.bundle`, with the uncommitted and untracked files as a snapshot commit built in a throwaway index (the worktree and the real index are not touched) and the old HEAD, both under `refs/hai/before-github/`. Restore by hand with `git clone --mirror <bundle>` or `git fetch <bundle> 'refs/*:refs/restored/*'`.
-2. **hai-os first, then the rest:** the GitHub history of hai-os carries `cutover = true`, which is what makes every other checkout sync with `origin` afterwards.
-3. **The branch moves with `git reset --keep`** onto the GitHub branch of the same name; the engine's `evolve` is `main` on GitHub, so the engine's checkout then works on `main`, like a fresh clone, and its old local `main` (the OpenJarvis upstream's copy) is kept as `before-github/main`. An uncommitted edit in a file that is the same in both histories survives; one in a file that differs makes git refuse, the box stays exactly as it was (backup kept) and a notice names the local changes. Never `reset --hard`, never a stash.
-4. **Commits that never reached Forgejo** (past the box's last-fetched `forgejo/<branch>`) are cherry-picked onto the GitHub branch, and the old branch is kept as `before-github/<branch>`. When one does not apply cleanly, or a merge is among them, none is carried: they stay on `before-github/<branch>` and a notice says so.
-5. Other local branches are left as they are, on the old history. A checkout at an addon pin (detached) only has its remote renamed; `addons.py` moves it to the catalogue's pin. When git cannot read its GitHub copy (a private addon on a box with no GitHub login), it stays on `forgejo` and the move waits, like any checkout whose fetch fails.
-
-The terminal names each checkout as its move starts, since fetching a large history takes minutes. A move started while a sync pass holds the lock waits for it, since install.sh goes on as if moved once the move returns.
-
-After the move the remote is `origin` and the sync works as before.
-
-The move also gives every checkout its GitHub folder name (`machine/install/rename_folders.py`, D.180): `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`. Only `install.sh` renames, in the run that moves the box or a later one the setup card starts, and the card's "move to GitHub" step names the folders first; the daily pass never renames a folder, so the person sees the change before it happens. The old name stays as a link to the new folder, so venvs, unit links, `~/.claude` links and open shells keep working through it, and the restarts that follow still find each checkout by its old path. Claude Code keys a project by its real path, so the step also links the old project memory under the new path's name and copies the project's entry in `~/.claude.json`. It is idempotent.
+Every checkout has its GitHub folder name (`machine/install/rename_folders.py`, D.180): `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`. Only `install.sh` renames, in the run the setup card starts, and the card's "folder names" step names the folders first; the daily pass never renames a folder, so the person sees the change before it happens. The old name stays as a link to the new folder, so venvs, unit links, `~/.claude` links and open shells keep working through it, and the restarts that follow still find each checkout by its old path. Claude Code keys a project by its real path, so the step also links the old project memory under the new path's name and copies the project's entry in `~/.claude.json`. It is idempotent.
 
 ### Companions heal
 
@@ -82,7 +72,7 @@ A new unit, or a new path an existing unit runs, needs a line in `RUNS`.
 
 ## Installing it on a box
 
-`machine/install/install.sh` does this for you on any box whose checkouts have a `forgejo` remote (or, after the move to GitHub, an `origin`): step 5 enables the timer, and re-running the script is safe. By hand, from the checkout (here `~/Documents/GitHub/hai-os`; any location works):
+`machine/install/install.sh` does this for you on any box whose checkouts have an `origin`: step 5 enables the timer, and re-running the script is safe. By hand, from the checkout (here `~/Documents/GitHub/hai-os`; any location works):
 
 ```sh
 ln -sf ~/Documents/GitHub/hai-os/machine/boot/units/hai-git-sync.service \

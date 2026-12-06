@@ -43,7 +43,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -693,19 +692,6 @@ UNPUBLISHED |= {n.removeprefix("hai-") for n in UNPUBLISHED}  # the renamed dire
 def public_name(name: str) -> str:
     """The name local directory `name` has under the GitHub organisation, private repositories included."""
     return PUBLIC_NAMES.get(name, name.removeprefix("hai-"))
-
-
-#: Tracked switch for the move to GitHub (machine/sync/README.md); the setup card reads it through `cutover`.
-REMOTES_FILE = Path("machine") / "sync" / "remotes.toml"
-
-
-def cutover(root: Path | None = None) -> bool:
-    """Whether `remotes.toml` says boxes live on GitHub now. `HAI_CUTOVER_FILE` points a test box at another file."""
-    path = Path(os.environ.get("HAI_CUTOVER_FILE") or (root or Path(__file__).resolve().parents[2]) / REMOTES_FILE)
-    try:
-        return tomllib.loads(path.read_text(encoding="utf-8")).get("cutover") is True
-    except FileNotFoundError:
-        return False
 
 
 def repo_name(name: str, base: str) -> str:
