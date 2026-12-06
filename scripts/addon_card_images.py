@@ -192,8 +192,8 @@ class Shooter:
         self.cdp.call("Runtime.enable")
         self.cdp.call("Emulation.setDeviceMetricsOverride", width=1280, height=720, deviceScaleFactor=1, mobile=False)
         self.cdp.call("Page.addScriptToEvaluateOnNewDocument", source="""
-          try { localStorage.setItem("hai.dawn", new Date().toDateString()); localStorage.setItem("hai.phase", "dawn"); } catch {}
-          try { localStorage.removeItem("hai.layout"); } catch {}
+          try { localStorage.setItem("pronis.dawn", new Date().toDateString()); localStorage.setItem("pronis.phase", "dawn"); } catch {}
+          try { localStorage.removeItem("pronis.layout"); } catch {}
           document.addEventListener("DOMContentLoaded", () => {
             const calm = document.createElement("style");
             calm.textContent = "*, *::backdrop { backdrop-filter: none !important; animation: none !important; transition: none !important; }";
@@ -348,7 +348,7 @@ def money(s: Shooter, out: Path) -> None:
                                             "text": SPENDING, "editable": False, "path": "Spending/2026-10.md"}
     small(s, 760, 428)
     s.open("morning")
-    s.js("document.dispatchEvent(new CustomEvent('hai:library', {detail: {id: 'spending-2026-10', title: 'Spending, October 2026', blurb: ''}}))")
+    s.js("document.dispatchEvent(new CustomEvent('pronis:library', {detail: {id: 'spending-2026-10', title: 'Spending, October 2026', blurb: ''}}))")
     time.sleep(1)
     s.shot(['#reader'], out, pad=0)
 
