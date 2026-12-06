@@ -166,7 +166,7 @@ The engine, the surface, the context proxy, the background runner and the memory
 
 ## Install
 
-Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2. It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional.
+Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-hai-os-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional.
 
 ```sh
 git clone https://github.com/pronis/pronis.git && cd pronis
@@ -189,7 +189,9 @@ Set up Pronis on this computer, from nothing to a working box, and fix whatever 
 
 Source: https://github.com/pronis/pronis (the entry point; its installer clones the other repos from https://github.com/pronis).
 
-1. Clone it: git clone https://github.com/pronis/pronis.git && cd pronis
+First check which operating system this computer runs. Pronis runs on Linux only. On Windows or macOS, install nothing on this computer itself: read the paragraph on Windows and Mac at the top of https://github.com/pronis/pronis/blob/main/docs/tutorials/first-box.md and the page it links for my system (docs/windows.md for WSL2 or a virtual machine on Windows, the "On a Mac" section of docs/how-to/run-hai-os-in-a-vm.md for a Mac). Tell me the options in a few lines and let me choose, then walk me through setting up that Linux system; anything that needs administrator rights, I do myself. From then on every step below runs inside that Linux system, either with you started there or with each command sent into it (wsl, ssh). Where those pages say a step differs there, their version replaces the tutorial's.
+
+1. Clone it into the Linux home (under WSL2 or in a virtual machine, never into a folder shared with Windows or macOS): git clone https://github.com/pronis/pronis.git && cd pronis
 2. Read README.md, then docs/tutorials/first-box.md end to end. That tutorial is the procedure; follow it step by step. SYSTEM.md names every process, port and contract; docs/how-to/find-out-what-is-broken.md is the troubleshooting guide.
 3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
 4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
