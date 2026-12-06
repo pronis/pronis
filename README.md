@@ -213,7 +213,7 @@ At the end, give me: what is installed, what hai-doctor says, every change you m
 ## Learn more
 
 - **[`WHY.md`](WHY.md)**: why Pronis exists, in a few lines.
-- **[The handbook](docs/HAI-OS.html)**: what Pronis is, for a newcomer. The cockpit opens the same page when you click its name.
+- **[The handbook](docs/pronis.html)**: what Pronis is, for a newcomer. The cockpit opens the same page when you click its name.
 - **[`ENGINEERING.md`](machine/alignment/ENGINEERING.md)**: the rules every agent that builds Pronis works by.
 - **[`SYSTEM.md`](SYSTEM.md)**: every component on one page, with its port, its contract and where its decisions live.
 - **[`DECISIONS.md`](DECISIONS.md)**: what was decided, what was turned down and why. Search it before proposing a change.

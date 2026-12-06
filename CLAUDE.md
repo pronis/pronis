@@ -1,4 +1,4 @@
-# hai-os
+# pronis
 
 Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git repo each) and the `EvolveJarvis` engine fork. Each area's own `CLAUDE.md` loads when you read a file there.
 
@@ -9,14 +9,14 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 - `WHERE.md` says what each directory owns and where each kind of knowledge goes; `SYSTEM.md` names the processes, ports and contracts; `RULES.md` the fixed values and hard stops.
 - How a part works today starts at its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), which links the page that answers it; load only that page.
 - Search the memoryfield (`hai-memory` MCP) before asking where something lives or building it: it holds a page per skill, repo, tool and script, and the facts agents learned here.
-- In a repo carrying `.codegraph/` (hai-os, hai-surface, hai-context), `codegraph_explore` before Read or grep.
+- In a repo carrying `.codegraph/` (pronis, surface, context), `codegraph_explore` before Read or grep.
 - A session started here has no Playwright or mcp-image MCP (they load only in hai-surface): a browser check drives headless Chrome over CDP.
 - `DECISIONS.md` runs to thousands of lines: grep it for the D-number or the keyword, never read it whole, and read the entry before proposing a shape it already weighed.
 - Python under `machine/`, `background/`, `memory/` runs on `EvolveJarvis/.venv/bin/python`: stdlib, openjarvis and pytest only.
 - `~/Documents/GitHub/nexus` is the archived v0.3 prototype: read-only source material.
 - A task the owner asks for in his own life (a mail draft, a calendar event, a message) goes through a Pronis engine tool; with no tool for it, say so and plan the tool, never improvise it by hand (a hand-built `.eml` in Thunderbird, 2026-11-10).
 - The owner asks about a line in the cockpit's Activity panel: run `machine/scripts/activity.py` before asking him (`docs/notifications.md`).
-- The live sidecars are `hai-os/hai-*`; the `~/Documents/GitHub/hai-*` clones beside `hai-os` are stale and run nothing.
+- The live sidecars are the plain-named folders in `pronis/` (`surface`, `context`, ...); the `~/Documents/GitHub/hai-*` clones beside `pronis` are stale and run nothing.
 
 ## Memory
 
@@ -45,7 +45,7 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 
 - `./.conductor-check` is each repo's gate: quote its closing line. It fails any uncommitted change, so run the suite first, commit, then run the gate once.
 - Run the gate only while no sandboxed agent works in the checkout: its stub dotfiles show up untracked and fail the gate as a dirty tree (hai-surface's gate drops empty read-only ones; the other gates do not).
-- Its hai-os install tests need `~/.cargo/bin` on PATH; without it 17 fail on "cargo is not installed".
+- Its pronis install tests need `~/.cargo/bin` on PATH; without it 17 fail on "cargo is not installed".
 - A plugin module is proven only by importing it with EvolveJarvis's interpreter and the serving unit's PYTHONPATH; `load_plugins` logs an ImportError and carries on, so the tool silently never registers.
 - A fake in `tests/support/` is its author's guess until the real binary has answered once.
 - A check over a parsed table or list asserts it is non-empty before asserting anything about it.

@@ -15,7 +15,7 @@ What is fixed across Pronis: repos, contracts, ports, gates, and where work stop
 - **EvolveJarvis** (the engine fork) works on branch `main` (the public `pronis/engine`; it was `evolve` until the move to GitHub), one engine change at a time, with no worktree. Upstream OpenJarvis is the `upstream` remote, merged in from `upstream/main`.
 - Every edit to an upstream file there is its own commit with a `PATCHES.md` row. It is opt-in behind a flag whose default preserves upstream behaviour, with tests proving both sides. `PATCHES.md` and `PROGRESS.md` are gitignored there: append, never commit, never `git add -f`.
 - The fork is the repo that can leave this machine: it gets code and tests only, nothing describing Pronis (lanes, roadmap, threat model), and no real name; use `alex`, `sam`, `Testing Guild`. Its `.conductor-check` greps every tracked file against `.leak-words`, a gitignored list written on each box.
-- **Sidecars** (`hai-surface`, `hai-context`, `hai-senses`, `hai-voice`, `hai-texting`, `hai-research`, `hai-hands`) are one repo each under `hai-os/`, committed on `main`.
+- **Sidecars** (`surface`, `context`, `senses`, `voice`, `texting`, `research`, `hands`) are one repo each under `pronis/`, committed on `main`.
 - **Texting privacy**: parsers are built and tested on synthetic fixtures only; nothing opens, greps or samples a real export or the vault's `Data Mining/`.
 
 ## Contracts
@@ -33,7 +33,7 @@ What is fixed across Pronis: repos, contracts, ports, gates, and where work stop
 - Every repo carries an executable `.conductor-check` at its root; run `./.conductor-check` before committing and quote its closing line. It re-runs itself at nice 19 and best-effort IO 7, so the owner's window never queues behind a gate.
 - EvolveJarvis's gate is the leak-word scan, ruff on `src/` and `tests/`, and pytest with a pass-count floor: read `FLOOR=` out of the file. A change that adds tests may raise `FLOOR`, never lower it.
 - A sidecar's gate expects `pyproject.toml` with a committed `uv.lock`, `.venv/` ignored and tests under `tests/`; it runs `uv sync --locked`, `ruff check .`, `pytest tests`.
-- hai-os tests drive fakes in-process: a sandboxed call cannot reach a server started outside it, so never test against a separately launched server.
+- pronis tests drive fakes in-process: a sandboxed call cannot reach a server started outside it, so never test against a separately launched server.
 - `machine/system/run_all_gates.py` is meaningful only unsandboxed (`~/.cache/uv` is read-only inside, and bind-mounted dotfiles read as untracked). A backgrounded call is sandboxed even when the foreground one was not. Confirm a red result with one unsandboxed `./.conductor-check`.
 - Inside the sandbox use the standalone `~/.local/bin/uv`, never snap `uv`. `bwrap` runs there when it binds a filesystem.
 
