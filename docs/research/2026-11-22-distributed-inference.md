@@ -12,7 +12,7 @@ The case it fits: a dense model around 27B parameters at 4-bit needs about 16 GB
 
 | Tool | Stars, last push, licence | Split | GPU backends | Discovery, transport | Fit for Linux + NVIDIA + llama.cpp |
 | --- | --- | --- | --- | --- | --- |
-| llama.cpp RPC (`ggml-rpc-server`, `--rpc`) | 136k, 2026-11-22, MIT | pipeline (layers per host) | CUDA, Vulkan, Metal, CPU, mixed | manual `host:port`, raw TCP, no auth | Best: the same binary HAI OS already installs. Its README calls it "fragile and insecure" and says never to expose it on an open network. |
+| llama.cpp RPC (`ggml-rpc-server`, `--rpc`) | 136k, 2026-11-22, MIT | pipeline (layers per host) | CUDA, Vulkan, Metal, CPU, mixed | manual `host:port`, raw TCP, no auth | Best: the same binary Pronis already installs. Its README calls it "fragile and insecure" and says never to expose it on an open network. |
 | Mesh-LLM | 4.2k, 2026-11-22, Apache-2.0 | pipeline ("Skippy" stages), single node preferred when the model fits | prebuilt CUDA, ROCm, Vulkan, CPU, Metal on patched llama.cpp | mDNS on a LAN, invite tokens, Nostr for public meshes; QUIC through iroh with relay fallback, end-to-end encrypted | Runner-up: discovery and NAT traversal built in, but it brings its own OpenAI router (`:9337`) beside hai-context, and splitting needs a certified model architecture. |
 | exo | 48.5k, 2026-11-06, Apache-2.0 | pipeline and tensor, topology-aware | MLX; on Linux CPU only, GPU "under development" | automatic | Poor today on Linux. |
 | distributed-llama | 3.1k, 2026-11-17, MIT | tensor, 2^n nodes | CPU, Vulkan | manual root and workers | Needs fast Ethernet; no NVIDIA CUDA path. |
@@ -38,4 +38,4 @@ On the orchestration side, OpenAI's Symphony (28.1k, Apache-2.0, "engineering pr
 
 Anthropic's Frontier Red Team, "AI models may be capable of self-replicating without access to a datacenter" (William Zhou, Daniel Freeman, 2026-10-12, anthropic.com/research/self-replicating-ai): in a firewalled fleet of emulated Android devices, GLM-5.2 was the only open-weight model to copy itself end to end (8 of 8 nodes in 4 of 5 trials). The headline demonstration served Gemma4-26B-A4B by pipeline split across 15 cheap TV boxes at about 0.3 tok/s. Anthropic estimates, roughly, that a model of 30B parameters or fewer could reach GLM-5.2's level by the end of 2026. The intrusion step was deliberately trivial (unauthenticated ADB), so the result is an upper bound. Related: UK AISI's RepliBench (arXiv 2504.18565) found no credible end-to-end threat in 2025.
 
-For HAI OS this means pooled inference is the substrate that study used: a pooling worker is an unauthenticated compute port, and nothing a model can call should be able to start one, add a peer or move weights.
+For Pronis this means pooled inference is the substrate that study used: a pooling worker is an unauthenticated compute port, and nothing a model can call should be able to start one, add a peer or move weights.

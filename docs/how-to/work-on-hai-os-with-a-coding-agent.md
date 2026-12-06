@@ -2,7 +2,7 @@
 
 This composition ships the configuration a coding agent needs: instructions layered per area, and the box's own memoryfield offered over MCP so the agent can search what is already installed instead of guessing. It is written for Claude Code; only the file names are specific to it.
 
-You need a checkout of `hai-os` with its sidecars beside it, and the agent started from the composition root.
+You need a checkout of `pronis` with its sidecars beside it, and the agent started from the composition root.
 
 ## 1. Let the instruction files load
 

@@ -22,7 +22,7 @@ After that look, a run is two separate processes that share only files, so each 
 
 From the avatar: ask it to learn something. It calls `learn`, answers at once, and notifies you when the run ends, usually within the hour.
 
-By hand, from the `hai-os` checkout:
+By hand, from the `pronis` checkout:
 
 ```sh
 HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" \

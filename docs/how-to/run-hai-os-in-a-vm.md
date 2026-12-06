@@ -155,7 +155,7 @@ The sync timer (`hai-git-sync.service`) skips a repository with uncommitted chan
 When the server refuses this guest's pushes (a protected branch, a read-only token), turn pushing off for that checkout so the sync only pulls:
 
 ```sh
-git -C ~/Documents/GitHub/hai-os/hai-senses config hai.push false
+git -C ~/Documents/GitHub/pronis/senses config hai.push false
 ```
 
 ## Not covered
