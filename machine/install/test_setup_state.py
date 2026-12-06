@@ -9,6 +9,7 @@ list is read back out of the script it came from.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -32,8 +33,11 @@ def box(tmp_path, monkeypatch):
     """A fake box with nothing installed: an empty root and an empty home."""
     root = tmp_path / "hai-os"
     (root / "machine/boot/units").mkdir(parents=True)
-    for unit in UNITS.glob("hai*"):
-        (root / "machine/boot/units" / unit.name).write_text(unit.read_text())
+    for unit in UNITS.iterdir():  # the files and the old-name links beside them, as the checkout has them
+        if unit.is_symlink():
+            (root / "machine/boot/units" / unit.name).symlink_to(os.readlink(unit))
+        else:
+            (root / "machine/boot/units" / unit.name).write_text(unit.read_text())
     home = tmp_path / "home"
     (home / ".config").mkdir(parents=True)
     monkeypatch.setenv("HAI_TOKEN_DIR", str(home / ".config/hai/tokens"))
@@ -62,8 +66,8 @@ def install_everything(root: Path) -> None:
     migrate_pronis.run(Path.home(), systemctl=lambda *args: 3)  # an installed box has its folders under the pronis name
     units = Path(setup_state.os.environ["XDG_CONFIG_HOME"]) / "systemd/user"
     units.mkdir(parents=True)
-    for unit in (root / "machine/boot/units").glob("hai*"):
-        (units / unit.name).symlink_to(unit)
+    for unit in (root / "machine/boot/units").iterdir():  # as machine/boot/install.sh links them
+        (units / unit.name).symlink_to(os.readlink(unit) if unit.is_symlink() else unit)
     config = Path(setup_state.os.environ["OPENJARVIS_HOME"]) / "config.toml"
     config.parent.mkdir(parents=True)
     # Every key the setup card could add, added the way it adds them.
@@ -263,3 +267,26 @@ def test_a_box_with_folders_under_the_hai_name_is_offered_their_rename(box):
     assert "~/.cache/hai" in names["detail"] and names["fix"] == "machine/install/install.sh"
     migrate_pronis.run(home, systemctl=lambda *args: 3)
     assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+
+
+def test_a_box_that_links_its_units_by_the_old_name_is_offered_the_new_one(box):
+    install_everything(box)
+    units = Path(setup_state.os.environ["XDG_CONFIG_HOME"]) / "systemd/user"
+    shipped = box / "machine/boot/units"
+    for link in shipped.iterdir():  # the box as the rename's pull left it: old names, into the checkout
+        (units / link.name).unlink()
+        if link.is_symlink():
+            (units / link.name).symlink_to(link)
+    steps = {s["id"]: s for s in setup_state.read(str(box))["steps"]}
+    assert steps["units"]["ok"] is True, steps["units"]
+    names = steps["names"]
+    old = sorted(p.name for p in shipped.iterdir() if p.is_symlink())
+    assert len(old) > 20 and names["missing"] == old and names["ok"] is False
+    assert "services still run under the old hai name" in names["detail"]
+    for link in shipped.iterdir():  # what boot/install.sh then does
+        if link.is_symlink():
+            (units / link.name).unlink()
+            (units / link.name).symlink_to(os.readlink(link))
+            (units / os.readlink(link)).symlink_to(shipped / os.readlink(link))
+    steps = {s["id"]: s for s in setup_state.read(str(box))["steps"]}
+    assert steps["names"]["ok"] is True and steps["units"]["ok"] is True

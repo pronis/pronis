@@ -12,4 +12,5 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
+Alias=hai-senses-machine.service
 WantedBy=hai.target

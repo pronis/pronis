@@ -36,13 +36,13 @@ from openjarvis.engine.multi import MultiEngine
 UNITS = Path(__file__).resolve().parents[1] / "boot" / "units"
 # The gateway's own port is excluded on purpose: `jarvis serve` runs discovery
 # before it binds, so nothing is listening there to be discovered.
-GATEWAY_UNIT = "hai-gateway.service"
+GATEWAY_UNIT = "pronis-gateway.service"
 
 
 def _unit_ports() -> dict[str, set[int]]:
     """Every port a HAI unit is up on while the gateway runs its discovery."""
     ports: dict[str, set[int]] = {}
-    for unit in sorted(UNITS.glob("*.service")):
+    for unit in sorted(UNITS.glob("pronis*.service")):  # the files; the hai-* names are links to them
         if unit.name == GATEWAY_UNIT:
             continue
         text = unit.read_text()
@@ -96,7 +96,7 @@ def test_unit_with_two_ports_is_caught_as_a_collision(tmp_path, monkeypatch):
     hai-context's real :18703 upstream vanished behind its own :18701 healthz.
     """
     monkeypatch.setattr(sys.modules[__name__], "UNITS", tmp_path)
-    (tmp_path / "hai-fixture.service").write_text(
+    (tmp_path / "pronis-fixture.service").write_text(
         "[Service]\n"
         "Environment=HAI_FIXTURE_UPSTREAM=http://127.0.0.1:8080\n"
         "ExecStartPost=/bin/sh wait-healthy.sh http://127.0.0.1:19701/healthz 20 strict\n"
@@ -109,7 +109,7 @@ def test_unit_with_two_ports_is_caught_as_a_collision(tmp_path, monkeypatch):
         for port in ports
         if port in probed
     }
-    assert "hai-fixture.service" in collisions
+    assert "pronis-fixture.service" in collisions
 
 
 class _Recorder(BaseHTTPRequestHandler):

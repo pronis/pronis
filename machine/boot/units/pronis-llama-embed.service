@@ -59,3 +59,6 @@ Restart=on-failure
 RestartSec=2
 
 # No [Install]: hai-llama-embed-proxy.socket starts this, so it is not wanted at login.
+
+[Install]
+Alias=hai-llama-embed.service

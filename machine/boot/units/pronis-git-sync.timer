@@ -13,4 +13,5 @@ RandomizedDelaySec=30min
 Unit=hai-git-sync.service
 
 [Install]
+Alias=hai-git-sync.timer
 WantedBy=timers.target

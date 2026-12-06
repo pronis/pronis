@@ -21,4 +21,5 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
+Alias=hai-rpc-worker.service
 WantedBy=default.target

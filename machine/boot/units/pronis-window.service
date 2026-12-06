@@ -29,4 +29,5 @@ WatchdogSignal=SIGKILL
 NotifyAccess=main
 
 [Install]
+Alias=hai-window.service
 WantedBy=hai.target

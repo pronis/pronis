@@ -7,4 +7,5 @@ Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service ha
 After=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service hai-surface.service hai-cockpit.service hai-window.service hai-senses.service
 
 [Install]
+Alias=hai.target
 WantedBy=default.target

@@ -8,4 +8,5 @@ OnUnitActiveSec=300
 Unit=hai-scheduler.service
 
 [Install]
+Alias=hai-scheduler.timer
 WantedBy=hai.target

@@ -20,4 +20,5 @@ RestartSec=60
 RestartPreventExitStatus=127
 
 [Install]
+Alias=hai-aw-sync.service
 WantedBy=hai.target

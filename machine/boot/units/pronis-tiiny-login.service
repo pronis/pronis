@@ -6,3 +6,6 @@ ConditionPathExists=%h/.local/tiiny/bin/tiiny
 [Service]
 Type=oneshot
 ExecStart=/bin/sh %h/.local/share/hai/root/machine/boot/tiiny-login.sh
+
+[Install]
+Alias=hai-tiiny-login.service

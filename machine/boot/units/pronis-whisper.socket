@@ -13,4 +13,5 @@ ListenStream=127.0.0.1:18714
 Service=hai-whisper-proxy.service
 
 [Install]
+Alias=hai-whisper.socket
 WantedBy=hai.target

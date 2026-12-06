@@ -8,4 +8,5 @@ OnUnitActiveSec=60
 Unit=hai-tiiny-login.service
 
 [Install]
+Alias=hai-tiiny-login.timer
 WantedBy=hai.target

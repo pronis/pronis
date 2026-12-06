@@ -10,4 +10,5 @@ PartOf=hai.target
 ListenStream=127.0.0.1:18706
 
 [Install]
+Alias=hai-llama-embed-proxy.socket
 WantedBy=hai.target

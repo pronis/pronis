@@ -98,13 +98,13 @@ def run(box: dict, *args: str, embed_unit: bool = False) -> subprocess.Completed
     script_dir.mkdir(parents=True, exist_ok=True)
     units = box["tmp"] / "tree" / "machine" / "boot" / "units"
     units.mkdir(parents=True, exist_ok=True)
-    (units / "hai-llama-server.service").write_text(
+    (units / "pronis-llama-server.service").write_text(
         box["unit"].read_text(encoding="utf-8"), encoding="utf-8"
     )
     # Off by default so the two-unit case is one explicit test rather than a
     # change to every assertion about step counts.
     if embed_unit:
-        (units / "hai-llama-embed.service").write_text(
+        (units / "pronis-llama-embed.service").write_text(
             "[Service]\n"
             "ConditionPathExists=%h/somewhere/llama-server\n"
             "Environment=LLAMA_EMBED_MODEL=%h/models/embed.gguf\n"

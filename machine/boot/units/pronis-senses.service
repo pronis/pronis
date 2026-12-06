@@ -11,4 +11,5 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
+Alias=hai-senses.service
 WantedBy=hai.target

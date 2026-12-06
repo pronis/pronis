@@ -80,6 +80,20 @@ def pending(home: Path) -> list[str]:
     return [f"~/{old.relative_to(home)}" for old, new in _todo(home)[0] if _real(old)]
 
 
+def units_pending(root: Path, units: Path) -> list[str]:
+    """The root's units this box still links under their old name, for the setup card.
+
+    Each `hai-*` link in `machine/boot/units/` names a renamed unit. A box whose `units` folder (the systemd
+    user folder) links that old name into the checkout loads the unit by it; boot/install.sh, which install.sh
+    runs, links the new name and turns the old one into an alias, with no service stopped."""
+    shipped = root / "machine" / "boot" / "units"
+    if not shipped.is_dir():
+        return []
+    return sorted(old.name for old in shipped.iterdir()
+                  if old.is_symlink() and (units / old.name).is_symlink()
+                  and os.readlink(units / old.name) != os.readlink(old))
+
+
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")

@@ -144,9 +144,9 @@ def test_every_socket_starts_a_proxy_not_the_server_behind_it() -> None:
 
 def test_the_whisper_chain_is_socket_then_proxy_then_a_stop_when_unneeded_worker() -> None:
     units = ROOT / "machine/boot/units"
-    socket = (units / "hai-whisper.socket").read_text()
-    proxy = (units / "hai-whisper-proxy.service").read_text()
-    worker = (units / "hai-whisper.service").read_text()
+    socket = (units / "pronis-whisper.socket").read_text()
+    proxy = (units / "pronis-whisper-proxy.service").read_text()
+    worker = (units / "pronis-whisper.service").read_text()
     assert "ListenStream=127.0.0.1:18714" in socket and "WantedBy=hai.target" in socket
     assert "Requires=hai-whisper.service" in proxy and "After=hai-whisper.service" in proxy
     assert "systemd-socket-proxyd --exit-idle-time=300 127.0.0.1:18715" in proxy
@@ -167,7 +167,8 @@ def test_an_alias_line_links_the_unit_under_its_second_name(tmp_path: Path) -> N
     unit = boot / "units/pronis-x.service"
     unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=hai-x.service hai-y.service\n")
     (boot / "units/hai-plain.service").write_text("[Service]\nExecStart=/bin/true\n")
-    (boot / "units/hai-llama-server.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (boot / "units/pronis-llama-server.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (boot / "units/hai-old.service").symlink_to("pronis-x.service")  # a box's old link names it; never linked itself
     home = tmp_path / "home"
     home.mkdir()
     fakebin = tmp_path / "bin"
@@ -180,7 +181,9 @@ def test_an_alias_line_links_the_unit_under_its_second_name(tmp_path: Path) -> N
     done = subprocess.run(["sh", str(boot / "install.sh")], env=env, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     dest = home / ".config/systemd/user"
-    for name in ("pronis-x.service", "hai-x.service", "hai-y.service"):
-        assert (dest / name).resolve() == unit.resolve(), name
+    assert os.readlink(dest / "pronis-x.service") == str(unit.resolve())
+    for name in ("hai-x.service", "hai-y.service"):
+        # Relative: an alias link leaving the folder would have systemd load the file as a second unit.
+        assert os.readlink(dest / name) == "pronis-x.service", name
     assert sorted(p.name for p in dest.iterdir() if p.is_symlink()) == [
-        "hai-llama-server.service", "hai-plain.service", "hai-x.service", "hai-y.service", "pronis-x.service"]
+        "hai-plain.service", "hai-x.service", "hai-y.service", "pronis-llama-server.service", "pronis-x.service"]

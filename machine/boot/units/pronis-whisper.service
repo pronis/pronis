@@ -23,3 +23,6 @@ TimeoutStartSec=60
 ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18715/health 30 strict
 
 # No [Install]: hai-whisper.socket starts this.
+
+[Install]
+Alias=hai-whisper.service

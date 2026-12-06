@@ -12,3 +12,6 @@ After=hai-llama-server.service
 # (hai-surface/models.py), and the server, StopWhenUnneeded, stops with it (D.65).
 Environment=LLAMA_PROXY_ARGS=
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:18713
+
+[Install]
+Alias=hai-llama-proxy.service

@@ -11,3 +11,6 @@ After=hai-llama-embed.service
 # with it.
 Environment=LLAMA_PROXY_ARGS=
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:18716
+
+[Install]
+Alias=hai-llama-embed-proxy.service

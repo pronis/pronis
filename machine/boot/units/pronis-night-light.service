@@ -11,4 +11,5 @@ Restart=on-failure
 RestartSec=10
 
 [Install]
+Alias=hai-night-light.service
 WantedBy=hai.target

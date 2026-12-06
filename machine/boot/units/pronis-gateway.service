@@ -87,4 +87,5 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
+Alias=hai-gateway.service
 WantedBy=hai.target

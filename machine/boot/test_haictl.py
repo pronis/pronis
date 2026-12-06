@@ -453,7 +453,7 @@ def test_every_activation_socket_is_stopped_and_never_probed():
     one, starts its backend again: `down`'s own status table did exactly that
     to the embedder (2026-10-07, 58 ms after the stop)."""
     units = Path(__file__).parent / "units"
-    sockets = sorted(units.glob("*.socket"))
+    sockets = sorted(units.glob("hai*.socket"))  # the old names haictl uses until R7
     assert sockets, "no socket units found to check"
     for socket in sockets:
         assert socket.name in haictl.STOP_ORDER, f"{socket.name} stays listening after down"
@@ -474,7 +474,7 @@ def test_every_unit_partof_the_target_is_stopped_or_explicitly_left():
     PartOf it but missing from STOP_ORDER keeps running after `down`."""
     units = Path(__file__).parent / "units"
     partof = sorted(
-        u.name for u in units.iterdir()
+        u.name for u in units.glob("hai*")  # the old names haictl uses until R7
         if u.is_file() and "PartOf=hai.target" in u.read_text().splitlines()
     )
     assert len(partof) >= 15, f"unit scan found only {partof}"

@@ -19,3 +19,6 @@ Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfiel
 # The hai-surface jobs (week-review, morning-brief) read the journal folder and the brief files from here, as hai-surface.service does.
 EnvironmentFile=-%h/.config/hai/surface.env
 ExecStart=%h/.local/share/hai/root/EvolveJarvis/.venv/bin/python %h/.local/share/hai/root/background/runner.py
+
+[Install]
+Alias=hai-scheduler.service
