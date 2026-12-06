@@ -2971,3 +2971,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** `pronis_<part>` packages (the plan's first version, built 2026-12-04): ties the code to the brand. Plain imports with `pronis-<part>` distribution names (Claude's first proposal): no sidecar depends on another by distribution name (they import each other through the path, and only `openjarvis` is a declared dependency, by path) and none is published, so a unique distribution name protects nothing; publishing to PyPI would need new names anyway, since `surface`, `context`, `voice`, `research`, `hands`, `senses` and `texting` are taken there. Plain command names: commands share one `PATH` with every other program, where `voice` or `context` would collide.
 
 **Verified.** No lock file in the composition lists a third-party distribution with one of these names, and no installed package in the engine, surface, context or texting environments uses one as a top-level module (checked 2026-12-05). The alias test and gate of seven R2 pull requests (see the pull requests); prospects' pull request is rebuilt on the plain name after its `prospects.py` moved to `prospect_shared.py`.
+
+## D.186 — A memoryfield page from another box waits for this box's approval
+
+**Date:** 2026-12-03 · **Files:** `machine/proposals.py` (`offer_pages`, the `trust` change), `background/jobs.toml` (`offer-shared-pages`), `docs/memory.md`; hai-context `memory/memoryfield.py` (`usable`, `trust`)
+
+**Decision.** A box's agents use a shared page only when its content hash is on that box's own list, `~/.local/state/hai/memoryfield-trusted.txt`: the pages it wrote, the ones its person approved, and every page present when the list began. Each other page becomes a pending card in the evening review. Approve adds its hash; reject leaves it unused. A page that changes waits again.
+
+**Why.** Pages are read into agents' prompts, so each box's person decides what their agents read.
+
+**Rejected.** Review only on the box that writes the page: the person whose agents read it never sees it. Trusting by author: a commit's author is whatever the writer typed.
+
+**Verified.** `machine/test_proposals.py` and hai-context's `tests/test_memoryfield_shared.py`.

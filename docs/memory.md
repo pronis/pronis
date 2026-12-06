@@ -60,6 +60,8 @@ Only an agent's own words may become a page. If an agent tries to save text it r
 
 Every page an agent writes shows up in the evening review on the Morning page, with its text as a diff. The agent must say why it wrote the page, and that reason is the card's first line. An ordinary page is already written when you see it, and you can cancel it there, which deletes it on every machine. A page filed under `code/` is not written at all: it waits in the review until you approve it, and rejecting it drops it.
 
+A page another box wrote reaches your box with the daily sync, but your agents do not use it yet: search, reading a page and the automatic look-up all skip it until you approve it. Each such page shows up in the evening review as a pending card, titled with the page's title and showing its whole text. Approve lets your agents use it; Reject keeps it unused, and it is never offered again. A page you approved that someone changes afterwards counts as new and waits again. The pages your own box writes, and every page that was already there when this check began, are used without a card. The list of pages your box uses is `~/.local/state/hai/memoryfield-trusted.txt`, one fingerprint per line. It does not cover opening the files by hand: the Memoryfield vault in Obsidian shows every page.
+
 In the evening the local model reads each card beside the three pages already in the memoryfield nearest to it, and its one sentence says whether the change repeats one of them, adds to one, or is new. The card also names the nearest page and how similar it is. That line comes from the search itself, so it is there even when the model's sentence misses the overlap.
 
 ### Knowledge store
