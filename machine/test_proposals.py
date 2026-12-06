@@ -21,6 +21,7 @@ def store(tmp_path, monkeypatch):
     # An approved skill is reseeded through hai-memory: never the real one on the live field.
     monkeypatch.setenv("HAI_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
     monkeypatch.setenv("HAI_AGENT_SKILLS", str(tmp_path / "agent-skills"))
+    monkeypatch.setenv("HAI_MEMORYFIELD_TRUSTED", str(tmp_path / "memoryfield-trusted.txt"))
     return tmp_path / "proposals"
 
 
@@ -424,3 +425,48 @@ def test_the_offer_job_runs_the_verb_and_is_on():
     job = jobs["offer-shared-skills"]
     assert job.enabled and job.gates == ()
     assert job.script == Path(proposals.__file__).resolve() and job.args == ("offer-shared",)
+
+
+def _field(tmp_path, monkeypatch) -> Path:
+    repo = tmp_path / "memoryfield"
+    (repo / "pages" / "seams").mkdir(parents=True)
+    monkeypatch.setenv("HAI_MEMORYFIELD_REPO", str(repo))
+    return repo
+
+
+def test_a_page_from_another_box_is_offered_once_and_approving_trusts_it(tmp_path, monkeypatch):
+    repo = _field(tmp_path, monkeypatch)
+    page = repo / "pages" / "seams" / "theirs.md"
+    page.write_text('---\ntitle: "A seam they found"\n---\n\nBody.\n')
+    assert proposals.offer_pages() == [], "nothing is offered before hai-context began the list"
+
+    proposals.trusted_path().write_text("")
+    (offer,) = proposals.offer_pages()
+    assert (offer["kind"], offer["state"], offer["title"]) == ("page", "pending", "A seam they found")
+    assert "+Body." in offer["diff"]
+    assert proposals.offer_pages() == [], "offered once"
+
+    proposals.approve(offer["id"])
+    assert offer["change"]["sha"] in proposals.trusted_path().read_text().split()
+
+
+def test_a_rejected_page_stays_untrusted_and_is_not_offered_again(tmp_path, monkeypatch):
+    repo = _field(tmp_path, monkeypatch)
+    (repo / "pages" / "theirs.md").write_text("---\ntitle: x\n---\n\nBody.\n")
+    proposals.trusted_path().write_text("")
+    (offer,) = proposals.offer_pages()
+    proposals.reject(offer["id"])
+    assert proposals.trusted_path().read_text() == ""
+    assert proposals.offer_pages() == []
+
+
+def test_a_page_changed_after_its_offer_is_not_trusted_on_approve(tmp_path, monkeypatch):
+    repo = _field(tmp_path, monkeypatch)
+    page = repo / "pages" / "theirs.md"
+    page.write_text("---\ntitle: x\n---\n\nBody.\n")
+    proposals.trusted_path().write_text("")
+    (offer,) = proposals.offer_pages()
+    page.write_text("---\ntitle: x\n---\n\nSwapped after the offer.\n")
+    with pytest.raises(RuntimeError, match="changed or went away"):
+        proposals.approve(offer["id"])
+    assert proposals.trusted_path().read_text() == ""

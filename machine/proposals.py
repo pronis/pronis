@@ -29,6 +29,12 @@ box and to anyone who installs ``hai-learned@hai-kit``. On every other box, ``of
 (the ``offer-shared-skills`` job) turns each skill in that package which the box has neither
 installed nor been offered into a pending skill proposal: offered, never installed unasked.
 
+A memoryfield page another box wrote arrives with the sync's pull, but this box's agents
+use it only once it is trusted here (hai-context ``memoryfield.trusted_path``). ``offer-pages``
+(the ``offer-shared-pages`` job) turns each untrusted page into a pending ``page`` proposal of
+type ``trust``: *approve* adds its content hash to that list, *reject* leaves it unused, and
+neither is offered again.
+
 ``files`` and ``branch`` changes name paths on the box that made them: only that box
 (``host``) may act on them. A ``page`` change crosses boxes with the memoryfield, so any
 box may.
@@ -78,6 +84,12 @@ def memoryfield_repo() -> Path:
     return Path(os.environ.get("HAI_MEMORYFIELD_REPO") or ROOT / "hai-memoryfield")
 
 
+def trusted_path() -> Path:
+    """Mirrors hai-context ``memoryfield.trusted_path`` (this file may not import it)."""
+    return Path(os.environ.get("HAI_MEMORYFIELD_TRUSTED")
+                or Path.home() / ".local" / "state" / "hai" / "memoryfield-trusted.txt")
+
+
 def memory_cli() -> list[str]:
     """``hai-memory`` with the field it must open, read when called (never at import)."""
     cli = os.environ.get("HAI_MEMORY_CLI") or str(ROOT / "hai-context" / ".venv" / "bin" / "hai-memory")
@@ -115,6 +127,8 @@ def diff_of(change: dict) -> str:
     elif kind == "page":
         page = change["page"]
         text = _udiff(None, f"# {page.get('title', '')}\n\n{page.get('body', page.get('content', ''))}\n", page.get("category", "page"))
+    elif kind == "trust":
+        text = _udiff(None, change["text"], change["path"])
     elif kind == "branch":
         done = subprocess.run(
             ["git", "-C", change["repo"], "diff", f"{change['base']}...{change['branch']}"],
@@ -264,6 +278,14 @@ def approve(proposal_id: str) -> dict:
             _reseed()
     elif change["type"] == "page":
         change["page_id"] = _write_page(change)
+    elif change["type"] == "trust":
+        page = memoryfield_repo() / change["path"]
+        if not page.is_file() or hashlib.sha256(page.read_bytes()).hexdigest() != change["sha"]:
+            raise RuntimeError(f"{change['path']} changed or went away since it was offered; nothing trusted")
+        listed = trusted_path()
+        listed.parent.mkdir(parents=True, exist_ok=True)
+        with listed.open("a", encoding="utf-8") as out:
+            out.write(change["sha"] + "\n")
     elif change["type"] == "branch":
         head = subprocess.run(
             ["git", "-C", change["repo"], "symbolic-ref", "--short", "HEAD"],
@@ -422,6 +444,36 @@ def offer_shared() -> list[dict]:
     return offered
 
 
+def offer_pages() -> list[dict]:
+    """Offer each shared page this box does not trust as a pending card. Before hai-context has
+    begun the list (it trusts every page present on its first look), nothing is offered."""
+    listed, pages = trusted_path(), memoryfield_repo() / "pages"
+    if not listed.exists() or not pages.is_dir():
+        return []
+    trusted = set(listed.read_text(encoding="utf-8").split())
+    host = socket.gethostname()
+    seen = {r.get("offered_page") for r in listing(every=True) if r["host"] == host}
+    offered = []
+    for path in sorted(pages.rglob("*.md")):
+        raw = path.read_bytes()
+        sha = hashlib.sha256(raw).hexdigest()
+        if sha in trusted or sha in seen:
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        title = next((line.split(":", 1)[1].strip().strip('"') for line in text.splitlines()
+                      if line.startswith("title:")), path.stem)
+        record = add("page", title, "written on another box; this box's agents do not use it until you approve it",
+                     "memoryfield", {"type": "trust", "path": str(path.relative_to(memoryfield_repo())),
+                                     "sha": sha, "text": text}, state=PENDING)
+        record["offered_page"] = sha
+        _write(record)
+        offered.append(record)
+    return offered
+
+
 def keep(proposal_id: str) -> dict:
     """Close an applied change as it stands. Nothing is written, so any box may keep it."""
     record = load(proposal_id)
@@ -465,6 +517,7 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(name).add_argument("id")
     sub.add_parser("keep-applied", help="keep every applied proposal")
     sub.add_parser("offer-shared", help="offer the hai-learned skills this box lacks")
+    sub.add_parser("offer-pages", help="offer the shared pages this box does not trust yet")
     args = parser.parse_args(argv)
     try:
         if args.command == "list":
@@ -473,6 +526,8 @@ def main(argv: list[str] | None = None) -> int:
             out = {"kept": [r["id"] for r in keep_applied()]}
         elif args.command == "offer-shared":
             out = {"offered": [r["id"] for r in offer_shared()]}
+        elif args.command == "offer-pages":
+            out = {"offered": [r["id"] for r in offer_pages()]}
         else:
             action = {"show": load, "approve": approve, "approve-share": approve_share, "keep": keep,
                       "cancel": cancel, "reject": reject}[args.command]

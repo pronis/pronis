@@ -118,6 +118,18 @@ trigger = "idle"
 gates = []
 min_interval = "1h"
 
+# Each memoryfield page another box wrote, which this box's agents do not use until the
+# owner approves it, as a pending card in the evening review. It writes nothing shared.
+[jobs.offer-shared-pages]
+description = "Offers each memoryfield page another Pronis box wrote as a pending card in your evening review; your agents do not use it until you approve it. Costs no tokens."
+enabled = true
+repo = "~/.local/share/hai/root"
+entrypoint = "machine/proposals.py"
+args = ["offer-pages"]
+trigger = "idle"
+gates = []
+min_interval = "1h"
+
 # Episodes the client laptop recorded offline into the server's anneal store (the
 # server wraps; the client never does). One entry serves both boxes: the runner
 # passes no arguments, so the script picks push or import by hostname and the
