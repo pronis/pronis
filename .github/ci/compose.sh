@@ -1,0 +1,60 @@
+#!/bin/sh
+# Make this checkout a composition the gate can run in, on a fresh CI runner: the public sidecars
+# at their main, the engine's environment and the pinned programs the tests start. Not for a box:
+# install.sh sets one up.
+set -eu
+[ "${CI:-}" = true ] || { echo "compose.sh: for CI only; a box is set up by machine/install/install.sh" >&2; exit 1; }
+cd "$(dirname "$0")/../.."
+ROOT=$PWD
+BIN="$HOME/.local/bin"
+mkdir -p "$BIN" "$HOME/.local/share/hai"
+export PATH="$BIN:$PATH"
+
+# The sandbox tests run the real bubblewrap and pasta; Ubuntu 24.04 refuses them user namespaces by default.
+if command -v sudo >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq bubblewrap passt tmux >/dev/null
+  sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+fi
+
+UV_VERSION=0.12.16
+UV_SHA256=8e5c6e5523dffc2dcf615bd995554c84c9feb4e577808a3fb8698a639d3f8d9c
+if [ ! -x "$BIN/uv" ]; then
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/uv.tar.gz" "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz"
+  echo "$UV_SHA256  $tmp/uv.tar.gz" | sha256sum -c --quiet
+  tar -xzf "$tmp/uv.tar.gz" -C "$BIN" --strip-components=1
+  rm -r "$tmp"
+fi
+
+# Each under its GitHub name, with the old name as a link, as a box has them (D.180).
+for repo in engine context surface research senses voice hands; do
+  [ -d "$repo" ] || git clone -q --depth 1 "https://github.com/pronis/$repo.git" "$repo"
+  old="hai-$repo"
+  [ "$repo" != engine ] || old=EvolveJarvis
+  ln -sfn "$repo" "$old"
+  echo "$repo at $(git -C "$repo" rev-parse --short HEAD)"
+done
+ln -sfn "$ROOT" "$HOME/.local/share/hai/root"
+
+# The extras install.sh gives each.
+(cd engine && uv sync --locked -q --python 3.12 --extra server --extra dev --extra documents --extra browser)
+(cd context && uv sync --locked -q --python 3.12 --extra dev)
+
+# omp and anneal-memory at the releases a box gets, checked by sha256. No test calls a model, so
+# claude only has to be found.
+python3 machine/install/companions.py add omp,anneal >/dev/null
+machine/install/companions.sh
+[ -e "$BIN/claude" ] || { printf '#!/bin/sh\nexit 1\n' >"$BIN/claude"; chmod +x "$BIN/claude"; }
+
+# A box's own persona files, from the tracked templates.
+engine/.venv/bin/python - <<'PY'
+import sys
+
+sys.path.insert(0, "machine/alignment")
+import compose
+
+compose.SOUL_MD.write_text(compose.soul_text(), encoding="utf-8")
+compose.USER_MD.write_text(compose.USER_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+PY
+[ -z "${GITHUB_PATH:-}" ] || echo "$BIN" >>"$GITHUB_PATH"
