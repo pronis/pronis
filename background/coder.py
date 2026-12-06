@@ -232,8 +232,8 @@ READER_TOOLS = "Read,Grep,Glob"
 #: Pre-approved as well as offered, because `dontAsk` refuses anything not approved.
 WEB_TOOLS = ("WebSearch", "WebFetch")
 #: omp's executor, by whitelist like `EXECUTOR_TOOLS`. Left out: `task` and `wait`
-#: (subagents; the planner already split the work), `todo` (the task is the list) and
-#: `web_search` (the sandbox has no egress). About 1.5k tokens of schema per turn.
+#: (subagents; the planner already split the work), `todo` (the task is the list);
+#: `web_search` joins them on a run with the internet. About 1.5k tokens of schema per turn.
 OMP_TOOLS = "read,bash,edit,eval,glob,grep,write"
 #: A read-only omp run's (a planner or a judge): no bash, no eval, no write, on top of
 #: the repo mounted read-only, so neither fence alone holds it.
@@ -580,7 +580,8 @@ def sandbox_argv(
         binary=SANDBOX_OMP,
         hook=f"{SANDBOX_POLICY}/omp_hook.js",
         thinking=thinking,
-        tools=tools or (OMP_READER_TOOLS if read_only else OMP_TOOLS + (",task" if helper else "")),
+        tools=tools or (OMP_READER_TOOLS if read_only
+                        else OMP_TOOLS + (",web_search" if web else "") + (",task" if helper else "")),
     )
     inner = [*head, *inner[1:]]
     passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
@@ -2155,7 +2156,12 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
     if runner == "omp" and web:
         lines.append("You run in a sandbox: the repository is the only thing you can change. The internet is"
                      " open (git, curl, pip and uv work), and on loopback only hai-context and the lane's"
-                     " gate answer; nothing else on this machine is reachable.")
+                     " gate answer; nothing else on this machine is reachable. Install tools and libraries"
+                     " with `micromamba create -y -p <folder> -c conda-forge <packages>` (programs then in"
+                     " `<folder>/bin`), or pip and uv. Look a library's documentation up with the context7"
+                     " tools and anything else with `web_search`, and read a page or an API's JSON by giving"
+                     " `read` its URL, instead of guessing URLs with curl. "
+                     + CRASH_ADVICE)
     elif runner == "omp":
         lines.append("You run in a sandbox: the repository is the only thing you can change, and you have"
                      " no network, so nothing can be downloaded or installed (pip, uv, npm and curl all"
@@ -2532,6 +2538,12 @@ def planner_context(limits: MonitorLimits | None, max_time_s: int, web: bool = F
     return f"{own}\n\n{agents_environment(web)}"
 
 
+#: Told to the planner and to every agent with the internet: the one who debugs is the agent.
+CRASH_ADVICE = ("Where a program only crashes, its library's validation layer or a sanitizer names the wrong"
+                " call: install it from conda-forge with micromamba if it is missing, and run under it before"
+                " changing code.")
+
+
 def agents_environment(web: bool) -> str:
     """What the planner is told of the agents' sandbox (machine/bench/sandbox.py)."""
     said = ("The agents that do the tasks run in a sandbox with no sudo and no system package manager"
@@ -2544,9 +2556,8 @@ def agents_environment(web: bool) -> str:
                  " conda-forge with the `micromamba` command on their PATH"
                  " (`micromamba create -y -p <folder> -c conda-forge <packages>`, programs then in"
                  " `<folder>/bin`), and Python"
-                 " packages with pip or uv. A project that needs such a folder to build says so in its README."
-                 " Where a program only crashes, its library's validation layer or a sanitizer, installed"
-                 " the same way, names the wrong call.")
+                 " packages with pip or uv. A project that needs such a folder to build says so in its README. "
+                 + CRASH_ADVICE)
     else:
         said += " This run has no internet: the agents cannot download or install anything."
     return said + (" No agent has a display or a GPU: a graphical program is checked through a mode that"

@@ -177,6 +177,10 @@ def test_a_web_level_gets_the_internet_and_keeps_its_bridge(tmp_path: Path, monk
     assert argv[0] == "pasta" and "--unshare-net" not in argv
     assert "/bridge" in argv
     assert sandboxed(tmp_path)[0] == "bwrap"
+    # An editing agent with the internet can search it, as the look step does; offline it cannot.
+    assert f"--tools={coder.OMP_TOOLS},web_search" in argv
+    assert f"--tools={coder.OMP_TOOLS}" in sandboxed(tmp_path)
+    assert f"--tools={coder.OMP_READER_TOOLS}" in sandboxed(tmp_path, web=True, read_only=True)
 
 
 def test_a_web_level_on_a_box_without_a_usable_pasta_is_refused(tmp_path: Path, monkeypatch) -> None:
@@ -2913,6 +2917,13 @@ def test_an_omp_agent_on_a_web_run_is_told_the_internet_is_open() -> None:
     assert "no network" in off and "internet" not in off
     assert "no network" not in on and "internet is open" in on
     assert "git" in on and "curl" in on and "pip" in on and "loopback" in on
+    # Lane run 20's agent judged the validation layer "not available" and spent its second hour on a
+    # bare segfault: the advice the planner had never reached the agent doing the debugging. It
+    # also guessed raw URLs with curl for twenty minutes of 404s, having no search tool.
+    assert "micromamba create -y -p" in on and coder.CRASH_ADVICE in on
+    assert "web_search" in on and "`read`" in on and "context7" in on
+    assert coder.CRASH_ADVICE in coder.planner_context(None, 600, web=True)
+    assert "micromamba" not in off and coder.CRASH_ADVICE not in off and "web_search" not in off
     # A claude agent's own tools say what it can reach; the line stays an omp one.
     assert coder.agent_context("claude", "during", None, "", web=True) == coder.agent_context(
         "claude", "during", None, "")
