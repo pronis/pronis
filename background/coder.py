@@ -2173,6 +2173,8 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
                      " make them pass. It shows only the failures, so run the files you touched, not the"
                      " whole suite." + (" It also runs the repository's ruff on the files you changed; a"
                                         " finding it prints fails the grade like a failing test, so fix it too."
+                                        " It runs pytest tests only: run any other tests with the repository's"
+                                        " own command."
                                         if runner == "omp" else "") + f" {after}".rstrip())
     return "\n".join(line for line in lines if line)
 

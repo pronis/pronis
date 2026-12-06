@@ -2734,6 +2734,8 @@ def test_an_omp_agent_is_told_it_has_no_network_and_how_to_run_its_tests() -> No
     assert f"python3 {coder.SANDBOX_TESTS}" in said
     assert "only the failures" in said
     assert "installed the locked dependencies" in said
+    # The helper runs pytest and ruff only: a C++ repo's agent was told to run its tests with it (2026-12-06).
+    assert "pytest tests" in said and "the repository's own command" in said
 
 
 def test_an_agent_on_a_model_box_is_told_its_time_the_boxs_rest_and_what_stops_it() -> None:

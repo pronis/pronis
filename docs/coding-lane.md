@@ -182,7 +182,7 @@ Every agent the lane runs is told in its prompt where it runs and what it cannot
 
 Before the first agent starts, the lane installs a uv repository's locked dependencies into its `.venv` (`uv sync --locked --all-extras`, on the host, which has network), and tells the agents whether that worked. An `omp` agent is told it has no network and cannot install anything.
 
-The omp sandbox mounts the `.venv`'s Python read-only and puts the `.venv` first on its `PATH`, so `python` and `pytest` are the repository's own. It also mounts the repository at its host path beside `/repo`, because uv's editable install and the venv's scripts name that path. It mounts a test command too, `python3 /opt/hai-tests.py <test files>` which prints one line when the tests pass and only the failures, cut to 4,000 characters, when they do not.
+The omp sandbox mounts the `.venv`'s Python read-only and puts the `.venv` first on its `PATH`, so `python` and `pytest` are the repository's own. It also mounts the repository at its host path beside `/repo`, because uv's editable install and the venv's scripts name that path. It mounts a test command too, `python3 /opt/hai-tests.py <test files>` which prints one line when the tests pass and only the failures, cut to 4,000 characters, when they do not. It runs pytest tests only, and the agent is told to run any other tests with the repository's own command.
 
 Each editing agent is also told its budget:
 
