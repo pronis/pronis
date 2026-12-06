@@ -3193,3 +3193,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Adding `omp` to `BACKGROUND_PRINCIPALS`: the next caller added without a mark would pass as the owner again. Marking the owner's terminal by a separate token: the profile's header does it without a second secret on disk.
 
 **Known limit.** A request the owner starts himself from a principal outside the list (an omp profile written by hand, hai-research asked from a terminal) now waits behind him as background until it sends `x-pronis-priority: owner`. On a box whose surface checkout predates the profile's mark, his omp terminal is background until its next sync.
+
+## D.186 — A memoryfield page from another box waits for this box's approval
+
+**Date:** 2026-12-03 · **Files:** `machine/proposals.py` (`offer_pages`, the `trust` change), `background/jobs.toml` (`offer-shared-pages`), `docs/memory.md`; context `memory/memoryfield.py` (`usable`, `trust`)
+
+**Decision.** A box's agents use a shared page only when its content hash is on that box's own list, `~/.local/state/pronis/memoryfield-trusted.txt`: the pages it wrote, the ones its person approved, and every page present when the list began. Each other page becomes a pending card in the evening review. Approve adds its hash; reject leaves it unused. A page that changes waits again.
+
+**Why.** Pages are read into agents' prompts, so each box's person decides what their agents read.
+
+**Rejected.** Review only on the box that writes the page: the person whose agents read it never sees it. Trusting by author: a commit's author is whatever the writer typed.
+
+**Verified.** `machine/test_proposals.py` and context's `tests/test_memoryfield_shared.py`.
