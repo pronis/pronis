@@ -12,12 +12,12 @@ Nine processes had no owner: nothing started them, ordered them, restarted a cra
 
 ```sh
 machine/boot/install.sh              # symlinks units into ~/.config/systemd/user, daemon-reload
-machine/boot/haictl.py start         # enable --now hai.target (+ the sync timer, if wired), then status
+machine/boot/haictl.py start         # enable --now pronis.target (+ the sync timer, if wired), then status
 ```
 
 `machine/install/install.sh` (the top-level installer, step 5/6) also writes `~/.local/bin/pronis` (and `~/.local/bin/haictl`, its old name), a two-line wrapper to this file run under EvolveJarvis's venv, so `pronis up|down|restart|status` works from anywhere once `~/.local/bin` is on `PATH`.
 
-`install.sh` never enables or starts anything itself — that's the line where this stops being "commit as evidence" and starts touching the owner's running session. `haictl.py start` (alias `up`) is that line: it runs `systemctl --user enable --now hai.target`, and `hai-git-sync.timer` too when the composition root has an `origin` remote (nothing to sync otherwise), prints each command before running it, and finishes by polling health and printing the same table `status` prints — bounded, so a dead service still returns control instead of hanging. `--dry-run` prints the commands and executes nothing (`start`, `stop` and `restart` all take it).
+`install.sh` never enables or starts anything itself — that's the line where this stops being "commit as evidence" and starts touching the owner's running session. `haictl.py start` (alias `up`) is that line: it runs `systemctl --user enable --now pronis.target`, and `pronis-git-sync.timer` too when the composition root has an `origin` remote (nothing to sync otherwise), prints each command before running it, and finishes by polling health and printing the same table `status` prints — bounded, so a dead service still returns control instead of hanging. `--dry-run` prints the commands and executes nothing (`start`, `stop` and `restart` all take it).
 
 `haictl.py stop` (alias `down`) is the reverse: it stops every unit in `STOP_ORDER`, the reverse of the `After=` chain above (senses adapters and the window first, `llama-server`/`llama-embed` last), and then kills the cockpit's tmux server (`-L hai`). The terminals are part of the composition, so `down` takes them down with it rather than leaving a tmux server running behind a stopped surface (owner, 2026-09-22). The kill comes _after_ `hai-surface.service` is already stopped: the surface rewrites `sessions-<hostname>.json` as sessions come and go, so a server killed while it is still watching would be recorded as legitimately empty and there would be nothing left to restore. The count of sessions being closed is printed first, because whatever an agent is mid-turn on is genuinely lost.
 

@@ -549,8 +549,8 @@ run "python3 $ROOT/machine/addons/addons.py apply"
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.
 if ! ls ${HAI_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessions} 2>/dev/null | grep -q '\.desktop$'; then
-  note "no desktop session on this box — the avatar window (hai-window.service) is masked"
-  run "systemctl --user mask --force hai-window.service"
+  note "no desktop session on this box — the avatar window (pronis-window.service) is masked"
+  run "systemctl --user mask --force pronis-window.service"
 fi
 # hai-gateway.service runs anneal-memory and crash-loops without it, so it is
 # installed whether or not the setup card ticked it.
@@ -566,7 +566,7 @@ fi
 # The units are linked on every box and inert until enabled; the socket is enabled only
 # where the worker can run. Not --now: hai.target starts it, like the llama sockets.
 if [ "$HAS_GPU" = 1 ]; then
-  run "systemctl --user enable hai-whisper.socket"
+  run "systemctl --user enable pronis-whisper.socket"
 else
   note "no NVIDIA GPU listed by nvidia-smi -L: GPU transcription is skipped"
 fi
@@ -601,7 +601,7 @@ done
 # nothing else pulls up: hai-git-sync.service is deliberately not PartOf=
 # hai.target, so without this line it would sit installed and idle.
 if [ -n "${PUSH_PROBE:-}" ]; then
-  run "systemctl --user enable --now hai-git-sync.timer"
+  run "systemctl --user enable --now pronis-git-sync.timer"
 fi
 
 # --------------------------------------------------------------------------
@@ -1050,7 +1050,7 @@ else
 fi
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
 if [ -n "${PUSH_PROBE:-}" ]; then
-  echo "  sync:    enabled — journalctl --user -u hai-git-sync.service -n 20"
+  echo "  sync:    enabled — journalctl --user -u pronis-git-sync.service -u hai-git-sync.service -n 20"
 fi
 # The model backend is not installed here on purpose — see model-backend.sh's
 # header. Without it hai-llama-server.service skips silently (its own

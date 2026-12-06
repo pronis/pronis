@@ -7,6 +7,8 @@ from __future__ import annotations
 import urllib.error
 from pathlib import Path
 
+import pytest
+
 import haictl
 
 
@@ -240,6 +242,22 @@ def test_has_sync_remote_true_when_git_succeeds():
 def test_has_sync_remote_false_when_git_fails():
     run, _ = _fake_run_start(remote_ok=False)
     assert haictl.has_sync_remote(Path("/fake/root"), run=run) is False
+
+
+@pytest.fixture(autouse=True)
+def _no_box_units(monkeypatch, tmp_path):
+    """Unit names follow the box's own links (`linked_name`): each test starts from a box with none."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+
+
+def test_start_commands_use_the_new_names_once_setup_linked_them(tmp_path):
+    units = tmp_path / "config/systemd/user"
+    units.mkdir(parents=True)
+    for name in ("pronis.target", "pronis-git-sync.timer"):
+        (units / name).symlink_to(f"/units/{name}")
+    run, _ = _fake_run_start(remote_ok=True)
+    assert [c[-1] for c in haictl.start_commands(Path("/fake/root"), run=run)] == [
+        "pronis.target", "pronis-git-sync.timer"]
 
 
 def test_start_commands_with_remote_names_both_units():

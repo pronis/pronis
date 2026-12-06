@@ -80,7 +80,7 @@ ln -sf ~/Documents/GitHub/pronis/machine/boot/units/hai-git-sync.service \
 ln -sf ~/Documents/GitHub/pronis/machine/boot/units/hai-git-sync.timer \
        ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now hai-git-sync.timer
+systemctl --user enable --now pronis-git-sync.timer
 ```
 
 Once a day (`OnCalendar=daily`, `Persistent=true` so a box that was off catches up when it wakes, spread by up to 30 minutes), on a calendar schedule rather than the `OnUnitActiveSec=` the other timers here use — those are started with `hai.target` at boot and so have something to anchor to, while this one is standalone and would end up with no next elapse at all.

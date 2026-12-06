@@ -355,7 +355,7 @@ def test_the_installer_says_whether_the_git_server_accepts_a_push(box: dict, tmp
     assert "origin accepts a push from this box" in out
     # And the sync timer is enabled: the one unit this installer starts, because
     # nothing else pulls it up and a box behind on commits is behind from day one.
-    assert "systemctl --user enable --now hai-git-sync.timer" in \
+    assert "systemctl --user enable --now pronis-git-sync.timer" in \
         box["calls"].read_text(encoding="utf-8")
 
     # A read-only token is a remote that fetches and refuses the push, so the

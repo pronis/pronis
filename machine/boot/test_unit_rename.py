@@ -74,13 +74,13 @@ def _load(units: Path, names: list[str]) -> str:
                           env={**os.environ, "SYSTEMD_UNIT_PATH": f"{units}:", "SYSTEMD_LOG_LEVEL": "info"},
                           capture_output=True, text=True, timeout=60)
     out = done.stdout + done.stderr
-    assert "→ Unit zz-rename-check.target:" in out, out[-2000:]
+    assert re.search(r"(?:→|->) Unit zz-rename-check.target:", out), out[-2000:]
     return out
 
 
 def _blocks(out: str) -> dict[str, str]:
     """Each loaded unit's dump, by the name it was loaded under."""
-    parts = re.split(r"\n\t→ Unit ([^\n:]+):\n", out)
+    parts = re.split(r"\n\t(?:→|->) Unit ([^\n:]+):\n", out)
     return dict(zip(parts[1::2], parts[2::2]))
 
 
@@ -127,3 +127,59 @@ def test_the_installer_skips_the_old_name_links_and_links_aliases_relative(tmp_p
     for unit in _files():
         assert os.readlink(units / unit.name) == str(unit.resolve()), unit.name
         assert os.readlink(units / _old(unit.name)) == unit.name, unit.name
+
+
+SYSTEMCTL = Path("/usr/bin/systemctl")
+
+
+def _systemctl_offline(units: Path, args: list[str]) -> subprocess.CompletedProcess:
+    """The real `systemctl --user`, editing only the links under `units` (no manager is asked)."""
+    config = units.parents[1]
+    env = {**os.environ, "SYSTEMD_OFFLINE": "1", "HOME": str(config.parent), "XDG_CONFIG_HOME": str(config)}
+    return subprocess.run([str(SYSTEMCTL), "--user", *args], env=env, capture_output=True, text=True, timeout=60)
+
+
+def _has_origin(args: list[str], **_: object) -> subprocess.CompletedProcess:
+    """`git remote` on a box that syncs: what `pronis start` asks before it enables the sync timer."""
+    return subprocess.CompletedProcess(args, 0, stdout="origin\n")
+
+
+def _enables(monkeypatch: pytest.MonkeyPatch, units: Path) -> list[list[str]]:
+    """Every enable or mask that setup (machine/install/install.sh) and `pronis start` (haictl) run,
+    without `--now`, which needs a running manager."""
+    import haictl
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(units.parents[1]))
+    calls = [c[2:] for c in haictl.start_commands(ROOT, run=_has_origin)]
+    setup = (ROOT / "machine/install/install.sh").read_text()
+    calls += [line.split() for line in re.findall(r'run "systemctl --user ((?:enable|mask) [^"]+)"', setup)]
+    assert len(calls) >= 4, calls
+    return [[a for a in call if a != "--now"] for call in calls]
+
+
+@pytest.mark.skipif(not SYSTEMCTL.is_file(), reason="no systemctl to enable units with")
+def test_after_setup_every_unit_setup_and_start_enable_is_one_systemctl_accepts(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # systemctl refuses to enable an alias ("refusing to operate on linked unit file"); a mask of an alias
+    # masks the name and leaves the unit it pointed at live.
+    units = _install(tmp_path)
+    for call in _enables(monkeypatch, units):
+        assert all(not a.startswith("hai") for a in call), call
+        done = _systemctl_offline(units, call)
+        assert done.returncode == 0, (call, done.stderr)
+
+
+@pytest.mark.skipif(not SYSTEMCTL.is_file(), reason="no systemctl to enable units with")
+def test_before_setup_pronis_start_enables_the_old_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    for unit in _files():
+        (units / _old(unit.name)).symlink_to(UNITS / _old(unit.name))
+    import haictl
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(units.parents[1]))
+    calls = [[a for a in c[2:] if a != "--now"] for c in haictl.start_commands(ROOT, run=_has_origin)]
+    assert [c[-1] for c in calls] == ["hai.target", "hai-git-sync.timer"]
+    for call in calls:
+        done = _systemctl_offline(units, call)
+        assert done.returncode == 0, (call, done.stderr)

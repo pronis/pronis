@@ -15,7 +15,7 @@ Nothing outside `$HOME`, and no sudo past one set of system headers (step 1). Si
 
    **Which config file** is not a constant. OpenJarvis resolves it `$OPENJARVIS_HOME > $XDG_DATA_HOME/openjarvis > ~/.openjarvis`, so a box that exports `XDG_DATA_HOME` reads `~/.local/share/openjarvis/config.toml` and never looks at `~/.openjarvis`. Which branch _your_ box takes is a question for the engine, not for this page — ask it with the `get_config_path()` one-liner in the failure table below. The installer does not reimplement that precedence: it asks the engine's own venv for `get_config_path()` and falls back to the three-way rule only when no venv exists yet. Writing the wrong one of the three is what produces `Requested engine 'llamacpp' is unavailable` with every file apparently in place.
 
-6. **hai-doctor** — D5, run last, output printed verbatim. Red lines on a first install are expected: nothing is started yet, and starting it (`systemctl --user enable --now hai.target`) is the owner's call, not the installer's. The doctor's exit code is reported, never inherited.
+6. **hai-doctor** — D5, run last, output printed verbatim. Red lines on a first install are expected: nothing is started yet, and starting it (`systemctl --user enable --now pronis.target`) is the owner's call, not the installer's. The doctor's exit code is reported, never inherited.
 
 One file is written between steps 5 and 6 without being a step of its own: `~/.omp/profiles/hai/agent/models.yml`, a link to `hai-surface/omp-hai-models.yml`, so a fix to the template reaches every box on its next pull; a copy found in its place is kept beside it as `models.yml.bak` (D.109). It is the profile `background/coder.py` and the cockpit's gated terminal both spawn omp with, and omp routes a turn by the model name it carries — `hai-local`, the alias `hai-llama-server.service` serves the local model under, so no box's own paths appear in it (D.40).
 
@@ -214,7 +214,7 @@ first red line: vault  absent — /tmp/…/home/Documents/vault: no such path
    (doctor found red lines — expected until the target is started)
 
 hai-install: done
-  start:   systemctl --user enable --now hai.target
+  start:   systemctl --user enable --now pronis.target
   status:  …/machine/doctor/hai-doctor
 
   no model backend on this box yet — hai-llama-server will skip.
