@@ -32,25 +32,25 @@ EvolveJarvis/src/openjarvis/server/app.py
 hai-surface/terminals.toml
 
 # --- hai-context: the egress fence, its filter argument, its ledger and auth ---
-hai-context/src/hai_context/egress.py
-hai-context/src/hai_context/scroll.py
-hai-context/src/hai_context/cloud.py
-hai-context/src/hai_context/ledger.py
-hai-context/src/hai_context/auth.py
-hai-context/src/hai_context/app.py
+hai-context/src/context/egress.py
+hai-context/src/context/scroll.py
+hai-context/src/context/cloud.py
+hai-context/src/context/ledger.py
+hai-context/src/context/auth.py
+hai-context/src/context/app.py
 
 # --- hai-senses: the door, its token, and the triage table ambient sources
 #     cannot escalate past ---
-hai-senses/src/hai_senses/ingest.py
-hai-senses/src/hai_senses/auth.py
-hai-senses/src/hai_senses/config.py
-hai-senses/src/hai_senses/event.py
-hai-senses/src/hai_senses/triage.py
+hai-senses/src/senses/ingest.py
+hai-senses/src/senses/auth.py
+hai-senses/src/senses/config.py
+hai-senses/src/senses/event.py
+hai-senses/src/senses/triage.py
 
 # --- hai-hands: the only sinks that are physical ---
-hai-hands/src/hai_hands/blocklist.py
-hai-hands/src/hai_hands/server.py
-hai-hands/src/hai_hands/a11y.py
+hai-hands/src/hands/blocklist.py
+hai-hands/src/hands/server.py
+hai-hands/src/hands/a11y.py
 
 # --- the composition root: contract tests, this policy dir, the money gate,
 #     and the trust dial that names the approval bar every gateway lane runs at ---

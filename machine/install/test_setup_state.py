@@ -18,6 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import migrate_pronis  # noqa: E402
 import rename_folders  # noqa: E402
 import setup_state  # noqa: E402
 
@@ -58,6 +59,7 @@ def install_everything(root: Path) -> None:
     tokens.mkdir(parents=True)
     for principal in setup_state.PRINCIPALS:
         (tokens / principal).write_text("deadbeef")
+    migrate_pronis.run(Path.home(), systemctl=lambda *args: 3)  # an installed box has its folders under the pronis name
     units = Path(setup_state.os.environ["XDG_CONFIG_HOME"]) / "systemd/user"
     units.mkdir(parents=True)
     for unit in (root / "machine/boot/units").glob("hai*"):
@@ -246,3 +248,18 @@ def test_a_folder_under_its_old_name_is_offered_the_rename_and_blocks_the_card(b
     state = setup_state.read(str(box.parent / "pronis"))
     names = {s["id"]: s for s in state["steps"]}["names"]
     assert names["ok"] is True and state["done"] is True and "GitHub name" in names["detail"]
+
+
+def test_a_box_with_folders_under_the_hai_name_is_offered_their_rename(box):
+    install_everything(box)
+    home = Path.home()
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+    (home / ".cache/hai").unlink()  # the box as it was before the step: the old name is a real folder
+    (home / ".cache/pronis").rename(home / ".cache/hai")
+    (home / ".local/state/pronis/migrated-1").unlink()
+    state = setup_state.read(str(box))
+    names = {s["id"]: s for s in state["steps"]}["names"]
+    assert names["missing"] == ["~/.cache/hai"] and names["blocking"] is True and state["done"] is False
+    assert "~/.cache/hai" in names["detail"] and names["fix"] == "machine/install/install.sh"
+    migrate_pronis.run(home, systemctl=lambda *args: 3)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True

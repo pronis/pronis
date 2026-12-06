@@ -81,7 +81,7 @@ Whether you read a message comes from Thunderbird's own index of the folder, whi
 
 ## Technical details
 
-**The page.** The code lives in `hai-surface`: `src/hai_surface/morning.py` reads the mail, the "Morning brief, mail" addon (`addons/morning/hai_morning/mail_rank.py`) orders it, and `cockpit/morning.js` draws the panel. With that addon off, the Morning page shows no mail. The decision behind it is D.70 in `DECISIONS.md`.
+**The page.** The code lives in `hai-surface`: `src/surface/morning.py` reads the mail, the "Morning brief, mail" addon (`addons/morning/morning/mail_rank.py`) orders it, and `cockpit/morning.js` draws the panel. With that addon off, the Morning page shows no mail. The decision behind it is D.70 in `DECISIONS.md`.
 
 **Where the mail comes from.** The engine's credentials file is under `~/.openjarvis/connectors/`.
 

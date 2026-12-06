@@ -5,7 +5,7 @@ a second route around it already existed: the outgoing-prompt "double shot" call
 `CloudRefiner.refine` straight from the local proxy path, so it opened a socket to
 OpenRouter without the provenance filter, the spend cap, the secret/PII rewrite or
 the ledger descriptor. The route behaved correctly; it just was not the only route.
-It now goes through `refine_outgoing_prompt` (`hai-context/src/hai_context/app.py:132`),
+It now goes through `refine_outgoing_prompt` (`hai-context/src/context/app.py:132`),
 which applies the same four steps `escalate` does.
 
 The finding was that route counting is the only method that finds this class, so this
@@ -29,7 +29,7 @@ here the moment `src/` calls it.
 Scope note: hai-research is only half in scope. Its model calls go through the context
 proxy on loopback :18701 and are therefore fenced by construction; its web search and
 page fetch are the ingress lane and deliberately outside the fence — they are stamped
-EXTERNAL at entry (`hai_research/taint.py`) rather than ledgered on the way out.
+EXTERNAL at entry (`research/taint.py`) rather than ledgered on the way out.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ NOT_A_REQUEST = CLIENT_CTORS | CHAIN_BREAKERS
 # sidecars' own boundaries"). A function that does all of them is a fence lane.
 FENCE_CALLS = frozenset({"redact_secrets", "over_cap", "describe", "record_egress"})
 FENCE_NAME = "CLOUD_EXCLUDED_PROVENANCE"
-# Steps that live in a helper two lanes share (`hai_context/egress.py`) rather than in each
+# Steps that live in a helper two lanes share (`context/egress.py`) rather than in each
 # lane's own body. A lane that calls one is credited with the steps the helper's own
 # definition calls, read from the source here, never from a table that could drift from it.
 FENCE_HELPERS = frozenset({"announce_egress", "redact_messages"})
@@ -111,195 +111,195 @@ UNFENCED_BY_DESIGN = "unfenced-by-design"  # leaves the box, fence deliberately 
 # A new key here is a new way off this machine: classify it deliberately or delete it.
 ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
     "hai-context": {
-        ("hai_context/cloud.py", "CloudUpstream.complete"): (
+        ("context/cloud.py", "CloudUpstream.complete"): (
             FENCED,
             "the escalation POST to OpenRouter — the lane the fence was built for",
         ),
-        ("hai_context/app.py", "create_app.cloud_passthrough"): (
+        ("context/app.py", "create_app.cloud_passthrough"): (
             METERED,
             "the pass-through lane's POST to OpenRouter: an agent's own body, with its"
             " tools and its stream, under the caps, the redaction pass, the descriptor"
             " and the ledger — but not the provenance filter, which needs a body this"
             " proxy assembled (D.43)",
         ),
-        ("hai_context/remotes.py", "RemoteLane.chat"): (
+        ("context/remotes.py", "RemoteLane.chat"): (
             PEER,
             "a chat on `shared/<name>/<model>` sent to a friend's guest door over the"
             " tailnet: the owner's agent body, redacted, described and ledgered before it"
             " leaves, carrying no credential of this box. No cap, no provenance filter"
             " (D.43). The URL comes only from remotes.json, https on *.ts.net",
         ),
-        ("hai_context/boxes.py", "BoxLane.request"): (
+        ("context/boxes.py", "BoxLane.request"): (
             OWN_BOX,
             "builds the chat POST to the owner's box at its boxes.json URL, with that"
             " box's own key; sent by BoxLane._chat_once and the guest door",
         ),
-        ("hai_context/boxes.py", "BoxLane._chat_once"): (
+        ("context/boxes.py", "BoxLane._chat_once"): (
             OWN_BOX,
             "sends the owner's chat on `box/<name>/<model>` to the box: local, so not"
             " redacted, described or ledgered",
         ),
-        ("hai_context/boxes.py", "BoxLane._get"): (
+        ("context/boxes.py", "BoxLane._get"): (
             OWN_BOX,
             "GET of the box's model lists (loaded, installed, running) with its key",
         ),
-        ("hai_context/boxes.py", "BoxLane._post"): (
+        ("context/boxes.py", "BoxLane._post"): (
             OWN_BOX,
             "POST that stops or starts a model on the box, with its key",
         ),
-        ("hai_context/boxes.py", "BoxLane._delete"): (
+        ("context/boxes.py", "BoxLane._delete"): (
             OWN_BOX,
             "DELETE that removes an installed model from the box, with its key",
         ),
-        ("hai_context/boxes.py", "BoxLane._load"): (
+        ("context/boxes.py", "BoxLane._load"): (
             OWN_BOX,
             "the one-token chat that proves a model started on the box",
         ),
-        ("hai_context/boxes.py", "BoxLane._describe"): (
+        ("context/boxes.py", "BoxLane._describe"): (
             OWN_BOX,
             "an image in the owner's or a lent guest's chat sent to the box's vision model"
             " for a text note, with that box's own key; nothing leaves the USB link",
         ),
-        ("hai_context/boxes.py", "BoxLane.speak"): (
+        ("context/boxes.py", "BoxLane.speak"): (
             OWN_BOX,
             "text sent to the box's voice model for the owner's services or a guest he lends"
             " the box to; the audio comes back, nothing leaves the USB link",
         ),
-        ("hai_context/boxes.py", "BoxLane.image"): (
+        ("context/boxes.py", "BoxLane.image"): (
             OWN_BOX,
             "a prompt sent to the box's image model for the owner's phone engine or a guest he"
             " lends images and the box to; a PNG comes back, never a cloud model",
         ),
-        ("hai_context/boxes.py", "BoxLane.transcribe.send"): (
+        ("context/boxes.py", "BoxLane.transcribe.send"): (
             OWN_BOX,
             "a voice clip sent to the box's transcription model, for the owner's services or"
             " a guest he lends the box to",
         ),
-        ("hai_context/own.py", "OwnLane.chat"): (
+        ("context/own.py", "OwnLane.chat"): (
             OWN_PEER,
             "a chat on `shared/<node>/<model>` sent to one of the owner's own nodes' door:"
             " local, so not redacted, described or ledgered, carrying no credential",
         ),
-        ("hai_context/own.py", "OwnLane.load"): (
+        ("context/own.py", "OwnLane.load"): (
             OWN_PEER,
             "POST /v1/load on the owner's own node's door: start a model on a box there",
         ),
-        ("hai_context/own.py", "OwnLane.image"): (
+        ("context/own.py", "OwnLane.image"): (
             OWN_PEER,
             "POST /v1/images/generations on the owner's own node's door: a picture his engine"
             " asked for, drawn by the box there, carrying no credential",
         ),
-        ("hai_context/own.py", "OwnLane._load"): (
+        ("context/own.py", "OwnLane._load"): (
             PEER_LISTING,
             "GET /v1/models on the owner's own node's door, read for its gate's load when"
             " several nodes serve one model: no body, no header, no credential — only a"
             " timeout and auth=None",
         ),
-        ("hai_context/own.py", "OwnLane._listing"): (
+        ("context/own.py", "OwnLane._listing"): (
             PEER_LISTING,
             "GET /v1/models on the owner's own node's door: no body, no header, no"
             " credential — only a timeout and auth=None",
         ),
-        ("hai_context/own.py", "OwnerDoor.chat"): (
+        ("context/own.py", "OwnerDoor.chat"): (
             LOCAL,
             "the owner's chat from another of his nodes, to this box's own llama-server",
         ),
-        ("hai_context/own.py", "card_name"): (
+        ("context/own.py", "card_name"): (
             LOCAL,
             "GET /props on this box's own llama-server, only while it is awake, to name the"
             " loaded model in the owner's model list and footer",
         ),
-        ("hai_context/remotes.py", "RemoteLane._ask"): (
+        ("context/remotes.py", "RemoteLane._ask"): (
             PEER_LISTING,
             "GET /v1/models on a friend's door to list what it lends: no body, no"
             " header, no credential — only a timeout and auth=None",
         ),
-        ("hai_context/cloud.py", "CloudUpstream.passthrough_request"): (
+        ("context/cloud.py", "CloudUpstream.passthrough_request"): (
             METERED,
             "builds that request and nothing else; it is opened by cloud_passthrough"
             " above, which is where the four fence steps are applied",
         ),
-        ("hai_context/refine.py", "CloudRefiner.refine"): (
+        ("context/refine.py", "CloudRefiner.refine"): (
             FENCED,
             "the double shot's POST to OpenRouter — T08 itself; reached only from"
             " refine_outgoing_prompt since 2026-09-06",
         ),
-        ("hai_context/app.py", "create_app.forward"): (
+        ("context/app.py", "create_app.forward"): (
             LOCAL,
             "forwards to config.upstream, the local model server; a non-loopback"
             " upstream is refused at construction under HAI_CONTEXT_LOCAL_ONLY=1"
             " (app.py:336-339)",
         ),
-        ("hai_context/app.py", "create_app.forward.answer_without_thinking"): (
+        ("context/app.py", "create_app.forward.answer_without_thinking"): (
             LOCAL,
             "the same reply asked once more without thinking, to config.upstream"
             " under the same refusal as create_app.forward",
         ),
-        ("hai_context/tokens.py", "TokenCounter._upstream_count"): (
+        ("context/tokens.py", "TokenCounter._upstream_count"): (
             LOCAL,
             "POST /tokenize on the same local upstream — no prompt leaves, it is the"
             " local tokenizer",
         ),
-        ("hai_context/window.py", "WindowProbe._probe"): (
+        ("context/window.py", "WindowProbe._probe"): (
             LOCAL,
             "GET /props on the same local upstream — reads n_ctx, sends no body",
         ),
-        ("hai_context/slots.py", "SlotClient._action"): (
+        ("context/slots.py", "SlotClient._action"): (
             LOCAL,
             "KV-slot save/restore on the same local upstream — a filename, no content",
         ),
-        ("hai_context/guests.py", "create_guest_app.loaded"): (
+        ("context/guests.py", "create_guest_app.loaded"): (
             LOCAL,
             "the guest door's GET /v1/models and /props on the same local upstream —"
             " reads which weights are loaded, sends no body",
         ),
-        ("hai_context/guests.py", "create_guest_app.door.answer_held"): (
+        ("context/guests.py", "create_guest_app.door.answer_held"): (
             LOCAL,
             "a guest's chat sent once it holds the model: to the same local upstream, or to"
             " a box the owner lends through BoxLane.request (own-usb-box above). The body is"
             " the guest's own, rebuilt from an allowlist",
         ),
-        ("hai_context/guest_engines.py", "GuestEngines.proxy"): (
+        ("context/guest_engines.py", "GuestEngines.proxy"): (
             LOCAL,
             "a guest's or the owner's app request on /agent forwarded to that login's own"
             " engine on 127.0.0.1, with the door's bearer in place of the phone's headers",
         ),
-        ("hai_context/guest_engines.py", "_free_port"): (
+        ("context/guest_engines.py", "_free_port"): (
             LOCAL,
             "binds 127.0.0.1:0 to pick a port for a login's engine; sends nothing",
         ),
-        ("hai_context/guests.py", "create_guest_app.talk"): (
+        ("context/guests.py", "create_guest_app.talk"): (
             LOCAL,
             "the owner's phone on /talk relayed to hai-surface's socket on this box"
             " (HAI_SURFACE_URL, ws://127.0.0.1:18700/ by default) with the phone token;"
             " only the Talk kinds cross, nothing leaves the box",
         ),
-        ("hai_context/gpu_speech.py", "GpuSpeech._post"): (
+        ("context/gpu_speech.py", "GpuSpeech._post"): (
             LOCAL,
             "a voice clip sent to the hai-whisper worker on this card (127.0.0.1:18714 by"
             " default, HAI_SPEECH_GPU_URL); the text comes back, nothing leaves the box",
         ),
-        ("hai_context/guests.py", "create_guest_app.search"): (
+        ("context/guests.py", "create_guest_app.search"): (
             LOCAL,
             "a guest's web search, POSTed as a form to the owner's SearXNG (HAI_SEARXNG_URL,"
             " loopback on this box). Only the guest's own query, language and page go;"
             " SearXNG then forwards that query to public engines as it does the owner's."
             " Nothing of the owner's is in it, so there is nothing to redact",
         ),
-        ("hai_context/memory/anneal_backend.py", "build_backend_class.AnnealMemoryBackend._call"): (
+        ("context/memory/anneal_backend.py", "build_backend_class.AnnealMemoryBackend._call"): (
             LOCAL,
             "the anneal MCP client, a stdio subprocess named by HAI_ANNEAL_MCP_COMMAND"
             " (RULES.md) — no socket. An MCP server moved to HTTP would be egress and"
             " belongs in the fence, so this entry is the place that would have to change",
         ),
-        ("hai_context/memory/memoryfield.py", "ollama_embedder.embed"): (
+        ("context/memory/memoryfield.py", "ollama_embedder.embed"): (
             LOCAL,
             "the local embedding model, http://127.0.0.1:11434 by default; embedding is"
             " the one thing that must see unredacted text, which is why it stays local."
             " Opt-in since D.42 (HAI_MEMORYFIELD_EMBED_BACKEND=ollama) — llamacpp_embedder"
             " below is the default",
         ),
-        ("hai_context/memory/memoryfield.py", "llamacpp_embedder.embed"): (
+        ("context/memory/memoryfield.py", "llamacpp_embedder.embed"): (
             LOCAL,
             "the default local embedding model (D.42): a second llama-server, :18706 by"
             " default (hai-llama-embed.service) — a fresh box needs no second model"
@@ -308,12 +308,12 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ),
     },
     "hai-research": {
-        ("hai_research/synth.py", "proxy_chat"): (
+        ("research/synth.py", "proxy_chat"): (
             LOCAL,
             "every model call in this repo goes to the context proxy on 127.0.0.1:18701,"
             " so it is fenced by hai-context rather than here",
         ),
-        ("hai_research/plugin.py", "start_run"): (
+        ("research/plugin.py", "start_run"): (
             LOCAL,
             "hai-surface's own AG-UI socket on 127.0.0.1:18700, authenticated with this"
             " repo's principal token: the research tool hands the question to the"
@@ -322,25 +322,25 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " leaves the box on this route — the web calls it leads to are fetch_page"
             " and _ddgs_text below, each fenced on its own line",
         ),
-        ("hai_research/fetch.py", "fetch_page"): (
+        ("research/fetch.py", "fetch_page"): (
             UNFENCED_BY_DESIGN,
             "ingress: a URL and a User-Agent go out, a page comes back and is stamped"
             " EXTERNAL at entry (taint.py). No owner context is in the request",
         ),
-        ("hai_research/fetch.py", "_check_public"): (
+        ("research/fetch.py", "_check_public"): (
             UNFENCED_BY_DESIGN,
             "ingress: the DNS lookup of the host fetch_page is about to read, made to"
             " refuse loopback, private and link-local addresses first. It sends the"
             " host name the fetch itself would send; no owner context is in it",
         ),
-        ("hai_research/search.py", "_searxng_text"): (
+        ("research/search.py", "_searxng_text"): (
             LOCAL,
             "GET /search on the owner's SearXNG (HAI_RESEARCH_SEARXNG_URL, loopback on"
             " this box). The socket stays on the box; SearXNG then forwards the query to"
             " public engines, which is why web_search runs redact_outbound on it first,"
             " exactly as for ddgs (tests/test_search_searxng.py pins that)",
         ),
-        ("hai_research/search.py", "_ddgs_text"): (
+        ("research/search.py", "_ddgs_text"): (
             UNFENCED_BY_DESIGN,
             "ingress: the search query string does leave the box, and is the one thing"
             " in either repo that crosses the boundary without redaction, a spend cap or"
@@ -644,8 +644,8 @@ def test_own_box_routes_stay_on_the_owners_own_boxes() -> None:
     either check, and this goes red."""
     boxed = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == OWN_BOX]
     assert boxed, "no own-box route recorded — the box lane lost its record"
-    assert {path for path, _ in boxed} == {"hai_context/boxes.py"}
-    tree = ast.parse((CONTEXT_SRC / "hai_context" / "boxes.py").read_text())
+    assert {path for path, _ in boxed} == {"context/boxes.py"}
+    tree = ast.parse((CONTEXT_SRC / "context" / "boxes.py").read_text())
     funcs = {
         f.name: f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef)
     }
@@ -674,8 +674,8 @@ def test_own_peer_routes_reach_only_nodes_tailscale_says_the_owner_owns() -> Non
     only when its owner (`_owner`: the UserID, never a tagged node's) is this node's."""
     owned = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == OWN_PEER]
     assert owned, "no own-peer route recorded — the own lane lost its record"
-    assert {path for path, _ in owned} == {"hai_context/own.py"}
-    tree = ast.parse((CONTEXT_SRC / "hai_context" / "own.py").read_text())
+    assert {path for path, _ in owned} == {"context/own.py"}
+    tree = ast.parse((CONTEXT_SRC / "context" / "own.py").read_text())
     funcs = {
         f.name: f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef)
     }
@@ -694,7 +694,7 @@ def test_own_peer_routes_reach_only_nodes_tailscale_says_the_owner_owns() -> Non
 def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:
     """Step 1 of the fence is enforced by a signature, not by a call order: an
     unfiltered cloud-bound retrieval must be a TypeError (THREAT_MODEL.md)."""
-    tree = ast.parse((CONTEXT_SRC / "hai_context" / "scroll.py").read_text())
+    tree = ast.parse((CONTEXT_SRC / "context" / "scroll.py").read_text())
     retrieves = [
         node
         for node in ast.walk(tree)
@@ -719,7 +719,7 @@ def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
         if verdict == UNFENCED_BY_DESIGN
     }
     assert unfenced == {
-        ("hai-research", ("hai_research/fetch.py", "fetch_page")),
-        ("hai-research", ("hai_research/fetch.py", "_check_public")),
-        ("hai-research", ("hai_research/search.py", "_ddgs_text")),
+        ("hai-research", ("research/fetch.py", "fetch_page")),
+        ("hai-research", ("research/fetch.py", "_check_public")),
+        ("hai-research", ("research/search.py", "_ddgs_text")),
     }

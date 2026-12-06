@@ -58,9 +58,9 @@ To give another panel text from the local model, see [How to give a panel text f
 
 **Why the context manager does not do this.** hai-context listens on `:18701`.
 
-**Seeing who is using the model.** `hai-surface/src/hai_surface/gpu.py` finds the names for both the bar's label and the cockpit's GPU dot. A call made inside a scheduled job also sends `x-hai-priority: background`, and waits behind friends' requests as the Sharing panel's setting says (D.121).
+**Seeing who is using the model.** `hai-surface/src/surface/gpu.py` finds the names for both the bar's label and the cockpit's GPU dot. A call made inside a scheduled job also sends `x-hai-priority: background`, and waits behind friends' requests as the Sharing panel's setting says (D.121).
 
-**Where it lives.** `hai-surface/src/hai_surface/stages.py` holds the shape: a `Pipeline` is a list of `Stage`s and a final prompt. `brief.PIPELINES` in the same package declares the morning and evening texts, and is the example to copy.
+**Where it lives.** `hai-surface/src/surface/stages.py` holds the shape: a `Pipeline` is a list of `Stage`s and a final prompt. `brief.PIPELINES` in the same package declares the morning and evening texts, and is the example to copy.
 
 ### Which callers send which kind
 

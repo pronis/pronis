@@ -191,7 +191,7 @@ A tab can also redraw itself while everything keeps running. If the terminal dra
 
 ## Technical details
 
-**The terminal.** The code lives in `hai-surface/src/hai_surface/terminal.py` (starts and tracks the programs), `hai-surface/cockpit/terminal.js` (the panel), and three configuration files in `hai-surface/`: `terminals.toml` (the shipped launchers), `user_terminals.toml` (the ones you add) and `terminal.tmux.conf`.
+**The terminal.** The code lives in `hai-surface/src/surface/terminal.py` (starts and tracks the programs), `hai-surface/cockpit/terminal.js` (the panel), and three configuration files in `hai-surface/`: `terminals.toml` (the shipped launchers), `user_terminals.toml` (the ones you add) and `terminal.tmux.conf`.
 
 **What each launcher starts.** omp-cloud runs the hooks in your `~/.claude/settings.json` through `machine/policy/omp-hooks`.
 
