@@ -74,9 +74,14 @@ Because people run `main` every day, it takes changes in two ways only:
 Before you open a pull request or an issue:
 
 - **Look at what is already open.** Run `gh pr list` and `gh issue list --search "<a few words>"` (or look at the Pull requests and Issues tabs). If someone is already on it, comment there or link to it rather than opening a second one.
-- **One topic per pull request.** Two unrelated changes are two pull requests, so each can be reviewed, merged or reverted on its own.
+- **One topic per pull request, and one pull request per topic.** Two unrelated changes are two pull requests, so each can be reviewed, merged or reverted on its own. Changes in the same scope in one repository are one pull request: a follow-up, a fix it needs, or a step that has to merge with it is pushed onto it, never opened beside it.
 - **Title it as the commit it will become** (below): it is the line `main` will show.
 - **Say why, what and how you checked it.** The description says what problem the change solves, what it changes, and how you verified it (the tests you ran, what you looked at on a running box), and names any `DECISIONS.md` entry it adds or overrules. The template GitHub opens with has these headings.
+
+Before it is marked ready, and again before it is merged:
+
+- **Check it was thought through.** Ask what else the change makes wrong or leaves behind: code, tests, settings, setup steps and pages elsewhere in the codebase (`git grep` the names it changes). Fix them in the same pull request, so it finishes what its title says.
+- **Keep the title and description true.** When the pull request changes, edit its title and description so they say what it now does and why; they become the commit on `main`, never a comment below it.
 
 ### The title and the squash commit
 
