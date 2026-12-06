@@ -42,7 +42,7 @@ def make_clone(root: Path, name: str) -> tuple[Path, Path]:
     git(root.parent, "clone", str(bare), str(seed))
     commit(seed, "first")
     git(seed, "push", "origin", "HEAD:main")
-    git(root.parent, "clone", "-o", "forgejo", str(bare), str(root / name))
+    git(root.parent, "clone", "-o", "origin", str(bare), str(root / name))
     return root / name, seed
 
 
@@ -83,7 +83,7 @@ def test_repo_waiting_unpushed_and_level(box):
     commit(seed, "two")
     commit(seed, "three")
     git(seed, "push", "origin", "HEAD:main")
-    git(a, "fetch", "forgejo")
+    git(a, "fetch", "origin")
     commit(b, "local")
     out = status.summary()
     assert "a has 2 new commits waiting to arrive." in out
@@ -259,7 +259,7 @@ def test_everything_failing_stays_under_limit(box, monkeypatch):
         for j in range(2):
             commit(seed, f"c{j}")
         git(seed, "push", "origin", "HEAD:main")
-        git(r, "fetch", "forgejo")
+        git(r, "fetch", "origin")
     monkeypatch.setattr(status, "_stale_lines", lambda: [
         f"hai-unit-{i}: would restart — hai-os changed" for i in range(30)])
     (box / "notices.json").write_text(json.dumps(

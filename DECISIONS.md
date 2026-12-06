@@ -2906,6 +2906,8 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Who:** the owner, 2026-12-01; design by Claude.
 
+**Addendum, 2026-12-06.** Forgejo is discontinued (owner: "nobody needs instructions for how to set it up anymore, if they do they can dig into the code or find this PR"). The move itself is removed from the code (`git_sync.py --move`, install.sh's first step, the setup card's "move to GitHub" step; pronis/pronis#7): every box syncs with `origin`, and a checkout with only a `forgejo` remote is skipped as having no sync remote. `machine/sync/remotes.toml` keeps `cutover = true`, read by nothing here, because a box still running the older code reads it from the GitHub copy of `main` to learn the move is due.
+
 ## D.180 — Folders take the GitHub names; new boxes get `pronis` directories
 
 **Decision.** Each checkout's folder takes its github.com/pronis name: `hai-os` becomes `pronis`, `hai-surface` becomes `surface`, `EvolveJarvis` becomes `engine`, and so on. A box is renamed by an idempotent install step that git_sync also runs, so a box that missed it heals on its next pass. Each renamed folder leaves a symlink at its old name until chunk 8.7, so nothing that names the old path breaks. Unit names and an existing box's `hai` directories stay for now; a new box gets `~/.config/pronis` and its siblings. The package renames keep their place in chunk 8 (owner, 2026-12-01). Plan: chunk 8.1a in `docs/plans/2026-11-30-fosdem-and-going-public.md`.

@@ -130,9 +130,8 @@ def test_output_never_holds_the_value(box):
     assert out and SECRET not in "".join(out)
 
 
-def test_the_hook_checks_a_push_to_github_and_lets_one_to_forgejo_through(box, tmp_path):
-    """Until the move to GitHub, Forgejo takes the private history the publish rewrites; only a push
-    onto GitHub, where nothing is rewritten any more, must pass the rules."""
+def test_the_hook_checks_a_push_to_github_and_lets_one_to_another_server_through(box, tmp_path):
+    """Only a push onto GitHub, where the history is public, must pass the rules."""
     repo, conf = box
     base = git(repo, "rev-parse", "HEAD")
     commit(repo, body=f"{SECRET}\n")
@@ -145,7 +144,7 @@ def test_the_hook_checks_a_push_to_github_and_lets_one_to_forgejo_through(box, t
         return subprocess.run(["sh", str(hook), name, url], cwd=repo, input="\n".join(push_lines(repo, base)) + "\n",
                               capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
 
-    assert push("forgejo", "https://forge.invalid/hai/myrepo.git").returncode == 0
+    assert push("mirror", "https://git.invalid/hai/myrepo.git").returncode == 0
     refused = push("origin", "https://github.com/pronis/myrepo.git")
     assert refused.returncode == 1 and SECRET not in refused.stdout + refused.stderr
 

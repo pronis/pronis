@@ -23,6 +23,7 @@ import setup_state  # noqa: E402
 
 INSTALL_SH = Path(__file__).resolve().parent / "install.sh"
 UNITS = Path(__file__).resolve().parents[1] / "boot/units"
+PENDING = setup_state.rename_folders.pending
 
 
 @pytest.fixture
@@ -43,6 +44,8 @@ def box(tmp_path, monkeypatch):
     # box — the same leak `test_install.py`'s fixtures were once fixed for.
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
+    # The fake root is named hai-os, which the folder-names step would flag; its own test turns it back on.
+    monkeypatch.setattr(setup_state.rename_folders, "pending", lambda root: [])
     return root
 
 
@@ -226,33 +229,20 @@ def _checkout(path: Path, remote: str) -> None:
     (path / ".git/config").write_text(f'[core]\n\tbare = false\n[remote "{remote}"]\n\turl = https://example.invalid/x.git\n')
 
 
-def test_a_box_still_on_forgejo_is_offered_the_move_once_it_is_due(box, monkeypatch):
+def test_a_folder_under_its_old_name_is_offered_the_rename_and_blocks_the_card(box, monkeypatch):
+    monkeypatch.setattr(setup_state.rename_folders, "pending", PENDING)
     install_everything(box)
-    _checkout(box, "forgejo")
-    _checkout(box / "hai-surface", "forgejo")
+    _checkout(box, "origin")
+    _checkout(box / "hai-surface", "origin")
     _checkout(box / "hai-context", "origin")
-    flag = box / "machine/sync/remotes.toml"
-    flag.parent.mkdir(parents=True)
-    monkeypatch.delenv("HAI_CUTOVER_FILE", raising=False)
-    flag.write_text("cutover = false\n")
-    # Before the cutover a Forgejo remote is the normal state: nothing is offered.
-    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["github"]["ok"] is True
-    flag.write_text("cutover = true\n")
     state = setup_state.read(str(box))
-    github = {s["id"]: s for s in state["steps"]}["github"]
-    # Both Forgejo checkouts, and hai-context: moved already, but under its old name.
-    assert github["missing"] == ["hai-context", "hai-os", "hai-surface"]
-    assert github["blocking"] is True and state["done"] is False
-    assert github["fix"] == "machine/install/install.sh"
-    assert "GitHub name" in github["detail"]
-    # Moved, the folders still under their old names: the same step names each before the rename.
-    _checkout(box / "moved", "origin")
-    for path in (box, box / "hai-surface"):
-        (path / ".git/config").write_text('[remote "origin"]\n\turl = https://github.com/pronis/x.git\n')
-    github = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["github"]
-    assert github["missing"] == ["hai-context", "hai-os", "hai-surface"] and github["blocking"] is True
-    assert "hai-context becomes context" in github["detail"]
+    names = {s["id"]: s for s in state["steps"]}["names"]
+    assert names["label"] == "folder names" and names["blocking"] is True and state["done"] is False
+    assert names["missing"] == ["hai-context", "hai-os", "hai-surface"]
+    assert names["fix"] == "machine/install/install.sh"
+    assert "hai-context becomes context" in names["detail"]
     # Renamed by the run the card starts: nothing left to offer.
     rename_folders.run(box)
     state = setup_state.read(str(box.parent / "pronis"))
-    assert {s["id"]: s for s in state["steps"]}["github"]["ok"] is True and state["done"] is True
+    names = {s["id"]: s for s in state["steps"]}["names"]
+    assert names["ok"] is True and state["done"] is True and "GitHub name" in names["detail"]

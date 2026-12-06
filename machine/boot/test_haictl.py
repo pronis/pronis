@@ -212,7 +212,7 @@ def test_every_registered_unit_check_covers_all_real_services():
 # start
 
 
-def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl_stderr: str = "", remotes: str = "forgejo\n"):
+def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl_stderr: str = "", remotes: str = "origin\n"):
     """Records every command haictl hands to `run`, so a test can assert what
     ran (and what did not) without a real git or systemctl on the machine."""
     calls: list[list[str]] = []
@@ -240,16 +240,6 @@ def test_has_sync_remote_true_when_git_succeeds():
 def test_has_sync_remote_false_when_git_fails():
     run, _ = _fake_run_start(remote_ok=False)
     assert haictl.has_sync_remote(Path("/fake/root"), run=run) is False
-
-
-def test_an_origin_alone_is_not_a_sync_remote_until_the_cutover(monkeypatch, tmp_path):
-    """git_sync.pick_remote decides: a GitHub `origin` is somebody else's checkout before `cutover = true`."""
-    run, _ = _fake_run_start(remote_ok=True, remotes="origin\n")
-    assert haictl.has_sync_remote(tmp_path, run=run) is False
-    flag = tmp_path / "remotes.toml"
-    flag.write_text("cutover = true\n")
-    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
-    assert haictl.has_sync_remote(tmp_path, run=run) is True
 
 
 def test_start_commands_with_remote_names_both_units():
@@ -524,7 +514,7 @@ def test_stop_commands_takes_the_surface_down_with_the_rest():
 
 
 def test_stop_commands_leaves_the_git_sync_timer_running():
-    """`down` takes the interface down, not the checkouts' link to Forgejo:
+    """`down` takes the interface down, not the checkouts' link to the git server:
     hai-git-sync.timer is deliberately not PartOf=hai.target, and a box with
     the composition stopped is the one furthest behind (owner, 2026-09-22)."""
     for cmd in haictl.stop_commands():

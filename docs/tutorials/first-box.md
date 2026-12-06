@@ -52,10 +52,6 @@ gh auth setup-git
 
 A fine-grained token works too (resource owner `pronis`, Contents: read), stored with `git config --global credential.helper store`. Without a login the installer prints these steps, skips those repositories and finishes the rest; run it again after logging in. The installer is idempotent, and re-running is the intended way to pick up a fixed credential.
 
-### If your box was set up from the old Forgejo server
-
-A box cloned before the move to GitHub still has a `forgejo` remote. The cockpit's setup card shows a **move to GitHub** step for it: its **Run setup** button runs the installer, which backs every repository up first, moves each checkout onto GitHub, carries over the commits that never reached Forgejo, and gives each folder its GitHub name with a link left at the old one. Nothing of this happens until you press the button.
-
 ## 2. See what the installer will do
 
 ```sh

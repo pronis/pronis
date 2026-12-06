@@ -37,7 +37,7 @@ Environment=OPENJARVIS_GOOGLE_CLIENT_FILE=%h/.config/hai/google-client.json
 # `~/.local/state/hai/memoryfield`, never synced, is a live SQLite file).
 Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
 # Learned pages (no `generated_by:`) go to the `hai-memoryfield` checkout instead,
-# committed and pushed on write so every instance on the Forgejo remote reads
+# committed and pushed on write so every instance on the GitHub remote reads
 # them (D.52). Until it is cloned they stay under the root above.
 Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/.local/share/hai/root/hai-memoryfield
 # `serve` on a store that was never initialised answers nothing, and the plugin

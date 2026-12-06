@@ -371,7 +371,7 @@ def test_openjarvis_rows_install_from_a_fake_release(box, tmp_path, pick, body, 
 
 
 def test_the_fork_download_carries_the_stored_git_login_and_none_without_one(box, tmp_path):
-    """The fork's release sits in a private Forgejo repo: curl gets git's stored login for that server, on stdin."""
+    """The fork's release sits in a private repo: curl gets git's stored login for that server, on stdin."""
     import base64
     env, home, _ = box
     rows = _openjarvis_catalogue(tmp_path, env, hashlib.sha256(b"fork-build").hexdigest(),

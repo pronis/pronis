@@ -486,10 +486,7 @@ def repo_url(repo: str, root: Path) -> str:
     base = _companions().git_base(root)
     if not base:
         raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no git remote on {root} to take the git server from")
-    name = _companions().repo_name(repo, base)
-    if not name:
-        raise CloneFailed(f"{repo} is not published at {base}")
-    return f"{base}/{name}.git"
+    return f"{base}/{_companions().repo_name(repo, base)}.git"
 
 
 def clone(aid: str, catalogue: dict, root: Path) -> bool:
@@ -504,7 +501,7 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
         return False
     # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
-    remote = _git_sync().remote_of(root, root) or _git_sync().OLD_REMOTE
+    remote = _git_sync().remote_of(root) or "origin"
     steps = [("clone", ["git", "clone", "--quiet", "--origin", remote, repo_url(row["repo"], root), str(dest)])]
     if row["commit"]:
         steps.append(("checkout", ["git", "-C", str(dest), "checkout", "--quiet", row["commit"]]))
@@ -538,7 +535,7 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if head == row["commit"]:
         return False
-    for label, argv in (("fetch", [*git, "fetch", "--quiet", _git_sync().remote_of(dest, root) or "forgejo"]),
+    for label, argv in (("fetch", [*git, "fetch", "--quiet", _git_sync().remote_of(dest) or "origin"]),
                         ("checkout", [*git, "checkout", "--quiet", row["commit"]])):
         try:
             done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=100)
@@ -750,11 +747,11 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
     base = comp.git_base(root)
 
     def unpublished(row: dict, m: dict | None, err: str | None) -> bool:
-        """On the public git server, an addon with no manifest on disk that a switch cannot fetch: its repo is not
-        published, or its repo is already here without it (a part dropped from the public copy, like Desktop senses)."""
+        """On the public git server, an addon with no manifest on disk whose repo is already here without it
+        (a part dropped from the public copy, like Desktop senses)."""
         if base != comp.PUBLIC_BASE or m or err:
             return False
-        return (root / row["dir"]).exists() or ("/" not in row["repo"] and not comp.repo_name(row["repo"], base))
+        return (root / row["dir"]).exists()
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
