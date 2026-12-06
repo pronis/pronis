@@ -1423,6 +1423,51 @@ def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path) ->
     assert "undone" in retry and "work from before it is back in the repository" in retry
 
 
+def test_a_retry_after_a_monitor_stop_keeps_its_work_and_the_judges_open_defects(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 19 (2026-12-06): the third attempt fixed what the judge named for 190 minutes and was
+    # stopped for repeating a call; the undo threw that work away, and the fourth attempt was told
+    # only why the third stopped, never the judge's list, so it left every named defect in place.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[tuple[str, bool]] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append((app.read_text() if app.exists() else "", (cwd / "part2.txt").exists()))
+        if len(seen) == 1:
+            app.write_text("app with a wrapping timer\n")
+        elif len(seen) == 2:
+            (cwd / "part2.txt").write_text("half of the fix\n")
+        else:
+            app.write_text("app with the timer fixed\n")
+        return "worked on app.txt"
+
+    def judge(prompt, cwd):
+        return ("VERDICT: fail\nWHY:\n- the timer wraps.\n- the README names no build step."
+                if "wrapping" in (cwd / "app.txt").read_text() else "VERDICT: pass\nWHY: ok.")
+
+    run_tier = coder.run_tier
+
+    def stopped_second(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        if len(seen) == 2 and not kw.get("read_only"):
+            step = dataclasses.replace(step, ok=False, trigger={"kind": "repeated_call", "detail": "bash x"})
+        return step
+
+    monkeypatch.setattr(coder, "run_tier", stopped_second)
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert seen[2] == ("app with a wrapping timer\n", True), "the monitor-stopped attempt's work was thrown away"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+             and "the clean-up" not in p][-1]
+    assert "repeated_call" in retry and "undone" not in retry
+    assert "names no build step" in retry, "the retry lost the judge's open defects"
+
+
 def test_a_judged_attempt_whose_check_failed_is_still_undone(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}

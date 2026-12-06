@@ -3698,6 +3698,9 @@ def _run_task(
     # The kept work a retry is continuing, put back when that retry is undone (lane run 17's
     # third attempt, stopped at five failed reads, was undone to the task's empty start).
     carried = ""
+    # The judge's last list for the work in the repository: a retry after a stop keeps that work,
+    # so it still has to fix what the list names (lane run 19's fourth attempt was never told).
+    judged = ""
     for n, tier_name in enumerate(climb, 1):
         head, step, checked, verdict, why = attempt(tier_name, skill_block, retry)
         if step.not_cleared:
@@ -3724,11 +3727,14 @@ def _run_task(
             task.commit = commit(cwd, f"task {index}: {task.title} [{tier_name}]")
             task.status, task.handover = "done", step.handover
             return
-        if n < len(climb) and _ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s):
+        still = f" The judge's last verdict on this work still stands; fix what it names: {judged}" if judged else ""
+        if n < len(climb) and (_ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s)
+                               or (step.trigger and climb[n] == tier_name)):
             # The owner, 2026-12-03: a limit is a checkpoint, and the retry keeps going from the
-            # work; the sixth lane run lost four hours of a building program to the reset.
+            # work; the sixth lane run lost four hours of a building program to the reset. A stop by
+            # the run monitor is one too: lane run 19 lost 190 minutes of fixes to a repeated call.
             retry = ("\nAn earlier attempt at this task was stopped by its limit, not judged wrong;"
-                     f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}\n")
+                     f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}{still}\n")
             carried = task.attempts[-1].kept or carried
             continue
         if n < len(climb) and climb[n] == tier_name and step.ok and not step.trigger and checked.ok:
@@ -3737,7 +3743,7 @@ def _run_task(
             retry = ("\nAn earlier attempt at this task passed the repository check but was judged wrong;"
                      " its work is still in the repository. Read it, fix what the judge names and keep"
                      f" what is right. The judge said: {why}\n")
-            carried = task.attempts[-1].kept or carried
+            carried, judged = task.attempts[-1].kept or carried, why
             continue
         _undo(cwd, head)
         retry = f"\nAn earlier attempt at this task was rejected and undone, because: {why}\n"
@@ -3746,9 +3752,9 @@ def _run_task(
             git(cwd, "read-tree", "-u", "--reset", carried)
             git(cwd, "reset", "-q")
             retry = retry.rstrip("\n") + (" The work from before it is back in the repository, as the attempt"
-                                          " before it left it; read it and carry on from there.\n")
+                                          f" before it left it; read it and carry on from there.{still}\n")
         else:
-            carried = ""
+            carried = judged = ""
     task.status = "failed"
     if refused and not task.attempts:
         # Else a failed task with no attempt says nothing to the person reviewing the run.
