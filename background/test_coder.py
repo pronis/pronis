@@ -1369,8 +1369,8 @@ def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_
 
     def judge(prompt, cwd):
         judged.append(prompt)
-        return ("VERDICT: fail\nWHY: the timer wraps." if "wrapping timer" in (cwd / "app.txt").read_text()
-                else "VERDICT: pass\nWHY: ok.")
+        return ("VERDICT: fail\nWHY:\n- the timer wraps.\n- the README names no build step."
+                if "wrapping timer" in (cwd / "app.txt").read_text() else "VERDICT: pass\nWHY: ok.")
 
     runner = fake_claude(plan, act=act, judge=judge)
     result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
@@ -1381,6 +1381,10 @@ def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_
     assert task.attempts[0].kept, "the rejected attempt was not kept for grading"
     retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p][-1]
     assert "the timer wraps" in retry and "still in the repository" in retry and "undone" not in retry
+    # Lane run 18 (2026-12-06): a judge told to answer in one or two sentences named a few defects
+    # a round, so four attempts each fixed what it named and met new ones it had seen all along.
+    assert "every defect" in judged[0] and "one or two sentences" not in judged[0]
+    assert "names no build step" in retry, "the retry lost a defect the judge named"
 
 
 def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path) -> None:
