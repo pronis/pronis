@@ -8,7 +8,7 @@ machine/install/install.sh             # do it
 Nothing outside `$HOME`, and no sudo past one set of system headers (step 1). Six steps, in this order:
 
 1. **tools** — `git`, `python3`, `uv`; a missing `uv` is installed user-locally from astral.sh (the official standalone installer, `~/.local/bin`). The two pkg-config modules pygobject builds against (`cairo`, `gobject-introspection-1.0`) are checked by the hands addon's install hook in step 3, not here: `hai-hands` depends on pygobject, which has no wheel, so its sync compiles it and pycairo from source. Missing, the hook stops naming `sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev` — the one thing an admin has to do.
-2. **repositories** — clone or update EvolveJarvis (branch `main`) and the five `hai-*` sidecars into the composition root, the checkout the script runs from, wherever it is (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the server they come from; unset, it is the server the checkout itself was cloned from, its `origin` remote). On the public organisation `https://github.com/pronis` the repositories drop their `hai-` prefix (`hai-os` is `pronis`, `EvolveJarvis` is `engine`) and the private ones (hai-texting, hai-money, hai-prospects, the memoryfield) are cloned under their public names too, but only with a GitHub login, and a refused clone prints the steps (`gh auth login` then `gh auth setup-git`, or a fine-grained token with `git config --global credential.helper store`; `companions.py login-help`), leaves that repository out and lets the install go on, so re-running after the login picks it up. The checkouts keep their local names (`companions.py repo_name`). The remote is `origin`, the one `machine/sync/git_sync.py` syncs through. A checkout with no remote at all is a Syncthing copy — reported and left alone, never re-cloned over. With a remote present the step ends by asking the server whether it accepts a push (`push --dry-run`, which sends nothing), so a read-only access token is named here rather than fifteen minutes later in the sync timer's journal. A server that does not answer is normal and never fails the run. A sync remote also makes step 5 enable `hai-git-sync.timer` — the one unit this script starts on its own, because nothing else pulls it up (the service is deliberately not `PartOf=hai.target`) and a box built from someone else's server is behind on commits from the moment it exists. `--messages off|own|friend` records the Messages answer in `~/.config/hai/messages` (`--bridges a,b` names the bridges, shape-checked) and, unless `off`, enables the `messages` addon, whose `[install] script` (`hai-texting/bin/addon-install.sh`) then installs the Matrix server, Cinny and the bridges on an `own` box. It then runs `machine/addons/addons.py clone`, which clones each enabled addon (research and hands by default, money when the owner turned it on) that has no checkout.
+2. **repositories** — clone or update EvolveJarvis (branch `main`) and the five `hai-*` sidecars into the composition root, the checkout the script runs from, wherever it is (`HAI_REPOS` moves that root, `HAI_GIT_BASE` the server they come from; unset, it is the server the checkout itself was cloned from, its `origin` remote). On the public organisation `https://github.com/pronis` the repositories drop their `hai-` prefix (`pronis` is `pronis`, `EvolveJarvis` is `engine`) and the private ones (hai-texting, hai-money, hai-prospects, the memoryfield) are cloned under their public names too, but only with a GitHub login, and a refused clone prints the steps (`gh auth login` then `gh auth setup-git`, or a fine-grained token with `git config --global credential.helper store`; `companions.py login-help`), leaves that repository out and lets the install go on, so re-running after the login picks it up. The checkouts keep their local names (`companions.py repo_name`). The remote is `origin`, the one `machine/sync/git_sync.py` syncs through. A checkout with no remote at all is a Syncthing copy — reported and left alone, never re-cloned over. With a remote present the step ends by asking the server whether it accepts a push (`push --dry-run`, which sends nothing), so a read-only access token is named here rather than fifteen minutes later in the sync timer's journal. A server that does not answer is normal and never fails the run. A sync remote also makes step 5 enable `hai-git-sync.timer` — the one unit this script starts on its own, because nothing else pulls it up (the service is deliberately not `PartOf=hai.target`) and a box built from someone else's server is behind on commits from the moment it exists. `--messages off|own|friend` records the Messages answer in `~/.config/hai/messages` (`--bridges a,b` names the bridges, shape-checked) and, unless `off`, enables the `messages` addon, whose `[install] script` (`hai-texting/bin/addon-install.sh`) then installs the Matrix server, Cinny and the bridges on an `own` box. It then runs `machine/addons/addons.py clone`, which clones each enabled addon (research and hands by default, money when the owner turned it on) that has no checkout.
 3. **dependencies** — `uv sync --locked --python 3.12` in each core repo: the committed `uv.lock` decides every version, and 3.12 is inside every repo's `requires-python` (`HAI_PYTHON` overrides). EvolveJarvis alone gets `--extra server`, without which `jarvis serve` exits `Server dependencies not installed.` and `hai-gateway.service` crash-loops. Every repo but hai-voice also gets `--extra dev`, where it keeps pytest: a sync removes whatever the named extras leave out, so without it a re-run strips the test tools. Each enabled addon's `[install] script` runs after `addons.py apply` has linked the addon's units (step 5b), and a failing step is told, not fatal: research and hands sync themselves there, money runs `npm ci` and warns when npm or Docker is missing. Nothing of money runs on its own.
 4. **tokens** — `~/.config/hai/tokens/<principal>`, one file per caller (`gateway`, `surface`, `senses`, `scheduler`, `doctor`, `evals`, `cockpit`), 64 hex bytes each, mode `0600`, minted once under `umask 077` and never rotated by a re-run. Every sidecar reads that directory by default and resolves the _name_ of whoever calls it, which is what lets hai-context refuse the cloud escalation lane to anything but `gateway`. `hai-gateway.service` exports that one as `LLAMACPP_API_KEY` so the engine can authenticate against the proxy it is pointed at. `~/.config/hai/token` stays as the pre-migration path: on a box that already had it, its secret _becomes_ `tokens/gateway`, so nothing that still reads the single file loses access; on a fresh box it is written from the minted gateway token. A sidecar with no `tokens/` directory at all falls back to it and authenticates it as `gateway`.
 5. **units + engine config** — `machine/boot/install.sh` (D4's twelve units, symlinked, `daemon-reload`), then OpenJarvis's config file with the `[engine.llamacpp] host` of hai-context (`:18701`), from B6's example. An existing config is **never overwritten**: for every key it lacks, the lines to add are printed instead (`engine_config.py notes`), and the cockpit's setup card can add the ones the owner ticks (see below).
@@ -109,7 +109,7 @@ xdg-open "$f"
 
 `app.js` stores it and strips `token=` from the URL, so a reload and a bookmark carry no secret. Without it the socket closes 1008 and the page shows `unauthorized — bad or missing token`. `?gw=` overrides the gateway (`ws://127.0.0.1:18700`) and `?doctor=` the doctor report.
 
-The doctor report is the one thing this static root cannot serve: `machine/doctor/last.json` lives in the composition root, outside the served directory, and reaching it would mean a symlink from the sidecar back into hai-os — the path coupling `RULES.md` keeps sidecars free of. So `doctor/last.json` 404s and the impaired strip shows only what arrives over the socket. `hai-doctor` on the command line is the full board.
+The doctor report is the one thing this static root cannot serve: `machine/doctor/last.json` lives in the composition root, outside the served directory, and reaching it would mean a symlink from the sidecar back into pronis — the path coupling `RULES.md` keeps sidecars free of. So `doctor/last.json` 404s and the impaired strip shows only what arrives over the socket. `hai-doctor` on the command line is the full board.
 
 **The `jarvis` CLI needs the token exported**, and nothing exports it for you: `hai-gateway.service` sets `LLAMACPP_API_KEY` for itself only. From a plain shell `jarvis ask` reports `Default engine 'llamacpp' is unavailable; using 'vllm'` and then `No model available on engine.` The working form is
 
@@ -147,7 +147,7 @@ A real run against the **owner's** `$HOME` cannot happen from a task sandbox (wr
 
 ```
 hai-install: DRY RUN — nothing below is executed
-hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.config/hai, trust dial: assistant
+hai-install: checkouts in ~/Documents/GitHub/pronis, python 3.12, config in ~/.config/hai, trust dial: assistant
 
 == 1/6  tools
    git      git version 2.55.0
@@ -160,8 +160,8 @@ hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.c
 
 == 3/6  dependencies (uv sync --locked, python 3.12)
    --locked: the committed uv.lock decides every version, never the resolver
-   would: cd …/hai-os/EvolveJarvis && …/uv sync --locked --python 3.12 --extra server --extra dev
-   would: cd …/hai-os/hai-context   && …/uv sync --locked --python 3.12 --extra dev
+   would: cd …/pronis/engine && …/uv sync --locked --python 3.12 --extra server --extra dev
+   would: cd …/pronis/context   && …/uv sync --locked --python 3.12 --extra dev
    … (one per remaining sidecar, each with --extra dev but hai-voice)
 
 == 4/6  shared local token
@@ -171,7 +171,7 @@ hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.c
    the gateway unit exports it as LLAMACPP_API_KEY so the engine can pass it on
 
 == 5/6  systemd --user units + engine config
-   would: sh ~/Documents/GitHub/hai-os/machine/boot/install.sh
+   would: sh ~/Documents/GitHub/pronis/machine/boot/install.sh
    engine config: ~/.local/share/openjarvis/config.toml
    ~/.local/share/openjarvis/config.toml already points the engine at http://127.0.0.1:18701 — unchanged
    ~/.local/share/openjarvis/config.toml already has a [plugins] section — unchanged
@@ -179,7 +179,7 @@ hai-install: checkouts in ~/Documents/GitHub/hai-os, python 3.12, config in ~/.c
    ~/.local/share/openjarvis/config.toml already has a [security.approval_policy] section — unchanged
 
 == 6/6  hai-doctor
-   would: ~/Documents/GitHub/hai-os/machine/doctor/hai-doctor
+   would: ~/Documents/GitHub/pronis/machine/doctor/hai-doctor
 
 hai-install: dry run complete — nothing was written
 ```
