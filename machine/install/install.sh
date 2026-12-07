@@ -156,10 +156,12 @@ fail() { echo "hai-install: FAIL — $*" >&2; exit 1; }
 # Every mutating action goes through run(): one string, printed either way, and
 # executed only when this is not a dry run. Nothing else in this script writes.
 run() {
+  # The command without its `|| echo 'WARNING: ...'` fallback: printed, that read as the warning firing.
+  shown=${1%%" || echo"*}
   if [ "$DRY" = 1 ]; then
-    echo "   would: $1"
+    echo "   would: $shown"
   else
-    echo "   + $1"
+    echo "   + $shown"
     sh -c "$1" || fail "command failed: $1"
   fi
 }
@@ -463,7 +465,7 @@ if [ -d "$REPOS/hai-voice/.venv-live" ] || grep -qw voice "$HOME/.config/hai/com
   run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
   # Talk runs these engines with HF_HUB_OFFLINE=1 (hai-surface voice.py), so their
   # weights are fetched here or never; already cached, this is a load and nothing more.
-  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from hai_voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>&1 || echo '   WARNING: the voice models did not download; Talk cannot hear or speak until the next install run fetches them'"
+  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>.venv-live/load-error.log || echo '   WARNING: the voice models did not load (a first load downloads them); Talk cannot hear or speak until a later install run loads them. The error: $REPOS/hai-voice/.venv-live/load-error.log'"
 else
   note "voice not installed (optional, 1.7 GB): tick Voice on the cockpit's setup card, or: machine/install/companions.py add voice && machine/install/companions.sh"
 fi

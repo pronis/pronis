@@ -184,6 +184,17 @@ def make_checkouts(box: dict) -> None:
     subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-memoryfield")], check=True)
 
 
+def test_a_command_is_printed_without_its_fallback_warning(box: dict) -> None:
+    """A step's `|| echo 'WARNING: ...'` fallback is not printed with the command: read in the
+    output, it looked like the warning had fired (the voice models, 2026-12-07)."""
+    (box["home"] / ".config/hai").mkdir(parents=True, exist_ok=True)
+    (box["home"] / ".config/hai/companions").write_text("voice\n", encoding="utf-8")
+    result = install(box, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert ".venv-live" in result.stdout
+    assert "did not load" not in result.stdout
+
+
 def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     result = install(box, "--dry-run")
     assert result.returncode == 0, result.stderr
