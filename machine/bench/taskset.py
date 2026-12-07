@@ -214,7 +214,8 @@ def build_taskset(transcripts_dir: Path, *, file_history_root: Path | None = Non
 
 def default_repos(root: Path = HAI_OS) -> list[Path]:
     """The composition root and every sidecar checked out inside it."""
-    return [root, *sidecars(root)]
+    # The engine is an upstream fork: its history is mostly not this project's work.
+    return [root, *(p for p in sidecars(root) if p.name != "engine")]
 
 
 def build_commit_taskset(repos: list[Path], *, until: str = COMMITS_UNTIL) -> dict:

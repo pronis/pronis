@@ -50,11 +50,21 @@ KINDS = {
 }
 
 
+def _origin(repo: Path) -> str:
+    got = subprocess.run(["git", "-C", str(repo), "remote", "get-url", "origin"], capture_output=True, text=True)
+    return got.stdout.strip() if got.returncode == 0 else ""
+
+
 def sidecars(root: Path) -> list[Path]:
-    """Each sidecar checkout beside `root`, by its real folder: a link left at an old name is not a second one."""
+    """Each sidecar checkout beside `root`, by its real folder: a link left at an old name is not a second one.
+
+    With an origin on the root, only checkouts from the same place count (`.../pronis/<name>.git`),
+    so a person's own repo kept in the folder (one with no remote, or another) stays out of the bench."""
     kids = sorted((p.parent for p in root.glob("*/.git")), key=lambda p: (p.is_symlink(), p.name))
     seen = {root.resolve()}
-    return sorted(p for p in kids if not (p.resolve() in seen or seen.add(p.resolve())))
+    unique = sorted(p for p in kids if not (p.resolve() in seen or seen.add(p.resolve())))
+    base = _origin(root).rpartition("/")[0]
+    return [p for p in unique if _origin(p).startswith(base + "/")] if base else unique
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:

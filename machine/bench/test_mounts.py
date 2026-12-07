@@ -63,6 +63,15 @@ def test_sidecars_are_listed_once_by_their_real_folder_even_with_a_link_at_the_o
     assert [p.name for p in mounts.sidecars(root)] == ["hai-x", "memoryfield", "surface"]
 
 
+def test_with_an_origin_only_the_projects_own_checkouts_are_sidecars(world):
+    root, _ = world
+    for repo, url in ((root, "https://git.example/pronis/pronis.git"), (root / "memoryfield", "https://git.example/pronis/memoryfield.git"),
+                      (root / "hai-x", "https://git.example/someone/x.git")):
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+    _commit(root / "photos", {"a.txt": "mine\n"}, BEFORE)  # a person's own repo, no remote
+    assert [p.name for p in mounts.sidecars(root)] == ["memoryfield"]
+
+
 def test_each_mount_holds_its_pages_as_they_stood_before_the_task_started(world):
     """And never the bench's own published rows, which name each task's golden tests."""
     root, task = world
