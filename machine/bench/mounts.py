@@ -6,7 +6,7 @@ are worth to the agent itself by mounting them read-only beside the repo:
 
 - `docs`: hai-os's help pages (`docs/`, `WHERE.md`, `SYSTEM.md`, `RULES.md`, `CLAUDE.md`,
   `README.md`) and every sidecar's `CLAUDE.md` and `README.md`, one folder per repo;
-- `memory`: the memoryfield's pages (`hai-memoryfield/pages/`).
+- `memory`: the memoryfield's pages (`memoryfield/pages/`).
 
 Today's pages can describe the very fix a task replays, so each repo is read at its last commit
 before the task's start commit (`git rev-list -1 --before=<start date>`), never its working tree.
@@ -33,7 +33,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from machine.name import NAME  # noqa: E402
-MEMORYFIELD = "hai-memoryfield"
+MEMORYFIELD = "memoryfield"
 HUB_FILES = ("docs", "WHERE.md", "SYSTEM.md", "RULES.md", "CLAUDE.md", "README.md")
 SIDECAR_FILES = ("CLAUDE.md", "README.md")
 #: The bench's own published runs: their rows name every task's golden tests, an answer key for
@@ -43,11 +43,18 @@ ANSWER_KEY = Path("docs/research/data")
 KINDS = {
     "docs": ("/docs", (f"{NAME}'s help pages, one folder per repo: `hai-os/` holds `docs/` (a page per"
                        " system), `WHERE.md` (what each directory owns), `SYSTEM.md` (processes, ports,"
-                       " contracts) and `RULES.md` (fixed values); every `hai-*/` folder holds that repo's"
+                       " contracts) and `RULES.md` (fixed values); every other folder holds that repo's"
                        " `CLAUDE.md` and `README.md`")),
     "memory": ("/memory", ("the project's memoryfield: Markdown pages, one per skill, repo, tool and"
                            " script, plus facts earlier agents learned here (measured numbers, gotchas)")),
 }
+
+
+def sidecars(root: Path) -> list[Path]:
+    """Each sidecar checkout beside `root`, by its real folder: a link left at an old name is not a second one."""
+    kids = sorted((p.parent for p in root.glob("*/.git")), key=lambda p: (p.is_symlink(), p.name))
+    seen = {root.resolve()}
+    return sorted(p for p in kids if not (p.resolve() in seen or seen.add(p.resolve())))
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
@@ -89,8 +96,8 @@ def build(kind: str, date: str, dest: Path, root: Path = ROOT) -> Path:
         # Named as the context text says, whatever the checkout's folder is called.
         extract(root, date, HUB_FILES, dest / "hai-os")
         shutil.rmtree(dest / "hai-os" / ANSWER_KEY, ignore_errors=True)
-        for sidecar in sorted(root.glob("hai-*")):
-            if sidecar.name != MEMORYFIELD and (sidecar / ".git").exists():
+        for sidecar in sidecars(root):
+            if sidecar.name != MEMORYFIELD:
                 extract(sidecar, date, SIDECAR_FILES, dest / sidecar.name)
         return dest
     raise ValueError(f"unknown mount {kind!r}; known: {sorted(KINDS)}")
