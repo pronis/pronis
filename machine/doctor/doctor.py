@@ -95,6 +95,7 @@ class Part:
     args: tuple[str, ...] = ("--version",)  # command: invoked, exit status read
     timeout: float = 5.0  # command, http: seconds before it counts as hung
     missing_exit: int | None = None  # command: the exit status that means missing, not impaired
+    expect: str = ""  # command: text the output must carry (the pinned version), else impaired
     module: str = ""  # import: dotted module imported with target on sys.path
     call: Callable[[object], str] | None = None  # import: run against the module
     off_switch: str = ""  # a file whose presence means the owner turned this part off on this box
@@ -168,7 +169,8 @@ PARTS: tuple[Part, ...] = (
     Part("memory", "path", str(REPO_ROOT / "memory"), wired=False,
          note="in-process library consumed by background/dream_tick.py, no daemon"),
     Part("local tokens", "token", "~/.config/hai/token"),
-    Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
+    # `expect` is companions.py's anneal pin (test_doctor.py checks they agree).
+    Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False, expect="4.0.5",
          note="version only — RULES.md forbids touching the store, and no part of the "
               "composition calls it yet"),
     # The cockpit's agent tabs (Claude Code, omp and their variants), which Talk's `code`
@@ -376,7 +378,7 @@ def probe_queue(
 
 
 def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeout: float = 5.0,
-                  missing_exit: int | None = None) -> Result:
+                  missing_exit: int | None = None, expect: str = "") -> Result:
     path = Path(target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: not installed")
@@ -394,6 +396,8 @@ def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeou
         return Result(MISSING, f"{cmd} -> {first_line}".rstrip())
     if proc.returncode != 0:
         return Result(IMPAIRED, f"{cmd} -> exit {proc.returncode} {first_line}".rstrip())
+    if expect and expect not in proc.stdout + proc.stderr:
+        return Result(IMPAIRED, f"{cmd} -> {first_line}: not the pinned {expect}".rstrip())
     return Result(UP, f"{cmd} -> exit 0 {first_line}".rstrip())
 
 
@@ -442,7 +446,7 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         result = probe_queue(part.target)
     elif part.kind == "command":
         result = probe_command(part.target, args=part.args, timeout=part.timeout,
-                               missing_exit=part.missing_exit)
+                               missing_exit=part.missing_exit, expect=part.expect)
     elif part.kind == "import":
         result = probe_import(part.target, part.module, part.call)
     else:

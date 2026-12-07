@@ -30,7 +30,7 @@ model = "ctx-any-local"
 # while the owner works too. hai-context compresses it under its `wrap` cloud
 # purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
 [jobs.dream-wrap]
-description = "Closes the anneal-memory session every hour with a compressed wrap, on the free OpenRouter model, writing into the composition's anneal store."
+description = "Every hour, rewrites the anneal-memory file one day of episodes at a time (up to seven days a run), on the free OpenRouter model, writing into the composition's anneal store."
 enabled = false
 repo = "~/.local/share/hai/root"
 entrypoint = "background/dream_wrap.py"
@@ -125,7 +125,7 @@ min_interval = "1h"
 # holds the store. The export travels in the dot-levain Syncthing folder, no ssh.
 # Costs no tokens.
 [jobs.anneal-sync]
-description = "Moves the client laptop's offline anneal episodes into the server's store through the dot-levain Syncthing folder; costs no tokens."
+description = "Moves the client laptop's offline anneal episodes into the server's store, and puts the server's continuity beside them for the client, through the dot-levain Syncthing folder; costs no tokens."
 enabled = true
 repo = "~/.local/share/hai/root"
 entrypoint = "background/anneal_sync.py"

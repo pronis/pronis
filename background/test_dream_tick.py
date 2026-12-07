@@ -100,7 +100,7 @@ class FakeAnneal:
             raise TimeoutError(f"no answer in {timeout}s")
         if self.hang == "compress_error":
             raise RuntimeError("anneal MCP session dropped")
-        return "compressed summary"
+        return "" if self.hang == "compress_empty" else "compressed summary"
 
     def save_continuity(self, summary, wrap_token, timeout):
         self.calls.append("save_continuity")
@@ -674,6 +674,13 @@ def test_compress_error_still_lands_the_wrap():
     assert wrap.landed is True
     assert wrap.degraded is True
     assert anneal.calls == ["prepare_wrap", "compress", "save_continuity"]
+    assert anneal.saved == ("", None)
+
+
+def test_an_empty_reply_is_degraded_so_its_step_is_cancelled():
+    anneal = FakeAnneal(hang="compress_empty")
+    wrap = land_wrap(anneal, timeout_s=5.0)
+    assert (wrap.landed, wrap.degraded) == (True, True)
     assert anneal.saved == ("", None)
 
 

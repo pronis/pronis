@@ -1035,6 +1035,12 @@ if [ -n "$OUTDATED" ]; then
    a companion update failed (see above; the next install run and the sync tick try again)"
 fi
 
+# Claude Code's anneal-memory MCP entry runs the one pinned binary, never an unpinned uvx or levain's copy.
+if [ "$DRY" != 1 ]; then
+  python3 "$ROOT/machine/install/claude_mcp.py" || INCOMPLETE="$INCOMPLETE
+   the anneal-memory MCP entry could not be checked (claude_mcp.py failed)"
+fi
+
 # The cockpit's claude-hai tab enables the shared Claude Code plugins through --settings
 # (D.168), and Claude Code loads only installed ones. They are installed here, and the
 # person's own ~/.claude/settings.json is put back after, so their own Claude Code enables none.
