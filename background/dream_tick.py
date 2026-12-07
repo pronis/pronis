@@ -708,7 +708,7 @@ class WrapResult:
 
 
 def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
-    """`prepare_wrap → compress → save_continuity`, always closing what it opened.
+    """One step: `prepare_wrap → compress → save_continuity`, always closing what it opened.
 
     A wrap left open is global state: every later session errors on it and its
     episodes pile up invisibly behind it. So *any* failure past `prepare_wrap`
@@ -728,7 +728,9 @@ def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
     detail = "wrap landed"
     try:
         summary = anneal.compress(wrap_token=token, timeout=timeout_s)
-        degraded = False
+        degraded = not summary.strip()
+        if degraded:
+            detail = "compress returned nothing — wrap closed uncompressed"
     except TimeoutError as exc:
         detail = f"compress timed out — wrap closed uncompressed: {exc}"
     except Exception as exc:

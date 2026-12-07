@@ -180,34 +180,59 @@ def test_no_scheduler_token_is_refused_before_any_request(monkeypatch):
     assert sent == []
 
 
-class FakeEngine:
-    """The engine's /v1/memory/wrap/* routes, recording what the adapter sent."""
+PACKAGE = """Ready: 2 episode(s) of 2026-12-07.
+Wrap token: {token}
+Step: 2026-12-07 (2 episode(s)); {more} more step(s) after this one.
+Memory limit: 26,000 characters.
 
-    def __init__(self, *, ready=True, save_refuses=False):
+The prompt is everything from the SYSTEM banner below to the end: run only that, in a FRESH context, with nothing else, and save the model's whole reply (the complete memory file) with the token above.
+
+=== SYSTEM ===
+rewrite the memory file
+=== USER ===
+the episodes"""
+PROMPT = PACKAGE[PACKAGE.index("=== SYSTEM ==="):]
+
+
+class FakeEngine:
+    """The engine's /v1/memory/wrap/* routes over `steps` pending days, recording what the adapter sent."""
+
+    def __init__(self, *, steps=1, save_refuses=False, with_prompt=True):
         self.sent = []
-        self._ready = ready
+        self._left = steps
         self._save_refuses = save_refuses
+        self._with_prompt = with_prompt
 
     def __call__(self, path, body, timeout):
         self.sent.append((path, body))
         if path.endswith("/prepare"):
-            token = "t" * 32 if self._ready else None
-            return {"ready": self._ready, "package": "compress these", "wrap_token": token}
-        if path.endswith("/save") and self._save_refuses:
-            raise RuntimeError("answered 502: Continuity must contain all sections")
+            if not self._left:
+                return {"ready": False, "package": "No episodes since last wrap. Nothing to compress.",
+                        "wrap_token": None}
+            token = "t" * 31 + str(self._left)
+            package = PACKAGE.format(token=token, more=self._left - 1)
+            wrap = {"ready": True, "package": package, "wrap_token": token}
+            if self._with_prompt:
+                wrap |= {"prompt": PROMPT, "steps_after": self._left - 1}
+            return wrap
+        if path.endswith("/save"):
+            if self._save_refuses:
+                raise RuntimeError("answered 502: Memory file is over the limit")
+            self._left -= 1
         return {"detail": "ok"}
 
 
-def test_a_wrap_is_compressed_by_the_wrap_purpose_and_saved_with_its_token():
-    engine = FakeEngine()
+@pytest.mark.parametrize("with_prompt", [True, False])
+def test_a_wrap_is_compressed_by_the_wrap_purpose_and_saved_with_its_token(with_prompt):
+    engine = FakeEngine(with_prompt=with_prompt)
     asked = []
-    anneal = EngineAnneal(engine, ask=lambda prompt, **how: asked.append((prompt, how)) or "## State\n...")
+    anneal = EngineAnneal(engine, ask=lambda prompt, **how: asked.append((prompt, how)) or "the memory file")
     wrap = land_wrap(anneal, timeout_s=5)
     assert (wrap.landed, wrap.degraded) == (True, False)
-    [(prompt, how)] = asked
-    assert prompt.startswith("compress these")
-    assert how == {"timeout": 5, "escalate": "wrap", "session": "dream-wrap-" + "t" * 32}
-    assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "## State\n...", "wrap_token": "t" * 32})
+    token = "t" * 31 + "1"
+    # The step's prompt as anneal wrote it: nothing before the banner, nothing appended.
+    assert asked == [(PROMPT, {"timeout": 5, "escalate": "wrap", "session": "dream-wrap-" + token})]
+    assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "the memory file", "wrap_token": token})
 
 
 def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
@@ -217,18 +242,18 @@ def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
     engine = FakeEngine()
     wrap = land_wrap(EngineAnneal(engine, ask=timed_out), timeout_s=5)
     assert (wrap.landed, wrap.degraded) == (True, True)
-    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 32})
+    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 31 + "1"})
 
 
 def test_a_refused_save_is_cancelled_and_still_reported_as_a_failure():
     engine = FakeEngine(save_refuses=True)
-    wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, **_: "no sections"), timeout_s=5)
-    assert wrap.landed is False and "must contain all sections" in wrap.detail
-    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 32})
+    wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, **_: "too long"), timeout_s=5)
+    assert wrap.landed is False and "over the limit" in wrap.detail
+    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 31 + "1"})
 
 
 def test_nothing_to_wrap_opens_nothing_and_asks_no_model():
-    engine = FakeEngine(ready=False)
+    engine = FakeEngine(steps=0)
     anneal = EngineAnneal(engine, ask=lambda *a, **k: pytest.fail("asked the model"))
     wrap = land_wrap(anneal, timeout_s=5)
     assert wrap.landed is False and "nothing to wrap" in wrap.detail
@@ -287,18 +312,47 @@ def test_a_path_outside_the_vault_or_not_a_note_is_refused(tmp_path, path):
     assert [p for p in tmp_path.rglob("*") if p != vault] == []
 
 
-@pytest.mark.parametrize("engine, ask, code", [
-    (FakeEngine(), lambda prompt, **_: "## State\n...", 0),
-    (FakeEngine(ready=False), lambda prompt, **_: pytest.fail("asked the model"), 0),
-    (FakeEngine(), lambda prompt, **_: (_ for _ in ()).throw(TimeoutError("slow")), 1),
-    (FakeEngine(save_refuses=True), lambda prompt, **_: "no sections", 1),
-])
-def test_the_hourly_wrap_job_fails_only_when_a_wrap_did_not_land_compressed(tmp_path, engine, ask, code):
+def _wrap_job(tmp_path, engine, ask, max_steps=None):
     import dream_wrap
 
     toml = tmp_path / "dream.toml"
-    toml.write_text("[operator.gates]\nwrap_timeout_s = 7.0\n")
-    assert dream_wrap.main(["--dream-toml", str(toml)], anneal=EngineAnneal(engine, ask=ask)) == code
+    toml.write_text("[operator.gates]\nwrap_timeout_s = 7.0\n" + (f"wrap_max_steps = {max_steps}\n" if max_steps else ""))
+    return dream_wrap.main(["--dream-toml", str(toml)], anneal=EngineAnneal(engine, ask=ask))
+
+
+def _saves(engine):
+    return [path for path, _ in engine.sent if path.endswith(("/save", "/cancel"))]
+
+
+@pytest.mark.parametrize("engine, ask, code", [
+    (FakeEngine(), lambda prompt, **_: "the memory file", 0),
+    (FakeEngine(steps=0), lambda prompt, **_: pytest.fail("asked the model"), 0),
+    (FakeEngine(), lambda prompt, **_: (_ for _ in ()).throw(TimeoutError("slow")), 1),
+    (FakeEngine(save_refuses=True), lambda prompt, **_: "too long", 1),
+])
+def test_the_hourly_wrap_job_fails_only_when_a_wrap_did_not_land_compressed(tmp_path, engine, ask, code):
+    assert _wrap_job(tmp_path, engine, ask) == code
+
+
+def test_two_pending_days_land_in_one_run(tmp_path):
+    engine = FakeEngine(steps=2)
+    assert _wrap_job(tmp_path, engine, lambda prompt, **_: "the memory file") == 0
+    assert _saves(engine) == ["/v1/memory/wrap/save"] * 2
+    assert engine.sent[-1][0] == "/v1/memory/wrap/prepare"  # asked again, heard nothing left
+
+
+def test_the_cap_stops_a_run_and_leaves_the_rest_for_the_next(tmp_path):
+    engine = FakeEngine(steps=3)
+    assert _wrap_job(tmp_path, engine, lambda prompt, **_: "the memory file", max_steps=2) == 0
+    assert _saves(engine) == ["/v1/memory/wrap/save"] * 2
+    assert engine._left == 1
+
+
+def test_an_empty_reply_cancels_its_step_and_ends_the_run(tmp_path):
+    engine = FakeEngine(steps=2)
+    assert _wrap_job(tmp_path, engine, lambda prompt, **_: "  ") == 1
+    assert _saves(engine) == ["/v1/memory/wrap/cancel"]
+    assert engine._left == 2
 
 
 # --------------------------------------------------------------------------

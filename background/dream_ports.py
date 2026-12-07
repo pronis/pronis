@@ -51,6 +51,8 @@ WRAP_PURPOSE = "wrap"
 #: What `EngineAnneal.prepare_wrap` raises with when the store has no episodes;
 #: `dream_wrap.py` reads it as a clean run, not a failure.
 NOTHING_TO_WRAP = "nothing to wrap"
+#: Where the step's prompt starts in anneal's `prepare_wrap` package.
+PROMPT_START = "=== SYSTEM ==="
 #: The proxy routes on this name, not on the GGUF the server loaded (plugin.py).
 MODEL = "local"
 #: A briefing is one completion on the local model, which can take minutes on
@@ -196,9 +198,10 @@ class EngineAnneal:
     """`anneal`: the wrap `land_wrap` drives, landed through the engine's anneal server.
 
     The engine opens the wrap and saves the result; hai-context's `wrap` cloud
-    purpose does the compressing. anneal refuses a continuity file without its sections, so a
-    wrap the tick cannot compress is cancelled rather than saved empty: the
-    episodes go back to wait for the next wrap and nothing is left open.
+    purpose does the compressing. A wrap opens one day's step with a fixed prompt
+    that is sent as it is; a reply that is empty cancels the step rather than
+    saving it, so its episodes go back to wait for the next wrap and nothing is
+    left open.
     """
 
     def __init__(
@@ -210,20 +213,23 @@ class EngineAnneal:
             lambda path, body, timeout: context_call(path, body, timeout=timeout, base=ENGINE)
         )
         self._ask = ask or ask_model
-        self._package = ""
+        self._prompt = ""
         self._token: str | None = None
 
     def prepare_wrap(self, *, timeout: float) -> str:
         wrap = self._call("/v1/memory/wrap/prepare", {}, timeout)
         if not wrap.get("ready"):
             raise RuntimeError(f"{NOTHING_TO_WRAP}: {wrap.get('package', '')}")
-        self._package, self._token = wrap["package"], wrap["wrap_token"]
+        # hai-context's `prompt` is the package from its banner on; an older
+        # one sends only the package, whose prompt starts at the same marker.
+        package = wrap["package"]
+        self._prompt = wrap.get("prompt") or package[max(package.find(PROMPT_START), 0):]
+        self._token = wrap["wrap_token"]
         return self._token
 
     def compress(self, *, wrap_token: str, timeout: float) -> str:
         return self._ask(
-            f"{self._package}\n\nAnswer with only the complete continuity file,"
-            " nothing before or after it.",
+            self._prompt,
             timeout=timeout,
             escalate=WRAP_PURPOSE,
             # Its own scroll: hai-context sends the cloud every turn of the session

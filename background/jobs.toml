@@ -30,7 +30,7 @@ model = "ctx-any-local"
 # while the owner works too. hai-context compresses it under its `wrap` cloud
 # purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
 [jobs.dream-wrap]
-description = "Closes the anneal-memory session every hour with a compressed wrap, on the free OpenRouter model, writing into the composition's anneal store."
+description = "Every hour, rewrites the anneal-memory file one day of episodes at a time (up to seven days a run), on the free OpenRouter model, writing into the composition's anneal store."
 enabled = false
 repo = "~/.local/share/hai/root"
 entrypoint = "background/dream_wrap.py"
