@@ -1,0 +1,50 @@
+[Unit]
+Description=HAI OS surface gateway (hai-surface, AG-UI, :18700)
+ConditionPathExists=%h/.config/hai/token
+# Wants without After: plasmashell is ordered after this unit (it must hold the
+# notification name first), so ordering behind the gateway would hold the whole
+# desktop behind the llama model load. The surface reaches the gateway at
+# runtime, not at start.
+Wants=hai-gateway.service
+PartOf=hai.target
+
+[Service]
+Type=exec
+# The cockpit's terminals are spawned from this process, so its environment is
+# the one an agent started there inherits. Context7's MCP plugin builds its
+# Authorization header from CONTEXT7_API_KEY, and context7 refuses an *empty*
+# header with 401 while answering an absent one anonymously — so unset here is a
+# broken documentation lookup in every terminal the page opens. The key is a
+# file mode 0600 outside every repo, like the token above; `-` so a box that has
+# not been given one still starts.
+EnvironmentFile=-%h/.config/hai/context7.env
+# The owner's own settings for this sidecar, outside every repo because some
+# are personal: HAI_OWNER_NAME is who the cockpit's Morning page greets
+# (src/hai_surface/morning.py). Optional, like the file above.
+EnvironmentFile=-%h/.config/hai/surface.env
+# The Talk panel's past conversations, in the folder Syncthing carries, so both
+# boxes list the same talks; one file per talk, written whole (talks.py).
+Environment=HAI_TALKS_DIR=%h/.local/share/hai/root/.hai-shared/talks
+# The research tab's web search asks this box's SearXNG first (install.sh runs
+# it on loopback 18711); unreachable, hai-research falls back to ddgs.
+Environment=HAI_RESEARCH_SEARXNG_URL=http://127.0.0.1:18711
+# The engine refuses unauthenticated /v1/* calls since D.17, and this sidecar is
+# its only caller: the events socket, the pending list, the approve/deny write
+# and chat completions all send HAI_SURFACE_UPSTREAM_KEY when it is set and
+# nothing when it is not. Read from this principal's own token file at start —
+# an assignment, never an argument, so the secret is never in argv — with the
+# pre-migration shared token as the fallback, the shape hai-gateway uses.
+ExecStart=/bin/sh -c 'export HAI_SURFACE_UPSTREAM_KEY="$(cat %h/.config/hai/tokens/surface 2>/dev/null || cat %h/.config/hai/token)"; exec %h/.local/share/hai/root/hai-surface/.venv/bin/hai-surface'
+# No dedicated health path (WebSocket-only, README confirms none) — "any" only
+# proves the port accepts a connection and speaks HTTP back (a plain GET gets
+# a 4xx from a WS-only endpoint, which still means the process is alive).
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18700/ 20 any
+# The takeover route switches the desktop's own notification popups off while
+# the avatar shows them; this gives them back on every stop, a crash included.
+ExecStopPost=-%h/.local/share/hai/root/hai-surface/.venv/bin/hai-surface --restore-notifications
+Restart=on-failure
+RestartSec=2
+
+[Install]
+Alias=hai-surface.service
+WantedBy=hai.target

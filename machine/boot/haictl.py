@@ -187,10 +187,18 @@ def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
 def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]]:
     """Every systemctl call `start` will make, decided up front so a
     `--dry-run` and the real run share one source of truth."""
-    commands = [["systemctl", "--user", "enable", "--now", "hai.target"]]
+    commands = [["systemctl", "--user", "enable", "--now", linked_name("hai.target")]]
     if has_sync_remote(root, run=run):
-        commands.append(["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"])
+        commands.append(["systemctl", "--user", "enable", "--now", linked_name("hai-git-sync.timer")])
     return commands
+
+
+def linked_name(unit: str) -> str:
+    """The name this box links `unit` under. Once setup has run, a root unit's old `hai` name is an alias
+    of its `pronis` file, and `systemctl enable` refuses an alias; a box that has not run setup has only
+    the old name (docs/plans/2026-12-04-pronis-rename.md, R3)."""
+    new = "pronis" + unit.removeprefix("hai")
+    return new if unit.startswith("hai") and (git_sync._user_units() / new).is_symlink() else unit
 
 
 #: Stderr fragments that mean "already in the state we asked for", not a

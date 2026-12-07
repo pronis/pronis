@@ -22,8 +22,8 @@ def test_socket_owns_the_public_port_and_proxy_forwards_to_the_backend_port():
 
 
 def test_nothing_starts_the_server_at_login():
-    assert not re.search(r"^\[Install\]", read("hai-llama-server.service"), re.M)
-    for unit in (p for p in UNITS.iterdir() if p.is_file()):
+    assert not re.search(r"^(WantedBy|RequiredBy)=", read("hai-llama-server.service"), re.M)  # [Install] holds only Alias=
+    for unit in UNITS.glob("hai*"):  # units name each other by the old name until R7
         for line in unit.read_text(encoding="utf-8").splitlines():
             if line.startswith(("Wants=", "Requires=")) and "hai-llama-server.service" in line:
                 assert unit.name == "hai-llama-proxy.service", f"{unit.name} pulls the model at login"

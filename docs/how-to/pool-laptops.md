@@ -42,7 +42,7 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
    Environment=HAI_RPC_HOST=100.x.y.z
    ```
 
-3. Start it now and at every login: `systemctl --user enable --now hai-rpc-worker.service`.
+3. Start it now and at every login: `systemctl --user enable --now pronis-rpc-worker.service`.
 4. Check it listens: `journalctl --user -u hai-rpc-worker -n 20` shows the address and the memory it offers.
 
 ## On the head laptop
@@ -70,7 +70,7 @@ Nothing changes for the rest of Pronis. The pooled model is the head laptop's ow
 
 ## Turning it off
 
-On the head: `systemctl --user revert hai-llama-server.service` (or remove the `LLAMA_RPC_ARGS` line) and restart it. On each worker: `systemctl --user disable --now hai-rpc-worker.service`.
+On the head: `systemctl --user revert pronis-llama-server.service` (or remove the `LLAMA_RPC_ARGS` line) and restart it. On each worker: `systemctl --user disable --now pronis-rpc-worker.service`.
 
 ## What has been checked
 

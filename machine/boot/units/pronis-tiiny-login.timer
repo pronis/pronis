@@ -1,0 +1,12 @@
+[Unit]
+Description=HAI OS: check each minute whether the Tiiny needs unlocking (drives hai-tiiny-login.service)
+PartOf=hai.target
+
+[Timer]
+OnStartupSec=30
+OnUnitActiveSec=60
+Unit=hai-tiiny-login.service
+
+[Install]
+Alias=hai-tiiny-login.timer
+WantedBy=hai.target

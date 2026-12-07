@@ -177,7 +177,7 @@ def test_a_gpu_box_syncs_hai_voice_with_the_gpu_group_and_enables_the_socket(tmp
     assert result.returncode == 0, result.stderr
     voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l and ".venv-live" not in l]
     assert len(voice) == 1 and "--group gpu" in voice[0], voice
-    assert "systemctl --user enable hai-whisper.socket" in result.stdout
+    assert "systemctl --user enable pronis-whisper.socket" in result.stdout
     assert "GPU transcription is skipped" not in result.stdout
 
 
@@ -236,7 +236,7 @@ def test_a_box_with_no_desktop_session_masks_the_avatar_window(tmp_path: Path) -
     sessions.mkdir()
     result = _dry_run_with(tmp_path, sessions)
     assert result.returncode == 0, result.stderr
-    assert "systemctl --user mask --force hai-window.service" in result.stdout
+    assert "systemctl --user mask --force pronis-window.service" in result.stdout
 
 
 def test_a_desktop_box_keeps_the_avatar_window(tmp_path: Path) -> None:

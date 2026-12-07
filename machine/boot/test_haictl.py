@@ -7,6 +7,8 @@ from __future__ import annotations
 import urllib.error
 from pathlib import Path
 
+import pytest
+
 import haictl
 
 
@@ -242,6 +244,22 @@ def test_has_sync_remote_false_when_git_fails():
     assert haictl.has_sync_remote(Path("/fake/root"), run=run) is False
 
 
+@pytest.fixture(autouse=True)
+def _no_box_units(monkeypatch, tmp_path):
+    """Unit names follow the box's own links (`linked_name`): each test starts from a box with none."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+
+
+def test_start_commands_use_the_new_names_once_setup_linked_them(tmp_path):
+    units = tmp_path / "config/systemd/user"
+    units.mkdir(parents=True)
+    for name in ("pronis.target", "pronis-git-sync.timer"):
+        (units / name).symlink_to(f"/units/{name}")
+    run, _ = _fake_run_start(remote_ok=True)
+    assert [c[-1] for c in haictl.start_commands(Path("/fake/root"), run=run)] == [
+        "pronis.target", "pronis-git-sync.timer"]
+
+
 def test_start_commands_with_remote_names_both_units():
     run, _ = _fake_run_start(remote_ok=True)
     assert haictl.start_commands(Path("/fake/root"), run=run) == [
@@ -453,7 +471,7 @@ def test_every_activation_socket_is_stopped_and_never_probed():
     one, starts its backend again: `down`'s own status table did exactly that
     to the embedder (2026-10-07, 58 ms after the stop)."""
     units = Path(__file__).parent / "units"
-    sockets = sorted(units.glob("*.socket"))
+    sockets = sorted(units.glob("hai*.socket"))  # the old names haictl uses until R7
     assert sockets, "no socket units found to check"
     for socket in sockets:
         assert socket.name in haictl.STOP_ORDER, f"{socket.name} stays listening after down"
@@ -474,7 +492,7 @@ def test_every_unit_partof_the_target_is_stopped_or_explicitly_left():
     PartOf it but missing from STOP_ORDER keeps running after `down`."""
     units = Path(__file__).parent / "units"
     partof = sorted(
-        u.name for u in units.iterdir()
+        u.name for u in units.glob("hai*")  # the old names haictl uses until R7
         if u.is_file() and "PartOf=hai.target" in u.read_text().splitlines()
     )
     assert len(partof) >= 15, f"unit scan found only {partof}"

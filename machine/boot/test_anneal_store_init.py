@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-UNIT = Path(__file__).parent / "units" / "hai-gateway.service"
+UNIT = Path(__file__).parent / "units" / "pronis-gateway.service"
 
 
 def _store_init_line() -> str:

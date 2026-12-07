@@ -121,7 +121,8 @@ def heal_link_failures() -> list[str]:
         made = root_link().lstat().st_mtime
     except FileNotFoundError:
         return []
-    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*")
+    # A box that ran setup since the rename lists its units by the pronis name.
+    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*", "pronis-*")
     failed = [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
     healed = []
     for unit in failed:
@@ -704,15 +705,17 @@ def unit_aliases(unit: Path) -> list[str]:
 
 def _enable_new_unit(root: Path, name: str) -> bool:
     """Link one unit a pull brought and enable it; boot/install.sh is not run by a sync."""
-    unit, dest = root / "machine/boot/units" / name, _user_units()
+    # `name` may be the old name, a link in units/ to the renamed file: the unit is linked by its own.
+    unit, dest = (root / "machine/boot/units" / name).resolve(), _user_units()
     if not unit.is_file():
         return False
     dest.mkdir(parents=True, exist_ok=True)
     (dest / unit.name).unlink(missing_ok=True)
     (dest / unit.name).symlink_to(unit)
     for alias in unit_aliases(unit):
+        # Relative, as boot/install.sh writes it: only that makes systemd load one unit, not two.
         (dest / alias).unlink(missing_ok=True)
-        (dest / alias).symlink_to(unit)
+        (dest / alias).symlink_to(unit.name)
     systemctl("daemon-reload")
     return systemctl("enable", "--now", unit.name).returncode == 0
 
@@ -993,7 +996,8 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     # Once linked it is hai.target's to start; a box without aw-sync is not asked again.
     for unit, why in (("hai-aw-sync", "ActivityWatch shared between boxes"),
                       ("hai-senses-machine", "the box's vitals reach the senses")):
-        if (not (_user_units() / f"{unit}.service").is_symlink()
+        linked = (_user_units() / f"{name}.service" for name in (unit, "pronis" + unit.removeprefix("hai")))
+        if (not any(link.is_symlink() for link in linked)
                 and _enable_new_unit(root, f"{unit}.service")):
             reports.append(f"{unit}: enabled — {why}")
     return reports
@@ -1099,7 +1103,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     stale: dict[str, dict[str, list[str]]] = {}
     inputs = addon_inputs(root)
     for unit, pairs in RUNS.items():
-        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"))
+        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"),
+                 (".", f"machine/boot/units/pronis{unit.removeprefix('hai')}.service"))
         present = [(name, prefix) for name, prefix in pairs if (root / name / ".git").exists()]
         started = unit_started(unit)
         if started is None:

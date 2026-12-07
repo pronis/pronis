@@ -94,7 +94,7 @@ Whether every voice engine (sherpa-onnx, Kokoro, Whisper) ships a Windows wheel;
 
 ### What a native port would need
 
-No code in hai-os or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
+No code in pronis or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
 
 | Area | What is Linux-only | Windows route | Size |
 | --- | --- | --- | --- |

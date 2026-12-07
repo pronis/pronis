@@ -17,14 +17,20 @@ ln -sfn "$ROOT" "$LINK.$$"
 mv -Tf "$LINK.$$" "$LINK"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$DEST"
+# The `hai-*` links in units/ only keep a box that has not run this since the rename (its
+# links name the old files) starting the same units; here each unit is linked by its own name.
 for unit in "$UNITS_DIR"/*; do
-  ln -sf "$unit" "$DEST/$(basename "$unit")"
+  [ -L "$unit" ] && continue
+  ln -sfn "$unit" "$DEST/$(basename "$unit")"
 done
 # An `Alias=` line in [Install] names the unit a second way (a rename keeps the old name
 # working): linked here because a plain symlink install never runs `systemctl enable`, which would.
+# Relative, inside $DEST: systemd treats only such a link as an alias. One into the checkout is
+# loaded as a second unit from the same file (systemd 259, 2026-12-06), which would run it twice.
 for unit in "$UNITS_DIR"/*; do
+  [ -L "$unit" ] && continue
   sed -n 's/^Alias=//p' "$unit" | tr ' ' '\n' | while read -r alias; do
-    [ -n "$alias" ] && ln -sf "$unit" "$DEST/$alias"
+    [ -n "$alias" ] && ln -sfn "$(basename "$unit")" "$DEST/$alias"
   done
 done
 
@@ -40,7 +46,7 @@ LLAMA_IDLE_S="${HAI_LLAMA_SLEEP_IDLE_S:-60}"
 # The server's own sleep fires 30 s after the proxy's exit (models.py SLEEP_AFTER_EXIT_S):
 # a stop landing while it unloads deadlocks llama-server until systemd's SIGKILL.
 LLAMA_SLEEP_S=$((LLAMA_IDLE_S + 30))
-LLAMA_BIN="$(sed -n "s|^ConditionPathExists=%h|$HOME|p" "$UNITS_DIR/hai-llama-server.service")"
+LLAMA_BIN="$(sed -n "s|^ConditionPathExists=%h|$HOME|p" "$UNITS_DIR/pronis-llama-server.service")"
 if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ] \
     && "$LLAMA_BIN" --help 2>/dev/null | grep -q -- '--sleep-idle-seconds'; then
   for unit in hai-llama-server.service hai-llama-embed.service; do
@@ -86,9 +92,9 @@ Exec=$ROOT/hai-surface/.venv/bin/hai-surface
 SystemdService=hai-surface.service
 EOF
 
-echo "installed $(ls "$UNITS_DIR" | wc -l) units into $DEST"
+echo "installed $(find "$UNITS_DIR" -type f | wc -l) units into $DEST"
 echo "claimed org.freedesktop.Notifications in $DBUS_DEST"
 echo "note: a packaged notifier already running keeps the name until it stops"
 echo "      (systemctl --user mask --now dunst.service, to hand it over)"
-echo "next: systemctl --user enable --now hai.target"
+echo "next: systemctl --user enable --now pronis.target"
 echo "then: machine/boot/haictl.py status"

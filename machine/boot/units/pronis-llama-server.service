@@ -1,0 +1,81 @@
+[Unit]
+Description=HAI OS local model backend (llama.cpp llama-server)
+# Skips cleanly (not a failure) when llama.cpp hasn't been built yet — B5/TIINY.md's recipe.
+ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
+PartOf=hai.target
+# The proxy is the only unit that requires this one, and with "load when needed" on it
+# exits after idle (--exit-idle-time). This stops the server with it: asleep, the model
+# is unloaded but the process still keeps the NVIDIA card out of runtime D3 (measured
+# 2026-10-07, D.65). The next request on the socket starts both again.
+StopWhenUnneeded=yes
+
+[Service]
+Type=exec
+# Not :8080: OpenJarvis's mlx engine defaults to http://localhost:8080, so
+# discovery finds llama-server there as a second engine and MultiEngine's
+# model map hands it the model — inference then skips hai-context entirely
+# (machine/contracts/test_engine_reaches_the_proxy.py).
+# RULES.md's decided default local model (2026-09-04), installed 2026-09-08.
+# The 0.6B plumbing GGUF beside it is kept: it is what the R10 benchmark and
+# the model-backend dry run are sized against, and it loads in a second.
+Environment=LLAMA_MODEL=%h/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf
+Environment=LLAMA_PORT=18703
+# llama-server itself listens here. `hai-llama-proxy.socket` owns :18703 and
+# starts this unit on the first connection, so the model is not loaded at login:
+# `--sleep-idle-seconds` only unloads after idle, it never defers the first load.
+Environment=LLAMA_BACKEND_PORT=18713
+# 8192 was the plumbing model's window and it is under omp's floor: the
+# coding agent's smallest possible prompt is ~10,500 tokens (DECISIONS.md
+# B.18), so a terminal turn could not start at all. 32768 clears that with
+# room for the files a coding turn reads.
+Environment=LLAMA_CTX_SIZE=32768
+# The GPU is used and nothing depends on it. `llama-server` does not link
+# libvulkan — only `libggml-vulkan.so` does, and ggml loads its backends at
+# runtime — so this one binary offloads where there is a Vulkan device and
+# falls back to the CPU backends beside it where there is not (measured
+# 2026-09-08 with `--device none`: same binary, still serves). Upstream
+# ships no Linux CUDA build; Vulkan is the prebuilt GPU path on NVIDIA.
+# `-ngl` on a box with no device offloads nothing rather than failing.
+Environment=LLAMA_NGL=99
+# Nemotron's template thinks by default and can leave `content` empty with the
+# whole answer in `reasoning_content`. Off by default for every caller; hai-context
+# turns it on per request for the lanes the owner switched on (D.110). `--reasoning off`, not
+# `--chat-template-kwargs '{"enable_thinking":false}'`, which this build warns is deprecated.
+Environment=LLAMA_ARG_REASONING=off
+# The name every caller routes by. llama-server ignores the `model` field of a
+# request (measured 2026-09-18: a bogus name answers normally), so this alias
+# exists for the callers: omp routes a turn by model name, and hai-context's
+# ledger compares the name requested against the name answered. Without it that
+# name is the model's absolute path, which differs on every box — one alias and
+# `background/tiers.toml`, `background/coder.py`, `hai-surface/terminals.toml`
+# and `hai-surface/omp-hai-models.yml` all name the same string everywhere.
+Environment=LLAMA_ARG_ALIAS=hai-local
+# The host-RAM prompt cache defaults to 8192 MiB, and with Nemotron one entry is
+# ~460 MiB, so it filled to ~6 GB resident and pushed the box into swap
+# (measured 2026-10-14). 2048 keeps the last few prompts warm.
+Environment=LLAMA_ARG_CACHE_RAM=2048
+# Empty: never sleeps, and the command line is what any llama.cpp build accepts.
+# The cockpit's "load when needed" sets `--sleep-idle-seconds N` in a sleep.conf
+# drop-in (hai-surface/models.py): the model unloads after N idle seconds and
+# reloads on the next request; /health answers without waking it.
+Environment=LLAMA_SLEEP_ARGS=
+# Empty: the model runs on this box alone. Pooling (D.149, docs/how-to/pool-laptops.md)
+# sets `--rpc <host>:<port>,...` in a drop-in, and the layers that do not fit here are
+# placed on those hai-rpc-worker boxes; every caller still reaches it as `hai-local`.
+Environment=LLAMA_RPC_ARGS=
+# Every caller but /health and /v1/models presents this key (machine/boot/llama-key.sh,
+# which mints it on a box that has none yet). hai-context sends it on each forward.
+Environment=HAI_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
+ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" --api-key-file "$HAI_LLAMA_KEY_FILE" $LLAMA_SLEEP_ARGS $LLAMA_RPC_ARGS'
+# 180 s: loading the model took over 60 s on a busy box (2026-10-07). The
+# start timeout must outlast this wait, or systemd kills the start first.
+TimeoutStartSec=210
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 180 strict
+Restart=on-failure
+RestartSec=2
+
+# No [Install]: hai-llama-proxy.socket starts this, so it is not wanted at login.
+
+[Install]
+Alias=hai-llama-server.service

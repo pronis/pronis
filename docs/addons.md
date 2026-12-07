@@ -120,7 +120,7 @@ HOME=$(mktemp -d) HAI_REPOS=/path/to/folder-with-your-checkout \
   machine/addons/addons.py enable weather
 ```
 
-`HAI_ADDONS_CATALOGUE` replaces the catalogue file, so a draft addon can be tried without a row in the real one. A refusal prints `{"error": ...}` and exits 2. An invalid manifest exits 1 and names the file and key. `machine/addons/addons.py contributions` then shows exactly what the addon adds, and `disable` followed by `contributions` must read as before. Finally, run the `machine/addons` tests from the hai-os checkout.
+`HAI_ADDONS_CATALOGUE` replaces the catalogue file, so a draft addon can be tried without a row in the real one. A refusal prints `{"error": ...}` and exits 2. An invalid manifest exits 1 and names the file and key. `machine/addons/addons.py contributions` then shows exactly what the addon adds, and `disable` followed by `contributions` must read as before. Finally, run the `machine/addons` tests from the pronis checkout.
 
 ## Adding a catalogue row
 

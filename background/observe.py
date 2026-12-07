@@ -866,7 +866,7 @@ def model() -> dict:
     box whose page has to say so.
     """
     unit = Path(os.environ.get("HAI_LLAMA_UNIT")
-                or REPO / "machine/boot/units/hai-llama-server.service")
+                or REPO / "machine/boot/units/pronis-llama-server.service")
     text = unit.read_text()
 
     def field(prefix: str) -> str:

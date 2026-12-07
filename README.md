@@ -173,7 +173,7 @@ git clone https://github.com/pronis/pronis.git && cd pronis
 machine/install/install.sh --dry-run   # print every action, execute none
 machine/install/install.sh             # clone the sidecars, sync deps, mint tokens, link units
 machine/install/model-backend.sh       # build llama.cpp and fetch the local model (~3.1 GB)
-systemctl --user enable --now hai.target
+systemctl --user enable --now pronis.target
 ```
 
 Nothing is written outside your home directory. The installer ends with `hai-doctor`, which says what every part reports about itself; red lines before the first start are expected.
@@ -196,7 +196,7 @@ First check which operating system this computer runs. Pronis runs on Linux only
 3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
 4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
 5. Ask me before machine/install/model-backend.sh: it builds llama.cpp and downloads a ~3.1 GB local model.
-6. Start it: systemctl --user enable --now hai.target. Then run machine/doctor/hai-doctor.
+6. Start it: systemctl --user enable --now pronis.target. Then run machine/doctor/hai-doctor.
 7. Every line that is not "up": read the doctor's verbatim error, the unit's journal (journalctl --user -u <unit> -n 100) and the code it points to, find the root cause, and fix it. Re-run hai-doctor after each fix. A yellow "missing" line is an optional program and is fine.
 8. When everything is up, open the cockpit at the address the tutorial gives and send one chat message to confirm it answers.
 
@@ -213,7 +213,7 @@ At the end, give me: what is installed, what hai-doctor says, every change you m
 ## Learn more
 
 - **[`WHY.md`](WHY.md)**: why Pronis exists, in a few lines.
-- **[The handbook](docs/HAI-OS.html)**: what Pronis is, for a newcomer. The cockpit opens the same page when you click its name.
+- **[The handbook](docs/pronis.html)**: what Pronis is, for a newcomer. The cockpit opens the same page when you click its name.
 - **[`ENGINEERING.md`](machine/alignment/ENGINEERING.md)**: the rules every agent that builds Pronis works by.
 - **[`SYSTEM.md`](SYSTEM.md)**: every component on one page, with its port, its contract and where its decisions live.
 - **[`DECISIONS.md`](DECISIONS.md)**: what was decided, what was turned down and why. Search it before proposing a change.
