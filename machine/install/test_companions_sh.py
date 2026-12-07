@@ -154,6 +154,28 @@ def test_anneal_wheel_goes_to_uv_tool_install(box, tmp_path):
     assert "already installed" in run(env).stdout
 
 
+
+def test_anneal_wheel_also_replaces_the_copy_inside_levains_venv(box, tmp_path):
+    # levain's hooks run under its venv's python and fall back to `python -m anneal_memory`,
+    # its bundled 0.9.9, which opens a 4.x store without refusing it.
+    env, home, _ = box
+    venv_py = home / ".local/share/pipx/venvs/levain/bin/python"
+    venv_py.parent.mkdir(parents=True)
+    venv_py.touch()
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "uv").write_text('#!/bin/sh\necho "$@" >>"$HOME/uv-args"\nmkdir -p "$HOME/.local/bin"\n'
+                             'touch "$HOME/.local/bin/anneal-memory"\n')
+    (fake / "uv").chmod(0o755)
+    env["PATH"] = f"{fake}:{env['PATH']}"
+    tick(env, "anneal")
+    r = run(env)
+    assert r.returncode == 0, r.stderr
+    whl = home / ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl"
+    calls = [line.split() for line in (home / "uv-args").read_text().splitlines()]
+    assert calls == [["tool", "install", "--quiet", "--force", str(whl)],
+                     ["pip", "install", "--quiet", "--no-deps", "--python", str(venv_py), str(whl)]]
+
 def test_voice_syncs_its_own_environment_only_when_ticked(box, tmp_path):
     env, home, _ = box
     repos = tmp_path / "repos"

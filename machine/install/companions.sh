@@ -232,6 +232,10 @@ post_anneal() {
   command -v uv >/dev/null || { bad "anneal: uv is not on the PATH (install.sh needs it too)"; return 1; }
   # --force: levain's pipx link or an older uv install already owns ~/.local/bin/anneal-memory.
   uv tool install --quiet --force "$HOME/$dest"
+  # levain's hooks run under its venv and fall back to its own anneal, which must not be older than the store.
+  local levain="$HOME/.local/share/pipx/venvs/levain/bin/python"
+  [ -e "$levain" ] || return 0
+  uv pip install --quiet --no-deps --python "$levain" "$HOME/$dest"
 }
 
 post_polybar() {
