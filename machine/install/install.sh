@@ -423,7 +423,15 @@ for entry in $REPO_LIST; do
   # extension included (it vanished that way on 2026-09-27), and forced a
   # release rebuild on every run; --inexact keeps it, as git_sync's sync does.
   inexact=""; [ "$name" = EvolveJarvis ] && inexact="--inexact"
-  run "cd $dir && $UV sync --locked${inexact:+ $inexact} --python $PYTHON_PIN $(extras_for "$name")"
+  # An exact sync uninstalls a renamed package's old dist (git_sync's inexact syncs leave it beside the new
+  # one), and the old dist's RECORD takes the old-name script the new dist still declares; the unit that
+  # execs it then crash-loops (hai-surface, 2026-12-07). Reinstalling the project here writes it back.
+  reinstall=""
+  if [ -z "$inexact" ] && [ -f "$dir/pyproject.toml" ]; then
+    pkg="$(sed -n 's/^name *= *"\(.*\)"/\1/p' "$dir/pyproject.toml" | head -1)"
+    [ -n "$pkg" ] && reinstall="--reinstall-package $pkg"
+  fi
+  run "cd $dir && $UV sync --locked${inexact:+ $inexact} --python $PYTHON_PIN $(extras_for "$name")${reinstall:+ $reinstall}"
   # Built only when missing or older than the checked-out rust/ (the stamp git_sync
   # reads too). --no-sync: a plain `uv run` would re-sync without the extras above
   # and drop pytest.

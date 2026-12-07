@@ -458,6 +458,11 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert len(syncs) == len(REPO_NAMES) + 1
     assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
                         " --extra documents --extra browser")
+    # An exact sync uninstalls a renamed package's old dist, and with it the old-name script the new
+    # dist still declares (hai-surface's unit lost its binary that way, 2026-12-07); reinstalling the
+    # project in the same sync writes it back.
+    exact = [c for c in syncs[:len(REPO_NAMES)] if "--inexact" not in c]  # step 3's, not the addon hook's
+    assert exact and all("--reinstall-package " in c for c in exact), exact
     assert "systemctl --user daemon-reload" in calls
     # No checkout had a remote, so nothing was fetched and nothing was cloned.
     assert "no remote" in first.stdout
