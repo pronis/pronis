@@ -24,7 +24,9 @@
 
 [roles]
 planner = "opus"
-judge = "haiku"
+# Sonnet, not haiku: with the prompt asking for every defect, haiku still named a task's missing
+# requirements a round late (lane run 20, 2026-12-07), and each round costs a local model hours.
+judge = "sonnet"
 cleanup = "sonnet"
 # The claude tier the `code` tool's `ask` runner uses: a headless, read-only run that answers
 # inside the turn, for a question nobody will pick up later in a tab. Empty, the runner refuses.
