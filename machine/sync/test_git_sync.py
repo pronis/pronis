@@ -894,7 +894,7 @@ def test_a_failed_chromium_download_is_retried_and_restarts_nothing(
 def test_a_console_script_an_exact_sync_deleted_is_put_back_and_its_failed_unit_started(
         composition, no_real_units, monkeypatch):
     """install.sh's exact sync dropped hai-surface's old-name script; the unit crash-looped until setup (2026-12-06)."""
-    repo = composition / "hai-context"
+    repo = composition / "context"
     (repo / "pyproject.toml").write_text('[project]\nname = "context"\n'
                                          '[project.scripts]\nhai-context = "context:main"\npronis-context = "context:main"\n')
     (repo / ".venv" / "bin").mkdir(parents=True)
@@ -910,12 +910,12 @@ def test_a_console_script_an_exact_sync_deleted_is_put_back_and_its_failed_unit_
     monkeypatch.setattr(git_sync, "systemctl", lambda *args: no_real_units.append(args) or subprocess.CompletedProcess(
         args, 0 if args[:2] == ("is-failed", "--quiet") and args[2] == "hai-context.service" else 1, "", ""))
 
-    assert git_sync.restart_stale(composition, dry_run=True) == ["hai-context: would put back hai-context"]
+    assert git_sync.restart_stale(composition, dry_run=True) == ["context: would put back hai-context"]
     assert synced == []
     reports = git_sync.restart_stale(composition)
 
-    assert synced == [("hai-context", "context")]
-    assert "hai-context: put back hai-context" in reports
+    assert synced == [("context", "context")]
+    assert "context: put back hai-context" in reports
     assert ("start", "hai-context.service") in no_real_units
     assert ("start", "hai-gateway.service") not in no_real_units  # not failed: left to its own restart
     assert git_sync.restart_stale(composition) == []
