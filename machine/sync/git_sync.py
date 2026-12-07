@@ -239,7 +239,7 @@ def repos(root: Path = ROOT) -> list[Path]:
 #: would need a hand-run clone or a reinstall to ever see it. It also carries the
 #: owner's skills (D.56): `~/.claude/skills` links into it, and Syncthing brings
 #: those links to a box before any clone would.
-CLONED = ("hai-memoryfield",)
+CLONED = ("memoryfield",)
 
 
 def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
@@ -257,11 +257,10 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     reports = []
     for name in CLONED:
         target = root / name
-        # The checkout may already sit under its new name (the rename drops the prefix).
-        if target.exists() or (root / name.removeprefix("hai-")).exists():
+        # A box that has not renamed its folders still holds the checkout under the old name.
+        if target.exists() or (root / f"hai-{name}").exists():
             continue
-        # GitHub drops the `hai-` prefix, and keeps the private addons under the same organisation.
-        source = f"{server}/{companions.public_name(name) if server == companions.PUBLIC_BASE else name}.git"
+        source = f"{server}/{companions.repo_name(name, server)}.git"
         if dry_run:
             reports.append(f"{name}: would clone {source}")
             continue
@@ -279,27 +278,27 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
 #: sync, the scheduler) and the static cockpit read from disk on every start, and
 #: the memoryfield's pages are caught up per search, so none of those is listed.
 RUNS: dict[str, tuple[tuple[str, str], ...]] = {
-    "hai-gateway": (("EvolveJarvis", "src/"), ("EvolveJarvis", "uv.lock"),
-                    ("hai-context", "src/"), ("hai-research", "src/"),
-                    ("hai-senses", "src/"), (".", "background/")),
-    "hai-context": (("hai-context", "src/"), ("hai-context", "uv.lock")),
-    "hai-senses": (("hai-senses", "src/"), ("hai-senses", "uv.lock")),
-    "hai-senses-activitywatch": (("hai-senses-sources", "adapters/"), ("hai-senses", "uv.lock")),
-    "hai-senses-dbus-notify": (("hai-senses-sources", "adapters/"), ("hai-senses", "uv.lock")),
-    "hai-senses-watchdog": (("hai-senses-sources", "adapters/"), ("hai-senses", "uv.lock")),
-    "hai-senses-machine": (("hai-senses", "adapters/"), ("hai-senses", "src/")),
-    "hai-surface": (("hai-surface", "src/"), ("hai-surface", "uv.lock"),
-                    ("hai-surface", "terminal.tmux.conf")),
+    "hai-gateway": (("engine", "src/"), ("engine", "uv.lock"),
+                    ("context", "src/"), ("research", "src/"),
+                    ("senses", "src/"), (".", "background/")),
+    "hai-context": (("context", "src/"), ("context", "uv.lock")),
+    "hai-senses": (("senses", "src/"), ("senses", "uv.lock")),
+    "hai-senses-activitywatch": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
+    "hai-senses-dbus-notify": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
+    "hai-senses-watchdog": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
+    "hai-senses-machine": (("senses", "adapters/"), ("senses", "src/")),
+    "hai-surface": (("surface", "src/"), ("surface", "uv.lock"),
+                    ("surface", "terminal.tmux.conf")),
     # Only the files the window process loads: window/ also holds its checks
     # (test_git_sync.py walks hai_window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
-    "hai-window": tuple(("hai-surface", f"window/{m}.py") for m in (
+    "hai-window": tuple(("surface", f"window/{m}.py") for m in (
         "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
-        "shared", "tray")) + (("hai-surface", "cockpit/snapshot.js"),),
+        "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.
-    "hai-wake": (("hai-voice", "src/"), ("hai-voice", "uv.lock")),
+    "hai-wake": (("voice", "src/"), ("voice", "uv.lock")),
     # The server process, not the files it serves: those are read per request.
     "hai-cockpit": ((".", "machine/boot/cockpit_server.py"),),
     # Their own unit file is always added below; these are the scripts it runs. A
@@ -310,12 +309,12 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
-EXTRAS = {"EvolveJarvis": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
+EXTRAS = {"engine": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
 
 #: hai-voice's engines live in their own environment, restated from install.sh's
 #: step 3: `uv sync` prunes what the groups it is given do not name (hai-voice
 #: README, "Run a live session").
-ENVIRONMENTS = {"hai-voice": (".venv-live", ("--group", "live", "--group", "stt"))}
+ENVIRONMENTS = {"voice": (".venv-live", ("--group", "live", "--group", "stt"))}
 
 #: The Playwright version whose headless Chromium the engine's browser tools last got,
 #: restated from install.sh's step 3. Neither a missing extra nor a new browser build
@@ -1075,16 +1074,16 @@ def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     No restart: the tools import Playwright on each call. A failed download leaves
     them erroring and is tried again next tick.
     """
-    engine = root / "EvolveJarvis"
+    engine = root / "engine"
     if not _browser_stale(engine):
         return []
     if dry_run:
-        return ["EvolveJarvis: would install the browser tools' Playwright and Chromium"]
-    if _browser_version(engine) is None and not _uv_sync(engine, EXTRAS["EvolveJarvis"]):
-        return ["EvolveJarvis: the browser tools' Playwright did not install, retried next tick"]
+        return ["engine: would install the browser tools' Playwright and Chromium"]
+    if _browser_version(engine) is None and not _uv_sync(engine, EXTRAS["engine"]):
+        return ["engine: the browser tools' Playwright did not install, retried next tick"]
     if not _browser_install(engine):
-        return ["EvolveJarvis: the browser tools' Chromium did not download, retried next tick"]
-    return ["EvolveJarvis: the browser tools' Playwright and Chromium installed"]
+        return ["engine: the browser tools' Chromium did not download, retried next tick"]
+    return ["engine: the browser tools' Playwright and Chromium installed"]
 
 
 def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
@@ -1114,8 +1113,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
             prefixes = [prefix for n, prefix in present if n == name]
             if changed := changed_since(root / name, started, prefixes):
                 by_repo[name] = changed
-        if unit == "hai-gateway" and _rust_stale(root / "EvolveJarvis"):
-            by_repo.setdefault("EvolveJarvis", []).append("rust/ (build out of date)")
+        if unit == "hai-gateway" and _rust_stale(root / "engine"):
+            by_repo.setdefault("engine", []).append("rust/ (build out of date)")
         if newer := _newer(inputs.get(unit, []), started):
             by_repo["addons"] = newer
         if settings := _newer([p for p in env_files(root, unit) if p not in inputs.get(unit, [])], started):
