@@ -3070,6 +3070,23 @@ def test_an_omp_agent_on_a_web_run_is_told_the_internet_is_open() -> None:
         "claude", "during", None, "")
 
 
+def test_an_omp_agent_with_a_helper_is_told_when_to_ask_it() -> None:
+    # Lane run 21's local agent spent over an hour on a segfault inside a graphics driver with gdb and
+    # never once called the `task` tool, whose cloud model was the one help it had: nothing in its
+    # prompt said that model was there or what to ask it.
+    asked = coder.agent_context("omp", "during", None, "", helper="hai/some/model")
+    alone = coder.agent_context("omp", "during", None, "")
+    assert "`task`" in asked and "scout" in asked and "stronger model" in asked
+    assert "`task`" not in alone and "scout" not in alone
+    assert "`task`" not in coder.agent_context("claude", "during", None, "", helper="hai/some/model")
+
+
+def test_the_crash_advice_names_a_way_past_a_layer_conda_forge_lacks() -> None:
+    # conda-forge ships no validation layer for lane run 21's graphics library, so "install it from
+    # conda-forge" sent the agent to gdb instead.
+    assert "web_search" in coder.CRASH_ADVICE and "prebuilt" in coder.CRASH_ADVICE
+
+
 def test_the_planner_is_told_a_task_that_only_verifies_is_rejected(tmp_path: Path) -> None:
     # The Tiiny's Qwen planned "Verify tests pass" as its own task; with no change to judge,
     # every attempt was rejected and the run lost 45 minutes after the fix had landed (split7).

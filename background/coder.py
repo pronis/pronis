@@ -2144,10 +2144,11 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
 
 
 def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str, budget: str = "",
-                  mounts: Sequence[tuple[str, str]] = (), web: bool = False) -> str:
+                  mounts: Sequence[tuple[str, str]] = (), web: bool = False, helper: str = "") -> str:
     """What an agent is told about where it runs and what it cannot do, so it never
     spends its budget finding a limit by failing (ENGINEERING.md). `mounts` are the
-    `(sandbox path, what it holds)` of read-only folders bound beside the repo."""
+    `(sandbox path, what it holds)` of read-only folders bound beside the repo; `helper`
+    is the tier's cloud model behind omp's `task` tool, if it has one."""
     after = (f"The lane runs `{shlex.join(check)}` after you stop, and if it fails the next attempt"
              " is shown why." if check else "")
     if runner == "ctx":
@@ -2166,6 +2167,11 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
         lines.append("You run in a sandbox: the repository is the only thing you can change, and you have"
                      " no network, so nothing can be downloaded or installed (pip, uv, npm and curl all"
                      " fail). Do not try.")
+    if runner == "omp" and helper:
+        lines.append("A stronger model answers through your `task` tool (its agent is `scout`): it reads the"
+                     " repository but cannot change or run anything. When one failure survives three of your"
+                     " fixes, or you cannot tell where a crash comes from, ask it, giving the symptom, the"
+                     " commands you ran with their output and the files involved; then make the change yourself.")
     lines.append(prepared)
     for path, holds in mounts:
         lines.append(f"Mounted read-only at `{path}`: {holds}. Read and grep it where it helps; you cannot"
@@ -2551,7 +2557,8 @@ def planner_context(limits: MonitorLimits | None, max_time_s: int, web: bool = F
 
 #: Told to the planner and to every agent with the internet: the one who debugs is the agent.
 CRASH_ADVICE = ("Where a program only crashes, its library's validation layer or a sanitizer names the wrong"
-                " call: install it from conda-forge with micromamba if it is missing, and run under it before"
+                " call: install it from conda-forge with micromamba if it is missing, or, where conda-forge lacks"
+                " it, from its project's prebuilt release found with `web_search`, and run under it before"
                 " changing code.")
 
 
@@ -3503,7 +3510,8 @@ def orchestrate(
                             for n, t in enumerate(result.tasks, 1))
         cleanup = catalogue.tier(catalogue.cleanup)
         context = agent_context(cleanup.runner, catalogue.tests, check, prepared,
-                                budget=agent_budget(cleanup, catalogue.monitor, max_time_s), web=web)
+                                budget=agent_budget(cleanup, catalogue.monitor, max_time_s), web=web,
+                                helper=cleanup.helper)
         step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
             base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build")))
         checked = run_check(check, cwd)
@@ -3673,7 +3681,7 @@ def _run_task(
                "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared,
                                            budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
                                                                max_time_s),
-                                           web=web)},
+                                           web=web, helper=catalogue.tier(tier_name).helper)},
             rules=engineering("Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=retry,
