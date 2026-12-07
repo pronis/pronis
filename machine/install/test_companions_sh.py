@@ -150,7 +150,7 @@ def test_anneal_wheel_goes_to_uv_tool_install(box, tmp_path):
     assert r.returncode == 0, r.stderr
     whl = home / ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl"
     assert whl.read_bytes() == b"wheel"
-    assert (home / "uv-args").read_text().split() == ["tool", "install", "--quiet", str(whl)]
+    assert (home / "uv-args").read_text().split() == ["tool", "install", "--quiet", "--force", str(whl)]
     assert "already installed" in run(env).stdout
 
 
@@ -474,3 +474,28 @@ def test_thunderbird_tar_xz_unpacks_under_local_with_its_command_and_menu_entry(
     assert (home / ".local/thunderbird/thunderbird").is_file()
     assert (home / ".local/bin/thunderbird").resolve() == (home / ".local/thunderbird/thunderbird").resolve()
     assert "x-scheme-handler/mailto" in (home / ".local/share/applications/thunderbird.desktop").read_text()
+
+
+def test_update_lists_and_reinstalls_anneal_when_the_binary_reports_1_0_1(box, tmp_path):
+    env, home, _ = box
+    cat = json.loads(Path(env["HAI_COMPANIONS_CATALOGUE"]).read_text())
+    anneal = next(r for r in cat if r["id"] == "anneal")
+    anneal["current"] = {"run": [".local/bin/anneal-memory", "--version"], "has": "9"}
+    (tmp_path / "cat3.json").write_text(json.dumps(cat))
+    env["HAI_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat3.json")
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "uv").write_text('#!/bin/sh\necho "$@" >"$HOME/uv-args"\n')
+    (fake / "uv").chmod(0o755)
+    env["PATH"] = f"{fake}:{env['PATH']}"
+    old = home / ".local/bin/anneal-memory"
+    old.parent.mkdir(parents=True)
+    old.write_text("#!/bin/sh\necho 'anneal-memory 1.0.1'\n")
+    old.chmod(0o755)
+    listed = subprocess.run([sys.executable, str(SH.with_name("companions.py")), "outdated"], capture_output=True,
+                            text=True, env=env).stdout
+    assert listed.startswith("anneal\tAN\t9"), listed
+    r = run(env, "--update", "--only", "anneal")
+    assert r.returncode == 0, r.stderr
+    whl = home / ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl"
+    assert (home / "uv-args").read_text().split() == ["tool", "install", "--quiet", "--force", str(whl)]

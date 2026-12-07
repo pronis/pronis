@@ -145,3 +145,30 @@ def test_holder_scan_sees_an_open_file(tmp_path):
     assert anneal_sync.holders(db) == []
     with open(db) as _held:
         assert os.getpid() in anneal_sync.holders(db)
+
+
+def _fake_cli(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n")
+    path.chmod(0o755)
+    return path
+
+
+def test_find_cli_takes_the_pinned_binary_before_the_path(tmp_path, monkeypatch):
+    home, other = tmp_path / "home", tmp_path / "other"
+    pinned = _fake_cli(home / ".local/bin/anneal-memory")
+    _fake_cli(other / "anneal-memory")
+    monkeypatch.delenv("ANNEAL_SYNC_CLI", raising=False)
+    monkeypatch.setattr(anneal_sync, "_home", lambda: home)
+    monkeypatch.setenv("PATH", str(other))
+    assert anneal_sync.find_cli() == str(pinned)
+
+
+def test_find_cli_never_falls_back_to_the_levain_venv(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    _fake_cli(home / ".local/share/pipx/venvs/levain/bin/anneal-memory")
+    monkeypatch.delenv("ANNEAL_SYNC_CLI", raising=False)
+    monkeypatch.setattr(anneal_sync, "_home", lambda: home)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    with pytest.raises(FileNotFoundError):
+        anneal_sync.find_cli()

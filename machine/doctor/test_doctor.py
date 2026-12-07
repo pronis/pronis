@@ -254,6 +254,24 @@ def test_command_success_reads_the_exit_status_and_output(tmp_path):
     assert "fake-tool 1.0" in result.output
 
 
+def test_command_expect_warns_when_the_version_is_not_the_pin(tmp_path):
+    tool = tmp_path / "tool"
+    tool.write_text("#!/bin/sh\necho anneal-memory 1.0.1\n")
+    tool.chmod(0o700)
+    result = doctor.probe_command(str(tool), expect="4.0.5")
+    assert result.status == doctor.IMPAIRED and "not the pinned 4.0.5" in result.output
+    assert doctor.probe_command(str(tool), expect="1.0.1").status == doctor.UP
+
+
+def test_the_anneal_row_expects_the_companion_pin():
+    import sys
+    sys.path.insert(0, str(doctor.REPO_ROOT / "machine" / "install"))
+    import companions
+    row = next(r for r in companions.TABLE if r["id"] == "anneal")
+    part = next(p for p in doctor.PARTS if p.name == "anneal mcp")
+    assert part.expect == row["version"] == row["current"]["has"]
+
+
 # --- import probe: real code executing, not a directory listing -----------
 
 
@@ -560,7 +578,8 @@ def test_vault_row_flips_to_impaired_when_agents_md_is_missing(tmp_path):
 def test_anneal_mcp_row_flips_to_impaired_on_a_broken_binary(tmp_path):
     part = _real_part("anneal mcp")
     _skip_unless_present(part.target)
-    assert doctor.check(part)["status"] == doctor.UP
+    # up on the pinned version, impaired on any other: the box's own copy may lag the pin until install.sh runs
+    assert doctor.check(replace(part, expect=""))["status"] == doctor.UP
     broken = tmp_path / "anneal-memory"
     broken.write_text("#!/bin/sh\necho boom >&2\nexit 1\n")
     broken.chmod(0o700)

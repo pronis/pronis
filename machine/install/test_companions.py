@@ -352,3 +352,22 @@ def test_the_login_guidance_names_both_ways_in_and_a_refused_clone_is_recognised
     assert companions.auth_refused("fatal: could not read Username for 'https://github.com'")
     assert companions.auth_refused("remote: Repository not found.")
     assert not companions.auth_refused("fatal: unable to access: Could not resolve host: github.com")
+
+
+def _anneal(home, version):
+    bin_ = home / ".local/bin/anneal-memory"
+    bin_.parent.mkdir(parents=True, exist_ok=True)
+    bin_.write_text(f"#!/bin/sh\necho 'anneal-memory {version}'\n")
+    bin_.chmod(0o755)
+
+
+def test_anneal_is_pinned_to_4_0_5_and_older_copies_are_outdated(home):
+    row = next(r for r in companions.TABLE if r["id"] == "anneal")
+    assert row["version"] == "4.0.5" and "anneal_memory-4.0.5-" in row["release"][0]["url"]
+    assert row["release"][0]["sha256"] == "17903cb0fc33e2994c4024de465364152d62a8df7be7abe1ef03522e4708c33f"
+    assert companions.outdated(row) is False  # absent: nothing to update
+    for old in ("0.9.9", "1.0.1"):
+        _anneal(home, old)
+        assert companions.outdated(row) is True, old
+    _anneal(home, "4.0.5")
+    assert companions.outdated(row) is False

@@ -87,14 +87,11 @@ def _state() -> Path:
 
 
 def find_cli() -> str:
+    """The pinned `~/.local/bin/anneal-memory`; never levain's pipx copy, which is 0.9.9 and cannot open a 4.x store."""
     explicit = os.environ.get("ANNEAL_SYNC_CLI")
     if explicit:
         return explicit
-    for cand in (
-        shutil.which("anneal-memory"),
-        _home() / ".local/bin/anneal-memory",
-        _home() / ".local/share/pipx/venvs/levain/bin/anneal-memory",
-    ):
+    for cand in (_home() / ".local/bin/anneal-memory", shutil.which("anneal-memory")):
         if cand and Path(cand).is_file():
             return str(cand)
     raise FileNotFoundError("anneal-memory CLI not found")

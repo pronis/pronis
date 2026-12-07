@@ -2,7 +2,8 @@
 
 anneal-memory 1.0 made `init` create a store that only a session holding the consolidate
 baton may wrap; the gateway serves with no session id, so on a new box every nightly wrap
-would fall to capture-only and the episodes would pile up unwrapped (2026-11-08)."""
+would fall to capture-only and the episodes would pile up unwrapped (2026-11-08). Every box now runs the
+pinned 4.0.5 (`machine/install/companions.py`), where `init --no-baton` and `baton status` are unchanged."""
 
 from __future__ import annotations
 
