@@ -59,7 +59,7 @@ Ordering: `hai-context` and `hai-gateway` both `Wants=`/`After=` `hai-llama-prox
 
 ## Services with no unit, or only part of one — a documented gap, not an oversight
 
-- **Voice.** `hai-voice`'s only daemon is the wake word (`hai-wake.service`, D.145), which belongs to the voice addon (`hai-voice/hai-addon.toml`, D.152), so `hai.target` and `pronis status` do not list it. The "live turn" is a one-shot CLI (`python -m hai_voice in.wav out.wav`) and the transcription job is idle-triggered through `background/jobs.toml`.
+- **Voice.** `hai-voice`'s only daemon is the wake word (`hai-wake.service`, D.145), which belongs to the voice addon (`voice/addon.toml`, D.152), so `hai.target` and `pronis status` do not list it. The "live turn" is a one-shot CLI (`python -m hai_voice in.wav out.wav`) and the transcription job is idle-triggered through `background/jobs.toml`.
 - **MCP servers.** Both `jarvis mcp serve` and `hai-hands` speak JSON-RPC over stdio, one process per connecting client — the client spawns them, so there is no shared listener for a systemd unit to keep up.
 
 `haictl.py status` lists both anyway, flagged `--` with the reason, rather than dropping them from the picture — the gap itself is the thing R12 says must stay visible.

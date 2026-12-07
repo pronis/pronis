@@ -69,6 +69,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
+from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
 
@@ -1296,7 +1297,7 @@ def _sync(repo: Path, dry_run: bool) -> str:
 
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if branch == "HEAD":
-        if (repo / "hai-addon.toml").is_file():
+        if manifest_file(repo):
             # An addon cloned from the catalogue sits on its pin; `addons.py sync` moves it, not a pull.
             return f"{name}: at its addons catalogue pin"
         return f"{name}: detached HEAD, skipped"

@@ -56,7 +56,7 @@ def world(tmp_path):
                 head = {"id": f'"{aid}"', "core_api": "1", "name": f'"{aid.title()}"', "slots": '["surface"]',
                         "tier": '"supported"'}
                 head.update(fields)
-                (d / "hai-addon.toml").write_text("".join(f"{k} = {v}\n" for k, v in head.items()) + extra)
+                (d / "addon.toml").write_text("".join(f"{k} = {v}\n" for k, v in head.items()) + extra)
             return d
 
         @staticmethod
@@ -162,7 +162,7 @@ def test_invalid_manifest_names_the_key(world, fields, extra, key):
     (d / "big.png").write_bytes(b"x" * (addons.IMAGE_MAX + 1))
     with pytest.raises(addons.ManifestError) as e:
         addons.load_manifest("bad", d)
-    assert key in str(e.value) and "hai-addon.toml" in str(e.value)
+    assert key in str(e.value) and "addon.toml" in str(e.value)
 
 
 SURF = '[surface]\nhandlers = ["hai_x.handlers", "hai_x.more"]\n'
@@ -208,7 +208,7 @@ def test_invalid_surface_names_the_key(world, extra, key):
     d = surface_addon(world, extra)
     with pytest.raises(addons.ManifestError) as e:
         addons.load_manifest("srf", d)
-    assert key in str(e.value) and "hai-addon.toml" in str(e.value)
+    assert key in str(e.value) and "addon.toml" in str(e.value)
 
 
 def test_core_api_message_names_both_numbers(world):
@@ -245,10 +245,22 @@ def test_round_trip_through_file(world):
     assert not list(world.state_path.parent.glob("*.tmp"))
 
 
+def test_the_manifest_is_read_under_its_new_name_first_and_its_old_name_second(world):
+    d = world.add("both", name='"New"')
+    assert addons.load_manifest("both", d)["name"] == "New"
+    (d / "hai-addon.toml").write_text((d / "addon.toml").read_text().replace('"New"', '"Old"'))
+    assert addons.load_manifest("both", d)["name"] == "New"
+    (d / "addon.toml").unlink()
+    assert addons.load_manifest("both", d)["name"] == "Old"
+    assert addons.manifest_file(d) == d / "hai-addon.toml"
+    (d / "hai-addon.toml").unlink()
+    assert addons.manifest_file(d) is None and addons.load_manifest("both", d) is None
+
+
 def test_enable_refuses_missing_manifest_and_invalid(world):
     world.add("gone", manifest=False)
     world.add("bad", slots='["nope"]')
-    with pytest.raises(addons.Refused, match="no hai-addon.toml"):
+    with pytest.raises(addons.Refused, match="no addon.toml"):
         addons.enable("gone", *world.args(), [])
     with pytest.raises(addons.ManifestError, match="slots"):
         addons.enable("bad", *world.args(), [])
@@ -481,7 +493,7 @@ def test_guard2_every_catalogue_entry_validates():
     for aid, row in cat.items():
         if (root / row["dir"]).is_dir():
             m = addons.load_manifest(aid, addons.addon_dir(row, root))
-            assert m is not None, f"{aid}: checkout has no hai-addon.toml"
+            assert m is not None, f"{aid}: checkout has no manifest"
             checked += 1
     if not checked:
         pytest.skip(f"catalogue has {len(cat)} entries and none is checked out under {root}: nothing to validate yet")
@@ -495,6 +507,7 @@ def remote(tmp_path):
     git = lambda *a: subprocess.run(["git", "-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t", *a],
                                     check=True, capture_output=True, text=True).stdout.strip()
     git("init", "-q", "-b", "main")
+    # The old manifest name: an addon not yet renamed still clones, enables and syncs.
     (src / "hai-addon.toml").write_text('id = "far"\ncore_api = 1\nname = "Far"\ndescription = "Lives elsewhere."\n'
                                         'slots = ["surface"]\ntier = "supported"\n')
     git("add", "."), git("commit", "-q", "-m", "one")
@@ -623,7 +636,7 @@ def test_an_addon_in_a_subfolder_contributes_from_there_and_its_inputs_name_the_
     d = world.add("sub", extra='[surface]\nhandlers = ["hai_sub.handlers"]\n[[panels]]\nid = "p"\ncategory = "c"\njs = "p.js"\n')
     inner = world.repos / "hai-sub/addons/sub"
     inner.mkdir(parents=True)
-    (d / "hai-addon.toml").rename(inner / "hai-addon.toml")
+    (d / "addon.toml").rename(inner / "addon.toml")
     (inner / "p.js").write_text("")
     world.catalogue["sub"]["path"] = "addons/sub"
     world.on("sub")
@@ -1313,12 +1326,12 @@ def test_rows_say_a_downloaded_addons_size_dates_and_version(world):
                                           check=True, capture_output=True, env={**os.environ, "GIT_COMMITTER_DATE": when,
                                                                                "GIT_AUTHOR_DATE": when})
     git("2026-10-02T10:00:00", "init", "-q")
-    git("2026-10-02T10:00:00", "add", "hai-addon.toml")
+    git("2026-10-02T10:00:00", "add", "addon.toml")
     git("2026-10-02T10:00:00", "commit", "-qm", "first")
     git("2026-11-28T10:00:00", "add", "blob.bin")
     git("2026-11-28T10:00:00", "commit", "-qm", "second")
     short = subprocess.run(["git", "-C", str(d), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-    size = 5000 + (d / "hai-addon.toml").stat().st_size  # .git is not counted
+    size = 5000 + (d / "addon.toml").stat().st_size  # .git is not counted
     by_id = {r["id"]: r for r in addons.rows(*world.args())}
     assert by_id["dated"]["about"] == {"size": size, "created": "2026-10-02", "updated": "2026-11-28", "version": short}
     assert by_id["bare"]["about"] is None  # not downloaded: nothing to say yet

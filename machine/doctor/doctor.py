@@ -472,7 +472,7 @@ def resolve(parts: tuple[Part, ...] = PARTS, table: dict[str, tuple[str, str]] |
 
 
 def addon_parts(root: Path = REPO_ROOT) -> list[Part]:
-    """The rows the enabled addons add (`[[doctor]]` in hai-addon.toml). A row with a `when_file` is expected
+    """The rows the enabled addons add (`[[doctor]]` in addon.toml). A row with a `when_file` is expected
     only while that file under ~/.config/hai reads one of its words: the owner's choice decides whether the
     thing runs, so a box that chose otherwise has no row, never a red one. A seam that cannot be read adds
     none; the addons step of the setup card says why."""

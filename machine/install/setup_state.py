@@ -231,7 +231,7 @@ def _engine_config() -> dict:
 
 
 def _addon_steps(root: Path) -> list[dict]:
-    """The setup-card steps the enabled addons contribute (`[setup] steps` in hai-addon.toml): each is a
+    """The setup-card steps the enabled addons contribute (`[setup] steps` in addon.toml): each is a
     Python file with `steps(root) -> list[dict]`, rows shaped like `_step`'s. A box with no addon that
     has one asks nothing. A catalogue or state file that cannot be read adds none here, `_new_addons`
     says why; a provider that raises leaves its own short, non-blocking row naming the error."""

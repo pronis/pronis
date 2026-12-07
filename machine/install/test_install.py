@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from machine.addons.addons import manifest_file
 from machine.name import NAME
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -156,13 +157,14 @@ def add_addon_checkout(box: dict, name: str) -> None:
     import tomllib
     repo = box["repos"] / name
     repo.mkdir(parents=True)
-    manifest = tomllib.loads((ROOT / name / "hai-addon.toml").read_text(encoding="utf-8"))
+    file = manifest_file(ROOT / name)
+    manifest = tomllib.loads(file.read_text(encoding="utf-8"))
     for rel in manifest.get("engine", {}).get("pythonpath", []):
         (repo / rel).mkdir(parents=True)
     hook = manifest["install"]["script"]
     (repo / hook).parent.mkdir(parents=True, exist_ok=True)
     pages = [page["file"] for page in manifest.get("pages", [])]
-    for rel in ("hai-addon.toml", hook, manifest.get("image"), manifest.get("docs"), *pages):
+    for rel in (file.name, hook, manifest.get("image"), manifest.get("docs"), *pages):
         if rel is None:
             continue
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1160,7 +1162,7 @@ def test_units_installed_through_the_root_link_point_the_link_at_the_checkout(bo
 def test_a_failing_addon_hook_is_named_at_the_end_and_runs_again_next_time(box: dict) -> None:
     make_checkouts(box)
     hook = box["repos"] / "hai-research" / tomllib.loads(
-        (ROOT / "hai-research" / "hai-addon.toml").read_text(encoding="utf-8"))["install"]["script"]
+        manifest_file(ROOT / "hai-research").read_text(encoding="utf-8"))["install"]["script"]
     marker = box["home"] / "hook-ok"
     anneal = box["home"] / ".local/bin/anneal-memory"
     anneal.parent.mkdir(parents=True)

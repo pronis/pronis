@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The addons (marketplace seam): catalogue, manifests, the owner's enabled set, contributions.
 
-An addon is a repo carrying `hai-addon.toml`; `catalogue.toml` lists the supported ones.
+An addon is a repo carrying `addon.toml` (`hai-addon.toml` before the rename); `catalogue.toml` lists the supported ones.
 The enabled ids live in `~/.config/hai/addons` (space separated). No file means a fresh
 box: the catalogue's `default = true` ids are on. A file, even an empty one, is exactly
 what it says. See README.md for the manifest schema.
@@ -227,10 +227,20 @@ def _strs(value, where: str, key: str, pattern: re.Pattern | None = None) -> lis
     return value
 
 
+#: The manifest's file names, the new one first. The old name is read until every box has synced past
+#: the addons' renames (step R7 of docs/plans/2026-12-04-pronis-rename.md).
+MANIFEST_NAMES = ("addon.toml", "hai-addon.toml")
+
+
+def manifest_file(addon_dir: Path) -> Path | None:
+    """The manifest file in `addon_dir`, or None when the checkout has none."""
+    return next((f for name in MANIFEST_NAMES if (f := addon_dir / name).is_file()), None)
+
+
 def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
     """The validated manifest with every path made absolute, or None when the checkout has none."""
-    file = addon_dir / "hai-addon.toml"
-    if not file.is_file():
+    file = manifest_file(addon_dir)
+    if file is None:
         return None
     where = str(file)
     try:
@@ -591,7 +601,7 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
         raise Refused(f"unknown addon '{aid}'")
     new = _manifest(catalogue, root, aid)
     if new is None:
-        raise Refused(f"{aid}: no hai-addon.toml in {addon_dir(catalogue[aid], root)}")
+        raise Refused(f"{aid}: no addon.toml in {addon_dir(catalogue[aid], root)}")
     missing = [r for r in new["requires"]["addons"] if r not in on]
     if missing:
         raise Refused(f"{aid} requires addon(s) not enabled: {', '.join(missing)}")

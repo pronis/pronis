@@ -21,7 +21,7 @@
 #   adopts_all = true                                 # every box that has not seen the row keeps the addon
 #   path = "addons/<name>"                            # the manifest sits in this subfolder of a core repo (commit must then be "")
 #
-# The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
+# The addon's own addon.toml (at the root of its checkout) must carry the same id.
 [addons]
 
 [addons.money]

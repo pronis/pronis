@@ -50,7 +50,7 @@ A feature that touches privacy, acts on its own, or that not everyone would want
 
 ## Addons and the blueprint
 
-Core is what every box runs: the engine, the context proxy, the cockpit shell, the background runner and memory. Everything else is an addon: a feature a box can do without, usually its own repository with a `hai-addon.toml` manifest, switched on and off in the Marketplace. An addon never edits a core file and core never names an addon; the manifest declares what the addon brings (panels, jobs, engine tools, services, setup steps) and which blueprint slots it fills, and four tests fail if that separation slips. Changing core directly was turned down because such changes break on every core update and give no guarantee that they fit the blueprint (D.152).
+Core is what every box runs: the engine, the context proxy, the cockpit shell, the background runner and memory. Everything else is an addon: a feature a box can do without, usually its own repository with a `addon.toml` manifest, switched on and off in the Marketplace. An addon never edits a core file and core never names an addon; the manifest declares what the addon brings (panels, jobs, engine tools, services, setup steps) and which blueprint slots it fills, and four tests fail if that separation slips. Changing core directly was turned down because such changes break on every core update and give no guarantee that they fit the blueprint (D.152).
 
 So a new feature most likely starts as an addon. [Writing an addon](docs/addons.md) has a complete manifest you can copy (a weather panel with its job and health check) and the commands to try it on a throwaway home before it has a catalogue row. Events and news, money, voice and Messages all started inside core and moved out this way.
 
