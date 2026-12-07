@@ -43,7 +43,7 @@ The second list, "On their own timers", holds jobs systemd runs on a schedule of
 
 Git sync has a switch and an **every** picker of its own. Keep it on unless you have a reason: it is how this machine receives every fix to Pronis.
 
-- The switch turns this machine's sync off or back on. While it is off, the row reads "off", the machine neither pulls fixes nor pushes its memoryfield pages, and Run now still runs one pass by hand.
+- The switch turns this machine's sync off or back on. While it is off, the row reads "off", the machine neither fetches updates nor pushes its memoryfield pages, and Run now still runs one pass by hand.
 - The picker sets how often the timer fires, from every 5 minutes to once a day (15 minutes when untouched).
 
 Both are this machine's settings and take effect at once. The installer leaves a sync switched off alone.

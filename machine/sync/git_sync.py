@@ -1372,8 +1372,34 @@ def track(repo: Path, remote: str, branch: str) -> None:
         git(repo, "branch", "--set-upstream-to", f"{remote}/{branch}", branch, check=False)
 
 
+#: This box's own sync settings (`auto_update = true` takes code updates on every pass).
+SETTINGS = Path("~/.config/hai/sync.toml")
+
+
+def auto_update() -> bool:
+    """Whether this box takes code updates without being asked; read on every call, false when unset
+    or unreadable: an update waits for Run setup unless the person ticked "Update automatically"."""
+    try:
+        return tomllib.loads(SETTINGS.expanduser().read_text()).get("auto_update") is True
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+
+def set_auto_update(on: bool) -> None:
+    """The setup card's "Update automatically" tick: this box's one sync setting, written whole
+    and renamed into place, so a pass reading it never sees half a file."""
+    path = SETTINGS.expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(f"auto_update = {'true' if on else 'false'}\n")
+    tmp.replace(path)
+
+
 def sync(repo: Path, dry_run: bool = False) -> str:
-    """Bring one repository level with its remote. Returns a one-line report."""
+    """Bring one repository level with its remote. Returns a one-line report.
+
+    A code checkout is fast-forwarded only when `auto_update()`; otherwise its incoming commits
+    wait for install.sh, which the setup card's Run setup starts (D.188)."""
     return _sync(repo, dry_run)
 
 
@@ -1408,6 +1434,8 @@ def _sync(repo: Path, dry_run: bool) -> str:
         return held_back(repo, rname, branch, behind, ahead, dry_run)
 
     merged, tip = "", branch
+    if behind != "0" and ahead == "0" and name not in PUSHED and not auto_update():
+        return f"{name}: {behind} update(s) waiting for Run setup"
     if behind != "0":
         reason = busy(repo)
         if reason:

@@ -43,6 +43,22 @@ DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
 # still on disk as a rollback (DECISIONS.md B.15).
 REPOS="${HAI_REPOS:-$ROOT}"
 NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for every rename
+# Run setup is how a box takes code updates (D.188), and this file is one of them: the root is pulled first
+# and the run starts again on the new copy, since sh reads a script while it runs it. Step 2 pulls the rest.
+if [ -z "${HAI_INSTALL_UPDATED:-}" ] && [ "$REPOS" = "$ROOT" ] && [ -d "$ROOT/.git" ]; then
+  case " $* " in
+    *" --dry-run "*) echo "   would pull $ROOT first and start setup again if it changed" ;;
+    *)
+      before="$(git -C "$ROOT" rev-parse HEAD)"
+      # Under git_sync's lock (machine/sync/git_sync.py LOCK): two fetches into one repo fail.
+      flock -w 300 "$ROOT/.git/hai-git-sync.lock" git -C "$ROOT" pull --ff-only --quiet \
+        || echo "   $ROOT was not updated (offline, or commits of its own); setup goes on with this copy"
+      if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$before" ]; then
+        echo "   $NAME updated to $(git -C "$ROOT" log -1 --format='%h %s'); setup starts again on it"
+        HAI_INSTALL_UPDATED=1 exec sh "$0" "$@"
+      fi ;;
+  esac
+fi
 # The server the checkout itself came from, so a box built from one server takes the rest from it too.
 GIT_BASE="${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}"
 GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
