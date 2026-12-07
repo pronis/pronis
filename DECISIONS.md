@@ -2971,3 +2971,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** `pronis_<part>` packages (the plan's first version, built 2026-12-04): ties the code to the brand. Plain imports with `pronis-<part>` distribution names (Claude's first proposal): no sidecar depends on another by distribution name (they import each other through the path, and only `openjarvis` is a declared dependency, by path) and none is published, so a unique distribution name protects nothing; publishing to PyPI would need new names anyway, since `surface`, `context`, `voice`, `research`, `hands`, `senses` and `texting` are taken there. Plain command names: commands share one `PATH` with every other program, where `voice` or `context` would collide.
 
 **Verified.** No lock file in the composition lists a third-party distribution with one of these names, and no installed package in the engine, surface, context or texting environments uses one as a top-level module (checked 2026-12-05). The alias test and gate of seven R2 pull requests (see the pull requests); prospects' pull request is rebuilt on the plain name after its `prospects.py` moved to `prospect_shared.py`.
+
+## D.187 — GitHub runs the gate on every pull request, in a composition of the public repositories
+
+**Date:** 2026-12-06 · **Files:** `.github/workflows/gate.yml`, `.github/ci/compose.sh`, `.github/ci/skipped-tests.txt`
+
+**Decision.** The workflow runs `./.conductor-check` itself, so a box and GitHub check the same thing. `compose.sh` puts the public sidecars at their `main` beside the checkout, builds the engine's environment and installs omp and anneal-memory at the pins a box gets. Tests that need a private repository are listed by name in `skipped-tests.txt`. The workflow has a read-only token and no secrets.
+
+**Why.** Until now a pull request was tested only on its author's box, where the other repositories may be behind.
+
+**Rejected.** A token that reads the private repositories: pull request code would run beside it. A marketplace action for uv: a checksummed download does the same without widening the organisation's allowed actions. `install.sh` as the setup: it sets up a whole box, services included.
+
+**Verified.** The same setup in an empty home on a box, then the workflow's own run on its pull request.
