@@ -1039,7 +1039,8 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
 
 
 def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> list[str]:
-    return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
+    return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + scripts_stale(root, dry_run)
+            + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
 
@@ -1086,6 +1087,41 @@ def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     if not _browser_install(engine):
         return ["engine: the browser tools' Chromium did not download, retried next tick"]
     return ["engine: the browser tools' Playwright and Chromium installed"]
+
+
+def scripts_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Put back the console scripts a unit's checkout declares and its venv lacks; one line each.
+
+    An exact `uv sync` of a renamed package (install.sh before 59300991) deleted the old-name
+    scripts the units exec, so they crash-looped; the inexact sync a pull runs never writes them
+    back, and the cockpit that would say "run setup" is one of those units. A unit that gave up
+    meanwhile is started again; one still retrying picks the script up on its own.
+    """
+    reports = []
+    for name in dict.fromkeys(n for pairs in RUNS.values() for n, _ in pairs if n != "."):
+        environment, groups = ENVIRONMENTS.get(name, (None, EXTRAS.get(name, ())))
+        bin_dir = root / name / (environment or ".venv") / "bin"
+        try:
+            project = tomllib.loads((root / name / "pyproject.toml").read_text())["project"]
+        except (OSError, KeyError):
+            continue
+        if not bin_dir.is_dir():  # never installed here: install.sh's step, not a heal
+            continue
+        missing = sorted(s for s in project.get("scripts", {}) if not (bin_dir / s).exists())
+        if not missing:
+            continue
+        if dry_run:
+            reports.append(f"{name}: would put back {', '.join(missing)}")
+            continue
+        if not _uv_sync(root / name, groups, environment, reinstall=project["name"]):
+            reports.append(f"{name}: {', '.join(missing)} missing, reinstall failed, retried next tick")
+            continue
+        for unit, pairs in RUNS.items():
+            if any(n == name for n, _ in pairs) and systemctl("is-failed", "--quiet", f"{unit}.service").returncode == 0:
+                systemctl("reset-failed", f"{unit}.service")
+                systemctl("start", f"{unit}.service")
+        reports.append(f"{name}: put back {', '.join(missing)}")
+    return reports
 
 
 def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
@@ -1171,11 +1207,13 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     return reports
 
 
-def _uv_sync(repo: Path, extras: tuple[str, ...], environment: str | None = None) -> bool:
+def _uv_sync(repo: Path, extras: tuple[str, ...], environment: str | None = None,
+             reinstall: str | None = None) -> bool:
     uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
     env = {**os.environ, "UV_PROJECT_ENVIRONMENT": environment} if environment else None
+    again = ("--reinstall-package", reinstall) if reinstall else ()
     try:
-        done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras],
+        done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras, *again],
                               cwd=repo, capture_output=True, timeout=600, env=env)
     except (OSError, subprocess.TimeoutExpired):
         return False

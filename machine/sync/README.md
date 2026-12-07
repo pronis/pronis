@@ -55,6 +55,7 @@ Eleven things can hold a restart back. The ones about work in flight are listed 
 
 - A unit that is not running stays stopped. It uses `try-restart`, never `start`.
 - A changed `uv.lock` first runs `uv sync --locked --inexact` in that checkout. If the sync fails, the unit stays on its old code, which is still consistent, and a notice goes out.
+- A console script a checkout's `pyproject.toml` declares but its venv lacks is put back first, running or not (`scripts_stale`: `uv sync --locked --inexact --reinstall-package`), and a unit of that checkout that gave up (`is-failed`) is started again. An exact sync of a renamed package deleted the old-name scripts the units exec (2026-12-06), and with the surface down the cockpit could not even say "run setup".
 - The engine's compiled Rust extension is rebuilt (`maturin develop --uv --release`) whenever `EvolveJarvis/.venv/.hai-rust-build` does not name the checked-out `rust/` tree, so a box catches up even when the Rust change arrived before this check existed. A failed build blocks the restart the same way.
 - When a coding run (`omp` or `claude`) is live inside the unit's cgroup, the restart waits for a later tick, because restarting would kill that run.
 - hai-context also waits while a guest is chatting: a chat queued or running on `/v1/guests/queue` (the surface token), or a `guest_usage` row under 5 minutes old in the transcripts database (opened read-only). A stop would otherwise cancel a guest's answer in flight. When the queue cannot be read (hai-context down), only the usage row counts.
