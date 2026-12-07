@@ -132,7 +132,7 @@ The installer's closing lines suggest `pronis up` instead: it runs this same com
 
 One more thing is already running: a timer that keeps the checkouts level with GitHub. Step 3 enabled it, and it is the only unit the installer starts by itself. `hai.target` deliberately does not pull it up, because the checkouts should stay level whether or not the composition itself is running.
 
-Once a day the timer fetches each repository, fast-forwards the ones that have nothing of yours in the way, and pushes the commits you made here. On a public repository `main` takes only pull requests, so a push there from a box whose account may not push to `main` is refused and the commit stays on this box: push it on a branch and open a pull request instead. It never commits, never merges anything that is not a fast-forward, and skips whatever it cannot do safely. To read what it did:
+Once a day the timer fetches each repository and fast-forwards the ones that have nothing of yours in the way. It never pushes code: a commit you made here stays on this box, and the sync says so until you push it on a branch and open a pull request. Once that pull request is merged, the next pass moves the checkout onto `main` again. The memoryfield is the exception: the pages your agents write there are pushed, so every box gets them. Its rules, hooks and skills are not: every box runs them, so a change to them goes through a pull request like code. It never commits, never merges code, and skips whatever it cannot do safely. To read what it did:
 
 ```sh
 journalctl --user -u hai-git-sync.service -n 20
