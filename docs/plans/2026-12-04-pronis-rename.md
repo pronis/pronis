@@ -63,6 +63,14 @@ Each chunk is one Sonnet subagent per repository with a brief that carries its f
 
 ## Names still to decide
 
+Decided by the owner on 2026-12-07, who wants the whole rename finished. Where a name can simply lose its `hai` prefix, it does, so that a later rename touches fewer names.
+
+- **Every box has the new folders.** Every known box ran setup after 2026-12-02 (the friends' boxes included), so R4's checkout-name tables, `taskset.py` and `mounts.py` can switch now.
+- **The tmux socket and sessions:** the sessions become `claude-N`, and the socket becomes a plain name such as `-L cockpit`. They are switched by a setup run the person starts. The setup card warns first that the run closes the open cockpit terminals once, and that the tabs resume afterwards (rule 2).
+- **The addon manifest** `hai-addon.toml` becomes `addon.toml`. Both names are read until R7.
+- **The runtime names lose the prefix:** the engine memory backend key `"hai"`, the omp profile `~/.omp/profiles/hai`, the model alias `hai/hai-local`, the Docker containers (`searxng`, `money-actual-1`, `ntfy`), the journal tag `hai-install`, `hai_window.py`, and the two toggle scripts with their `.desktop` files and KDE shortcuts. Each is read under both names until R7 and switched by the setup step.
+- **Kept:** the tailnet node `hai`, because the Matrix server's name and the guests' door address come from it, and the anneal project name, because renaming it would split anneal's history.
+
 - `engine`, `context`, `surface`, `research`, `voice`, `senses`, `hands` are generic as directory names and, in `~/Documents/GitHub`, collide with any other project of the same name. Decided 2026-12-05 (D.184): the import packages and distributions are plain too; only the commands carry `pronis-`.
 - `hai_window.py`, the `hai-window-toggle` and `hai-voice-toggle` scripts, their `.desktop` files and the KDE shortcuts that call them.
 - The manifest file `hai-addon.toml` at the root of each addon repo (read by `addons.py`), the `[addons.*] repo/dir` rows of the catalogue, and the plugin marketplace `hai-kit`.
