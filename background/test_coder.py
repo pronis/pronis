@@ -1413,7 +1413,7 @@ def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_
     assert "names no build step" in retry, "the retry lost a defect the judge named"
 
 
-def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path) -> None:
+def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, monkeypatch) -> None:
     # Lane run 17 (2026-12-05): the third attempt, continuing two attempts' work, was stopped at
     # five failed reads and undone to the task's empty start, so the fourth wrote it all again.
     root = repo(tmp_path)
@@ -1438,6 +1438,15 @@ def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path) ->
         return ("VERDICT: fail\nWHY: the timer wraps." if "wrapping" in (cwd / "app.txt").read_text()
                 else "VERDICT: pass\nWHY: ok.")
 
+    run_tier = coder.run_tier
+
+    def crashed_second(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        # An agent that did not finish and was not stopped by a limit: its work is undone (a failed check
+        # alone keeps it, since lane run 20).
+        return dataclasses.replace(step, ok=False) if len(seen) == 2 and not kw.get("read_only") else step
+
+    monkeypatch.setattr(coder, "run_tier", crashed_second)
     runner = fake_claude(plan, act=act, judge=judge)
     check = [sys.executable, "-c", "import os, sys; sys.exit(os.path.exists('junk.txt'))"]
     result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
@@ -1494,7 +1503,10 @@ def test_a_retry_after_a_monitor_stop_keeps_its_work_and_the_judges_open_defects
     assert "names no build step" in retry, "the retry lost the judge's open defects"
 
 
-def test_a_judged_attempt_whose_check_failed_is_still_undone(tmp_path: Path) -> None:
+def test_an_attempt_whose_check_failed_keeps_its_work_on_a_same_tier_retry(tmp_path: Path) -> None:
+    # Lane run 20 (2026-12-07): a greenfield run had no check, and a check the planner names will fail on
+    # early attempts; undoing hours of a local model's work for a failing build throws away what the
+    # retry needs to fix.
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
     seen: list[bool] = []
@@ -1508,7 +1520,114 @@ def test_a_judged_attempt_whose_check_failed_is_still_undone(tmp_path: Path) -> 
     check = [sys.executable, "-c", "import pathlib, sys; sys.exit(len(sys.argv) and 1)"]
     coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
                       runner=runner, check=check)
-    assert seen[:2] == [False, False], "a retry started from work whose check failed"
+    assert seen[:2] == [False, True], "a retry did not start from the work whose check failed"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+             and "the clean-up" not in p][1]
+    assert "check failed" in retry and "still in the repository" in retry and "undone" not in retry
+
+
+def test_work_kept_after_a_failed_check_is_put_back_when_the_next_retry_is_undone(tmp_path: Path, monkeypatch) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        app = cwd / "app.txt"
+        seen.append(app.read_text() if app.exists() else "")
+        app.write_text(f"work {len(seen)}\n")
+        return "worked on app.txt"
+
+    run_tier = coder.run_tier
+
+    def crashed_second(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        return dataclasses.replace(step, ok=False) if len(seen) == 2 and not kw.get("read_only") else step
+
+    monkeypatch.setattr(coder, "run_tier", crashed_second)
+    check = [sys.executable, "-c", "import pathlib, sys; sys.exit(pathlib.Path('app.txt').read_text() != 'work 3\\n')"]
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
+                               runner=fake_claude(plan, act=act), check=check)
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert seen[:3] == ["", "work 1\n", "work 1\n"], "the undone retry did not put the failed-check work back"
+
+
+def test_a_failed_check_retried_on_another_tier_still_resets(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        seen.append((cwd / "app.txt").exists())
+        (cwd / "app.txt").write_text(model)
+        return "wrote app.txt"
+
+    check = [sys.executable, "-c", "import sys; sys.exit(1)"]
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                      runner=fake_claude(plan, act=act), check=check)
+    assert seen[:2] == [False, False], "a retry on another rung started from work whose check failed"
+
+
+def test_a_planner_names_the_check_of_a_run_that_has_none(tmp_path: Path) -> None:
+    # Lane run 20 (2026-12-07): a greenfield run had no --check, so nothing ran the build and the judge
+    # named requirements a round late. The planner's own command is the run's check from the first task.
+    root = repo(tmp_path)
+    plan = {"check": "test -f ok.txt",
+            "tasks": [{"title": "build", "tier": "haiku", "instruction": "write ok.txt"}]}
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append((cwd / "junk.txt").exists())
+        (cwd / ("ok.txt" if len(seen) > 1 else "junk.txt")).write_text(model)
+        return "worked"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner)
+    assert result.ok, result.as_dict()
+    assert seen == [False, True], "the failing attempt's work was not kept for the retry"
+    assert result.check == "test -f ok.txt" and result.as_dict()["check"] == "test -f ok.txt"
+    by_role: dict[str, list[str]] = {}
+    for (role, _), prompt in zip(runner.calls, runner.prompts):
+        by_role.setdefault(role, []).append(prompt)
+    planner = by_role["plan"][0]
+    assert '"check"' in planner and str(coder.CHECK_TIMEOUT_S) in planner and "must make it pass" in planner
+    assert len(by_role["task"]) == 2 and len(by_role["judge"]) == 1, "the failing attempt reached the judge"
+    assert all("`sh -c 'test -f ok.txt'`" in p or "`sh -c test -f ok.txt`" in p
+               for p in by_role["task"] + by_role["judge"])
+    assert "failed after it" in by_role["task"][1] and "test -f ok.txt" in by_role["task"][1]
+
+
+def test_the_owners_check_is_never_replaced_by_the_planners(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"check": "test -f never.txt",
+            "tasks": [{"title": "build", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
+                               check=[sys.executable, "-c", "pass"])
+    assert result.ok, result.as_dict()
+    assert result.check == ""
+    assert not any("never.txt" in p for p in runner.prompts)
+    assert "Name the run's check" not in runner.prompts[0]
+
+
+def test_a_plans_check_that_is_not_a_command_string_is_ignored(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"check": ["test", "-f", "x"], "tasks": [{"title": "t", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                               runner=fake_claude(plan, act=act))
+    assert result.ok and result.check == ""
 
 
 def test_the_lane_tier_with_any_locals_limits_has_its_reply_cap() -> None:

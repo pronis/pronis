@@ -2451,6 +2451,17 @@ def engineering(section: str) -> str:
     body = ENGINEERING.read_text(encoding="utf-8").split(f"\n## {section}\n", 1)[1]
     return f"## {section}\n" + body.split("\n## ", 1)[0].strip()
 
+#: Said to the planner of a run whose owner gave no `--check`; `{timeout}` is `CHECK_TIMEOUT_S`.
+PLANNER_CHECK_RULE = """- Name the run's check. This run has none, so if the repository will have a build or tests, put
+  a top-level `"check"` string in your plan: one shell command, run with `sh -c` inside the
+  repository after every task, from the first task on, that passes only when what the tasks
+  built works (the repository's own build and test command). It runs confined: the repository
+  is at /repo, there is no network, HOME is an empty tmpfs, PATH holds only the system's
+  programs (so the command itself sets up any environment the tasks install in the
+  repository), and it is stopped after {timeout} seconds. The first task must make it pass, so write it into that task's instruction. Leave
+  `"check"` out when nothing can be built or tested.
+"""
+
 PLANNER_PROMPT = """You are the planner of an automated coding run in this repository. You do
 not write code. Read what you need of the repository, then split the goal below into
 tasks that separate agents will do one after another. Each agent starts with an empty
@@ -2464,7 +2475,7 @@ For every task, pick the cheapest tier that will do it reliably. The tiers:
 Rules for the plan:
 - 1 to {max_tasks} tasks, in the order they must run. {size_rule}
 {check_rule}
-- An instruction is self-contained: name the files and functions to change, the exact
+{check_plan}- An instruction is self-contained: name the files and functions to change, the exact
   behaviour and output formats (quote the goal's formats, never paraphrase them), and
   the tests to add.
 - Every task changes files. Never plan a task that only runs or checks tests: each
@@ -2950,6 +2961,8 @@ class OrchestraResult:
     kinds: list[str] = field(default_factory=list)
     #: The look step's record (`look_first`); empty when the repository already held code.
     look: dict = field(default_factory=dict)
+    #: The shell command the planner named as the run's check, when the owner gave none.
+    check: str = ""
 
     @property
     def ok(self) -> bool:
@@ -3187,6 +3200,14 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
     return plan
 
 
+def parse_plan_check(text: str) -> str:
+    """The shell command a plan names as its check: its top-level `check`, empty when it
+    names none or anything but a non-empty string."""
+    found = _last_object_with(text, "tasks")
+    raw = found.get("check") if found else None
+    return raw.strip() if isinstance(raw, str) else ""
+
+
 def _plan_deps(raw_tasks: list) -> list[list[int]]:
     """Each task's `after`, as numbers. A task with no `after` key waits for the one before
     it (today's order); `"after": []` waits for none. Any invalid `after` (not a list of
@@ -3369,6 +3390,7 @@ def orchestrate(
         dataclasses.replace(catalogue.monitor, step_budget=catalogue.monitor.planner_step_budget)
         if planner.runner == "omp" else None
     )
+    plan_text = plan
     if plan is not None:
         try:
             # Any catalogue skill: the memory search behind `offered` runs again here and can
@@ -3400,6 +3422,7 @@ def orchestrate(
             context=planner_context(planner_limits, max_time_s, web) + (f"\n\n{looked_for}" if looked_for else ""),
             tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), **plan_size_lines(catalogue, max_time_s),
             skills=skills_block, goal=goal,
+            check_plan="" if check else PLANNER_CHECK_RULE.format(timeout=CHECK_TIMEOUT_S),
             rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
         )
         if rejected:
@@ -3422,6 +3445,7 @@ def orchestrate(
             continue
         try:
             result.tasks = parse_plan(step.text, catalogue, offered)
+            plan_text = step.text
             break
         except CoderError as err:
             rejected = str(err)
@@ -3434,12 +3458,16 @@ def orchestrate(
             return result
         try:
             result.tasks = parse_plan(written.text, catalogue, offered)
+            plan_text = written.text
             break
         except CoderError as err:
             rejected = str(err)
     if not result.tasks:
         result.reason = f"no usable plan: {rejected}"
         return result
+    if not check and plan_text and (command := parse_plan_check(plan_text)):
+        # The owner's `--check` is never replaced; with none, the planner's command is the run's.
+        result.check, check = command, ["sh", "-c", command]
     for task in result.tasks:
         # The owner's pin is the owner's pick: nothing corrects it.
         if catalogue.pinned:
@@ -3762,6 +3790,14 @@ def _run_task(
                      " its work is still in the repository. Read it, fix what the judge names and keep"
                      f" what is right. The judge said: {why}\n")
             carried, judged = task.attempts[-1].kept or carried, why
+            continue
+        if n < len(climb) and climb[n] == tier_name and step.ok and not step.trigger and not checked.ok:
+            # Lane run 20 (2026-12-07): a check the planner names fails on early attempts, and undoing a
+            # local model's hours of work for a failing build throws away what the retry has to fix.
+            retry = ("\nAn earlier attempt at this task finished but the repository check failed after it;"
+                     " its work is still in the repository. Read it and fix what the check shows, keeping"
+                     f" what is right. The check said: {why}{still}\n")
+            carried = task.attempts[-1].kept or carried
             continue
         _undo(cwd, head)
         retry = f"\nAn earlier attempt at this task was rejected and undone, because: {why}\n"
