@@ -3663,11 +3663,18 @@ def _run_task(
         else:
             stage(cwd)
             diff = git(cwd, "diff", "--cached", head)
+            cut = ""
+            if len(diff) > DIFF_MAX_CHARS:
+                # Lane run 20's judges never named the debris past the cut, as they were not told it was there.
+                left = [name for name in git(cwd, "diff", "--cached", "--name-only", head).splitlines()
+                        if diff.find(f"diff --git a/{name} ") >= DIFF_MAX_CHARS]
+                cut = (f" (cut short at {DIFF_MAX_CHARS} characters; read the files for the rest. Files left out"
+                       f" entirely, which you must still review: {', '.join(left) or 'none'})")
             judged = run(
                 catalogue.judge,
                 TASK_JUDGE_PROMPT.format(
                     instruction=task.instruction,
-                    cut=" (cut short; read the files for the rest)" if len(diff) > DIFF_MAX_CHARS else "",
+                    cut=cut,
                     diff=diff[:DIFF_MAX_CHARS] or "(no change at all)",
                     **check_lines(check),
                     handover=step.handover or "(it said nothing)",

@@ -1327,6 +1327,28 @@ def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> Non
     assert len(retry_prompt_seen) == 2
 
 
+def test_a_judge_shown_a_cut_diff_is_told_every_file_the_cut_left_out(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 20 (2026-12-07): the task's diff ran to 57,000-68,000 characters; the judge saw the first
+    # 30,000 and was told only to "read the files for the rest", so stray test programs, two built
+    # binaries and a .pyc past the cut were never named in three rounds of rejects.
+    monkeypatch.setattr(coder, "DIFF_MAX_CHARS", 400)
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write the files"}]}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        (cwd / "a_main.txt").write_text("x\n" * 300)
+        (cwd / "z_scratch.txt").write_text("y\n")
+        return "done"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    judged = next(p for role, p in zip((r for r, _ in runner.calls), runner.prompts) if role == "judge")
+    left_out = judged.split("left out")[1].split(":\n")[0]
+    assert "z_scratch.txt" in left_out and "a_main.txt" not in left_out
+
+
 def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: Path) -> None:
     # The sixth lane run lost four hours of a building program to the reset (2026-12-03).
     root = repo(tmp_path)
