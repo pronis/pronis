@@ -21,7 +21,7 @@ HEAD_PLUGIN_MODULES = '["hai_senses.plugin", "hai_context.memory.plugin", "backg
 HEAD_ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "notify", "code", "learn", "remember",'
     ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync",'
-    ' "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart",'
+    ' "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart", "setup_log",'
     ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click",'
     ' "browser_type",'
     # D.153 then added the Google tools to core.

@@ -63,6 +63,7 @@ from machine.system import docs
 from . import coder
 from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
+from .setup_log_tool import SetupLogTool  # noqa: F401 - importing it registers `setup_log`
 
 logger = logging.getLogger(__name__)
 
