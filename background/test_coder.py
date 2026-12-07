@@ -1375,6 +1375,55 @@ def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: 
     assert "its work is still in the repository" in retry and "undone" not in retry
 
 
+def test_a_retry_after_a_limit_stop_whose_check_failed_is_given_the_check_and_a_diagnosis(tmp_path: Path) -> None:
+    # Lane runs 20 and 21 (2026-12-06, 2026-12-07): attempts ran out of time or calls on a program
+    # crashing inside a driver, and each retry was told only to carry on: no one outside the agent read
+    # the code, and the check's output never reached it.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write app.txt"}]}
+
+    def act(model, prompt, cwd):
+        if not (cwd / "app.txt").exists():
+            (cwd / "app.txt").write_text("crashes\n")
+            raise subprocess.TimeoutExpired("claude", 1)
+        (cwd / "app.txt").write_text("fixed\n")
+        return "fixed app.txt"
+
+    looked: list[str] = []
+
+    def judge(prompt, cwd):
+        if "stopped by its limit" in prompt:
+            looked.append(prompt)
+            return "app.txt creates its pipeline without a layout."
+        return "VERDICT: pass\nWHY: ok."
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    check = [sys.executable, "-c",
+             "import pathlib, sys; t = pathlib.Path('app.txt').read_text(); print('Segmentation fault' * (t != 'fixed\\n')); sys.exit(t != 'fixed\\n')"]
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner, check=check)
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert len(looked) == 1 and "Segmentation fault" in looked[0] and "write app.txt" in looked[0]
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p][1]
+    assert "Segmentation fault" in retry and "without a layout" in retry and "still in the repository" in retry
+
+
+def test_a_limit_stop_whose_check_passed_asks_no_diagnosis(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write app.txt"}]}
+
+    def act(model, prompt, cwd):
+        if not (cwd / "app.txt").exists():
+            (cwd / "app.txt").write_text("half\n")
+            raise subprocess.TimeoutExpired("claude", 1)
+        return "done"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                      runner=runner, check=[sys.executable, "-c", "pass"])
+    assert not [p for p in runner.prompts if "stopped by its limit before" in p]
+
+
 def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_not_redone(tmp_path: Path) -> None:
     # Lane run 13 (2026-12-05): the Tiiny's first attempt built and ran, and was rejected for a timer
     # that wraps each second; the reset threw 74 minutes away and the retry, writing everything
