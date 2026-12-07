@@ -2976,13 +2976,13 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Date:** 2026-12-03 · **Files:** `machine/sync/git_sync.py` (`PUSHED`, `held_back`), `machine/sync/README.md`, `docs/talk.md`, `docs/tutorials/first-box.md`, `CLAUDE.md` ("Git")
 
-**Decision.** The sync never pushes a code repository. A checkout with commits of its own is left as it is and a notice says to push a fix or open a pull request; incoming commits wait until then. Once the server holds everything those commits changed, under whatever hashes, the branch moves onto the server's with `git reset --keep`. The memoryfield still goes both ways, so the pages agents write reach every box.
+**Decision.** The sync never pushes a code repository. A checkout with commits of its own is left as it is and a notice says to push a fix or open a pull request; incoming commits wait until then. Once the server holds everything those commits changed, under whatever hashes, the branch moves onto the server's with `git reset --keep`. The memoryfield still goes both ways for its `pages/` alone, so the pages agents write reach every box. Its rules, hooks, skills and plugins are instructions and code every box runs, so a change to them goes through a pull request: while one waits, the sync pushes the pages alone in a commit built on the server's tip, and `memory_write` holds its own push back (owner, 2026-12-07).
 
 **Why.** Every box runs `main`, so a push is a release to everyone, and a timer should not make one. A person decides when a commit leaves the box, for a `fix:` (D.183) as for a pull request.
 
-**Rejected.** Merging incoming commits into a checkout with unpushed ones: after a squash merge the box would carry its own copy of the change and a merge commit for good. Stopping the memoryfield's push as well: sharing pages between boxes is what that repository is for.
+**Rejected.** Merging incoming commits into a checkout with unpushed ones: after a squash merge the box would carry its own copy of the change and a merge commit for good. Stopping the memoryfield's push as well: sharing pages between boxes is what that repository is for. Holding a whole memoryfield commit back when it mixes a page with a rule: the page would wait on a review it does not need.
 
-**Verified.** `machine/sync/test_git_sync.py`: a code commit is never pushed, a checkout with its own commits takes no merge, and once the change is on the server the checkout moves onto it.
+**Verified.** `machine/sync/test_git_sync.py`: a code commit is never pushed, a checkout with its own commits takes no merge, and once the change is on the server the checkout moves onto it; a memoryfield commit holding a page and a rule pushes the page alone, keeps the rule, and moves onto the server once the rule arrives there. hai-context's `test_memoryfield_shared.py`: a page written beside a waiting rule is not pushed.
 
 ## D.187 — GitHub runs the gate on every pull request, in a composition of the public repositories
 

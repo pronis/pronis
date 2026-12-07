@@ -67,9 +67,10 @@ def _pair(tmp_path: Path, name: str) -> tuple[Path, Path]:
     return server, clone
 
 
-def commit(repo: Path, text: str, message: str) -> None:
-    (repo / "file.txt").write_text(text)
-    run(repo, "add", "file.txt")
+def commit(repo: Path, text: str, message: str, name: str = "file.txt") -> None:
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text)
+    run(repo, "add", name)
     run(repo, "commit", "--quiet", "-m", message)
 
 
@@ -80,7 +81,7 @@ def test_nothing_to_do_is_said_plainly(pair):
 
 def test_a_memoryfield_commit_is_pushed(shared):
     server, clone = shared
-    commit(clone, "two\n", "two")
+    commit(clone, "two\n", "two", "pages/two.md")
     assert "pushed 1 commit" in git_sync.sync(clone)
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
@@ -101,6 +102,38 @@ def test_a_checkout_that_opted_out_keeps_its_commits_and_still_takes_the_remotes
     assert git_sync.notice_reason(report) is None
     assert (clone / "theirs.txt").read_text() == "theirs\n"
     assert "mine" not in run(server, "log", "--format=%s", "main")
+
+
+def test_a_memoryfield_rule_waits_for_a_pull_request_and_its_pages_go_up_alone(shared):
+    """One commit holding a page and a rule: the page reaches the server, the rule does not,
+    and the box keeps its commit, asking for a pull request, until the server holds the rule."""
+    server, clone = shared
+    (clone / "pages").mkdir()
+    (clone / "pages/seam.md").write_text("a fact\n")
+    (clone / "claude").mkdir()
+    (clone / "claude/rule.md").write_text("an instruction\n")
+    run(clone, "add", "pages/seam.md", "claude/rule.md")
+    run(clone, "commit", "--quiet", "-m", "both")
+    mine = run(clone, "rev-parse", "HEAD")
+
+    assert "would push 1 page change(s) alone" in git_sync.sync(clone, dry_run=True)
+    report = git_sync.sync(clone)
+    assert "pushed 1 page change(s) alone" in report and "claude/rule.md" in report, report
+    assert git_sync.notice_reason(report) == "pull-request"
+    assert run(server, "show", "main:pages/seam.md") == "a fact"
+    assert "claude/rule.md" not in run(server, "ls-tree", "-r", "--name-only", "main")
+    assert run(clone, "rev-parse", "HEAD") == mine
+
+    push_from_other(shared, "pages/theirs.md", "theirs\n", "theirs")
+    report = git_sync.sync(clone)
+    assert "pushed nothing" in report and "open a pull request" in report, report
+    assert (clone / "pages/theirs.md").read_text() == "theirs\n"
+    assert "claude/rule.md" not in run(server, "ls-tree", "-r", "--name-only", "main")
+
+    push_from_other(shared, "claude/rule.md", "an instruction\n", "the pull request, merged")
+    report = git_sync.sync(clone)
+    assert "moved onto origin/main" in report and git_sync.notice_reason(report) is None, report
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
 def test_a_code_commit_is_never_pushed_and_asks_for_a_pull_request(pair):
@@ -157,6 +190,7 @@ def push_from_other(pair, name: str, text: str, message: str) -> None:
         run(other, "config", "user.email", "t@example.invalid")
         run(other, "config", "user.name", "Test")
     run(other, "pull", "--quiet", "--ff-only")
+    (other / name).parent.mkdir(parents=True, exist_ok=True)
     (other / name).write_text(text)
     run(other, "add", name)
     run(other, "commit", "--quiet", "-m", message)
@@ -226,8 +260,8 @@ def test_a_clean_divergence_is_merged_and_pushed(shared):
     """The 2026-10-12 case: each box committed to different files. The merge
     keeps the local commit's hash, and the server ends up with both sides."""
     server, clone = shared
-    push_from_other(shared, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
+    push_from_other(shared, "pages/other.md", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "pages/file.md")
     mine = run(clone, "rev-parse", "HEAD")
 
     report = git_sync.sync(clone)
@@ -235,23 +269,21 @@ def test_a_clean_divergence_is_merged_and_pushed(shared):
     assert git_sync.notice_reason(report) is None
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
     run(clone, "merge-base", "--is-ancestor", mine, "HEAD")
-    assert (clone / "file.txt").read_text() == "mine\n"
-    assert (clone / "other.txt").read_text() == "theirs\n"
+    assert (clone / "pages/file.md").read_text() == "mine\n"
+    assert (clone / "pages/other.md").read_text() == "theirs\n"
 
 
 def test_a_clean_divergence_merges_past_an_unrelated_edit(shared):
     """Diverged and dirty at once: the edit is in a file neither side's
     commits touch, so the merge goes through and leaves it as it was."""
     server, clone = shared
-    push_from_other(shared, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
-    (clone / "third.txt").write_text("tracked\n")
-    run(clone, "add", "third.txt")
-    run(clone, "commit", "--quiet", "-m", "third")
-    (clone / "third.txt").write_text("edited, not committed\n")
+    push_from_other(shared, "pages/other.md", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "pages/file.md")
+    commit(clone, "tracked\n", "third", "pages/third.md")
+    (clone / "pages/third.md").write_text("edited, not committed\n")
 
     assert "merged" in git_sync.sync(clone)
-    assert (clone / "third.txt").read_text() == "edited, not committed\n"
+    assert (clone / "pages/third.md").read_text() == "edited, not committed\n"
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
@@ -276,7 +308,7 @@ def test_a_merge_stopped_by_a_hook_leaves_no_half_merge(shared):
 def test_dry_run_never_merges(shared):
     _, clone = shared
     push_from_other(shared, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
+    commit(clone, "mine\n", "mine", "pages/file.md")
     before = run(clone, "rev-parse", "HEAD")
     assert "would merge 1 commit(s) and push 1" in git_sync.sync(clone, dry_run=True)
     assert run(clone, "rev-parse", "HEAD") == before
@@ -306,7 +338,7 @@ def test_a_repository_without_the_remote_is_left_alone(tmp_path):
 
 def test_dry_run_changes_nothing(shared):
     server, clone = shared
-    commit(clone, "two\n", "two")
+    commit(clone, "two\n", "two", "pages/two.md")
     before = run(server, "rev-parse", "main")
     assert "would push 1 commit" in git_sync.sync(clone, dry_run=True)
     assert run(server, "rev-parse", "main") == before
@@ -389,8 +421,8 @@ def test_main_tells_the_owner_once_about_a_merge_it_handled(shared, monkeypatch)
     """A clean merge is no condition to escalate, but the owner hears that his
     boxes diverged: one low-urgency notice, and nothing kept in notice state."""
     _, clone = shared
-    push_from_other(shared, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
+    push_from_other(shared, "pages/other.md", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "pages/file.md")
 
     sent: list[tuple] = []
     notified: list[str] = []

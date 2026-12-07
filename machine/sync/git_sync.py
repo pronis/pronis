@@ -18,7 +18,9 @@ What it will do, per repository, on the branch that is already checked out:
 * the memoryfield (`PUSHED`) still goes both ways, so the pages agents write reach
   every box: when both sides committed, merge the remote in and push, but only when
   `git merge-tree` shows the merge applies cleanly, and push commits that exist here
-  and not there, never forced — unless the checkout says `git config hai.push false`;
+  and not there, never forced — unless the checkout says `git config hai.push false`.
+  Only its `pages/` leave a box by themselves: a change beside them (a rule, hook or
+  skill, which every box runs) waits for a pull request, and the pages go up alone;
 * restart each running systemd unit whose code changed after it started
   (`restart_stale`, see machine/sync/README.md), even when the server is asleep.
 
@@ -152,6 +154,22 @@ RESTART_LOCK = "restart.lock"
 
 #: The only repositories a box pushes: the shared pages. Code leaves a box by hand (D.185).
 PUSHED = ("hai-memoryfield", "memoryfield")
+#: Within those, the only folder that leaves a box by itself: rules, hooks and skills beside it run on
+#: every box, so they reach the server through a pull request, like code (D.185).
+PAGES = "pages/"
+
+
+def pages_alone(repo: Path, upstream: str, tip: str) -> str:
+    """The tree of `upstream` with `tip`'s pages folder in place of its own."""
+    folder = PAGES.rstrip("/")
+    entries = [line for line in git(repo, "ls-tree", upstream).splitlines() if line.split("\t", 1)[1] != folder]
+    if mine := git(repo, "ls-tree", tip, folder):
+        entries.append(mine)
+    done = subprocess.run(
+        ["git", "-C", str(repo), "mktree"], input="".join(f"{e}\n" for e in entries),
+        capture_output=True, text=True, timeout=TIMEOUT, check=True,
+    )
+    return done.stdout.strip()
 
 
 def pushes(repo: Path) -> bool:
@@ -1389,7 +1407,7 @@ def _sync(repo: Path, dry_run: bool) -> str:
     if ahead != "0" and name not in PUSHED:
         return held_back(repo, rname, branch, behind, ahead, dry_run)
 
-    merged = ""
+    merged, tip = "", branch
     if behind != "0":
         reason = busy(repo)
         if reason:
@@ -1421,32 +1439,63 @@ def _sync(repo: Path, dry_run: bool) -> str:
         if trial.returncode != 0:
             raise GitError(f"git merge-tree: {trial.stderr.strip() or trial.returncode}")
         if dry_run:
-            return f"{name}: would merge {behind} commit(s) and push {ahead}"
-        # A merge, not a rebase: the local commits keep their hashes, which
-        # commit messages and notes on this box may already cite.
-        try:
-            git(repo, "merge", "--no-edit", "--quiet", f"{rname}/{branch}")
-        except (GitError, subprocess.TimeoutExpired) as exc:
-            # A hook or an untracked file stopped what merge-tree called clean;
-            # never leave a half-merge behind for the next tick to trip on.
-            git(repo, "merge", "--abort", check=False)
-            if "Your local changes to the following files" in str(exc):
-                # A peer session staged or edited a file the incoming commits touch,
-                # after the clash check above: it clears when they commit or revert.
-                return (f"{name}: diverged, but the merge is waiting on local changes "
-                        f"a peer left in files the incoming commits touch, skipped")
-            return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
-        merged = f"merged {behind} commit(s) from {rname} under {ahead} local, then "
+            # The tree the merge would make stands in for it below.
+            tip, merged = trial.stdout.split("\n", 1)[0].strip(), f"merge {behind} commit(s) and "
+        else:
+            # A merge, not a rebase: the local commits keep their hashes, which
+            # commit messages and notes on this box may already cite.
+            try:
+                git(repo, "merge", "--no-edit", "--quiet", f"{rname}/{branch}")
+            except (GitError, subprocess.TimeoutExpired) as exc:
+                # A hook or an untracked file stopped what merge-tree called clean;
+                # never leave a half-merge behind for the next tick to trip on.
+                git(repo, "merge", "--abort", check=False)
+                if "Your local changes to the following files" in str(exc):
+                    # A peer session staged or edited a file the incoming commits touch,
+                    # after the clash check above: it clears when they commit or revert.
+                    return (f"{name}: diverged, but the merge is waiting on local changes "
+                            f"a peer left in files the incoming commits touch, skipped")
+                return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
+            merged = f"merged {behind} commit(s) from {rname} under {ahead} local, then "
 
     if not pushes(repo):
         return f"{name}: {merged}{ahead} local commit(s) kept here (hai.push is false)"
+    upstream = f"{rname}/{branch}"
+    mine = git(repo, "diff", "--name-only", upstream, tip).splitlines()
+    if not mine:  # a pull request carried the rest: nothing here the server lacks
+        if dry_run:
+            return f"{name}: would {merged}move onto {upstream}, which holds the local commits"
+        try:
+            git(repo, "reset", "--keep", upstream)
+        except GitError as exc:
+            return f"{name}: {upstream} holds the local commits, but moving onto it stopped ({exc}) — needs a person, skipped"
+        return f"{name}: {merged}moved onto {upstream}, which holds the local commits"
+    rest = [f for f in mine if not f.startswith(PAGES)]
+    if not rest:
+        if dry_run:
+            return f"{name}: would {merged}push {ahead} commit(s)"
+        try:
+            git(repo, "push", rname, branch)
+        except (GitError, subprocess.TimeoutExpired) as exc:
+            return f"{name}: {merged}push failed ({exc}), skipped"
+        return f"{name}: {merged}pushed {ahead} commit(s)"
+    # Rules, hooks and skills wait for a pull request; the pages beside them go up alone, in a
+    # commit of their own on the server's tip. The local branch keeps its commits until the
+    # pull request lands and the branch moves onto the server's (above).
+    held = (f"{len(rest)} changed file(s) outside {PAGES} ({', '.join(rest[:3])}) stay here: "
+            f"open a pull request with them")
+    pages = len(mine) - len(rest)
     if dry_run:
-        return f"{name}: would push {ahead} commit(s)"
+        return f"{name}: would {merged}push {pages} page change(s) alone; {held}"
+    if not pages:
+        return f"{name}: {merged}pushed nothing; {held}"
+    commit = git(repo, "commit-tree", pages_alone(repo, upstream, tip), "-p", upstream,
+                 "-m", f"pages: {pages} change(s) from a box whose other changes wait for a pull request")
     try:
-        git(repo, "push", rname, branch)
+        git(repo, "push", rname, f"{commit}:refs/heads/{branch}")
     except (GitError, subprocess.TimeoutExpired) as exc:
         return f"{name}: {merged}push failed ({exc}), skipped"
-    return f"{name}: {merged}pushed {ahead} commit(s)"
+    return f"{name}: {merged}pushed {pages} page change(s) alone; {held}"
 
 
 def server_answers(repo: Path, timeout: float = 5.0) -> bool:
