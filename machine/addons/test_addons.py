@@ -652,6 +652,34 @@ def test_clone_never_touches_an_existing_checkout(world, remote):
     assert (world.repos / "hai-far/mine.txt").read_text() == "local"
 
 
+@pytest.mark.parametrize("as_link", [False, True])
+def test_a_checkout_under_the_old_hai_name_is_installed_pinned_and_never_cloned_again(world, remote, as_link):
+    far(world, remote)
+    addons.enable("far", *world.args(), [])
+    old = world.repos / "hai-far"
+    if as_link:
+        old.rename(world.repos / "real-far")
+        old.symlink_to("real-far")
+    world.catalogue["far"]["dir"] = "far"  # the catalogue now says the plain name
+    assert addons.checkout(world.catalogue["far"], world.repos) == old
+    assert addons.clone("far", world.catalogue, world.repos) is False
+    assert not (world.repos / "far").exists()
+    assert addons.addon_dir(world.catalogue["far"], world.repos) == old / ""
+    world.catalogue["far"]["commit"] = remote[2]
+    assert addons.pin("far", world.catalogue, world.repos) is True
+    head = subprocess.run(["git", "-C", str(old), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert head == remote[2]
+
+
+def test_a_catalogue_checkout_is_the_plain_folder_when_both_names_exist_and_when_neither_does(world):
+    row = {"dir": "far"}
+    assert addons.checkout(row, world.repos) == world.repos / "far"
+    (world.repos / "hai-far").mkdir()
+    assert addons.checkout(row, world.repos) == world.repos / "hai-far"
+    (world.repos / "far").mkdir()
+    assert addons.checkout(row, world.repos) == world.repos / "far"
+
+
 def test_failed_clone_and_failed_pin_leave_state_and_disk_untouched(world, remote, tmp_path):
     world.catalogue["far"] = {"repo": str(tmp_path / "nowhere"), "commit": "", "dir": "hai-far", "default": False}
     with pytest.raises(addons.Refused, match="clone failed"):
@@ -753,8 +781,8 @@ def test_a_fresh_box_gets_research_and_the_morning_brief_with_research_s_engine_
     assert got["addons"] == ["morning", "research"]
     assert got["engine"]["plugins"] == ["hai_research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
-    # The checkout's folder is `hai-research` on a fresh clone and `research` once renamed.
-    assert [Path(p).parent.resolve().name for p in got["engine"]["pythonpath"]] == [(REPO_ROOT / "hai-research").resolve().name]
+    # The checkout is the plain `research` folder (a box that has not renamed has it as a `hai-research` folder or link).
+    assert [Path(p).parent.resolve().name for p in got["engine"]["pythonpath"]] == [(addons.checkout({"dir": "research"}, REPO_ROOT)).resolve().name]
 
 
 def seen(world):
@@ -897,7 +925,7 @@ def test_a_config_file_holding_an_adopting_word_adopts_the_addon(world, text, ad
 def test_the_real_messages_row_is_adopted_by_an_own_or_friend_box_only(world, text, adopted):
     row = addons.load_catalogue(REAL_CATALOGUE)["messages"]
     assert row["from_core"] and not row["default"] and row["adopts_config"] == {"messages": ["own", "friend"]}
-    assert row["adopts"] == ["bridges-update"] and row["repo"] == "hai-texting"
+    assert row["adopts"] == ["bridges-update"] and row["repo"] == "texting"
     world.add("messages")
     world.catalogue["messages"].update(from_core=True, adopts_config=row["adopts_config"])
     world.add("hands", default=True)
@@ -1352,10 +1380,8 @@ def test_every_catalogue_checkout_is_ignored_by_hai_os():
     dirs = sorted({row["dir"] for row in addons.load_catalogue(REAL_CATALOGUE).values()})
     assert dirs, "the catalogue lists no addon"
     # After the rename (D.180) each is a folder under its GitHub name and a link under its old one.
-    core = ["EvolveJarvis", "hai-context", "hai-memoryfield", "hai-senses"]
-    # git refuses `link/` ("beyond a symbolic link"), so a folder that is now a link is checked by its bare name.
-    paths = [p for d in [*dirs, *core] for p in (*([f"{d}/"] if not (root / d).is_symlink() else []), d,
-                                                  f"{addons._companions().public_name(d)}/")]
+    core = ["engine", "context", "memoryfield", "senses"]
+    paths = [p for d in [*dirs, *core] for p in (f"{d}/", f"hai-{d}")] + ["EvolveJarvis"]
     unignored = [p for p in paths if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", p],
                                                     check=False).returncode != 0]
     assert not unignored, f"add to hai-os .gitignore: {unignored}"

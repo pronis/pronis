@@ -489,6 +489,15 @@ def repo_url(repo: str, root: Path) -> str:
     return f"{base}/{_companions().repo_name(repo, base)}.git"
 
 
+def checkout(row: dict, root: Path) -> Path:
+    """The row's checkout: under its `dir`, else under the old `hai-` name a box that has not
+    renamed its folders still holds it by; the plain `dir` path when neither exists (where a clone goes)."""
+    for path in (root / row["dir"], root / f"hai-{row['dir']}"):
+        if path.exists():
+            return path
+    return root / row["dir"]
+
+
 def clone(aid: str, catalogue: dict, root: Path) -> bool:
     """Clone the addon's repo into its dir and check out the pinned commit; False when a checkout exists.
 
@@ -497,7 +506,7 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
     what this call created, so a retry starts clean."""
     row = catalogue[aid]
     dest = root / row["dir"]
-    if dest.exists():
+    if checkout(row, root).exists():
         return False
     # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
@@ -525,7 +534,8 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     A checkout on a branch is someone's working clone, or one made before the addon left core,
     and git_sync keeps that one level with its remote; it is never touched here. So a pin bump in
     the catalogue reaches every box that took the addon from it."""
-    row, dest = catalogue[aid], root / catalogue[aid]["dir"]
+    row = catalogue[aid]
+    dest = checkout(row, root)
     if not row["commit"] or not (dest / ".git").exists():
         return False
     git = ["git", "-C", str(dest)]
@@ -555,13 +565,15 @@ def _checked(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[st
         return _check(aid, on, catalogue, root, apps)
     except (Refused, ManifestError):
         if fresh:
+            # Only this call's own clone, always a real folder at the plain `dir`: never `checkout()`,
+            # which could name a link into a box's older checkout.
             shutil.rmtree(root / catalogue[aid]["dir"], ignore_errors=True)
         raise
 
 
 def addon_dir(row: dict, root: Path) -> Path:
     """Where the manifest sits: the checkout, or the subfolder of a core repo a row's `path` names."""
-    return root / row["dir"] / row.get("path", "")
+    return checkout(row, root) / row.get("path", "")
 
 
 def _manifest(catalogue: dict, root: Path, aid: str) -> dict | None:
@@ -751,7 +763,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
         (a part dropped from the public copy, like Desktop senses)."""
         if base != comp.PUBLIC_BASE or m or err:
             return False
-        return (root / row["dir"]).exists()
+        return checkout(row, root).exists()
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
@@ -932,7 +944,7 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
 
     shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
-    heads = [p for e in contrib["surface"] for p in _checkout_heads(root / catalogue[e["addon"]]["dir"])]
+    heads = [p for e in contrib["surface"] for p in _checkout_heads(checkout(catalogue[e["addon"]], root))]
     out = {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
     # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
     # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.
