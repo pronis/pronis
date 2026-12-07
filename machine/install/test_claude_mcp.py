@@ -13,16 +13,33 @@ import claude_mcp
 SCRIPT = Path(claude_mcp.__file__)
 
 
+def binary(home, version):
+    """A ~/.local/bin/anneal-memory that answers `--version` like the real one."""
+    path = home / ".local/bin/anneal-memory"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\necho 'anneal-memory {version}'\n")
+    path.chmod(0o755)
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    binary(tmp_path, claude_mcp.pin())
     return tmp_path
 
 
-def write(home, entry, **extra):
+def write(home, entry, key="anneal-memory", **extra):
     cfg = home / ".claude.json"
-    cfg.write_text(json.dumps({"secret": "s3cr3t", "mcpServers": {"anneal-memory": entry, "other": {"command": "x"}}, **extra}))
+    cfg.write_text(json.dumps({"secret": "s3cr3t", "mcpServers": {key: entry, "other": {"command": "x"}}, **extra}))
     return cfg
+
+
+def test_the_underscore_key_levain_writes_is_repointed_too(home):
+    cfg = write(home, {"type": "stdio", "command": "uvx", "args": ["anneal-memory==4.0.5", "--db", "/d/m.db", "serve"]},
+                key="anneal_memory")
+    assert claude_mcp.repoint_anneal()
+    entry = json.loads(cfg.read_text())["mcpServers"]["anneal_memory"]
+    assert (entry["command"], entry["args"]) == (pinned(home), ["--db", "/d/m.db", "serve"])
 
 
 def pinned(home):
@@ -80,3 +97,18 @@ def test_file_mode_survives_and_the_cli_prints_one_line(home):
                          env={"HOME": str(home), "PATH": os.environ["PATH"]})
     assert out.returncode == 0 and len(out.stdout.strip().splitlines()) == 1 and "s3cr3t" not in out.stdout
     assert cfg.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("version", ["0.9.9", None])
+def test_an_entry_is_not_pointed_at_a_binary_that_is_not_the_pin(home, version):
+    # Someone declined the anneal update: ~/.local/bin still holds levain's 0.9.9 (or nothing),
+    # which cannot open a 4.x store, so the working uvx entry stays until the pin is installed.
+    entry = {"type": "stdio", "command": "uvx", "args": ["anneal-memory==4.0.5", "--db", "/d/m.db", "serve"]}
+    cfg = write(home, entry)
+    if version:
+        binary(home, version)
+    else:
+        (home / ".local/bin/anneal-memory").unlink()
+    line = claude_mcp.repoint_anneal()
+    assert line and "not the pinned" in line
+    assert json.loads(cfg.read_text())["mcpServers"]["anneal-memory"] == entry
