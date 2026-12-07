@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import sys
 import time
@@ -316,7 +317,7 @@ def job_model(default: str = MODEL) -> str:
     """The name hai-context routes on for a job's own model calls: the model of the
     completion tier picked in the Background panel, else `default`. An agent tier names
     an omp provider/slug, which hai-context cannot route, so it is refused, not sent."""
-    name = os.environ.get(JOB_MODEL_ENV, "").strip()
+    name = pronis_env(JOB_MODEL_ENV, "").strip()
     if not name:
         return default
     import coder  # coder imports this module, so not at the top
@@ -359,14 +360,14 @@ def ask_model(
         headers["x-hai-escalate"] = escalate
         headers["x-hai-escalate-reason"] = f"dream tick: {escalate}"
         headers["x-hai-task"] = f"dream-{escalate}"
-    elif job := os.environ.get(RUNNER_JOB_ENV, "").strip():
+    elif job := pronis_env(RUNNER_JOB_ENV, "").strip():
         # The scheduler job asking, so the bar's GPU label names it (hai-context records it).
         headers["x-hai-task"] = job
     if session:
         headers["x-hai-session"] = session
-    if os.environ.get(RUNNER_JOB_ENV, "").strip():
+    if pronis_env(RUNNER_JOB_ENV, "").strip():
         headers[PRIORITY_HEADER] = "background"
-    if kind := kind or os.environ.get(RUNNER_KIND_ENV, "").strip():
+    if kind := kind or pronis_env(RUNNER_KIND_ENV, "").strip():
         headers["x-hai-kind"] = kind
     seen: dict[str, str] = {}
     for attempt in range(1, CUT_TRIES + 1):
@@ -579,7 +580,7 @@ def known_files(*extra_dirs: Path) -> list[Path]:
 def embed(texts: Sequence[str], *, url: str | None = None, key_file: Path = EMBED_KEY_FILE,
           urlopen: Callable | None = None) -> list[list[float]]:
     """One vector per text from the box's llama-server `/v1/embeddings` (`HAI_LLAMACPP_EMBED_URL` moves it)."""
-    url = url or os.environ.get("HAI_LLAMACPP_EMBED_URL", EMBED_URL)
+    url = url or pronis_env("HAI_LLAMACPP_EMBED_URL", EMBED_URL)
     try:
         key = key_file.read_text(encoding="utf-8").strip()
     except FileNotFoundError:

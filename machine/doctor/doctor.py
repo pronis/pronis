@@ -31,6 +31,7 @@ import importlib
 import importlib.util
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import sqlite3
@@ -285,7 +286,7 @@ def _body(response) -> str:
 def probe_token(target: str) -> Result:
     """The store as a whole: the per-principal directory if it exists, the single
     pre-migration file otherwise. Names, never secrets."""
-    token_dir = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR).expanduser()
+    token_dir = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR).expanduser()
     if token_dir.is_dir():
         tokens = read_tokens(token_dir, Path("/nonexistent"))
         loose = sorted(
@@ -298,7 +299,7 @@ def probe_token(target: str) -> Result:
         if loose:
             return Result(IMPAIRED, f"{detail} — readable by other users: {', '.join(loose)}")
         return Result(UP, detail)
-    path = Path(os.environ.get("HAI_TOKEN_FILE") or target).expanduser()
+    path = Path(pronis_env("HAI_TOKEN_FILE") or target).expanduser()
     try:
         info = path.stat()
     except OSError as exc:
@@ -348,7 +349,7 @@ def probe_queue(
     for a day before anyone noticed (T12).
     """
     now = time.time() if now is None else now
-    path = Path(os.environ.get("HAI_SENSES_QUEUE") or target).expanduser()
+    path = Path(pronis_env("HAI_SENSES_QUEUE") or target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: no such path")
     # The -wal is where growth shows first: 4.1 MB of this box's 4.4 MB is WAL.
@@ -554,7 +555,7 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="hai-doctor — verbatim state of the composition")
-    default_json = Path(os.environ.get("HAI_DOCTOR_JSON") or DEFAULT_JSON)
+    default_json = Path(pronis_env("HAI_DOCTOR_JSON") or DEFAULT_JSON)
     parser.add_argument("--json", dest="json_path", default=str(default_json),
                         help=f"JSON twin path (default: {DEFAULT_JSON}; $HAI_DOCTOR_JSON overrides)")
     parser.add_argument("--no-json", action="store_true", help="print the table only")
@@ -562,8 +563,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="comma-separated part names that must be up (substring match)")
     args = parser.parse_args(argv)
 
-    token_file = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
-    token_dir = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+    token_file = Path(pronis_env("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+    token_dir = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
     rows = collect(token=token_for(read_tokens(token_dir, token_file), DOCTOR))
     color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     print(render(rows, color=color, width=shutil.get_terminal_size((100, 24)).columns))

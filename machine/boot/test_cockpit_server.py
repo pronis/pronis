@@ -99,7 +99,7 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
 
     real = Path(__file__).resolve().parents[2]
     root = tmp_path / "root"
-    for rel in ("machine/addons/addons.py", "machine/install/companions.py"):
+    for rel in ("machine/addons/addons.py", "machine/install/companions.py", "machine/pronis_env.py"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(real / rel, root / rel)
     source = next(d for d in (real / "hai-surface/src/surface", real / "hai-surface/src/hai_surface")

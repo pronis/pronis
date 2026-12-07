@@ -47,6 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine.name import NAME  # noqa: E402
+from machine.pronis_env import env as pronis_env  # noqa: E402
 
 GITHUB = "https://github.com"
 
@@ -500,7 +501,7 @@ TABLE: list[dict] = [
 
 def table() -> list[dict]:
     """The catalogue, or the test one `HAI_COMPANIONS_CATALOGUE` names; read when called."""
-    override = os.environ.get("HAI_COMPANIONS_CATALOGUE")
+    override = pronis_env("HAI_COMPANIONS_CATALOGUE")
     return json.loads(Path(override).read_text(encoding="utf-8")) if override else TABLE
 
 
@@ -670,7 +671,7 @@ def machine() -> str:
 def git_base(root: Path | None = None) -> str:
     """The box's git server organisation, or "" when it has none: HAI_GIT_BASE (install.sh's variable), else
     the organisation of the hai-os checkout's `origin` remote. One reader for release links and addon clones."""
-    base = os.environ.get("HAI_GIT_BASE")
+    base = pronis_env("HAI_GIT_BASE")
     if base:
         return base.rstrip("/")
     try:
@@ -736,7 +737,7 @@ def plan(update: bool = False) -> list[str]:
     `app id label installed(0|1) version`, then its `asset id url sha256 dest unpack
     strip members` lines, or one `cmd id line` per command line. "-" is an empty field.
     """
-    mirror = os.environ.get("HAI_COMPANIONS_MIRROR")
+    mirror = pronis_env("HAI_COMPANIONS_MIRROR")
     ticked = chosen()
     out = []
     for r in table():

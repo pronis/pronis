@@ -19,7 +19,7 @@ time; it can stop nothing, so a model that does not fit beside what runs fails t
 import argparse
 import ipaddress
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env
 import threading
 import time
 import urllib.error
@@ -45,11 +45,11 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedire
 
 
 def boxes_path() -> Path:
-    return Path(os.environ.get("HAI_BOXES_FILE", "~/.config/hai/boxes.json")).expanduser()
+    return Path(pronis_env("HAI_BOXES_FILE", "~/.config/hai/boxes.json")).expanduser()
 
 
 def key_path(name: str) -> Path:
-    base = Path(os.environ.get("HAI_BOX_KEY_DIR", "~/.config/hai/credentials")).expanduser()
+    base = Path(pronis_env("HAI_BOX_KEY_DIR", "~/.config/hai/credentials")).expanduser()
     return base / f"box-{name}"
 
 

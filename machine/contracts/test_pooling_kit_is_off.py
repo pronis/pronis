@@ -23,7 +23,7 @@ def _env(text: str) -> dict[str, str]:
 def test_the_worker_binds_to_loopback_by_default():
     text = (UNITS / "pronis-rpc-worker.service").read_text(encoding="utf-8")
     assert _env(text)["HAI_RPC_HOST"] == "127.0.0.1"
-    assert '-H "$HAI_RPC_HOST"' in text, "the bind address must come from HAI_RPC_HOST"
+    assert '-H "$${PRONIS_RPC_HOST:-$$HAI_RPC_HOST}"' in text, "the bind address must come from HAI_RPC_HOST"
 
 
 def test_the_model_server_names_no_peer_by_default():

@@ -18,7 +18,7 @@ goes to chat.
 from __future__ import annotations
 
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import subprocess
@@ -46,7 +46,7 @@ _RESTART_WAIT_S = 30.0
 
 
 def container() -> str:
-    return os.environ.get("HAI_MYST_CONTAINER", "").strip() or "myst"
+    return pronis_env("HAI_MYST_CONTAINER", "").strip() or "myst"
 
 
 def _real_run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess[str]:

@@ -14,7 +14,7 @@ Environment=HAI_RPC_HOST=127.0.0.1
 Environment=HAI_RPC_PORT=50052
 # -c keeps received weights in ~/.cache/llama.cpp/rpc, so a restart of the head
 # box does not resend gigabytes over the link.
-ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/ggml-rpc-server -H "$HAI_RPC_HOST" -p "$HAI_RPC_PORT" -c'
+ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/ggml-rpc-server -H "$${PRONIS_RPC_HOST:-$$HAI_RPC_HOST}" -p "$${PRONIS_RPC_PORT:-$$HAI_RPC_PORT}" -c'
 # The tailnet address exists only once tailscaled is up, and a user unit cannot
 # order after the system's network-online.target: binding fails until then, so retry.
 Restart=on-failure

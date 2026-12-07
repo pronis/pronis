@@ -3,7 +3,7 @@
 # what starts its memory growth (docs/memory-use.md, "Still open"). Run as a transient unit:
 #   systemd-run --user --unit=hai-orbsample machine/scripts/orbsample.sh [minutes, default 1440]
 # Columns: time, orb pid, orb MB (Pss+SwapPss), orb CPU ticks, enabled outputs, dpms, locked, idle.
-out="${HAI_ORBSAMPLE_OUT:-$HOME/.local/state/hai/orbsample.tsv}"
+out="${PRONIS_ORBSAMPLE_OUT:-${HAI_ORBSAMPLE_OUT:-$HOME/.local/state/hai/orbsample.tsv}}"
 
 orb() {  # the window's web process with none of the other pages' threads
   W=$(systemctl --user show hai-window -p MainPID --value)

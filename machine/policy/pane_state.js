@@ -15,8 +15,9 @@ const SCRIPT = new URL("./pane_state.sh", import.meta.url).pathname;
  * the launcher outside runs it after checking it.
  */
 function run(args, env, input) {
-  if (env.HAI_PANE_RELAY) {
-    try { appendFileSync(env.HAI_PANE_RELAY, JSON.stringify({ args, input: input ?? "" }) + "\n"); } catch {}
+  const relay = env.PRONIS_PANE_RELAY ?? env.HAI_PANE_RELAY;
+  if (relay) {
+    try { appendFileSync(relay, JSON.stringify({ args, input: input ?? "" }) + "\n"); } catch {}
     return;
   }
   spawnSync("sh", [SCRIPT, ...args], {
@@ -54,7 +55,7 @@ export function markSession(id, env = process.env) {
  */
 export function paneName(env = process.env) {
   if (!env.TMUX_PANE) return "";
-  if (env.HAI_PANE_RELAY) return env.HAI_PANE_NAME ?? "";
+  if (env.PRONIS_PANE_RELAY ?? env.HAI_PANE_RELAY) return env.PRONIS_PANE_NAME ?? env.HAI_PANE_NAME ?? "";
   const out = spawnSync("sh", [SCRIPT, "name"], { env, encoding: "utf8", timeout: 2_000 });
   return (out.stdout ?? "").trim();
 }

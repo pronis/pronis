@@ -39,6 +39,9 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+from machine.pronis_env import env as pronis_env  # noqa: E402
+
 ID = re.compile(r"[a-z][a-z-]*")
 MODULE = re.compile(r"[a-z_][a-z0-9_.]*")
 SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connectors", "hands", "surface",
@@ -71,11 +74,11 @@ class Refused(ValueError):
 # --- locations, read when called -------------------------------------------------------------
 
 def catalogue_path() -> Path:
-    return Path(os.environ.get("HAI_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
+    return Path(pronis_env("HAI_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
 
 
 def repos_root() -> Path:
-    return Path(os.environ.get("HAI_REPOS") or HERE.parents[1])
+    return Path(pronis_env("HAI_REPOS") or HERE.parents[1])
 
 
 def state_path() -> Path:

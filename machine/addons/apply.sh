@@ -11,7 +11,7 @@
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PY="${HAI_PYTHON:-python3}"
+PY="${PRONIS_PYTHON:-${HAI_PYTHON:-python3}}"
 
 "$PY" "$HERE/addons.py" clone
 "$PY" "$HERE/addons.py" apply

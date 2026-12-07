@@ -29,7 +29,7 @@ HERE="$(cd "$(dirname "$0")" && pwd -P)"
 . "$HERE/../boot/journal-tee.sh"
 journal_tee hai-install
 ROOT="$(cd "$HERE/../.." && pwd)"
-DREAM_TOML="${HAI_DREAM_TOML:-$ROOT/background/dream.toml}"
+DREAM_TOML="${PRONIS_DREAM_TOML:-${HAI_DREAM_TOML:-$ROOT/background/dream.toml}}"
 # The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and
 # the only file the dial is ever written to.
 DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
@@ -41,10 +41,10 @@ DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
 # script is always run from inside the checkout the sidecars sit in. Hardcoding
 # ~/Documents/GitHub here would make step 3 `uv sync` the pre-relocation copies
 # still on disk as a rollback (DECISIONS.md B.15).
-REPOS="${HAI_REPOS:-$ROOT}"
+REPOS="${PRONIS_REPOS:-${HAI_REPOS:-$ROOT}}"
 NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for every rename
 # The server the checkout itself came from, so a box built from one server takes the rest from it too.
-GIT_BASE="${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}"
+GIT_BASE="${PRONIS_GIT_BASE:-${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}}"
 GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
 # The repository `$1` is called on $GIT_BASE: companions.py repo_name.
 repo_name() { python3 "$ROOT/machine/install/companions.py" repo-name "$1" "$GIT_BASE"; }
@@ -52,7 +52,7 @@ repo_branch() { python3 "$ROOT/machine/install/companions.py" repo-branch "$1" "
 SYNC_REMOTE=origin
 # Repositories step 2 did not get (not on the server, or private and refused for want of a login): later steps skip them.
 ABSENT=""
-PYTHON_PIN="${HAI_PYTHON:-3.12}"
+PYTHON_PIN="${PRONIS_PYTHON:-${HAI_PYTHON:-3.12}}"
 
 # "<directory>:<branch>", the engine first — the sidecars are peers. hai-voice stays core: Talk's
 # speech in and out (hai-surface voice.py) and hai-whisper.socket run its engines; only the wake word
@@ -358,7 +358,7 @@ fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
 if [ -f "$REPOS/hai-memoryfield/vault.py" ] || [ "$DRY" = 1 ]; then
-  run "python3 $REPOS/hai-memoryfield/vault.py --local-pages ${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}/pages"
+  run "python3 $REPOS/hai-memoryfield/vault.py --local-pages ${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}}/pages"
 fi
 # The person's own vault, named once in ~/.config/hai/vaults.toml when Obsidian knows exactly one
 # vault holding an AGENTS.md; unnamed, briefings and prospects land in ~/Documents/vault and the
@@ -558,7 +558,7 @@ run "python3 $ROOT/machine/addons/addons.py apply"
 # With no desktop session to log in to (a server VM, WSL), the avatar window never
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.
-if ! ls ${HAI_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessions} 2>/dev/null | grep -q '\.desktop$'; then
+if ! ls ${PRONIS_DESKTOP_SESSIONS:-${HAI_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessions}} 2>/dev/null | grep -q '\.desktop$'; then
   note "no desktop session on this box — the avatar window (pronis-window.service) is masked"
   run "systemctl --user mask --force pronis-window.service"
 fi
@@ -822,7 +822,7 @@ if [ "$FRESH_CONFIG" = 1 ]; then
     run "printf '[operator.gates]\\ndial = \"$TRUST\"\\n' >> $DREAM_LOCAL"
   fi
 fi
-if [ "$TRUST" = experimental ] && [ ! -e "${HAI_UNSAFE_UNLOCK_FILE:-$HOME/.config/hai/unsafe-unlocked}" ]; then
+if [ "$TRUST" = experimental ] && [ ! -e "${PRONIS_UNSAFE_UNLOCK_FILE:-${HAI_UNSAFE_UNLOCK_FILE:-$HOME/.config/hai/unsafe-unlocked}}" ]; then
   note "dial: unsafe stays locked and runs as partner until you run: pronis trust unlock-unsafe"
 fi
 
@@ -882,7 +882,7 @@ fi
 # a forged one. Never `funnel`: that puts it on the internet with no identity.
 # Published whether or not sharing is on: the door itself answers 503 while off.
 # Not through run(): a box without operator rights still installs, it just cannot share.
-GUEST_PORT="${HAI_GUEST_PORT:-18710}"
+GUEST_PORT="${PRONIS_GUEST_PORT:-${HAI_GUEST_PORT:-18710}}"
 echo
 note "guest door — tailnet https :$GUEST_PORT"
 if ! command -v tailscale >/dev/null 2>&1; then
@@ -904,8 +904,8 @@ fi
 # stays removed. Never on the home box itself, which would list its own door as a friend.
 # The home door comes from HAI_HOME_DOOR, else the one line of ~/.config/hai/home-door; a box with neither
 # lists no one.
-HOME_DOOR="${HAI_HOME_DOOR-$(head -n 1 "$HOME/.config/hai/home-door" 2>/dev/null || true)}"
-REMOTES_FILE="${HAI_REMOTES_FILE:-$HOME/.config/hai/remotes.json}"
+HOME_DOOR="${PRONIS_HOME_DOOR-${HAI_HOME_DOOR-$(head -n 1 "$HOME/.config/hai/home-door" 2>/dev/null || true)}}"
+REMOTES_FILE="${PRONIS_REMOTES_FILE:-${HAI_REMOTES_FILE:-$HOME/.config/hai/remotes.json}}"
 if [ -n "$HOME_DOOR" ] && [ ! -e "$REMOTES_FILE" ]; then
   HOME_HOST="${HOME_DOOR#https://}"; HOME_HOST="${HOME_HOST%%:*}"
   SELF_HOST="$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
@@ -935,8 +935,8 @@ fi
 # reaches `docker logs` or the journal. The secret key is generated here, once,
 # in a 0600 env file read by --env-file, never on a command line. A box without
 # Docker warns and goes on: search then stays on the engine's keyless fallback.
-SEARXNG_TAG="${HAI_SEARXNG_TAG:-2026.11.15-2d500cb6b}"
-SEARXNG_PORT="${HAI_SEARXNG_PORT:-18711}"
+SEARXNG_TAG="${PRONIS_SEARXNG_TAG:-${HAI_SEARXNG_TAG:-2026.11.15-2d500cb6b}}"
+SEARXNG_PORT="${PRONIS_SEARXNG_PORT:-${HAI_SEARXNG_PORT:-18711}}"
 SEARXNG_DIR="$HOME/.config/hai/searxng"
 SEARXNG_SETTINGS="$HERE/searxng/settings.yml"
 echo
@@ -956,7 +956,7 @@ else
   # Wikimedia's User-Agent policy needs a contact, so SearXNG keeps Wikipedia,
   # Wikidata and OpenStreetMap off without one. It is the box owner's own (it
   # goes out in every Wikipedia request), so it lives in this box's env file.
-  CONTACT="${HAI_SEARXNG_CONTACT_URL:-}"
+  CONTACT="${PRONIS_SEARXNG_CONTACT_URL:-${HAI_SEARXNG_CONTACT_URL:-}}"
   if [ -n "$CONTACT" ] && ! grep -q '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env"; then
     case "$CONTACT" in
       *[[:space:]]*|*[\"\'\\]*) fail "HAI_SEARXNG_CONTACT_URL must be one https:// or mailto: address without spaces" ;;
@@ -995,7 +995,7 @@ fi
 # lane has no skill suggestions and says nothing. `hai-memory seed` needs the embedder
 # (llama-server, :18706), which a first install has not started: then it is pending,
 # never a failure. HAI_CLAUDE_CONFIG_DIR (default ~/.claude) names where skills are read.
-SEED="HAI_MEMORYFIELD_ROOT=${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield} $REPOS/hai-context/.venv/bin/hai-memory seed"
+SEED="HAI_MEMORYFIELD_ROOT=${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}} $REPOS/hai-context/.venv/bin/hai-memory seed"
 if [ "$DRY" = 1 ]; then
   echo "   would: $SEED   (when the embedder answers on :18706)"
 elif [ -x "$REPOS/hai-context/.venv/bin/hai-memory" ] \

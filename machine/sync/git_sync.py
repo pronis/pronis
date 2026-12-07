@@ -48,6 +48,7 @@ import contextlib
 import fcntl
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import socket
@@ -490,7 +491,7 @@ def unit_sounding(unit: str) -> bool:
 def model_queue() -> dict:
     """hai-context's owner-only `/v1/guests/queue`: each model lane (`card`, `boxes`) and the
     cloud calls in flight; empty when it cannot be read (hai-context down, no surface token)."""
-    token_dir = Path(os.environ.get("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    token_dir = Path(pronis_env("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
     try:
         request = urllib.request.Request(
             GUEST_QUEUE_URL,
@@ -555,7 +556,7 @@ def guest_chatting() -> bool:
     cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
     if any(lane.get("running") or lane.get("waiting") for lane in model_lanes(model_queue())):
         return True
-    path = Path(os.environ.get("HAI_CONTEXT_DB",
+    path = Path(pronis_env("HAI_CONTEXT_DB",
                                "~/.local/share/hai/context/transcripts.sqlite3")).expanduser()
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
@@ -789,7 +790,7 @@ def _state_dir() -> Path:
 def companions_lock_path() -> Path:
     """companions.sh's lock (`HAI_COMPANIONS_LOCK`, else `companions.lock` in the state dir): held by a
     heal worker, by the gateway's Marketplace run and by every hand-run companions.sh while it works."""
-    return Path(os.environ.get("HAI_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
+    return Path(pronis_env("HAI_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
 
 
 def heal_state_path() -> Path:
@@ -845,7 +846,7 @@ def _needs_heal(row: dict) -> bool:
 
 def _spawn_heal(root: Path, ids: list[str]) -> None:
     """Start the worker in a transient user unit, so it survives this tick."""
-    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "HAI_COMPANIONS_LOCK", "HAI_GIT_BASE") if k in os.environ]
+    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "HAI_COMPANIONS_LOCK", "HAI_GIT_BASE", "PRONIS_COMPANIONS_LOCK", "PRONIS_GIT_BASE") if k in os.environ]
     done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={HEAL_UNIT}", *env, "--",
                            sys.executable, str(root / "machine/sync/git_sync.py"), "--root", str(root),
                            "--heal-companions", *ids], capture_output=True, text=True, timeout=TIMEOUT)

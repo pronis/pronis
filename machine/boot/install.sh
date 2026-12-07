@@ -42,7 +42,7 @@ done
 # the owner's choice survives a re-run. Same drop-in as hai-surface/models.py.
 # Same setting as hai-surface/models.py SLEEP_IDLE_S. 60, not 300: the 5-minute tail
 # kept the NVIDIA card awake long after a few seconds of work (D.89).
-LLAMA_IDLE_S="${HAI_LLAMA_SLEEP_IDLE_S:-60}"
+LLAMA_IDLE_S="${PRONIS_LLAMA_SLEEP_IDLE_S:-${HAI_LLAMA_SLEEP_IDLE_S:-60}}"
 # The server's own sleep fires 30 s after the proxy's exit (models.py SLEEP_AFTER_EXIT_S):
 # a stop landing while it unloads deadlocks llama-server until systemd's SIGKILL.
 LLAMA_SLEEP_S=$((LLAMA_IDLE_S + 30))

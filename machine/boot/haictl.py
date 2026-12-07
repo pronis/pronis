@@ -27,7 +27,7 @@ stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import argparse
-import os
+from openjarvis.core.pronis import env as pronis_env
 import subprocess
 import sys
 import time
@@ -151,7 +151,7 @@ def scientist_suggestion(*, marker: Path = DEFAULT_SCIENTIST_MARKER) -> str | No
     (this status check or the interview itself, run any number of times by
     hand) sees it and stays quiet. Never gates `hai-scientist` on anything —
     it is always invocable, marker or not."""
-    marker = Path(os.environ.get("HAI_SCIENTIST_MARKER") or marker).expanduser()
+    marker = Path(pronis_env("HAI_SCIENTIST_MARKER") or marker).expanduser()
     if marker.exists():
         return None
     marker.parent.mkdir(parents=True, exist_ok=True)

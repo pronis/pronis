@@ -30,6 +30,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -156,7 +157,7 @@ def _dependencies(root: Path) -> dict:
 
 
 def _tokens() -> dict:
-    directory = Path(os.environ.get("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    directory = Path(pronis_env("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
     missing = [p for p in PRINCIPALS
                if not (directory / p).is_file() or (directory / p).stat().st_size == 0]
     return _step("tokens", "tokens", missing,
@@ -334,7 +335,7 @@ def _unit_field(text: str):
 
 
 def main() -> int:
-    print(json.dumps(read(os.environ.get("HAI_REPOS")), indent=1))
+    print(json.dumps(read(pronis_env("HAI_REPOS")), indent=1))
     return 0
 
 
