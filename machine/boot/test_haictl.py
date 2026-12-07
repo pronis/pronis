@@ -747,3 +747,13 @@ def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monke
     assert not flag.exists()
     assert haictl.cmd_trust(None) == 2
     assert "usage: pronis trust" in capsys.readouterr().err
+
+
+def test_update_runs_the_installer_that_run_setup_runs(monkeypatch):
+    seen = []
+    monkeypatch.setattr(haictl.os, "execv", lambda path, argv: seen.append((path, argv)))
+    haictl.main(["update", "--dry-run"])
+    path, argv = seen[0]
+    assert path == "/bin/sh" and argv[0] == "sh" and argv[2:] == ["--dry-run"]
+    assert Path(argv[1]) == Path(haictl.__file__).resolve().parents[1] / "install" / "install.sh"
+    assert Path(argv[1]).is_file()

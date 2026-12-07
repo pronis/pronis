@@ -292,3 +292,49 @@ def test_a_box_that_links_its_units_by_the_old_name_is_offered_the_new_one(box):
             (units / os.readlink(link)).symlink_to(shipped / os.readlink(link))
     steps = {s["id"]: s for s in setup_state.read(str(box))["steps"]}
     assert steps["names"]["ok"] is True and steps["units"]["ok"] is True
+
+
+def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box, tmp_path, monkeypatch):
+    """git_sync fetches code and leaves it for Run setup (D.188); the card says what waits.
+    A checkout with commits of its own is held back for a pull request, not counted here."""
+    monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "sync.toml")
+
+    def git(cwd, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+    server = tmp_path / "context.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(server))
+    for name in ("hai-context", "hai-surface"):
+        git(tmp_path, "clone", "-q", str(server), str(box / name))
+    git(box / "hai-context", "commit", "-q", "--allow-empty", "-m", "first")
+    git(box / "hai-context", "push", "-q", "origin", "main")
+    git(box / "hai-surface", "pull", "-q")
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["ok"] is True
+
+    git(box / "hai-context", "commit", "-q", "--allow-empty", "-m", "the card shows this title")
+    git(box / "hai-context", "push", "-q", "origin", "main")
+    git(box / "hai-surface", "fetch", "-q")
+    git(box / "hai-context", "reset", "-q", "--hard", "HEAD~1")
+    git(box / "hai-context", "commit", "-q", "--allow-empty", "-m", "a commit of this box's own")
+
+    state = setup_state.read(str(box))
+    step = {s["id"]: s for s in state["steps"]}["updates"]
+    assert step["ok"] is False and step["blocking"] is False
+    assert step["missing"] == ["surface"]
+    assert step["titles"] == ["surface: the card shows this title"]
+    assert step["detail"].startswith("1 update(s) waiting in surface")
+    assert state["auto_update"] is False
+    (tmp_path / "sync.toml").write_text("auto_update = true\n")
+    assert setup_state.read(str(box))["auto_update"] is True
+
+
+def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "hai/sync.toml")
+    monkeypatch.setenv("HAI_REPOS", str(box))
+    assert setup_state.main(["auto-update", "on"]) == 0
+    assert setup_state.git_sync.auto_update() is True
+    assert '"auto_update": true' in capsys.readouterr().out
+    assert setup_state.main(["auto-update", "off"]) == 0
+    assert setup_state.git_sync.auto_update() is False
+    assert setup_state.main(["auto-update", "maybe"]) == 2

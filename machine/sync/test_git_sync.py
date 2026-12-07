@@ -35,6 +35,16 @@ def run(cwd: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
+@pytest.fixture(autouse=True)
+def settings(tmp_path: Path, monkeypatch) -> Path:
+    """This box's sync settings, never the real `~/.config/hai/sync.toml`. Updates are taken
+    automatically here, so the tests below see the pull itself; the waiting ones say otherwise."""
+    path = tmp_path / "sync.toml"
+    path.write_text("auto_update = true\n")
+    monkeypatch.setattr(git_sync, "SETTINGS", path)
+    return path
+
+
 @pytest.fixture
 def pair(tmp_path: Path) -> tuple[Path, Path]:
     """A bare 'server' with one commit, and a clone of it whose remote is named
@@ -134,6 +144,34 @@ def test_a_memoryfield_rule_waits_for_a_pull_request_and_its_pages_go_up_alone(s
     report = git_sync.sync(clone)
     assert "moved onto origin/main" in report and git_sync.notice_reason(report) is None, report
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+def test_a_code_update_waits_for_run_setup_unless_this_box_takes_them(pair, settings):
+    """By default a box only fetches code: the update waits for Run setup (install.sh), or for
+    the person ticking "Update automatically"."""
+    server, clone = pair
+    before = run(clone, "rev-parse", "HEAD")
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    settings.unlink()
+
+    report = git_sync.sync(clone)
+    assert report == "clone: 1 update(s) waiting for Run setup" and git_sync.notice_reason(report) is None
+    assert run(clone, "rev-parse", "HEAD") == before
+    assert run(clone, "rev-parse", "origin/main") == run(server, "rev-parse", "main")
+
+    settings.write_text("auto_update = false\n")
+    assert "waiting" in git_sync.sync(clone)
+    settings.write_text("not toml [\n")
+    assert "waiting" in git_sync.sync(clone)
+    settings.write_text("auto_update = true\n")
+    assert "fast-forwarded 1" in git_sync.sync(clone)
+
+
+def test_the_memoryfield_is_pulled_without_being_asked(shared, settings):
+    _, clone = shared
+    settings.unlink()
+    push_from_other(shared, "pages/theirs.md", "theirs\n", "theirs")
+    assert "fast-forwarded 1" in git_sync.sync(clone)
 
 
 def test_a_code_commit_is_never_pushed_and_asks_for_a_pull_request(pair):
