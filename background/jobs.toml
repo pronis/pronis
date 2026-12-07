@@ -125,7 +125,7 @@ min_interval = "1h"
 # holds the store. The export travels in the dot-levain Syncthing folder, no ssh.
 # Costs no tokens.
 [jobs.anneal-sync]
-description = "Moves the client laptop's offline anneal episodes into the server's store through the dot-levain Syncthing folder; costs no tokens."
+description = "Moves the client laptop's offline anneal episodes into the server's store, and puts the server's continuity beside them for the client, through the dot-levain Syncthing folder; costs no tokens."
 enabled = true
 repo = "~/.local/share/hai/root"
 entrypoint = "background/anneal_sync.py"

@@ -172,3 +172,30 @@ def test_find_cli_never_falls_back_to_the_levain_venv(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     with pytest.raises(FileNotFoundError):
         anneal_sync.find_cli()
+
+
+def test_the_server_publishes_its_continuity_for_the_other_box_even_while_its_store_is_held(boxes, monkeypatch):
+    # anneal 4.x re-projects a synced continuity file from the client's own store, so the
+    # server's file reaches the client as its own name in the sync folder instead.
+    _, server, sync = boxes
+    as_server(monkeypatch, server, held=[4242])
+    (server / "memory.continuity.md").write_text("# Memory\n- the server's wrap\n")
+    assert anneal_sync.main([]) == 0
+    published = sync / "the-server.continuity.md"
+    assert published.read_text() == "# Memory\n- the server's wrap\n"
+    assert not list(sync.glob(".*tmp"))
+
+
+def test_an_unchanged_continuity_is_not_rewritten_and_a_client_never_publishes(boxes, monkeypatch):
+    client, server, sync = boxes
+    as_server(monkeypatch, server)
+    (server / "memory.continuity.md").write_text("# Memory\n- one\n")
+    anneal_sync.main([])
+    published = sync / "the-server.continuity.md"
+    os.utime(published, (1, 1))
+    anneal_sync.main([])
+    assert published.stat().st_mtime == 1
+    as_client(monkeypatch, client)
+    (client / "memory.continuity.md").write_text("# Memory\n- the client's own projection\n")
+    anneal_sync.main([])
+    assert not (sync / "omarchy.continuity.md").exists()

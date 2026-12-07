@@ -17,8 +17,12 @@ since it was last imported, and only while no process holds the live
 `memory.db`, run `anneal-memory import`. The file is left in place: it belongs
 to the client, and deleting it would sync the deletion back.
 
-Continuity is not this job's: only the server wraps, so Syncthing carries the
-server's `memory.continuity.md` down as it would any single-writer file.
+The server also publishes its `memory.continuity.md` as
+`~/.levain/sync/<hostname>.continuity.md` when its text changed. Only the server
+wraps, but anneal 4.x re-projects a continuity file from the store that opens it,
+so the server's file synced in place would be overwritten on the client; under
+its own name it reaches the client, whose levain session-start hook points there.
+Reading the projected file never opens the store, so this runs even while held.
 
 Why a copy: a second process opening a store that an `anneal-memory serve` holds
 unlinks its WAL, and every later write by that server then lands in a deleted
@@ -162,7 +166,24 @@ def push() -> int:
     return 0
 
 
+def publish_continuity() -> None:
+    source = _store().with_name("memory.continuity.md")
+    if not source.is_file():
+        return
+    text = source.read_bytes()
+    out = _sync_dir() / f"{_hostname()}.continuity.md"
+    if out.is_file() and out.read_bytes() == text:
+        return
+    # The dot-led temp name keeps Syncthing and readers off a half-written file.
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f".{out.name}.tmp")
+    tmp.write_bytes(text)
+    tmp.replace(out)
+    print(f"anneal-sync: published {out.name}")
+
+
 def import_sync() -> int:
+    publish_continuity()
     own = _hostname()
     pending = []
     for path in sorted(_sync_dir().glob("*.json")):
