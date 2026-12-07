@@ -5,7 +5,7 @@ openjarvis cannot be imported. Keep this identical to the engine's function.
 
 `PRONIS_*` names, read beside `HAI_*`.
 
-The composition is being renamed Pronis. A box on an older commit, a friend's box
+The composition is being renamed (the new name: `machine/name.py`). A box on an older commit, a friend's box
 and a guest app still send and set the old names, so every reader takes the new
 spelling first and the old one second (plan
 `docs/plans/2026-11-30-fosdem-and-going-public.md`, chunk 8.0; the old names go

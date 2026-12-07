@@ -48,7 +48,6 @@ import contextlib
 import fcntl
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import socket
@@ -71,6 +70,7 @@ sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.name import NAME  # noqa: E402
+from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
 
 
 

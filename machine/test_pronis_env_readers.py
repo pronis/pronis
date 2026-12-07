@@ -169,3 +169,22 @@ console.log(JSON.stringify({ seen, out }));
     done = subprocess.run(bun_runtime.argv("--eval", script), env=bun_runtime.env(), capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr
     assert '"seen":[["http://127.0.0.1:1' in done.stdout and "newtok" in done.stdout, done.stdout
+
+
+#: What runs before the engine can be imported: install.sh's `python3` steps, and git_sync with what it
+#: imports, which must still start on a box whose engine predates `openjarvis.core.pronis` to pull it.
+WITHOUT_ENGINE = [
+    ("machine/sync", "git_sync"), ("machine", "notify"), ("machine/install", "setup_state"),
+    ("machine/install", "engine_config"), ("machine/install", "companions"), ("machine/install", "rename_folders"),
+    ("machine/install", "migrate_pronis"), ("machine/addons", "addons"), ("background", "vault_paths"),
+    ("machine/policy", "tab_sandbox"),
+]
+
+
+@pytest.mark.parametrize(("where", "module"), WITHOUT_ENGINE)
+def test_what_runs_before_the_engine_imports_without_it(where, module):
+    # -S keeps site-packages out, so openjarvis is unreachable whichever python runs the test.
+    run = subprocess.run([sys.executable, "-I", "-S", "-c",
+                          f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / where)!r}]; import {module}"],
+                         capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr[-400:]

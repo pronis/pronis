@@ -38,13 +38,15 @@ import contextlib
 import fcntl
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: git_sync imports this before the engine is pulled
 
 APP_NAME = "HAI OS"
 SURFACE_URL = pronis_env("HAI_SURFACE_URL") or "ws://127.0.0.1:18700"

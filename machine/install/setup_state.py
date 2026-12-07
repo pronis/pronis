@@ -30,7 +30,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +41,7 @@ import engine_config  # noqa: E402
 import migrate_pronis  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
+from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: install.sh runs this on python3
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
 
