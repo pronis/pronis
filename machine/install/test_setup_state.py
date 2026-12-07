@@ -34,6 +34,8 @@ def box(tmp_path, monkeypatch):
     root = tmp_path / "hai-os"
     (root / "machine/boot/units").mkdir(parents=True)
     for unit in UNITS.iterdir():  # the files and the old-name links beside them, as the checkout has them
+        if unit.name.startswith("."):  # an untracked leftover (a sandbox's .claude/), never a unit
+            continue
         if unit.is_symlink():
             (root / "machine/boot/units" / unit.name).symlink_to(os.readlink(unit))
         else:
