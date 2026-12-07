@@ -46,3 +46,24 @@ Each chunk is verified before the next starts. Tests are written first and seen 
 
 - Rerun the greenfield test goal from this branch as lane 8 (`pbr-coder8`, `--web`, the launch of lane 7), only once the Tiiny is free under the model-box rule, and grade it like lane 7 in the research page.
 - The other steps of the approved direction, each its own pull request: a skill drafted for the hard part (`needs_skill`), the planner's test as the task's check, and continuing after a judged rejection on a goal from nothing (that one changes D.182 and needs the owner's answer first).
+
+## Second part: the planner's test as the run's check (2026-12-07)
+
+The twentieth lane run's first task built, rendered and passed its own `ctest` by attempt 2, yet four attempts were rejected on a cheap judge's reading alone: a run started in an empty repository has no `--check`, so nothing ran the build, and the judge named requirements a round late. This part is the approved direction's "the planner's test as the task's check", landed in this pull request at the owner's request.
+
+### Chunk 5: the planner names the check of a run that has none
+
+- **Files:** `background/coder.py` (`PLANNER_PROMPT` and `check_lines` for a run without `--check`; `parse_plan` reads an optional top-level `"check"`, a shell command string; `orchestrate` uses it as the run's check, as `["sh", "-c", command]`, for every task and the final check), `background/test_coder.py`.
+- **Constraints:** only when the owner gave no `--check`; his is never replaced. The check runs in `run_check`'s existing confinement (repository at `/repo`, no network, its own `CHECK_TIMEOUT_S`). The planner is told that, that the first task must make the command pass, and that it runs after every task. A plan without `check` behaves as today. The chosen command is saved in `plan.json`'s neighbour `result.json` (`check`) and shown to agents and the judge through `check_lines`, as an owner's check is.
+- **Done-check:** an end-to-end `orchestrate` test with a fake planner answering a plan with `check`: the task prompt and judge prompt name the command, a task whose tree fails it is rejected before the judge with the command's tail, one that passes reaches the judge. A plan without `check` and a run with `--check` behave as before (existing tests stay green). Red first, mutation-checked.
+
+### Chunk 6: a failed check on a same-tier retry keeps the work
+
+- **Files:** `background/coder.py` (`_run_task`'s retry branches), `background/test_coder.py` (`test_a_judged_attempt_whose_check_failed_is_still_undone` changes to the new behaviour, with the lane run 20 reason).
+- **Constraints:** an attempt whose agent finished but whose check failed, retried on the same tier, keeps its work in place and the retry is given the check's tail (and the judge's last list, as a monitor stop is); a retry on another rung still resets. An undone retry still puts back the work it carried (2ee3233b).
+- **Done-check:** the changed test and the existing retry tests green; mutation-checked.
+
+### Chunk 7: the judge model
+
+- **Files:** `background/tiers.toml` (`judge = "sonnet"`), any doc naming the judge model (`docs/coding-lane.md`).
+- **Why:** the prompt already asks for every defect (30798748) and haiku still named them a round late in lane run 20 (debug messenger and depth target absent in attempt 2, named after attempt 3); ENGINEERING's rule gives a role a model still fails after its prompt was fixed to another model.
