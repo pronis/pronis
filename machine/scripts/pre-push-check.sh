@@ -13,4 +13,4 @@ fi
 [ -d "$HOME/.config/hai/publish" ] || exit 0
 # Only a push to GitHub is checked.
 case "${2:-}" in https://github.com/*|git@github.com:*|ssh://git@github.com/*) ;; *) exit 0 ;; esac
-printf '%s\n' "$refs" | "$py" "$here/publish_public.py" --check-push
+printf '%s\n' "$refs" | "$py" "$here/publish_public.py" --check-push --remote "${1:-}"

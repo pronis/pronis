@@ -69,10 +69,10 @@ Follow [Your first Pronis box](../tutorials/first-box.md) from an SSH session in
 The avatar window (`hai-window.service`) needs a graphical session. On a guest without one it fails and restarts two seconds later, again and again: the friend's guest counted over 1,700 restarts. The installer masks it on a box with no desktop session installed, and says so ("no desktop session on this box"). On a guest installed before that change, mask it yourself. `--force` is needed because the installer has already linked the unit:
 
 ```sh
-systemctl --user mask --force --now hai-window.service
+systemctl --user mask --force --now pronis-window.service
 ```
 
-Nothing else depends on it. `pronis status` keeps a `window` row, which then reads inactive. If the guest later gets a desktop, undo with `systemctl --user unmask hai-window.service`.
+Nothing else depends on it. `pronis status` keeps a `window` row, which then reads inactive. If the guest later gets a desktop, undo with `systemctl --user unmask pronis-window.service`.
 
 The engine also needs the `anneal-memory` companion, and `hai-gateway.service` crash-loops without it. The installer installs it when it is missing, whatever the setup card says.
 
@@ -155,7 +155,7 @@ The sync timer (`hai-git-sync.service`) skips a repository with uncommitted chan
 When the server refuses this guest's pushes (a protected branch, a read-only token), turn pushing off for that checkout so the sync only pulls:
 
 ```sh
-git -C ~/Documents/GitHub/hai-os/hai-senses config hai.push false
+git -C ~/Documents/GitHub/pronis/senses config hai.push false
 ```
 
 ## Not covered

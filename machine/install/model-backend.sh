@@ -40,11 +40,11 @@ unset DISPLAY WAYLAND_DISPLAY
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-UNIT="$ROOT/machine/boot/units/hai-llama-server.service"
+UNIT="$ROOT/machine/boot/units/pronis-llama-server.service"
 # The memoryfield's embedder is a second instance of the same binary on its own
 # port (D.42), so it needs no second download but its own GGUF. Its unit is the
 # single source of truth for that path, exactly as $UNIT is for the chat one.
-EMBED_UNIT="$ROOT/machine/boot/units/hai-llama-embed.service"
+EMBED_UNIT="$ROOT/machine/boot/units/pronis-llama-embed.service"
 
 # The upstream prebuilt Vulkan build, pinned. Not built from source: cmake is
 # not installed on every box and needs an admin, and the release ships

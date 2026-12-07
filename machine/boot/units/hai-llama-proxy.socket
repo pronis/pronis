@@ -1,14 +1,1 @@
-[Unit]
-Description=HAI OS model endpoint (:18703), starts llama-server on the first connection
-# Same skip-cleanly condition as hai-llama-server.service: no binary, no listener.
-ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
-PartOf=hai.target
-
-[Socket]
-# The port every caller already uses (hai-context's upstream, the evals, the
-# doctor). Only what answers behind it changed: systemd holds the port from
-# login, and llama-server is not started until something connects.
-ListenStream=127.0.0.1:18703
-
-[Install]
-WantedBy=hai.target
+pronis-llama-proxy.socket

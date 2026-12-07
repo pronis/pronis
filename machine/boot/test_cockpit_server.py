@@ -1,9 +1,11 @@
 import io
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
 from contextlib import redirect_stderr
+from unittest import mock
 
 import pytest
 
@@ -86,6 +88,7 @@ def test_a_missing_token_file_refuses_data(tmp_path):
         server.shutdown()
 
 
+@mock.patch.dict(sys.modules)  # the copied package must not stay imported for the tests after it
 @pytest.mark.parametrize("pkg", ["surface", "hai_surface"])
 def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monkeypatch, pkg):
     """`/addons/` goes through hai-surface's addon_routes.py against the real addons.py (D.152),

@@ -86,7 +86,7 @@ The same six steps, for real. The installer:
 
 ```
 hai-install: done
-  start:   systemctl --user enable --now hai.target
+  start:   systemctl --user enable --now pronis.target
   status:  …/machine/doctor/hai-doctor
 ```
 
@@ -121,7 +121,7 @@ Voice is optional too, and this page does not install it. Voice means Talk's mic
 ## 5. Start it
 
 ```sh
-systemctl --user enable --now hai.target
+systemctl --user enable --now pronis.target
 ```
 
 Nothing prints. That one target pulls up the whole composition: the model server, the context proxy, the engine, the surface gateway, the ingest door, the cockpit page, the machine sense adapter, and the background timer.

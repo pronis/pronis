@@ -6,7 +6,7 @@ The idea under all of it: Pronis is meant to work for as many people as possible
 
 ## Read before you propose
 
-Before proposing a change, read the handbook in full: the page that opens when you click **hai** at the top left of the cockpit (the same page is [`docs/HAI-OS.html`](docs/HAI-OS.html)). It says what Pronis is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
+Before proposing a change, read the handbook in full: the page that opens when you click **hai** at the top left of the cockpit (the same page is [`docs/pronis.html`](docs/pronis.html)). It says what Pronis is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
 
 Finally, search [`DECISIONS.md`](DECISIONS.md) for the subject. Many questions were settled already, with the options that were turned down and why, so you know whether your change settles an open question or overrules an answer. For example, someone who wants every box to run its own chat server would find D.76: that was the first plan, and it was turned down because a person who never wanted to chat would run and expose a server anyway.
 
@@ -62,7 +62,7 @@ They also stay interchangeable, and we do not maintain them. We pin a version an
 
 ## How a change lands
 
-Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit.
+Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit. GitHub runs this repository's gate on every pull request too, without the tests that need a private repository (`.github/ci/skipped-tests.txt`), so a box that has those repositories still runs the whole gate.
 
 Never work around a gate: not the trust dial, not an approval card, not a failing check. If one blocks you, report that it blocked you and why; a gate that is wrong gets fixed in the open, never bypassed.
 

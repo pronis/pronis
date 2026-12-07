@@ -108,9 +108,11 @@ def dropped(path: str, entries: list[str]) -> bool:
     return False
 
 
-def outgoing(repo: Path, lines: list[str]) -> list[list[str]]:
+def outgoing(repo: Path, lines: list[str], published: str | None = None) -> list[list[str]]:
     """The rev arguments for each pre-push line `<local ref> <local sha> <remote ref> <remote sha>`:
-    `local ^remote`, or `local --not --remotes` for a new branch (or a remote sha we do not have)."""
+    `local ^remote`, or `local --not --remotes` for a new branch (or a remote sha we do not have).
+    With `published` (the destination remote's name), commits on any of its branches are left out
+    too: a branch rebased onto main carries main's commits, which that remote already holds."""
     out = []
     for line in lines:
         parts = line.split()
@@ -119,11 +121,12 @@ def outgoing(repo: Path, lines: list[str]) -> list[list[str]]:
         local, remote = parts[1], parts[3]
         have = set(remote) != {"0"} and subprocess.run(
             ["git", "-C", repo, "cat-file", "-e", remote + "^{commit}"], capture_output=True).returncode == 0
-        out.append([local, f"^{remote}"] if have else [local, "--not", "--remotes"])
+        revs = [local, f"^{remote}"] if have else [local, "--not", "--remotes"]
+        out.append(revs + (["--not", f"--remotes={published}"] if published and have else []))
     return out
 
 
-def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF) -> list[str]:
+def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF, remote: str | None = None) -> list[str]:
     """One line per refusal for the outgoing commits; none of them holds a matched value."""
     if not conf.is_dir():
         return []
@@ -137,7 +140,7 @@ def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF) -> l
     drop = conf / f"drop-{name}.txt"
     entries = [l.strip() for l in drop.read_text().splitlines() if l.strip() and not l.startswith("#")] if drop.exists() else []
     msgs = set()
-    for revs in outgoing(repo, lines):
+    for revs in outgoing(repo, lines, remote):
         hits = scan(repo, pats, revs, conf)
         path_rules = {sha: n for k, sha, _, n in hits if k == "path"}
         for kind, sha, path, n in hits:
@@ -181,6 +184,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check-push", action="store_true", help="refuse the pre-push lines on stdin if a rule matches")
     ap.add_argument("--check-main", action="store_true", help="refuse the pre-push lines on stdin if main gets a non-fix commit")
+    ap.add_argument("--remote", help="the remote pushed to, whose branches already hold their commits (the hook's $1)")
     args = ap.parse_args()
     if args.check_main:
         held = check_main(sys.stdin.read().splitlines())
@@ -189,7 +193,7 @@ def main() -> int:
                   " and a pull request (CONTRIBUTING.md). Not a fix:", *held, sep="\n  ", file=sys.stderr)
         return 1 if held else 0
     if args.check_push:
-        refusals = check_push(sys.stdin.read().splitlines())
+        refusals = check_push(sys.stdin.read().splitlines(), remote=args.remote)
         print("\n".join(refusals))
         return 1 if refusals else 0
     ap.error("give --check-push or --check-main")

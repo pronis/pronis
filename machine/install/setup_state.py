@@ -120,7 +120,8 @@ def _names(root: Path) -> dict:
     renames a folder unseen; Run setup renames them."""
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())
-    missing = sorted({*old_names, *folders})
+    units = migrate_pronis.units_pending(root, _user_units())
+    missing = sorted({*old_names, *folders, *units})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
                   f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
@@ -128,6 +129,9 @@ def _names(root: Path) -> dict:
     elif folders:
         detail = (f"{len(folders)} of this box's own folders ({', '.join(folders)}) still have the old hai name; "
                   "Run setup renames each to pronis, stopping and starting the services that use them, the old name kept as a link")
+    elif units:
+        detail = (f"{len(units)} services still run under the old hai name ({', '.join(units[:3])}); "
+                  "Run setup links each by its pronis name and keeps the old one as a second name, with nothing stopped")
     else:
         detail = "every checkout has its GitHub name"
     return _step("names", "folder names", missing, detail, fix="machine/install/install.sh")
@@ -159,13 +163,19 @@ def _tokens() -> dict:
                  f"{len(PRINCIPALS) - len(missing)}/{len(PRINCIPALS)} principals in {directory}")
 
 
+def _user_units() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "systemd/user"
+
+
 def _units(root: Path) -> dict:
     """The units are symlinked, never copied, so a broken link is as missing as none."""
-    shipped = sorted(p.name for p in (root / "machine/boot/units").glob("hai*"))
-    installed = Path(
-        os.environ.get("XDG_CONFIG_HOME", "~/.config")
-    ).expanduser() / "systemd/user"
-    missing = [name for name in shipped if not (installed / name).exists()]
+    # The files, not the `hai-*` links beside them; a box that has not run setup since the rename
+    # links a unit by that old name only, which still counts as installed (the names step lists it).
+    units = root / "machine/boot/units"
+    shipped = sorted(p.name for p in units.glob("pronis*") if not p.is_symlink())
+    installed = _user_units()
+    missing = [name for name in shipped
+               if not (installed / name).exists() and not (installed / f"hai{name.removeprefix('pronis')}").exists()]
     return _step("units", "systemd units", missing,
                  f"{len(shipped) - len(missing)}/{len(shipped)} installed in {installed}"
                  if shipped else "no units found in the checkout")
@@ -291,7 +301,7 @@ def _new_addons(root: Path) -> dict:
 
 def _model(root: Path) -> dict:
     """The seventh step, read out of the unit that serves it (`observe.model`)."""
-    unit = root / "machine/boot/units/hai-llama-server.service"
+    unit = root / "machine/boot/units/pronis-llama-server.service"
     try:
         text = unit.read_text(encoding="utf-8")
     except OSError:

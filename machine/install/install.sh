@@ -156,10 +156,12 @@ fail() { echo "hai-install: FAIL — $*" >&2; exit 1; }
 # Every mutating action goes through run(): one string, printed either way, and
 # executed only when this is not a dry run. Nothing else in this script writes.
 run() {
+  # The command without its `|| echo 'WARNING: ...'` fallback: printed, that read as the warning firing.
+  shown=${1%%" || echo"*}
   if [ "$DRY" = 1 ]; then
-    echo "   would: $1"
+    echo "   would: $shown"
   else
-    echo "   + $1"
+    echo "   + $shown"
     sh -c "$1" || fail "command failed: $1"
   fi
 }
@@ -423,7 +425,15 @@ for entry in $REPO_LIST; do
   # extension included (it vanished that way on 2026-09-27), and forced a
   # release rebuild on every run; --inexact keeps it, as git_sync's sync does.
   inexact=""; [ "$name" = EvolveJarvis ] && inexact="--inexact"
-  run "cd $dir && $UV sync --locked${inexact:+ $inexact} --python $PYTHON_PIN $(extras_for "$name")"
+  # An exact sync uninstalls a renamed package's old dist (git_sync's inexact syncs leave it beside the new
+  # one), and the old dist's RECORD takes the old-name script the new dist still declares; the unit that
+  # execs it then crash-loops (hai-surface, 2026-12-07). Reinstalling the project here writes it back.
+  reinstall=""
+  if [ -z "$inexact" ] && [ -f "$dir/pyproject.toml" ]; then
+    pkg="$(sed -n 's/^name *= *"\(.*\)"/\1/p' "$dir/pyproject.toml" | head -1)"
+    [ -n "$pkg" ] && reinstall="--reinstall-package $pkg"
+  fi
+  run "cd $dir && $UV sync --locked${inexact:+ $inexact} --python $PYTHON_PIN $(extras_for "$name")${reinstall:+ $reinstall}"
   # Built only when missing or older than the checked-out rust/ (the stamp git_sync
   # reads too). --no-sync: a plain `uv run` would re-sync without the extras above
   # and drop pytest.
@@ -455,7 +465,7 @@ if [ -d "$REPOS/hai-voice/.venv-live" ] || grep -qw voice "$HOME/.config/hai/com
   run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
   # Talk runs these engines with HF_HUB_OFFLINE=1 (hai-surface voice.py), so their
   # weights are fetched here or never; already cached, this is a load and nothing more.
-  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from hai_voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>&1 || echo '   WARNING: the voice models did not download; Talk cannot hear or speak until the next install run fetches them'"
+  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>.venv-live/load-error.log || echo '   WARNING: the voice models did not load (a first load downloads them); Talk cannot hear or speak until a later install run loads them. The error: $REPOS/hai-voice/.venv-live/load-error.log'"
 else
   note "voice not installed (optional, 1.7 GB): tick Voice on the cockpit's setup card, or: machine/install/companions.py add voice && machine/install/companions.sh"
 fi
@@ -549,8 +559,8 @@ run "python3 $ROOT/machine/addons/addons.py apply"
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.
 if ! ls ${HAI_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessions} 2>/dev/null | grep -q '\.desktop$'; then
-  note "no desktop session on this box — the avatar window (hai-window.service) is masked"
-  run "systemctl --user mask --force hai-window.service"
+  note "no desktop session on this box — the avatar window (pronis-window.service) is masked"
+  run "systemctl --user mask --force pronis-window.service"
 fi
 # hai-gateway.service runs anneal-memory and crash-loops without it, so it is
 # installed whether or not the setup card ticked it.
@@ -566,7 +576,7 @@ fi
 # The units are linked on every box and inert until enabled; the socket is enabled only
 # where the worker can run. Not --now: hai.target starts it, like the llama sockets.
 if [ "$HAS_GPU" = 1 ]; then
-  run "systemctl --user enable hai-whisper.socket"
+  run "systemctl --user enable pronis-whisper.socket"
 else
   note "no NVIDIA GPU listed by nvidia-smi -L: GPU transcription is skipped"
 fi
@@ -601,7 +611,7 @@ done
 # nothing else pulls up: hai-git-sync.service is deliberately not PartOf=
 # hai.target, so without this line it would sit installed and idle.
 if [ -n "${PUSH_PROBE:-}" ]; then
-  run "systemctl --user enable --now hai-git-sync.timer"
+  run "systemctl --user enable --now pronis-git-sync.timer"
 fi
 
 # --------------------------------------------------------------------------
@@ -1050,7 +1060,7 @@ else
 fi
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
 if [ -n "${PUSH_PROBE:-}" ]; then
-  echo "  sync:    enabled — journalctl --user -u hai-git-sync.service -n 20"
+  echo "  sync:    enabled — journalctl --user -u pronis-git-sync.service -u hai-git-sync.service -n 20"
 fi
 # The model backend is not installed here on purpose — see model-backend.sh's
 # header. Without it hai-llama-server.service skips silently (its own

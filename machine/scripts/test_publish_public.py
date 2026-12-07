@@ -211,3 +211,23 @@ def test_the_hook_holds_main_in_hai_os_only(tmp_path):
         assert refused.returncode == 1, refused.stderr
         assert "feat: a feature" in refused.stderr and "CONTRIBUTING.md" in refused.stderr
     assert push(side, ZEROS).returncode == 0
+
+
+def test_a_rebased_branch_is_not_held_for_commits_already_on_the_destination(box):
+    """A branch rebased onto main carries main's newer commits, which `^<old branch tip>` does not
+    exclude. Those are already public on the destination remote; only this push's own commits are
+    checked. A commit known only from another remote is still checked."""
+    repo, conf = box
+    git(repo, "checkout", "-qb", "topic")
+    old_tip = commit(repo, "t.txt", msg="feat: on a branch")
+    git(repo, "checkout", "-q", "main")
+    public = commit(repo, "c.txt", msg="ci: someone else's", GIT_AUTHOR_NAME="Bobby")
+    git(repo, "update-ref", "refs/remotes/origin/main", public)
+    git(repo, "checkout", "-q", "topic")
+    git(repo, "rebase", "-q", "main")
+    lines = [f"refs/heads/topic {git(repo, 'rev-parse', 'HEAD')} refs/heads/topic {old_tip}"]
+    assert pp.check_push(lines, repo, conf), "the bare range still sees the public commit"
+    assert pp.check_push(lines, repo, conf, remote="origin") == []
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    git(repo, "update-ref", "refs/remotes/private/main", public)
+    assert pp.check_push(lines, repo, conf, remote="origin") == [f"commit {public[:10]}: message or author matches rule 3"]

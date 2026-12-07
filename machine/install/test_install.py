@@ -184,6 +184,17 @@ def make_checkouts(box: dict) -> None:
     subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-memoryfield")], check=True)
 
 
+def test_a_command_is_printed_without_its_fallback_warning(box: dict) -> None:
+    """A step's `|| echo 'WARNING: ...'` fallback is not printed with the command: read in the
+    output, it looked like the warning had fired (the voice models, 2026-12-07)."""
+    (box["home"] / ".config/hai").mkdir(parents=True, exist_ok=True)
+    (box["home"] / ".config/hai/companions").write_text("voice\n", encoding="utf-8")
+    result = install(box, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert ".venv-live" in result.stdout
+    assert "did not load" not in result.stdout
+
+
 def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     result = install(box, "--dry-run")
     assert result.returncode == 0, result.stderr
@@ -355,7 +366,7 @@ def test_the_installer_says_whether_the_git_server_accepts_a_push(box: dict, tmp
     assert "origin accepts a push from this box" in out
     # And the sync timer is enabled: the one unit this installer starts, because
     # nothing else pulls it up and a box behind on commits is behind from day one.
-    assert "systemctl --user enable --now hai-git-sync.timer" in \
+    assert "systemctl --user enable --now pronis-git-sync.timer" in \
         box["calls"].read_text(encoding="utf-8")
 
     # A read-only token is a remote that fetches and refuses the push, so the
@@ -458,6 +469,11 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert len(syncs) == len(REPO_NAMES) + 1
     assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
                         " --extra documents --extra browser")
+    # An exact sync uninstalls a renamed package's old dist, and with it the old-name script the new
+    # dist still declares (hai-surface's unit lost its binary that way, 2026-12-07); reinstalling the
+    # project in the same sync writes it back.
+    exact = [c for c in syncs[:len(REPO_NAMES)] if "--inexact" not in c]  # step 3's, not the addon hook's
+    assert exact and all("--reinstall-package " in c for c in exact), exact
     assert "systemctl --user daemon-reload" in calls
     # No checkout had a remote, so nothing was fetched and nothing was cloned.
     assert "no remote" in first.stdout
@@ -639,7 +655,7 @@ def test_the_cloud_key_reaches_the_proxy_under_the_name_it_looks_for() -> None:
     sys.path.insert(0, str(ROOT / "hai-context" / "src"))
     from hai_context.cloud import DEFAULT_CREDENTIAL, read_api_key
 
-    creds = load_credential_ids(UNITS / "hai-context.service")
+    creds = load_credential_ids(UNITS / "pronis-context.service")
     assert creds, "hai-context.service loads no credential — the cloud lane is dead"
     ids = [cid for cid, _ in creds]
     assert DEFAULT_CREDENTIAL in ids, (ids, DEFAULT_CREDENTIAL)
@@ -660,9 +676,9 @@ def test_no_other_unit_loads_the_cloud_key() -> None:
     loaders = {
         unit.name
         for unit in UNITS.iterdir()
-        if unit.is_file() and any(cid == "openrouter" for cid, _ in load_credential_ids(unit))
+        if unit.is_file() and not unit.is_symlink() and any(cid == "openrouter" for cid, _ in load_credential_ids(unit))
     }
-    assert loaders == {"hai-context.service"}, loaders
+    assert loaders == {"pronis-context.service"}, loaders
 
 
 def test_the_installer_asks_for_the_cloud_key_and_never_prompts_twice(box: dict) -> None:
@@ -1137,8 +1153,8 @@ def test_units_installed_through_the_root_link_point_the_link_at_the_checkout(bo
     link = box["home"] / ".local" / "share" / "hai" / "root"
     assert os.readlink(link) == str(ROOT)
     assert [p for p in link.parent.iterdir() if p.name.startswith("root.stale.")]
-    unit = box["home"] / ".config" / "systemd" / "user" / "hai-surface.service"
-    assert os.readlink(unit) == str(ROOT / "machine" / "boot" / "units" / "hai-surface.service")
+    unit = box["home"] / ".config" / "systemd" / "user" / "pronis-surface.service"
+    assert os.readlink(unit) == str(ROOT / "machine" / "boot" / "units" / "pronis-surface.service")
 
 
 def test_a_failing_addon_hook_is_named_at_the_end_and_runs_again_next_time(box: dict) -> None:

@@ -2983,3 +2983,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Merging incoming commits into a checkout with unpushed ones: after a squash merge the box would carry its own copy of the change and a merge commit for good. Stopping the memoryfield's push as well: sharing pages between boxes is what that repository is for.
 
 **Verified.** `machine/sync/test_git_sync.py`: a code commit is never pushed, a checkout with its own commits takes no merge, and once the change is on the server the checkout moves onto it.
+
+## D.187 — GitHub runs the gate on every pull request, in a composition of the public repositories
+
+**Date:** 2026-12-06 · **Files:** `.github/workflows/gate.yml`, `.github/ci/compose.sh`, `.github/ci/skipped-tests.txt`
+
+**Decision.** The workflow runs `./.conductor-check` itself, so a box and GitHub check the same thing. `compose.sh` puts the public sidecars at their `main` beside the checkout, builds the engine's environment and installs omp and anneal-memory at the pins a box gets. Tests that need a private repository are listed by name in `skipped-tests.txt`. The workflow has a read-only token and no secrets.
+
+**Why.** Until now a pull request was tested only on its author's box, where the other repositories may be behind.
+
+**Rejected.** A token that reads the private repositories: pull request code would run beside it. A marketplace action for uv: a checksummed download does the same without widening the organisation's allowed actions. `install.sh` as the setup: it sets up a whole box, services included.
+
+**Verified.** The same setup in an empty home on a box, then the workflow's own run on its pull request.

@@ -4,7 +4,7 @@ The whole composition. Every repo below sits at `~/.local/share/hai/root/<repo>`
 
 | repo | port | contract | how it enters OpenJarvis | decisions |
 | --- | --- | --- | --- | --- |
-| `EvolveJarvis` | 8000 | the core (`jarvis serve`), fork of OpenJarvis on branch `main` | — it _is_ the core | `PATCHES.md` (untracked); `hai-os/BATCH.md` |
+| `EvolveJarvis` | 8000 | the core (`jarvis serve`), fork of OpenJarvis on branch `main` | — it _is_ the core | `PATCHES.md` (untracked); `pronis/BATCH.md` |
 | `hai-context` | 18701 | OpenAI `/v1`; Spec 2 rule 5 token; Spec 4 rule 2 egress fence | engine `[engine.llamacpp] host = "http://127.0.0.1:18701"`, plus `[plugins] modules = ["hai_context.memory.plugin"]` → `MemoryRegistry` keys `anneal`, `memoryfield` and `hai` (the composite, the engine's `[memory] default_backend`: one write lands in one tier, a retrieve interleaves by rank, `clear` refuses); its store is this composition's own, never the owner's, named by `HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`; `hai-memory serve` hands the `memoryfield` tier to Claude Code over MCP | `hai-context/BATCH.md` |
 | `hai-surface` | 18700 | Spec 1 (AG-UI over WS) | client only — reads `/v1/agents/events`, relays `/v1/chat/completions`; no plugin | `hai-surface/BATCH.md`; `machine/SPEC1-OPEN-ITEMS.md` |
 | `hai-surface/cockpit` | 18704 | none of its own — a static root over `hai-surface/cockpit/` | not a core client: `hai-cockpit.service` serves it with `machine/boot/cockpit_server.py`; the _page_ speaks Spec 1 to `:18700` | `machine/boot/README.md` service table; `PROGRESS.md` 2026-09-08 cockpit line (`bbf8875`) |

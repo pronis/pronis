@@ -48,7 +48,7 @@ Above the table, a dim line counts the whole queue from the system snapshot: "N 
 
 The agents the engine knows how to run. Each row is a name and an id, followed by counts per type. The actions waiting for your approval are the Approvals panel's cards (see the [trust page](trust.md)). With none registered, the tile names `jarvis agents list`.
 
-A tile for which the box has taken no snapshot reads "No snapshot yet. Run background/observe.py in hai-os."
+A tile for which the box has taken no snapshot reads "No snapshot yet. Run background/observe.py in pronis."
 
 ## Technical details
 

@@ -65,6 +65,9 @@ def box(tmp_path):
     env = {**os.environ, "HOME": str(home), "HAI_PYTHON": sys.executable,
            "HAI_COMPANIONS_MIRROR": f"http://127.0.0.1:{srv.server_address[1]}",
            "HAI_COMPANIONS_NO_SYSTEMD": "1"}
+    # A box that sets these (Omarchy does) would point the lock and app dirs outside the fake HOME.
+    for var in ("XDG_STATE_HOME", "XDG_DATA_HOME"):
+        env.pop(var, None)
     env["HAI_COMPANIONS_CATALOGUE"] = str(catalogue())
     yield env, home, lambda sha: env.update(HAI_COMPANIONS_CATALOGUE=str(catalogue(sha)))
     srv.shutdown()

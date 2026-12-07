@@ -840,7 +840,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
 # --- generated files: the seams core reads at start ------------------------------------------
 
 #: The core's own gateway PYTHONPATH lives once, in the unit; the env file is core + addons.
-GATEWAY_UNIT = HERE.parent / "boot/units/hai-gateway.service"
+GATEWAY_UNIT = HERE.parent / "boot/units/pronis-gateway.service"
 TARGET = "hai.target"
 
 

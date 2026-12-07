@@ -38,9 +38,9 @@ def test_socket_owns_the_public_port_and_the_proxy_forwards_to_the_backend_port(
 def test_the_embedder_stops_with_its_idle_proxy_and_nothing_starts_it_at_login():
     embed = read("hai-llama-embed.service")
     assert re.search(r"^StopWhenUnneeded=yes$", embed, re.M)
-    assert not re.search(r"^\[Install\]", embed, re.M)
+    assert not re.search(r"^(WantedBy|RequiredBy)=", embed, re.M)  # [Install] holds only the old name as Alias=
     assert "${LLAMA_EMBED_BACKEND_PORT}/health" in embed
-    for unit in (p for p in UNITS.iterdir() if p.is_file()):
+    for unit in UNITS.glob("hai*"):  # units name each other by the old name until R7
         for line in unit.read_text(encoding="utf-8").splitlines():
             if line.startswith(("Wants=", "Requires=")) and "hai-llama-embed.service" in line:
                 assert unit.name == "hai-llama-embed-proxy.service", f"{unit.name} starts the embedder at login"

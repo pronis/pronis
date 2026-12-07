@@ -93,17 +93,17 @@ hai-smoke: skip hai-hands — MCP server over stdio-per-client, no daemon
 hai-smoke: skip hai-voice — per-call CLI plus an idle-triggered batch job, no daemon
 hai-smoke: skip hai-texting — parsers only, no listener
 hai-smoke: skip hai-research — library reached through the context proxy, no port of its own
-hai-smoke: skip hai-os/background — hai-scheduler.service is a oneshot the .timer fires, not a daemon
-hai-smoke: skip hai-os/memory — in-process library consumed by background/dream_tick.py, no daemon
+hai-smoke: skip pronis/background — hai-scheduler.service is a oneshot the .timer fires, not a daemon
+hai-smoke: skip pronis/memory — in-process library consumed by background/dream_tick.py, no daemon
 hai-smoke: doctor
 openjarvis server   up       — GET http://127.0.0.1:8000/health -> 200 {"status":"ok"}
 model endpoint      up       — GET http://127.0.0.1:18703/health -> 200 {"status":"ok"}
 surface :18700      up       — GET http://127.0.0.1:18700/ -> 426 Failed to open a WebSocket connection: invalid Connection header: close. You cannot access a WebSocket server directly with a browser. You need a WebSocket clie…
 context :18701      up       — GET http://127.0.0.1:18701/healthz -> 200 ok
 senses :18702       up       — GET http://127.0.0.1:18702/healthz -> 200 {"ok": true, "pending": 0}
-voice               up       — ~/Documents/GitHub/hai-os/hai-voice/src/voice: readable directory, 11 entries
-texting             up       — ~/Documents/GitHub/hai-os/hai-texting/src: readable directory, 1 entries
-research            up       — ~/Documents/GitHub/hai-os/hai-research/src/research: readable directory, 22 entries
+voice               up       — ~/Documents/GitHub/pronis/voice/src/voice: readable directory, 11 entries
+texting             up       — ~/Documents/GitHub/pronis/texting/src: readable directory, 1 entries
+research            up       — ~/Documents/GitHub/pronis/research/src/research: readable directory, 22 entries
 local tokens        up       — /tmp/claude-1000/hai-smoke.TyqvPk/tokens: 7 principals (cockpit, doctor, evals, gateway, scheduler, senses, surface)
 anneal mcp          up       — ~/.local/bin/anneal-memory: executable, present (not invoked)
 vault               up       — ~/Documents/vault: readable directory, 38 entries
@@ -116,7 +116,7 @@ All five parts that carry a long-running HTTP daemon come up from their own repo
 
 The `crossed the proxy` line is the one assertion a green board cannot fake. A completion that answers proves nothing about the hop — measured 2026-09-06, with `llama-server` on `:8080` the engine reached it directly and returned a valid completion while `hai-context` logged only `GET /v1/models`, so the context window, the ledger, KV slots and escalation were all skipped and every health check stayed green. `hai-smoke` therefore counts the `POST /v1/chat/completions` lines in the proxy's own access log around the request and fails when the count does not move; the backend port that keeps it true is `machine/contracts/test_engine_reaches_the_proxy.py`'s subject. Pointing `LLAMA_PORT` back at `8080` reproduces the bypass: `hai-smoke: FAIL — the completion never crossed hai-context (:18701)`.
 
-The remaining six components have no long-running daemon at all — `hai-hands` (stdio-per-client MCP), `hai-voice` (per-call CLI plus an idle batch job), `hai-texting` and `hai-research` (libraries, no listener), and `hai-os/background` / `hai-os/memory` (a oneshot behind a timer, and an in-process library) — so `hai-smoke` names each one with its reason instead of starting anything, the same honesty `hai-doctor`'s `wired: false` already carries for these rows.
+The remaining six components have no long-running daemon at all — `hai-hands` (stdio-per-client MCP), `hai-voice` (per-call CLI plus an idle batch job), `hai-texting` and `hai-research` (libraries, no listener), and `pronis/background` / `pronis/memory` (a oneshot behind a timer, and an in-process library) — so `hai-smoke` names each one with its reason instead of starting anything, the same honesty `hai-doctor`'s `wired: false` already carries for these rows.
 
 **On a real box**, after `machine/boot/install.sh` and `systemctl --user start hai.target`, `hai-doctor` with no arguments must exit `0`. Nothing inside a sandboxed task can prove that (own network namespace, no session bus, RULES.md) — it is a review-day step, same as D4's first boot.
 

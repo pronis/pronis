@@ -1,0 +1,12 @@
+[Unit]
+Description=HAI OS job runner, on an interval (drives hai-scheduler.service)
+PartOf=hai.target
+
+[Timer]
+OnStartupSec=60
+OnUnitActiveSec=300
+Unit=hai-scheduler.service
+
+[Install]
+Alias=hai-scheduler.timer
+WantedBy=hai.target

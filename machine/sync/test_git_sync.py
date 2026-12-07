@@ -552,9 +552,12 @@ def test_a_unit_alias_is_linked_beside_the_unit(tmp_path, monkeypatch):
     unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=hai-x.service hai-y.service\n")
     monkeypatch.setattr(git_sync, "_user_units", lambda: home)
     monkeypatch.setattr(git_sync, "systemctl", lambda *a, **k: subprocess.CompletedProcess(a, 0))
-    assert git_sync._enable_new_unit(root, "pronis-x.service")
-    for name in ("pronis-x.service", "hai-x.service", "hai-y.service"):
-        assert (home / name).resolve() == unit
+    (root / "machine/boot/units/hai-x.service").symlink_to("pronis-x.service")
+    # Asked by the old name (shared_stale's table), it links the unit by its own.
+    assert git_sync._enable_new_unit(root, "hai-x.service")
+    assert (home / "pronis-x.service").resolve() == unit
+    for name in ("hai-x.service", "hai-y.service"):
+        assert os.readlink(home / name) == "pronis-x.service", name
 
 
 def test_a_server_without_the_repository_is_reported_quietly(forge):
@@ -703,7 +706,7 @@ def test_docs_and_tests_never_restart_anything(composition, no_real_units):
 
 
 def test_a_changed_unit_file_restarts_that_unit(composition, no_real_units):
-    change(composition, "machine/boot/units/hai-context.service")
+    change(composition, "machine/boot/units/pronis-context.service")
 
     git_sync.restart_stale(composition)
 
@@ -919,6 +922,36 @@ def test_a_failed_chromium_download_is_retried_and_restarts_nothing(
     assert all(git_sync.notice_reason(r) is None for r in reports)
 
 
+def test_a_console_script_an_exact_sync_deleted_is_put_back_and_its_failed_unit_started(
+        composition, no_real_units, monkeypatch):
+    """install.sh's exact sync dropped hai-surface's old-name script; the unit crash-looped until setup (2026-12-06)."""
+    repo = composition / "hai-context"
+    (repo / "pyproject.toml").write_text('[project]\nname = "context"\n'
+                                         '[project.scripts]\nhai-context = "context:main"\npronis-context = "context:main"\n')
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    (repo / ".venv" / "bin" / "pronis-context").write_text("")
+    synced: list[tuple] = []
+
+    def fake_sync(path, groups, environment=None, reinstall=None):
+        synced.append((path.name, reinstall))
+        (path / ".venv" / "bin" / "hai-context").write_text("")
+        return True
+
+    monkeypatch.setattr(git_sync, "_uv_sync", fake_sync)
+    monkeypatch.setattr(git_sync, "systemctl", lambda *args: no_real_units.append(args) or subprocess.CompletedProcess(
+        args, 0 if args[:2] == ("is-failed", "--quiet") and args[2] == "hai-context.service" else 1, "", ""))
+
+    assert git_sync.restart_stale(composition, dry_run=True) == ["hai-context: would put back hai-context"]
+    assert synced == []
+    reports = git_sync.restart_stale(composition)
+
+    assert synced == [("hai-context", "context")]
+    assert "hai-context: put back hai-context" in reports
+    assert ("start", "hai-context.service") in no_real_units
+    assert ("start", "hai-gateway.service") not in no_real_units  # not failed: left to its own restart
+    assert git_sync.restart_stale(composition) == []
+
+
 def test_dry_run_restarts_nothing(composition, no_real_units):
     change(composition / "hai-context", "src/code.py")
 
@@ -949,9 +982,10 @@ def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
         composition, no_real_units, monkeypatch, tmp_path):
     """D.93: the other box has to join the ActivityWatch sync with no one at its
     keyboard; a pull brings the unit and the ignore list, this step installs them."""
-    unit = composition / "machine/boot/units/hai-aw-sync.service"
+    unit = composition / "machine/boot/units/pronis-aw-sync.service"
     unit.parent.mkdir(parents=True, exist_ok=True)
     unit.write_text("[Unit]\n")
+    (unit.parent / "hai-aw-sync.service").symlink_to(unit.name)  # the repo's old-name link
     canonical = composition / "machine/sync/hai-os.stignore"
     canonical.parent.mkdir(parents=True, exist_ok=True)
     canonical.write_text("new\n")
@@ -961,8 +995,8 @@ def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
 
     reports = git_sync.restart_stale(composition)
 
-    assert ("enable", "--now", "hai-aw-sync.service") in no_real_units
-    assert (tmp_path / "xdg/systemd/user/hai-aw-sync.service").resolve() == unit
+    assert ("enable", "--now", "pronis-aw-sync.service") in no_real_units
+    assert (tmp_path / "xdg/systemd/user/pronis-aw-sync.service").resolve() == unit
     assert (composition / ".stignore").read_text() == "new\n"
     assert reports == ["syncthing: installed machine/sync/hai-os.stignore",
                        "hai-aw-sync: enabled — ActivityWatch shared between boxes"]
@@ -976,16 +1010,17 @@ def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
 def test_a_running_composition_gets_the_machine_senses_unit_once(
         composition, no_real_units, monkeypatch, tmp_path):
     """The other box starts reading its vitals on the pull that brings the unit."""
-    unit = composition / "machine/boot/units/hai-senses-machine.service"
+    unit = composition / "machine/boot/units/pronis-senses-machine.service"
     unit.parent.mkdir(parents=True, exist_ok=True)
     unit.write_text("[Unit]\n")
+    (unit.parent / "hai-senses-machine.service").symlink_to(unit.name)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
 
     assert git_sync.restart_stale(composition) == [
         "hai-senses-machine: enabled — the box's vitals reach the senses"]
-    assert ("enable", "--now", "hai-senses-machine.service") in no_real_units
-    assert (tmp_path / "xdg/systemd/user/hai-senses-machine.service").resolve() == unit
+    assert ("enable", "--now", "pronis-senses-machine.service") in no_real_units
+    assert (tmp_path / "xdg/systemd/user/pronis-senses-machine.service").resolve() == unit
 
     no_real_units.clear()
     assert git_sync.restart_stale(composition) == []
@@ -1522,7 +1557,7 @@ def test_no_link_or_no_early_failure_starts_nothing(monkeypatch, pair):
 
 def _link_step(home: Path, unit_file: Path) -> list[str]:
     """The git-sync unit's `ExecStartPre` as systemd would run it, for a unit file at `unit_file`."""
-    text = (Path(__file__).resolve().parents[2] / "machine/boot/units/hai-git-sync.service").read_text()
+    text = (Path(__file__).resolve().parents[2] / "machine/boot/units/pronis-git-sync.service").read_text()
     line = next(l for l in text.splitlines() if l.startswith("ExecStartPre=-/bin/sh -c "))
     script = line.removeprefix("ExecStartPre=-/bin/sh -c ")[1:-1]
     subst = {"h": str(home), "E": str(home / ".config"), "n": "hai-git-sync.service", "%": "%"}
@@ -1604,7 +1639,7 @@ def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(compositi
                       "print(json.dumps({'cloned': ['research'], 'applied': True, 'errors': ['money: git clone failed: x']}))\n")
     assert git_sync.addons_stale(composition) == [] and not log.exists()
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: 0)
-    change(composition, "machine/boot/units/hai-context.service")
+    change(composition, "machine/boot/units/pronis-context.service")
     reports = git_sync.restart_stale(composition)
     assert log.read_text() == "sync"
     assert reports[:2] == ["addons: cloned research",
@@ -1642,9 +1677,10 @@ def test_a_settings_file_edited_after_a_unit_started_restarts_it(composition, no
     env = tmp_path / "home/.config/hai/surface.env"
     env.parent.mkdir(parents=True)
     env.write_text("HAI_TERMINAL_SHELL=1\n")
-    unit = composition / "machine/boot/units/hai-surface.service"
+    unit = composition / "machine/boot/units/pronis-surface.service"
     unit.parent.mkdir(parents=True)
     unit.write_text("[Service]\nEnvironmentFile=-%h/.config/hai/absent.env\nEnvironmentFile=-%h/.config/hai/surface.env\n")
+    (unit.parent / "hai-surface.service").symlink_to(unit.name)
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-surface" else None)
     os.utime(env, (STARTED - 60, STARTED - 60))
     assert git_sync.restart_stale(composition) == []

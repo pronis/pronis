@@ -124,7 +124,8 @@ def heal_link_failures() -> list[str]:
         made = root_link().lstat().st_mtime
     except FileNotFoundError:
         return []
-    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*")
+    # A box that ran setup since the rename lists its units by the pronis name.
+    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*", "pronis-*")
     failed = [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
     healed = []
     for unit in failed:
@@ -737,15 +738,17 @@ def unit_aliases(unit: Path) -> list[str]:
 
 def _enable_new_unit(root: Path, name: str) -> bool:
     """Link one unit a pull brought and enable it; boot/install.sh is not run by a sync."""
-    unit, dest = root / "machine/boot/units" / name, _user_units()
+    # `name` may be the old name, a link in units/ to the renamed file: the unit is linked by its own.
+    unit, dest = (root / "machine/boot/units" / name).resolve(), _user_units()
     if not unit.is_file():
         return False
     dest.mkdir(parents=True, exist_ok=True)
     (dest / unit.name).unlink(missing_ok=True)
     (dest / unit.name).symlink_to(unit)
     for alias in unit_aliases(unit):
+        # Relative, as boot/install.sh writes it: only that makes systemd load one unit, not two.
         (dest / alias).unlink(missing_ok=True)
-        (dest / alias).symlink_to(unit)
+        (dest / alias).symlink_to(unit.name)
     systemctl("daemon-reload")
     return systemctl("enable", "--now", unit.name).returncode == 0
 
@@ -1026,7 +1029,8 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     # Once linked it is hai.target's to start; a box without aw-sync is not asked again.
     for unit, why in (("hai-aw-sync", "ActivityWatch shared between boxes"),
                       ("hai-senses-machine", "the box's vitals reach the senses")):
-        if (not (_user_units() / f"{unit}.service").is_symlink()
+        linked = (_user_units() / f"{name}.service" for name in (unit, "pronis" + unit.removeprefix("hai")))
+        if (not any(link.is_symlink() for link in linked)
                 and _enable_new_unit(root, f"{unit}.service")):
             reports.append(f"{unit}: enabled — {why}")
     return reports
@@ -1067,7 +1071,8 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
 
 
 def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> list[str]:
-    return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
+    return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + scripts_stale(root, dry_run)
+            + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
 
@@ -1116,6 +1121,41 @@ def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     return ["EvolveJarvis: the browser tools' Playwright and Chromium installed"]
 
 
+def scripts_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Put back the console scripts a unit's checkout declares and its venv lacks; one line each.
+
+    An exact `uv sync` of a renamed package (install.sh before 59300991) deleted the old-name
+    scripts the units exec, so they crash-looped; the inexact sync a pull runs never writes them
+    back, and the cockpit that would say "run setup" is one of those units. A unit that gave up
+    meanwhile is started again; one still retrying picks the script up on its own.
+    """
+    reports = []
+    for name in dict.fromkeys(n for pairs in RUNS.values() for n, _ in pairs if n != "."):
+        environment, groups = ENVIRONMENTS.get(name, (None, EXTRAS.get(name, ())))
+        bin_dir = root / name / (environment or ".venv") / "bin"
+        try:
+            project = tomllib.loads((root / name / "pyproject.toml").read_text())["project"]
+        except (OSError, KeyError):
+            continue
+        if not bin_dir.is_dir():  # never installed here: install.sh's step, not a heal
+            continue
+        missing = sorted(s for s in project.get("scripts", {}) if not (bin_dir / s).exists())
+        if not missing:
+            continue
+        if dry_run:
+            reports.append(f"{name}: would put back {', '.join(missing)}")
+            continue
+        if not _uv_sync(root / name, groups, environment, reinstall=project["name"]):
+            reports.append(f"{name}: {', '.join(missing)} missing, reinstall failed, retried next tick")
+            continue
+        for unit, pairs in RUNS.items():
+            if any(n == name for n, _ in pairs) and systemctl("is-failed", "--quiet", f"{unit}.service").returncode == 0:
+                systemctl("reset-failed", f"{unit}.service")
+                systemctl("start", f"{unit}.service")
+        reports.append(f"{name}: put back {', '.join(missing)}")
+    return reports
+
+
 def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
                    force: bool = False) -> list[str]:
     """Restart every running unit whose code changed after it started; one line each.
@@ -1132,7 +1172,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     stale: dict[str, dict[str, list[str]]] = {}
     inputs = addon_inputs(root)
     for unit, pairs in RUNS.items():
-        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"))
+        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"),
+                 (".", f"machine/boot/units/pronis{unit.removeprefix('hai')}.service"))
         present = [(name, prefix) for name, prefix in pairs if (root / name / ".git").exists()]
         started = unit_started(unit)
         if started is None:
@@ -1198,11 +1239,13 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     return reports
 
 
-def _uv_sync(repo: Path, extras: tuple[str, ...], environment: str | None = None) -> bool:
+def _uv_sync(repo: Path, extras: tuple[str, ...], environment: str | None = None,
+             reinstall: str | None = None) -> bool:
     uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
     env = {**os.environ, "UV_PROJECT_ENVIRONMENT": environment} if environment else None
+    again = ("--reinstall-package", reinstall) if reinstall else ()
     try:
-        done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras],
+        done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras, *again],
                               cwd=repo, capture_output=True, timeout=600, env=env)
     except (OSError, subprocess.TimeoutExpired):
         return False

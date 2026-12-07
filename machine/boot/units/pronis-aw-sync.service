@@ -1,0 +1,24 @@
+[Unit]
+Description=HAI OS: ActivityWatch sync between boxes (aw-sync)
+# Each box writes only its own folder under .hai-shared/activitywatch/<hostname>/,
+# which Syncthing carries; every 5 minutes the daemon pushes this box's window and
+# afk buckets there and imports the other boxes' as *-synced-from-<host> (D.93).
+PartOf=hai.target
+
+[Service]
+Type=exec
+Environment=AW_SYNC_DIR=%h/.local/share/hai/root/.hai-shared/activitywatch
+# The binary ships with ActivityWatch: on PATH, or in its unpacked release under
+# ~/activitywatch. A drop-in setting AW_SYNC_BIN points at any other install.
+# Since ActivityWatch 0.14 the daemon only pushes unless told `--mode both`; 0.13's
+# rejects the flag and always does both, so it is passed only when offered.
+ExecStart=/bin/sh -c 'b="$${AW_SYNC_BIN:-$$(command -v aw-sync || echo %h/activitywatch/aw-server-rust/aw-sync)}"; m=$$("$$b" daemon --help | grep -q -- --mode && echo "--mode both"); exec "$$b" daemon $$m'
+# The daemon exits when aw-server is not up yet, so a slow login retries.
+Restart=on-failure
+RestartSec=60
+# 127 is the shell finding no aw-sync: a box without ActivityWatch stays stopped.
+RestartPreventExitStatus=127
+
+[Install]
+Alias=hai-aw-sync.service
+WantedBy=hai.target

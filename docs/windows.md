@@ -58,7 +58,7 @@ and run `wsl --shutdown` once for it to take effect. The same settings are also 
 
 Follow [Your first Pronis box](tutorials/first-box.md) from an Ubuntu terminal, with two differences:
 
-- **Clone into the Linux home** (for example `~/Documents/GitHub/hai-os`), never under `/mnt/c/`. Windows drives are mounted over a slow bridge without Linux permissions, and the installer's chmod-protected token files would not hold.
+- **Clone into the Linux home** (for example `~/Documents/GitHub/pronis`), never under `/mnt/c/`. Windows drives are mounted over a slow bridge without Linux permissions, and the installer's chmod-protected token files would not hold.
 - **Install the packages a fresh Ubuntu lacks** first: the two `apt install` lines, linger and the git author in [step 1 of the VM guide](how-to/run-hai-os-in-a-vm.md#1-create-the-guest). Linger keeps the user services running when the last Ubuntu terminal closes; `instanceIdleTimeout` above keeps the distribution itself up.
 - **Install Tailscale inside Ubuntu** (its Linux install script), not only on Windows, if the repositories or the door are reached over a tailnet. The Windows Git Credential Manager note in the tutorial does not apply inside WSL; `credential.helper store` works as written.
 
@@ -94,7 +94,7 @@ Whether every voice engine (sherpa-onnx, Kokoro, Whisper) ships a Windows wheel;
 
 ### What a native port would need
 
-No code in hai-os or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
+No code in pronis or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
 
 | Area | What is Linux-only | Windows route | Size |
 | --- | --- | --- | --- |

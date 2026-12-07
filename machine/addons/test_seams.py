@@ -101,10 +101,10 @@ def test_zero_addons_write_no_generated_file(box):
 
 
 def test_zero_addons_gateway_path_and_target_are_head(box):
-    unit = (ROOT / "machine/boot/units/hai-gateway.service").read_text()
+    unit = (ROOT / "machine/boot/units/pronis-gateway.service").read_text()
     assert f"Environment=PYTHONPATH={HEAD_GATEWAY_PYTHONPATH}\n" in unit
     assert "EnvironmentFile=-%h/.config/hai/addons.env\n" in unit
-    assert HEAD_TARGET_WANTS in (ROOT / "machine/boot/units/hai.target").read_text()
+    assert HEAD_TARGET_WANTS in (ROOT / "machine/boot/units/pronis.target").read_text()
 
 
 def test_zero_addons_jobs_table_is_the_tracked_file(box):
