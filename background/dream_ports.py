@@ -53,6 +53,9 @@ WRAP_PURPOSE = "wrap"
 NOTHING_TO_WRAP = "nothing to wrap"
 #: Where the step's prompt starts in anneal's `prepare_wrap` package.
 PROMPT_START = "=== SYSTEM ==="
+#: anneal 4.x refusing an over-limit save keeps the step open and names the line
+#: to append to the prompt; it reaches here JSON-escaped inside the engine's 502.
+RETRY_LINE = re.compile(r"append this to the user message:(?:\s|\\n)*(\([^)]*\))")
 #: The proxy routes on this name, not on the GGUF the server loaded (plugin.py).
 MODEL = "local"
 #: A briefing is one completion on the local model, which can take minutes on
@@ -227,14 +230,14 @@ class EngineAnneal:
         self._token = wrap["wrap_token"]
         return self._token
 
-    def compress(self, *, wrap_token: str, timeout: float) -> str:
+    def compress(self, *, wrap_token: str, timeout: float, retry: str = "") -> str:
         return self._ask(
-            self._prompt,
+            f"{self._prompt}\n\n{retry}" if retry else self._prompt,
             timeout=timeout,
             escalate=WRAP_PURPOSE,
             # Its own scroll: hai-context sends the cloud every turn of the session
             # key, and a fresh key per wrap means that is this prompt and nothing else.
-            session=f"dream-wrap-{wrap_token}",
+            session=f"dream-wrap-{wrap_token}" + ("-retry" if retry else ""),
         )
 
     def save_continuity(self, *, summary: str, wrap_token: str | None, timeout: float) -> None:
@@ -242,7 +245,14 @@ class EngineAnneal:
             self._call("/v1/memory/wrap/cancel", {"wrap_token": self._token}, timeout)
             return
         try:
-            self._call("/v1/memory/wrap/save", {"text": summary, "wrap_token": wrap_token}, timeout)
+            try:
+                self._call("/v1/memory/wrap/save", {"text": summary, "wrap_token": wrap_token}, timeout)
+            except Exception as refused:
+                retry = RETRY_LINE.search(str(refused))
+                if retry is None:
+                    raise
+                shorter = self.compress(wrap_token=wrap_token, timeout=timeout, retry=retry.group(1))
+                self._call("/v1/memory/wrap/save", {"text": shorter, "wrap_token": wrap_token}, timeout)
         except Exception:
             self._call("/v1/memory/wrap/cancel", {"wrap_token": wrap_token}, timeout)
             raise

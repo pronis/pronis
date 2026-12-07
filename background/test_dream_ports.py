@@ -194,13 +194,23 @@ the episodes"""
 PROMPT = PACKAGE[PACKAGE.index("=== SYSTEM ==="):]
 
 
+#: anneal 4.x refusing an over-limit save, as the engine's 502 reaches `context_call`.
+REFUSED_TOO_LONG = (
+    "answered 502: {\"detail\":\"anneal MCP tool 'save_continuity' failed: the memory file is"
+    " 27,000 characters, over the 26,000 limit. Nothing was saved and the step is still open."
+    " Run the same step again and append this to the user message:\\n\\n(Your previous output"
+    " was too long. Write at most 18,000 characters this time.)\"}"
+)
+RETRY_LINE = "(Your previous output was too long. Write at most 18,000 characters this time.)"
+
+
 class FakeEngine:
     """The engine's /v1/memory/wrap/* routes over `steps` pending days, recording what the adapter sent."""
 
-    def __init__(self, *, steps=1, save_refuses=False, with_prompt=True):
+    def __init__(self, *, steps=1, save_refusals=0, with_prompt=True):
         self.sent = []
         self._left = steps
-        self._save_refuses = save_refuses
+        self._refusals = save_refusals
         self._with_prompt = with_prompt
 
     def __call__(self, path, body, timeout):
@@ -216,8 +226,9 @@ class FakeEngine:
                 wrap |= {"prompt": PROMPT, "steps_after": self._left - 1}
             return wrap
         if path.endswith("/save"):
-            if self._save_refuses:
-                raise RuntimeError("answered 502: Memory file is over the limit")
+            if self._refusals:
+                self._refusals -= 1
+                raise RuntimeError(REFUSED_TOO_LONG)
             self._left -= 1
         return {"detail": "ok"}
 
@@ -245,10 +256,26 @@ def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
     assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 31 + "1"})
 
 
+def test_a_save_refused_as_too_long_is_asked_again_with_anneals_retry_line():
+    engine = FakeEngine(save_refusals=1)
+    asked = []
+    replies = iter(["x" * 27_000, "the shorter file"])
+    anneal = EngineAnneal(engine, ask=lambda prompt, **how: asked.append((prompt, how)) or next(replies))
+    wrap = land_wrap(anneal, timeout_s=5)
+    assert (wrap.landed, wrap.degraded) == (True, False)
+    token = "t" * 31 + "1"
+    # A fresh scroll again: the retry is the step's prompt plus the line anneal named, nothing else.
+    assert asked[1] == (
+        f"{PROMPT}\n\n{RETRY_LINE}",
+        {"timeout": 5, "escalate": "wrap", "session": f"dream-wrap-{token}-retry"},
+    )
+    assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "the shorter file", "wrap_token": token})
+
+
 def test_a_refused_save_is_cancelled_and_still_reported_as_a_failure():
-    engine = FakeEngine(save_refuses=True)
+    engine = FakeEngine(save_refusals=2)
     wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, **_: "too long"), timeout_s=5)
-    assert wrap.landed is False and "over the limit" in wrap.detail
+    assert wrap.landed is False and "over the 26,000 limit" in wrap.detail
     assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 31 + "1"})
 
 
@@ -328,7 +355,7 @@ def _saves(engine):
     (FakeEngine(), lambda prompt, **_: "the memory file", 0),
     (FakeEngine(steps=0), lambda prompt, **_: pytest.fail("asked the model"), 0),
     (FakeEngine(), lambda prompt, **_: (_ for _ in ()).throw(TimeoutError("slow")), 1),
-    (FakeEngine(save_refuses=True), lambda prompt, **_: "too long", 1),
+    (FakeEngine(save_refusals=2), lambda prompt, **_: "too long", 1),
 ])
 def test_the_hourly_wrap_job_fails_only_when_a_wrap_did_not_land_compressed(tmp_path, engine, ask, code):
     assert _wrap_job(tmp_path, engine, ask) == code
