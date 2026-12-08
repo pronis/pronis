@@ -1,0 +1,202 @@
+"""Give the names a box's own files hold their plain spelling: the box step of the runtime renames (F4).
+
+One table, `ROWS`: each row reads a text and returns it rewritten, so a later chunk adds a row and no module.
+The first row is `~/.openjarvis/config.toml`'s `[plugins] modules` list: the engine plugin modules
+`hai_senses.plugin`, `hai_context.memory.plugin` and `hai_research.plugin` become `senses.plugin`,
+`context.memory.plugin` and `research.plugin` (the packages answer both names since R2; `hai_*` goes at R7).
+
+A row is a text edit, never a TOML round trip: the file carries the owner's own edits and comments, and every
+byte outside the renamed entries stays. The write is atomic, the result must still parse, a second run changes
+nothing, and a name that ends up listed twice keeps its first entry. A missing file is reported, never created.
+Only install.sh runs it, in the run the person started after the setup card named the change (`pending`); the
+daily sync never does. Stdlib only: it runs on the system python3 before the engine exists.
+
+Usage: rename_runtime.py [--dry-run] [--config PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import sys
+import tomllib
+from collections.abc import Callable
+from pathlib import Path
+
+#: Old package name -> plain one, for the entries of the engine's plugin list.
+PLUGIN_PACKAGES = {"hai_senses": "senses", "hai_context": "context", "hai_research": "research"}
+
+_ENTRY = re.compile(r"^(hai_senses|hai_context|hai_research)\.(.+)$")
+_SECTION = re.compile(r"^\[plugins\][ \t]*(#.*)?$", re.MULTILINE)
+_KEY = re.compile(r"^modules[ \t]*=[ \t]*\[", re.MULTILINE)
+
+#: The repos root: each plugin package's checkout sits in it under its plain or `hai-` folder name.
+ROOT = Path(__file__).resolve().parents[2]
+
+Rewrite = Callable[[str], tuple[str, list[str]]]
+
+
+def config_path() -> Path:
+    """Where OpenJarvis reads its config: `$OPENJARVIS_HOME`, then `$XDG_DATA_HOME/openjarvis`, then
+    `~/.openjarvis`; a candidate that exists wins over one that merely comes first (the owner's shell exports no
+    `XDG_DATA_HOME` and the systemd --user manager does)."""
+    candidates = []
+    if os.environ.get("OPENJARVIS_HOME"):
+        candidates.append(Path(os.environ["OPENJARVIS_HOME"]) / "config.toml")
+    if os.environ.get("XDG_DATA_HOME"):
+        candidates.append(Path(os.environ["XDG_DATA_HOME"]) / "openjarvis/config.toml")
+    candidates.append(Path("~/.openjarvis/config.toml").expanduser())
+    for path in candidates:
+        if path.is_file():
+            return path
+    return candidates[0]
+
+
+def _entries(text: str, start: int) -> tuple[list[tuple[int, int, str]], int]:
+    """The string entries (start, end, value) of the array opened just before `start`, and where it closes.
+    Strings and `#` comments are skipped, so a bracket or a quote inside a comment is not read."""
+    found, i = [], start
+    while i < len(text):
+        c = text[i]
+        if c == "#":
+            i = text.find("\n", i)
+            if i < 0:
+                break
+        elif c in "\"'":
+            j = i + 1
+            while j < len(text) and text[j] != c:
+                j += 2 if c == '"' and text[j] == "\\" else 1
+            found.append((i, j + 1, text[i + 1:j]))
+            i = j
+        elif c == "]":
+            return found, i
+        i += 1
+    raise ValueError("the plugins list is not closed")
+
+
+def _ready(package: str) -> bool:
+    """The plain package is in its checkout. A sidecar whose pull was skipped, or an addon pinned before its
+    package rename, has only `hai_<package>`: its old entry stays, since the engine would skip the plain one."""
+    return any((ROOT / folder / "src" / package).is_dir() for folder in (package, f"hai-{package}"))
+
+
+def plain_module(value: str) -> str:
+    """`hai_senses.plugin` -> `senses.plugin` once the plain package is in its checkout; any other value as is."""
+    match = _ENTRY.match(value)
+    return f"{PLUGIN_PACKAGES[match[1]]}.{match[2]}" if match and _ready(PLUGIN_PACKAGES[match[1]]) else value
+
+
+def plugins_row(text: str) -> tuple[str, list[str]]:
+    """Rename the `hai_<x>.` entries of `[plugins] modules`; the entries it changed come back as `old`."""
+    section = _SECTION.search(text)
+    if not section:
+        return text, []
+    nxt = re.compile(r"^\[", re.MULTILINE).search(text, section.end())
+    key = _KEY.search(text, section.end(), nxt.start() if nxt else len(text))
+    if not key:
+        return text, []
+    entries, _ = _entries(text, key.end())
+    seen: set[str] = set()
+    edits: list[tuple[int, int, str]] = []
+    changed: list[str] = []
+    for start, end, value in entries:
+        match = _ENTRY.match(value)
+        new = plain_module(value)
+        if new in seen:
+            # Drop the entry, its comma and, when nothing else is on its line, the line.
+            tail = re.compile(r"[ \t]*,?").match(text, end).end()
+            head = text.rfind("\n", 0, start) + 1
+            line_end = text.find("\n", tail)
+            line_end = len(text) if line_end < 0 else line_end + 1
+            alone = not text[head:start].strip() and not text[tail:line_end].strip()
+            edits.append((head, line_end, "") if alone else (start, tail, ""))
+            if match:
+                changed.append(value)
+            continue
+        seen.add(new)
+        if new != value:
+            edits.append((start + 1, end - 1, new))
+            changed.append(value)
+    for start, end, repl in reversed(edits):
+        text = text[:start] + repl + text[end:]
+    return text, changed
+
+
+def _plugins_card(changed: list[str]) -> str:
+    return f"the engine plugins {', '.join(changed)} take their plain names"
+
+
+#: (name, rewrite, card line from what the rewrite changed). Later chunks (F4b-e, F8) add their rows here.
+ROWS: list[tuple[str, Rewrite, Callable[[list[str]], str]]] = [
+    ("plugins", plugins_row, _plugins_card),
+]
+
+
+def _shown(path: Path) -> str:
+    try:
+        return f"~/{path.relative_to(Path.home())}"
+    except ValueError:
+        return str(path)
+
+
+def _plan(path: Path) -> tuple[str, list[str], list[str]]:
+    """The text after every row, the card line of each row that changes it, and what each changed."""
+    text = path.read_text(encoding="utf-8")
+    cards, changes = [], []
+    for _name, rewrite, card in ROWS:
+        text, changed = rewrite(text)
+        if changed:
+            cards.append(f"{_shown(path)}: {card(changed)}")
+            changes.extend(changed)
+    return text, cards, changes
+
+
+def pending(path: Path | None = None) -> list[str]:
+    """What a run would change in the config, one line per row, for the setup card; empty when nothing is
+    held under an old name, the file is missing or it does not read as TOML (the engine step names that)."""
+    path = path or config_path()
+    try:
+        return _plan(path)[1]
+    except (OSError, ValueError):
+        return []
+
+
+def run(path: Path | None = None, dry_run: bool = False) -> list[str]:
+    """Rewrite the config's old names; one line per row changed, none when it holds none."""
+    path = path or config_path()
+    if not path.is_file():
+        return [f"{_shown(path)}: not found, nothing to rename"]
+    text, cards, _ = _plan(path)
+    if not cards:
+        return []
+    if dry_run:
+        return [f"would change {line}" for line in cards]
+    tomllib.loads(text)  # a rewrite that no longer parses is never written
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return [f"changed {line}" for line in cards]
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--config", type=Path, help="the engine config; default: where the engine reads it")
+    args = ap.parse_args(argv)
+    try:
+        for line in run(args.config, args.dry_run):
+            print(line)
+    except (OSError, ValueError) as exc:
+        print(f"rename_runtime: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,172 @@
+"""rename_runtime: the engine config's old plugin names take their plain ones, nothing else on the file moves."""
+
+from __future__ import annotations
+
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import rename_runtime
+
+#: The shape of a live engine config (a commented `[plugins]` table, the list over several lines), invented values.
+CONFIG = """\
+# Hand-edited: keep my comments.
+[engine.llamacpp]
+host = "http://127.0.0.1:18701"
+api_key = "not-a-real-key"
+
+[tools]
+enabled = ["think", "calculator"]  # "hai_senses.plugin" is only a word here
+
+[plugins]
+# hai_context.memory.plugin added 2026-09-08: the memory tiers.
+# A bracket ] and a "quote in a comment must not end the list.
+modules = [
+    "hai_senses.plugin",
+    "hai_context.memory.plugin",  # memory
+    "hai_research.plugin",
+    "background.plugin",
+]
+
+[channel]
+enabled = true
+"""
+NEW = ["senses.plugin", "context.memory.plugin", "research.plugin", "background.plugin"]
+
+
+@pytest.fixture(autouse=True)
+def packages(tmp_path_factory, monkeypatch):
+    """A repos root holding every plain package, as a box past R2 has; a test removes one to stand for a stale checkout."""
+    root = tmp_path_factory.mktemp("root")
+    for package in rename_runtime.PLUGIN_PACKAGES.values():
+        (root / package / "src" / package).mkdir(parents=True)
+    monkeypatch.setattr(rename_runtime, "ROOT", root)
+    return root
+
+
+@pytest.fixture
+def config(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(CONFIG)
+    return path
+
+
+def modules(path: Path) -> list[str]:
+    return tomllib.loads(path.read_text())["plugins"]["modules"]
+
+
+def test_the_old_names_become_plain_and_every_other_byte_stays(config):
+    lines = rename_runtime.run(config)
+    assert modules(config) == NEW and len(lines) == 1 and lines[0].startswith("changed ")
+    expect = (CONFIG.replace('"hai_senses.plugin",\n', '"senses.plugin",\n', 1)
+              .replace('"hai_context.memory.plugin",  #', '"context.memory.plugin",  #')
+              .replace('"hai_research.plugin"', '"research.plugin"'))
+    assert config.read_text() == expect
+
+
+def test_a_second_run_changes_nothing_and_pending_is_empty(config):
+    rename_runtime.run(config)
+    done = config.read_text()
+    assert rename_runtime.run(config) == [] and rename_runtime.pending(config) == []
+    assert config.read_text() == done
+
+
+def test_pending_names_the_plugins_before_anything_is_written(config):
+    card = rename_runtime.pending(config)
+    assert len(card) == 1
+    assert "hai_senses.plugin, hai_context.memory.plugin, hai_research.plugin take their plain names" in card[0]
+    assert config.read_text() == CONFIG
+
+
+def test_a_name_listed_both_ways_keeps_one_entry(config):
+    config.write_text(CONFIG.replace('    "background.plugin",\n', '    "background.plugin",\n    "senses.plugin",\n    "hai_context.memory.plugin",\n'))
+    rename_runtime.run(config)
+    assert modules(config) == NEW
+    listed = config.read_text().split("modules = [")[1].split("]\n")[0]
+    assert "hai_" not in listed and listed.count("senses.plugin") == 1 and listed.count("context.memory.plugin") == 1
+
+
+def test_both_spellings_on_one_line_collapse(tmp_path):
+    path = tmp_path / "c.toml"
+    path.write_text('[plugins]\nmodules = ["senses.plugin", "hai_senses.plugin", "background.plugin"]\n')
+    rename_runtime.run(path)
+    assert modules(path) == ["senses.plugin", "background.plugin"]
+
+
+def test_an_unknown_hai_module_is_left_alone(tmp_path):
+    path = tmp_path / "c.toml"
+    text = '[plugins]\nmodules = ["hai_foo.plugin", "hai_senses.plugin"]\n'
+    path.write_text(text)
+    rename_runtime.run(path)
+    assert modules(path) == ["hai_foo.plugin", "senses.plugin"]
+
+
+def test_a_config_with_no_plugins_list_is_untouched(tmp_path):
+    for text in ('[tools]\nenabled = ["hai_senses.plugin"]\n', "[plugins]\nother = 1\n", ""):
+        path = tmp_path / "c.toml"
+        path.write_text(text)
+        assert rename_runtime.run(path) == [] and rename_runtime.pending(path) == []
+        assert path.read_text() == text
+
+
+def test_a_missing_file_is_reported_not_created(tmp_path):
+    path = tmp_path / "none" / "config.toml"
+    assert "not found" in rename_runtime.run(path)[0]
+    assert rename_runtime.pending(path) == [] and not path.parent.exists()
+
+
+def test_dry_run_writes_nothing(config):
+    lines = rename_runtime.run(config, dry_run=True)
+    assert lines and lines[0].startswith("would change ") and config.read_text() == CONFIG
+    assert list(config.parent.iterdir()) == [config]
+
+
+def test_the_mode_survives_and_no_temp_file_is_left(config):
+    config.chmod(0o600)
+    rename_runtime.run(config)
+    assert config.stat().st_mode & 0o777 == 0o600 and list(config.parent.iterdir()) == [config]
+
+
+def test_main_takes_the_config_flag_and_dry_run(config, capsys):
+    assert rename_runtime.main(["--config", str(config), "--dry-run"]) == 0
+    assert "would change" in capsys.readouterr().out and config.read_text() == CONFIG
+    assert rename_runtime.main(["--config", str(config)]) == 0 and modules(config) == NEW
+
+
+def test_the_path_follows_the_engines_precedence(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "oj"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    assert rename_runtime.config_path() == tmp_path / "oj/config.toml"  # none exists: the first candidate
+    (tmp_path / "xdg/openjarvis").mkdir(parents=True)
+    (tmp_path / "xdg/openjarvis/config.toml").write_text("")
+    assert rename_runtime.config_path() == tmp_path / "xdg/openjarvis/config.toml"  # one that exists wins
+
+
+def test_the_core_list_the_box_writes_is_already_plain():
+    import engine_config
+
+    assert all(rename_runtime._ENTRY.match(m) is None for m in tomllib.loads(f"m = {engine_config.PLUGIN_MODULES}")["m"])
+
+
+def test_a_package_whose_checkout_has_no_plain_name_yet_keeps_its_old_entry(config, packages):
+    (packages / "context" / "src" / "context").rmdir()  # context's pull was skipped: only hai_context is there
+    (packages / "hai-research" / "src" / "research").mkdir(parents=True)  # the old link name still counts
+    (packages / "research" / "src" / "research").rmdir()
+    lines = rename_runtime.run(config)
+    assert modules(config) == ["senses.plugin", "hai_context.memory.plugin", "research.plugin", "background.plugin"]
+    assert "hai_context" not in lines[0] and rename_runtime.pending(config) == []
+
+
+def test_a_fresh_config_lists_an_old_named_addon_plugin_by_its_plain_name(packages, monkeypatch):
+    import engine_config
+
+    monkeypatch.setattr(engine_config, "_addon_engine", lambda: {"plugins": ["hai_research.plugin", "money.plugin"]})
+    listed = tomllib.loads(f"m = {engine_config.plugin_modules()}")["m"]
+    assert "research.plugin" in listed and "money.plugin" in listed and "hai_research.plugin" not in listed
+    (packages / "research" / "src" / "research").rmdir()  # a checkout without the plain package keeps the old name
+    assert "hai_research.plugin" in tomllib.loads(f"m = {engine_config.plugin_modules()}")["m"]

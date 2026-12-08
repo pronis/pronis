@@ -702,3 +702,19 @@ def test_newest_lists_a_chunked_document_once(tmp_path):
     data, _ = run(tmp_path)
     assert data["knowledge"]["chunks"] == 5
     assert [r["title"] for r in data["knowledge"]["recent"]] == ["short", "long", "old"]
+
+
+def _wired(tmp_path, modules: str) -> bool:
+    home = tmp_path / "home/.openjarvis"
+    home.mkdir(parents=True)
+    (home / "config.toml").write_text(f"[plugins]\nmodules = [{modules}]\n")
+    data, _ = run(tmp_path, HAI_ANNEAL_DB=str(tmp_path / "anneal.db"))
+    return {t["tier"]: t for t in data["memory"]["tiers"]}["anneal"]["wired"]
+
+
+def test_the_anneal_tier_is_wired_by_the_plain_plugin_name(tmp_path):
+    assert _wired(tmp_path, '"context.memory.plugin"') is True
+
+
+def test_the_anneal_tier_is_wired_by_the_old_plugin_name_until_setup_renames_it(tmp_path):
+    assert _wired(tmp_path, '"hai_context.memory.plugin"') is True

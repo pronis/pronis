@@ -63,7 +63,7 @@ LIVE_CONFIG = Path.home() / ".openjarvis/config.toml"
 #: Read-only lookups that run for real; every other tool is stubbed.
 REAL = ("knowledge_search", "docs", "system_status", "mail")
 #: The plugin checkouts `hai-gateway.service` puts on PYTHONPATH.
-PLUGIN_PATHS = ("hai-senses/src", "hai-context/src", "hai-research/src", ".")
+PLUGIN_PATHS = ("senses/src", "context/src", "research/src", "hai-senses/src", "hai-context/src", "hai-research/src", ".")
 
 
 @dataclass(frozen=True)
@@ -287,7 +287,7 @@ def live_tools(extra: list[str]) -> list:
 
     # Only the modules that register tools; the channel and memory backends
     # would open live stores.
-    warnings = load_plugins(["hai_research.plugin", "background.plugin"])
+    warnings = load_plugins(["research.plugin", "background.plugin"])
     assert not warnings, warnings
     names = list(live["tools"]["enabled"]) + [n for n in extra if n not in live["tools"]["enabled"]]
     tools = build_tools(names)

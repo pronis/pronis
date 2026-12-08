@@ -196,7 +196,7 @@ def _anneal_store() -> Path | None:
     at a plausible one would report somebody else's store as the system's
     memory. The only honest sources are the two seams that actually configure
     it: `HAI_ANNEAL_DB`, or the `--db` of the launch command
-    `hai_context.memory.plugin` reads. Neither set means not configured, which
+    `context.memory.plugin` reads. Neither set means not configured, which
     is a real answer — and was this box's answer until D.9 closed on
     2026-09-08 and the units started naming `~/.local/state/hai/anneal`.
     """
@@ -291,8 +291,9 @@ def memory() -> dict:
             # tells the reader nothing they have not just read.
             "without": "Nothing carries over between sessions: every conversation "
                        "starts from an empty history.",
-            "wired": bool(anneal_db) and "hai_context.memory.plugin" in plugins,
-            "enable": 'add "hai_context.memory.plugin" to [plugins] modules in '
+            # hai_context.* is the name a box that has not run setup still lists (until R7).
+            "wired": bool(anneal_db) and bool({"context.memory.plugin", "hai_context.memory.plugin"} & set(plugins)),
+            "enable": 'add "context.memory.plugin" to [plugins] modules in '
                       "~/.openjarvis/config.toml, and point HAI_ANNEAL_MCP_COMMAND at a "
                       "store of this deployment's own (hai-gateway.service)",
         },

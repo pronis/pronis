@@ -792,7 +792,7 @@ def test_a_fresh_box_gets_research_and_the_morning_brief_with_research_s_engine_
         pytest.skip(f"no {absent} checkout beside this tree")
     got = addons.contributions(cat, REPO_ROOT, tmp_path / "no-state-file")
     assert got["addons"] == ["morning", "research"]
-    assert got["engine"]["plugins"] == ["hai_research.plugin"]
+    assert got["engine"]["plugins"] in (["hai_research.plugin"], ["research.plugin"])  # until research's manifest moves
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
     # The checkout is the plain `research` folder (a box that has not renamed has it as a `hai-research` folder or link).
     assert [Path(p).parent.resolve().name for p in got["engine"]["pythonpath"]] == [(addons.checkout({"dir": "research"}, REPO_ROOT)).resolve().name]

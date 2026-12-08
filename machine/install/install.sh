@@ -727,7 +727,7 @@ ENGINE_CONFIG="$(engine_config)"
 note "engine config: $ENGINE_CONFIG"
 
 # matrix.plugin lives at hai-senses/matrix/, outside src/, so the gateway's
-# PYTHONPATH can't reach it yet. hai_context.memory.plugin is in: D.9 closed on
+# PYTHONPATH can't reach it yet. context.memory.plugin is in: D.9 closed on
 # 2026-09-08 with a store of its own under XDG state, which the gateway unit
 # creates and points the plugin at — never the owner's, which their editor's
 # own anneal server is holding open.
@@ -838,6 +838,9 @@ else
   # prints a block for each; the cockpit's setup card adds the ones he ticks.
   HAI_DREAM_TOML="$DREAM_TOML" python3 "$ROOT/machine/install/engine_config.py" \
       notes --config "$ENGINE_CONFIG" 2>&1 | while IFS= read -r line; do note "$line"; done
+  # The one edit made to an existing config: an old runtime name (the plugin modules, today) takes its plain
+  # spelling in place, every other line and comment kept. The setup card named it before this run (rename_runtime.py).
+  run "python3 $ROOT/machine/install/rename_runtime.py --config $ENGINE_CONFIG"
 fi
 
 if [ "$FRESH_CONFIG" = 1 ]; then
