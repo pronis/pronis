@@ -295,7 +295,7 @@ def test_a_box_that_links_its_units_by_the_old_name_is_offered_the_new_one(box):
 
 
 def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box, tmp_path, monkeypatch):
-    """git_sync fetches code and leaves it for Run setup (D.188); the card says what waits.
+    """git_sync fetches code and leaves it for Update (D.190); the card says what waits.
     A checkout with commits of its own is held back for a pull request, not counted here."""
     monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "sync.toml")
 
@@ -323,10 +323,37 @@ def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box
     assert step["ok"] is False and step["blocking"] is False
     assert step["missing"] == ["surface"]
     assert step["titles"] == ["surface: the card shows this title"]
-    assert step["detail"].startswith("1 update(s) waiting in surface")
+    assert step["detail"] == "1 update(s) waiting in surface; Update takes them"
     assert state["auto_update"] is False
     (tmp_path / "sync.toml").write_text("auto_update = true\n")
     assert setup_state.read(str(box))["auto_update"] is True
+
+
+def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box):
+    """Update pulls code; a pull touching what install.sh runs needs Run setup before its restarts (D.190).
+    No stamp (a box set up before install.sh wrote one) counts as set up."""
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=box, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "set up")
+    step = lambda: {s["id"]: s for s in setup_state.read(str(box))["steps"]}["setup"]  # noqa: E731
+    assert step()["ok"] is True
+    stamp = Path.home() / ".local/state/hai/setup-head"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text(git("rev-parse", "HEAD") + "\n")
+    (box / "machine/install").mkdir(parents=True)
+    (box / "machine/install/install.sh").write_text("echo new step\n")
+    git("add", "machine/install/install.sh")
+    git("commit", "-q", "-m", "a new step")
+
+    state = setup_state.read(str(box))
+    assert step()["ok"] is False and step()["blocking"] is True and state["done"] is False
+    assert step()["missing"] == ["a new step"]
+    assert step()["detail"] == "this update changed setup (a new step): Run setup to finish it"
+    stamp.write_text(git("rev-parse", "HEAD") + "\n")
+    assert step()["ok"] is True
 
 
 def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeypatch, capsys):
