@@ -51,6 +51,8 @@ import vault_paths  # noqa: E402
 
 # The vault row's target: its path is the box's config (`background/vault_paths.py`), never a literal.
 VAULT = "@vault"
+# An addon row's target: `@addon:<dir>/<path>`, found where the addons step put that checkout.
+ADDON = "@addon:"
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UNITS_DIR = REPO_ROOT / "machine" / "boot" / "units"
@@ -157,13 +159,13 @@ PARTS: tuple[Part, ...] = (
     Part("voice", "import", "~/.local/share/hai/root/hai-voice/src", wired=False,
          module="hai_voice", call=_check_voice,
          note="per-call CLI and an idle-triggered batch job — no port, no daemon, no call site yet"),
-    Part("texting", "import", "~/.local/share/hai/root/hai-texting/src", wired=False,
+    Part("texting", "import", f"{ADDON}texting/src", wired=False,
          module="hai_texting", call=_check_texting,
          note="parsers only, no listener; first real-corpus run is the owner's, from the runbook"),
-    Part("research", "import", "~/.local/share/hai/root/hai-research/src", wired=False,
+    Part("research", "import", f"{ADDON}research/src", wired=False,
          module="hai_research.wiki", call=_check_research,
          note="library reaching the model through the context proxy (:18701) — no port of its own"),
-    Part("hands", "path", "~/.local/share/hai/root/hai-hands/src", wired=False,
+    Part("hands", "path", f"{ADDON}hands/src", wired=False,
          note="MCP server over stdio-per-client, no daemon"),
     Part("background", "path", str(REPO_ROOT / "background"), wired=False,
          note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
@@ -436,6 +438,7 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         # Probing would start what the owner turned off (a socket-activated model).
         return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
                 "output": f"turned off on this box: {switch} exists", "note": part.note}
+    part = replace(part, target=_target(part.target))
     if part.kind == "http":
         result = probe_http(
             part.target, strict=part.strict, token=token if part.auth else None, urlopen=urlopen,
@@ -475,16 +478,35 @@ def resolve(parts: tuple[Part, ...] = PARTS, table: dict[str, tuple[str, str]] |
     return resolved
 
 
+def _addons(root: Path = REPO_ROOT):
+    """machine/addons/addons.py, loaded by path, or None where it is absent."""
+    spec = importlib.util.spec_from_file_location("hai_addons", root / "machine/addons/addons.py")
+    if not spec or not (root / "machine/addons/addons.py").is_file():
+        return None
+    addons = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(addons)
+    return addons
+
+
+def _target(target: str) -> str:
+    """An `@addon:` target as the path of that addon's checkout: plain name, else the old `hai-` one."""
+    if not target.startswith(ADDON):
+        return target
+    folder, _, rest = target.removeprefix(ADDON).partition("/")
+    addons = _addons()
+    if addons is None:
+        return str(REPO_ROOT / folder / rest)
+    return str(addons.checkout({"dir": folder}, addons.repos_root()) / rest)
+
+
 def addon_parts(root: Path = REPO_ROOT) -> list[Part]:
     """The rows the enabled addons add (`[[doctor]]` in addon.toml). A row with a `when_file` is expected
     only while that file under ~/.config/hai reads one of its words: the owner's choice decides whether the
     thing runs, so a box that chose otherwise has no row, never a red one. A seam that cannot be read adds
     none; the addons step of the setup card says why."""
-    spec = importlib.util.spec_from_file_location("hai_addons", root / "machine/addons/addons.py")
-    if not spec or not (root / "machine/addons/addons.py").is_file():
+    addons = _addons(root)
+    if addons is None:
         return []
-    addons = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(addons)
     try:
         rows = addons.contributions(addons.load_catalogue(), addons.repos_root(), addons.state_path())["doctor"]
     except (addons.ManifestError, addons.StateError):

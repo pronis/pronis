@@ -930,6 +930,21 @@ def test_a_box_with_no_addon_rows_has_none_and_core_lists_no_messages_row():
     assert not [p for p in doctor.PARTS if "messages" in p.name or p.kind == "messages"]
 
 
+def test_addon_rows_find_the_checkout_by_its_plain_name_and_by_the_old_one(tmp_path, monkeypatch):
+    # A fresh VM (2026-12-08) clones the addons as research/ and hands/; the rows looked only under
+    # hai-research/ and hai-hands/ and reported them absent. A box not yet renamed holds the old names.
+    monkeypatch.setenv("HAI_REPOS", str(tmp_path))
+    hands = _real_part("hands")
+    assert doctor.check(hands)["status"] == doctor.ABSENT
+    (tmp_path / "hands/src").mkdir(parents=True)
+    assert doctor.check(hands)["status"] == doctor.UP
+    (tmp_path / "hands/src").rmdir()
+    (tmp_path / "hands").rmdir()
+    (tmp_path / "hai-hands/src").mkdir(parents=True)
+    assert doctor.check(hands)["status"] == doctor.UP
+    assert {_real_part(name).target for name in ("texting", "research")} == {"@addon:texting/src", "@addon:research/src"}
+
+
 def test_vault_row_probes_the_vault_the_box_configures(tmp_path, monkeypatch):
     (tmp_path / "AGENTS.md").write_text("x")
     monkeypatch.setenv("HAI_VAULT", str(tmp_path))
