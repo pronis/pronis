@@ -152,7 +152,7 @@ min_interval = "15m"
 # only reads that cache. Start time and frequency are set in the Background panel.
 # Gates: `afk` and `battery`. `afk` because the local model takes the CPU for about a
 # minute, competing with the cockpit while the owner types (2026-10-14); the list waits
-# until he steps away. No `soft-budget`: hai-context's `hai-local` costs no tokens
+# until he steps away. No `soft-budget`: hai-context's `own-local` costs no tokens
 # against the cloud caps. `battery`: waking the local model drains a laptop.
 # `model` (the picker; `HAI_JOB_MODEL` in the script) is `ctx-any-local`: whichever local
 # model is loaded, the inference box's first, with the local tuning brief sends.

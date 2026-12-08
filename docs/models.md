@@ -129,7 +129,7 @@ A request can say what kind of work it carries with the header `x-hai-kind`: `co
 | a model not listed whose name gives a size | each kind whose smallest size it reaches: `research`, `human` and `memory` from 3B, `reasoning` from 14B, `code` from 24B; under 3B, nothing |
 | a model not listed whose name gives no size | every kind but code |
 
-While the laptop's model server sleeps, its alias `hai-local` counts as the default Nemotron 4B. If your card runs a bigger model, clear `hai-local` yourself.
+While the laptop's model server sleeps, its alias `own-local` counts as the default Nemotron 4B. If your card runs a bigger model, clear `own-local` yourself.
 
 To change what a model is cleared for, use `machine/install/capabilities.py` (`list`, `set`, `reset`), the only writer of `~/.config/hai/capabilities.json`. The file is read on every request; a file or entry that cannot be read is ignored and the table stands:
 
@@ -200,7 +200,7 @@ The result is stored in a file, written atomically, with the verdict, each model
 
 **Opening.** They are built from `hai-surface/src/surface/choices.py` (the lists) and `hai-surface/cockpit/model-select.js` (the drawing), and the gateway sends every picker its own list with the `models.list` event. The choice to add the subscription is D.90, which supersedes D.80's "no subscription model". Listing the same tiers everywhere is D.90's 2026-10-21 addendum. An option's id is `tier:<name>`; the header adds two power choices, `none` and `on-demand`.
 
-**The five pickers.** The header pick is kept in `~/.local/state/hai/surface/model.json`, so a gateway restart keeps it. The Morning page's pick is kept in `~/.local/state/hai/brief/settings.json`. A Background panel job's `model` is set by the shipped default in `background/jobs.toml`, or by this machine's own choice in `background/jobs.local.toml`, which the picker writes. A job's script reads the tier from `HAI_JOB_MODEL` (`hai_surface/llm.py`); with none set, `brief.py` and `inbox.py` call hai-context's `hai-local` as before. The **any loaded, box first** option is the tiers `ctx-any-local` and `any-local`.
+**The five pickers.** The header pick is kept in `~/.local/state/hai/surface/model.json`, so a gateway restart keeps it. The Morning page's pick is kept in `~/.local/state/hai/brief/settings.json`. A Background panel job's `model` is set by the shipped default in `background/jobs.toml`, or by this machine's own choice in `background/jobs.local.toml`, which the picker writes. A job's script reads the tier from `HAI_JOB_MODEL` (`hai_surface/llm.py`); with none set, `brief.py` and `inbox.py` call hai-context's `own-local` as before. The **any loaded, box first** option is the tiers `ctx-any-local` and `any-local`.
 
 **Chatting on another tier.** A Claude tier goes through `coder.py --ask <tier>`. Every turn adds a row to `~/.local/state/hai/coder/runs.jsonl` tagged `surface-chat`. A cloud tier's example route is `ctx-reasoner` on `reason`. The coding lane cannot carry a cloud turn: it calls hai-context as `scheduler`, which may not drive a cloud model.
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -44,6 +45,8 @@ def packages(tmp_path_factory, monkeypatch):
     root = tmp_path_factory.mktemp("root")
     for package in rename_runtime.PLUGIN_PACKAGES.values():
         (root / package / "src" / package).mkdir(parents=True)
+    (root / "context/src/context/memory").mkdir(parents=True)
+    (root / "context/src/context/memory/composite.py").write_text('KEYS = ("composite", "hai")\n')
     monkeypatch.setattr(rename_runtime, "ROOT", root)
     return root
 
@@ -154,7 +157,7 @@ def test_the_core_list_the_box_writes_is_already_plain():
 
 
 def test_a_package_whose_checkout_has_no_plain_name_yet_keeps_its_old_entry(config, packages):
-    (packages / "context" / "src" / "context").rmdir()  # context's pull was skipped: only hai_context is there
+    shutil.rmtree(packages / "context" / "src" / "context")  # context's pull was skipped: only hai_context is there
     (packages / "hai-research" / "src" / "research").mkdir(parents=True)  # the old link name still counts
     (packages / "research" / "src" / "research").rmdir()
     lines = rename_runtime.run(config)
@@ -183,3 +186,51 @@ def test_the_card_names_the_claude_marketplace_only_while_hai_kit_is_registered(
     assert "hai-kit" in line and "kit: dev, research, think, write" in line
     known.write_text('{"kit": {}}')
     assert rename_runtime.marketplace_pending() == []
+
+
+#: A live engine config's `[memory]` table: the key is hand-set, with the comment above it, and another table holds one too.
+MEMORY = """\
+[memory]
+enabled = true
+# The composite backend context registers.
+default_backend = "hai"
+extract = false
+
+[tools.storage]
+default_backend = "hai"
+"""
+
+
+def backend(path: Path) -> str:
+    return tomllib.loads(path.read_text())["memory"]["default_backend"]
+
+
+def test_the_memory_backend_takes_its_plain_key_and_nothing_else_moves(tmp_path):
+    path = tmp_path / "c.toml"
+    path.write_text(MEMORY)
+    lines = rename_runtime.run(path)
+    assert backend(path) == "composite" and len(lines) == 1
+    assert path.read_text() == MEMORY.replace('default_backend = "hai"', 'default_backend = "composite"', 1)
+    assert rename_runtime.run(path) == [] and rename_runtime.pending(path) == []
+
+
+def test_a_box_already_on_the_plain_key_or_another_backend_is_untouched(tmp_path):
+    for text in ('[memory]\ndefault_backend = "composite"\n', '[memory]\ndefault_backend = "sqlite"\n', '[memory]\nenabled = true\n'):
+        path = tmp_path / "c.toml"
+        path.write_text(text)
+        assert rename_runtime.run(path) == [] and path.read_text() == text
+
+
+def test_the_backend_waits_for_a_context_checkout_that_registers_the_plain_key(tmp_path, packages):
+    (packages / "context/src/context/memory/composite.py").write_text('register_value("hai", build)\n')
+    path = tmp_path / "c.toml"
+    path.write_text(MEMORY)
+    assert rename_runtime.run(path) == [] and rename_runtime.pending(path) == [] and backend(path) == "hai"
+
+
+def test_the_card_names_the_backend_before_anything_is_written(tmp_path):
+    path = tmp_path / "c.toml"
+    path.write_text(MEMORY)
+    card = rename_runtime.pending(path)
+    assert len(card) == 1 and 'default_backend = "hai"' in card[0] and '"composite"' in card[0]
+    assert path.read_text() == MEMORY

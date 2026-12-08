@@ -209,7 +209,7 @@ def verdict(case: Case, run: Run) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base-url", default="http://127.0.0.1:18703")
-    parser.add_argument("--model", default="hai-local")
+    parser.add_argument("--model", default="own-local")
     parser.add_argument("--mode", choices=("both", "baseline", "staged"), default="both")
     parser.add_argument("--case", action="append", help="run only these cases")
     parser.add_argument("--long-tokens", type=int, default=6000)
