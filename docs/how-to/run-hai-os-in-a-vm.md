@@ -32,7 +32,7 @@ Nobody has run this on an Apple-silicon Mac yet. A stubbed script test checks th
 
 ## 1. Create the guest
 
-Ubuntu Server 24.04 or later, with 4 virtual CPUs, 60 GB of disk and as much memory as the host can spare. 8 GB or more is the comfortable size. The 19 November run had 4 GB of memory plus a 4 GB swap file: everything worked, but the model's first answer took three minutes while it swapped, and later ones about a minute and a half.
+Ubuntu Server 24.04 or later, with 4 virtual CPUs, 60 GB of disk and as much memory as the host can spare. 8 GB or more is the comfortable size. The 19 November and 8 December runs had 4 GB of memory plus a 4 GB swap file: everything worked, but on 4 CPUs the model reads about 18 prompt tokens a second, so the first answer took about nine minutes (it reads the engine's whole 9,800-token prompt and tool list). Later answers took about 7 seconds, because the model keeps that prompt and only reads what is new; the first answer after a restart or a new day reads it all again.
 
 That install filled about 17 GB of the disk and took 13 minutes, plus 9 for the 3 GB model at 6 MB/s. About 6 GB of it was the voice engines with CUDA libraries the guest never used. Voice is now an optional tick on the setup card (1.7 GB, CPU builds only), so an install without it should fill about 11 GB (estimated from that run, not measured again).
 

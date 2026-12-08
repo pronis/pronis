@@ -13,7 +13,9 @@ import sys
 import tempfile
 import time
 
-CHAT_DEADLINE_S = 420  # a 4 GB guest swapping took 3 minutes to a first answer (2026-11-19)
+# A 4 GB, 4-CPU guest read the gateway's 9,772-token prompt at 18 tokens a second: 558 s to its
+# first answer (2026-12-08); 3 minutes on 2026-11-19, with a shorter prompt.
+CHAT_DEADLINE_S = 900
 PROMPT = "reply with the single word pong"
 
 
