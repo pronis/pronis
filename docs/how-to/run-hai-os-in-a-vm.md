@@ -129,11 +129,13 @@ systemctl --user restart hai-surface.service
 
 The local model loads on its first request, so the first doctor run after a boot can time out on the model row. Run it again once a chat has answered.
 
-On a guest with no desktop, the board is not all green even when everything you can use works. The 19 November run ended at `19 parts: 17 up, 1 impaired, 1 absent`. These rows are expected there:
+On a guest with no desktop, the board is not all green even when everything you can use works. On the 8 December run the doctor's first red line was the vault. These rows are expected there:
 
-- `window` absent in the doctor (masked in step 3); `haictl status` shows it `off`, not a fault.
-- `agent launchers` until Claude Code and omp are installed. That run counted it `impaired`; it now reads `missing`, an amber note in the cockpit rather than a red chip, and no longer counts as a fault.
-- The vault absent until step 5.
+- `avatar window` `off` in the doctor and `window` `off` in `haictl status` (masked in step 3), not a fault.
+- `agent launchers` until Claude Code and omp are installed. The 19 November run counted it `impaired`; it now reads `missing`, an amber note in the cockpit rather than a red chip, and no longer counts as a fault.
+- The vault absent until step 5, the doctor's only red line.
+- `texting` absent: its repository is private, so a fresh box does not clone it.
+- `hands` absent until it is turned on, and it needs a desktop.
 - `activitywatch sync` `off` in `haictl status` (ActivityWatch is not installed on this box), since ActivityWatch has no desktop to watch.
 
 The installer's warnings about xvfb, xdotool, openbox, pasta, Docker and Tailscale are optional parts: the window checks, the coding lane's sandbox, web search and sharing, in that order.
