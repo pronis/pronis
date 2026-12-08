@@ -185,6 +185,8 @@ def add_addon_checkout(box: dict, name: str) -> None:
     repo = box["repos"] / name
     repo.mkdir(parents=True)
     file = manifest_file(ROOT / name)
+    if file is None:  # an addon left off this box (money is off by default) is not cloned beside it
+        pytest.skip(f"{name} is not checked out beside this repo")
     manifest = tomllib.loads(file.read_text(encoding="utf-8"))
     for rel in manifest.get("engine", {}).get("pythonpath", []):
         (repo / rel).mkdir(parents=True)
