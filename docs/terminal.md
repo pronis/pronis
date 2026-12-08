@@ -119,7 +119,7 @@ A saved session carries a small star before its title in **Past sessions**, and 
 
 ## Past sessions
 
-The **Past sessions** panel lists the conversations Claude Code and oh-my-pi have saved on this box, and clicking one opens it to read. They are ordered by when each was last used, the time shown on its row. A star before a row's title marks a saved session in every order.
+The **Past sessions** panel lists the conversations Claude Code and oh-my-pi have saved on this box, and clicking one opens it to read. They are ordered by when each was last used, the time shown on its row. A star before a row's title marks a saved session in every order. The list reads itself again whenever a cockpit tab opens, resumes or closes a session, so a new session shows up and a closed one moves to its place without reloading the page. A brand-new Claude Code session may appear only after its first message, when it starts writing its log.
 
 The **details** button at the right end of the heading opens a dim line per agent under it, counting what that agent has kept, read from the system snapshot: for example "claude-code 14 sessions · 3 projects · 2.5 MB · last 1h ago". Press it again to close the lines; the panel remembers which you chose. The button is not shown until a system snapshot has been written.
 
