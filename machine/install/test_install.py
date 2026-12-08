@@ -935,7 +935,7 @@ def test_the_omp_profile_is_a_link_to_the_template_and_a_stale_copy_is_kept(box:
     make_checkouts(box)
     template = box["repos"] / "hai-surface" / "omp-hai-models.yml"
     template.write_text("providers: {}\n", encoding="utf-8")
-    profile = box["home"] / ".omp" / "profiles" / "hai" / "agent" / "models.yml"
+    profile = box["home"] / ".omp" / "profiles" / "door" / "agent" / "models.yml"
 
     fresh = install(box)
     assert fresh.returncode == 0, fresh.stdout + fresh.stderr

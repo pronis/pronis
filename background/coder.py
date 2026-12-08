@@ -142,7 +142,7 @@ WEB_EGRESS = ("*",)
 
 #: The profile whose only model provider is hai-context, so every token this
 #: lane spends is metered and logged (`hai-surface/omp-hai-models.yml`).
-PROFILE = "hai"
+PROFILE = "door"
 
 #: omp routes a turn by the model name its profile owns, never by a base URL
 #: (measured, `hai-surface/src/surface/terminal.py:24-27`), so the name has
@@ -504,13 +504,13 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
 def _with_model(text: str, model: str, window: int, source: Path, extra: dict | None = None) -> str:
     """`text` with `model` (`hai/<id>`) listed first under the `hai` provider at `window`."""
     provider, _, model_id = model.partition("/")
-    if provider != PROFILE or not model_id:
-        raise CoderError(f"a tier window needs a `{PROFILE}/` model, not {model!r}")
+    if provider != LOCAL_PROVIDER or not model_id:
+        raise CoderError(f"a tier window needs a `{LOCAL_PROVIDER}/` model, not {model!r}")
     if f"      - id: {model_id}\n" in text:
         raise CoderError(f"{source} already lists {model_id}; set its contextWindow there, not a tier window")
     anchor = "    models:\n"
     if text.count(anchor) != 1:
-        raise CoderError(f"{source} has no single `{PROFILE}` model list to add {model_id} to")
+        raise CoderError(f"{source} has no single `{LOCAL_PROVIDER}` model list to add {model_id} to")
     # JSON is YAML's flow style, so each value is written as JSON and read back as written.
     fields = {"contextWindow": window, "maxTokens": 4096, **(extra or {})}
     entry = f"      - id: {model_id}\n        name: {model_id} through hai-context\n" + "".join(
@@ -1032,7 +1032,7 @@ def _monitor_limits(raw: dict) -> MonitorLimits:
         raise CoderError(str(err)) from None
 
 
-#: The provider in omp's `hai` profile, and the only one an `omp` tier may name. It points
+#: The provider in omp's `door` profile (its id stays `hai` until R7), and the only one an `omp` tier may name. It points
 #: at hai-context, which prices, redacts, announces and records whatever leaves the box —
 #: for the cloud coding models as much as for the local one (DECISIONS D.43). omp would
 #: call a provider directly just as happily, and such a call carries none of it.
@@ -1108,7 +1108,7 @@ def is_local_model(model: str) -> bool:
     """Whether an omp tier's `hai/<id>` runs on the owner's or a friend's own hardware."""
     provider, _, model_id = model.partition("/")
     named = ("own-local", "hai-local", "any-local", "any-shared")
-    return provider == PROFILE and (model_id.startswith(BOX_PREFIX) or model_id in named)
+    return provider == LOCAL_PROVIDER and (model_id.startswith(BOX_PREFIX) or model_id in named)
 
 
 def load_catalogue(path: Path | None = None) -> Catalogue:

@@ -8,13 +8,18 @@ The first row is `~/.openjarvis/config.toml`'s `[plugins] modules` list: the eng
 The second row is `[memory] default_backend = "hai"`, which becomes `"composite"` once the context checkout
 registers that key (F4b; the door registers both, so a box that has not run it keeps working).
 
+The third change is not a text row: the omp profile folder `~/.omp/profiles/hai` becomes `door` (F4c), moved by
+`profile_run` with a relative link left at `hai` so a launcher or a friend's box still naming `hai` finds it. It
+runs before install.sh links the profile's files, or those links would create `door` first; when both are real
+folders it changes nothing and says so. The provider id `hai` inside `models.yml` keeps its name.
+
 A row is a text edit, never a TOML round trip: the file carries the owner's own edits and comments, and every
 byte outside the renamed entries stays. The write is atomic, the result must still parse, a second run changes
 nothing, and a name that ends up listed twice keeps its first entry. A missing file is reported, never created.
 Only install.sh runs it, in the run the person started after the setup card named the change (`pending`); the
 daily sync never does. Stdlib only: it runs on the system python3 before the engine exists.
 
-Usage: rename_runtime.py [--dry-run] [--config PATH]
+Usage: rename_runtime.py [--dry-run] [--config PATH | --profiles]
 """
 
 from __future__ import annotations
@@ -213,6 +218,46 @@ def marketplace_pending() -> list[str]:
     return ["Claude Code's hai-kit plugins take their plain names (kit: dev, research, think, write)"] if has_old else []
 
 
+PROFILE_OLD, PROFILE_NEW = "hai", "door"
+
+
+def _profiles() -> Path:
+    return Path.home() / ".omp" / "profiles"
+
+
+def _profile_move(profiles: Path) -> str:
+    """`move` when the old folder is real and the new name is free, `look` when both are real, else ``."""
+    old, new = profiles / PROFILE_OLD, profiles / PROFILE_NEW
+    if old.is_symlink() or not old.is_dir():
+        return ""
+    return "look" if os.path.lexists(new) else "move"
+
+
+def profile_pending(profiles: Path | None = None) -> list[str]:
+    """The card line for the omp profile folder while it still has its old name and the new one is free."""
+    if _profile_move(profiles or _profiles()) != "move":
+        return []
+    return [f"~/.omp/profiles/{PROFILE_OLD} (the omp profile of the door) takes the name {PROFILE_NEW}, "
+            f"the old name kept as a link"]
+
+
+def profile_run(profiles: Path | None = None, dry_run: bool = False) -> list[str]:
+    """Move the profile folder and leave `hai -> door`; nothing when it is moved already or never existed, and
+    nothing but a report when both are real folders (merging or deleting one is the owner's call)."""
+    profiles = profiles or _profiles()
+    state = _profile_move(profiles)
+    if state == "look":
+        return [f"{profiles}: both {PROFILE_OLD} and {PROFILE_NEW} are real folders, left as they are; "
+                "needs a look (keep the one holding your files and move the other's)"]
+    if state != "move":
+        return []
+    if dry_run:
+        return [f"would move {profiles / PROFILE_OLD} to {PROFILE_NEW} and link {PROFILE_OLD} to it"]
+    os.rename(profiles / PROFILE_OLD, profiles / PROFILE_NEW)
+    os.symlink(PROFILE_NEW, profiles / PROFILE_OLD)  # relative: the folder survives a changed home path
+    return [f"moved {profiles / PROFILE_OLD} to {PROFILE_NEW}, {PROFILE_OLD} now links to it"]
+
+
 def run(path: Path | None = None, dry_run: bool = False) -> list[str]:
     """Rewrite the config's old names; one line per row changed, none when it holds none."""
     path = path or config_path()
@@ -238,9 +283,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--config", type=Path, help="the engine config; default: where the engine reads it")
+    ap.add_argument("--profiles", action="store_true", help="move the omp profile folder instead of editing the config")
     args = ap.parse_args(argv)
     try:
-        for line in run(args.config, args.dry_run):
+        for line in (profile_run(dry_run=args.dry_run) if args.profiles else run(args.config, args.dry_run)):
             print(line)
     except (OSError, ValueError) as exc:
         print(f"rename_runtime: {exc}", file=sys.stderr)

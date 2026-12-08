@@ -3031,3 +3031,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Changing the llama unit's alias at the same time: it is a restart of the model server on every box at the next sync, and llama-server ignores the `model` field of a request (measured 2026-09-18), so nothing needs it before R7. A second registration function beside the first: one `KEYS` tuple serves both.
 
 **Verified.** Each reader has a test with only the new name and with only the old: context's `test_memory_composite` (built under each key) and `test_model_clearance` (each alias in the table, the owner's entry and a named, uncleared model); surface's `test_card_alias`; the root's `test_rename_runtime` (the key rewritten with every other byte kept, a second run empty, `[tools.storage]`'s key left alone, no rewrite while the context checkout lacks `composite`).
+
+## D.191 — The omp profile is `door`; its folder is moved by the setup step and `hai` stays a link until R7
+
+**Date:** 2026-12-08 · **Files:** `background/coder.py` (`PROFILE`), `machine/install/rename_runtime.py` (`profile_run`, `profile_pending`), `machine/install/{install.sh,setup_state.py}`, `machine/policy/tab_sandbox.py`; surface `terminals.toml`, `src/surface/transcripts.py`
+
+**Decision.** The omp profile that the coding lane and the cockpit's "omp through the door" tab start is named `door`: its only provider is the door (hai-context on :18701, through which every model call goes), and it sits beside the `cloud` profile. `rename_runtime.profile_run` renames `~/.omp/profiles/hai` to `door` and leaves a relative link `hai -> door`; nothing happens when the link is already there or neither exists, and when both are real folders it changes and deletes nothing and says so. install.sh runs it before the links into the profile, so those never create `door` first, and the setup card names it beforehand (`profile_pending`); the daily sync never runs it. omp's provider id inside `models.yml` stays `hai` (model ids `hai/own-local` unchanged), as do the file names `omp-hai-*`, the launcher key `omp-hai` and the theme `hai-titanium`. `coder.py` now keeps the profile (`PROFILE`) apart from the provider (`LOCAL_PROVIDER`), which it used to read from one constant.
+
+**Why.** The profile name `hai` has no plain form that says what it is; `door` names the one provider it holds. A friend's box or a launcher still starting `--profile hai` keeps working through the link until R7.
+
+**Rejected.** `local`: the profile also reaches cloud models through the door, and `local` already means the loaded GGUF. Merging two real folders: one may carry providers or sessions the owner added.
+
+**Verified.** Each reader has a test with only `door` and with only `hai`; `test_rename_runtime` covers the move, a relative link, a second run, both real folders, a fresh box and the card line. See the PRs for the run output.

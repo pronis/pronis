@@ -10,9 +10,9 @@
 #                        small model can use — and the one that cannot look anything up,
 #                        so the plan must name the files. `model` is a name hai-context
 #                        routes on ("local", or a cloud slug it forwards).
-# runner = "omp"         a model omp's `hai` profile can reach: the local one through
+# runner = "omp"         a model omp's `door` profile can reach: the local one through
 #                        hai-context and the HAI policy hook, or a provider omp calls
-#                        itself (`~/.omp/profiles/hai/agent/models.yml`)
+#                        itself (`~/.omp/profiles/door/agent/models.yml`)
 # runner = "claude"      Claude Code headless on the owner's subscription, in its own
 #                        sandbox, with the owner's plugins, hooks and skills switched off
 #

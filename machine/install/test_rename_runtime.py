@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import tomllib
@@ -234,3 +235,55 @@ def test_the_card_names_the_backend_before_anything_is_written(tmp_path):
     card = rename_runtime.pending(path)
     assert len(card) == 1 and 'default_backend = "hai"' in card[0] and '"composite"' in card[0]
     assert path.read_text() == MEMORY
+
+
+def profiles_home(tmp_path, monkeypatch, old=True, new=False):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    profiles = tmp_path / ".omp" / "profiles"
+    for name, make in (("hai", old), ("door", new)):
+        if make:
+            (profiles / name / "agent").mkdir(parents=True)
+            (profiles / name / "agent" / "models.yml").write_text(f"# {name}\n")
+    profiles.mkdir(parents=True, exist_ok=True)
+    return profiles
+
+
+def test_the_card_names_the_profile_folder_and_the_run_moves_it_leaving_a_relative_link(tmp_path, monkeypatch):
+    profiles = profiles_home(tmp_path, monkeypatch)
+    (line,) = rename_runtime.profile_pending()
+    assert "~/.omp/profiles/hai" in line and "door" in line
+    (done,) = rename_runtime.profile_run()
+    assert done.startswith("moved")
+    assert (profiles / "door" / "agent" / "models.yml").read_text() == "# hai\n"
+    assert (profiles / "hai").is_symlink() and os.readlink(profiles / "hai") == "door"
+    assert (profiles / "hai" / "agent" / "models.yml").read_text() == "# hai\n"
+
+
+def test_a_second_run_changes_nothing_and_nothing_is_pending(tmp_path, monkeypatch):
+    profiles = profiles_home(tmp_path, monkeypatch)
+    rename_runtime.profile_run()
+    assert rename_runtime.profile_run() == [] and rename_runtime.profile_pending() == []
+    assert os.readlink(profiles / "hai") == "door" and not (profiles / "door" / "hai").exists()
+
+
+def test_a_fresh_box_has_nothing_to_move(tmp_path, monkeypatch):
+    profiles = profiles_home(tmp_path, monkeypatch, old=False)
+    assert rename_runtime.profile_pending() == [] and rename_runtime.profile_run() == []
+    assert sorted(p.name for p in profiles.iterdir()) == []
+
+
+def test_two_real_folders_are_reported_and_left_untouched(tmp_path, monkeypatch):
+    profiles = profiles_home(tmp_path, monkeypatch, new=True)
+    (line,) = rename_runtime.profile_run()
+    assert "both" in line and "needs a look" in line
+    assert not (profiles / "hai").is_symlink() and (profiles / "hai" / "agent" / "models.yml").read_text() == "# hai\n"
+    assert (profiles / "door" / "agent" / "models.yml").read_text() == "# door\n"
+    assert rename_runtime.profile_pending() == []
+
+
+def test_the_profile_dry_run_moves_nothing_and_main_takes_the_flag(tmp_path, monkeypatch, capsys):
+    profiles = profiles_home(tmp_path, monkeypatch)
+    assert rename_runtime.main(["--profiles", "--dry-run"]) == 0
+    assert "would move" in capsys.readouterr().out and not (profiles / "door").exists()
+    assert rename_runtime.main(["--profiles"]) == 0
+    assert (profiles / "door").is_dir() and (profiles / "hai").is_symlink()
