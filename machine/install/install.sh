@@ -374,7 +374,7 @@ for entry in $REPO_LIST; do
     behind="$(git -C "$dir" rev-list --count "$branch..$remote/$branch" 2>/dev/null || echo 0)"
     if [ "$ahead" != 0 ] && [ "$behind" != 0 ]; then
       note "$name has $ahead commit(s) that are not on $remote/$branch, and $remote/$branch has $behind new one(s): left as it is until they are pushed or merged through a pull request"
-    elif [ "$behind" != 0 ] && [ -n "${HAI_INSTALL_UPDATED:-}" ]; then
+    elif [ "$behind" != 0 ] && [ -n "${PRONIS_INSTALL_UPDATED:-${HAI_INSTALL_UPDATED:-}}" ]; then
       # A pre-D.192 install.sh pulled the root, set this and started us, promising step 2 pulls the rest:
       # left behind, the new root's units start files the old addons lack (window.py, 2026-12-08).
       run "git -C $dir merge --ff-only --quiet $remote/$branch"
