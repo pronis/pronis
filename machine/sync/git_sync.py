@@ -1396,15 +1396,35 @@ def set_auto_update(on: bool) -> None:
     tmp.replace(path)
 
 
-def sync(repo: Path, dry_run: bool = False) -> str:
+#: Where install.sh records the root commit it last finished on (`setup_changed`).
+SETUP_HEAD = Path("~/.local/state/hai/setup-head")
+#: What install.sh runs, as pathspecs: a root commit touching these changed setup. Its tests and notes do not.
+SETUP_PATHS = ("machine/install/", "machine/boot/install.sh",
+               ":(exclude,glob)**/test_*", ":(exclude,glob)**/*.md")
+
+
+def setup_changed(root: Path = ROOT) -> list[str]:
+    """Titles of the root commits that changed setup since install.sh last finished, newest first.
+    Empty with no stamp (a box set up before install.sh wrote one) or one this checkout lacks."""
+    try:
+        stamp = SETUP_HEAD.expanduser().read_text().strip()
+    except OSError:
+        return []
+    if not stamp:
+        return []
+    out = git(root, "log", "--format=%s", f"{stamp}..HEAD", "--", *SETUP_PATHS, check=False)
+    return out.splitlines()
+
+
+def sync(repo: Path, dry_run: bool = False, update: bool = False) -> str:
     """Bring one repository level with its remote. Returns a one-line report.
 
-    A code checkout is fast-forwarded only when `auto_update()`; otherwise its incoming commits
-    wait for install.sh, which the setup card's Run setup starts (D.188)."""
-    return _sync(repo, dry_run)
+    A code checkout is fast-forwarded only when `update` (the setup card's Update, `pronis update`)
+    or `auto_update()`; otherwise its incoming commits wait (D.190)."""
+    return _sync(repo, dry_run, update)
 
 
-def _sync(repo: Path, dry_run: bool) -> str:
+def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     name = repo.name
     rname = remote_of(repo)
     if rname is None:
@@ -1435,8 +1455,8 @@ def _sync(repo: Path, dry_run: bool) -> str:
         return held_back(repo, rname, branch, behind, ahead, dry_run)
 
     merged, tip = "", branch
-    if behind != "0" and ahead == "0" and name not in PUSHED and not auto_update():
-        return f"{name}: {behind} update(s) waiting for Run setup"
+    if behind != "0" and ahead == "0" and name not in PUSHED and not (update or auto_update()):
+        return f"{name}: {behind} update(s) waiting for Update"
     if behind != "0":
         reason = busy(repo)
         if reason:
@@ -1559,6 +1579,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="leave the units a chat runs through for the next tick (the engine's git_sync tool)")
     parser.add_argument("--force", action="store_true",
                         help="restart even units with work in flight (the owner's restart button)")
+    parser.add_argument("--update", action="store_true",
+                        help="take the code updates waiting, as the setup card's Update and `pronis update` do")
     parser.add_argument("--heal-companions", nargs="+", metavar="ID",
                         help="the detached worker `companions_heal` starts: install or update these apps")
     args = parser.parse_args(argv)
@@ -1571,9 +1593,14 @@ def main(argv: list[str] | None = None) -> int:
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("another sync or an install is updating the checkouts; this pass is skipped",
+            if not args.update:
+                print("another sync or an install is updating the checkouts; this pass is skipped",
+                      flush=True)
+                return 0
+            # A person pressed Update: they wait for the other pass rather than get nothing.
+            print("another sync or an install is updating the checkouts; waiting for it to finish",
                   flush=True)
-            return 0
+            fcntl.flock(held, fcntl.LOCK_EX)
 
     reports: list[str] = []
     if not args.dry_run:
@@ -1601,17 +1628,23 @@ def main(argv: list[str] | None = None) -> int:
             print(report, flush=True)
         for repo in found:
             try:
-                reports.append(sync(repo, dry_run=args.dry_run))
+                reports.append(sync(repo, dry_run=args.dry_run, update=args.update))
             except (GitError, subprocess.TimeoutExpired) as exc:
                 reports.append(f"{repo.name}: {exc}")
             print(reports[-1], flush=True)
 
     # After the pulls, and even when the server is asleep: a local commit makes
-    # a running unit just as stale as a fast-forward does.
-    for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat,
-                                force=args.force):
-        reports.append(report)
-        print(report, flush=True)
+    # a running unit just as stale as a fast-forward does. Code whose setup has not run yet is
+    # not restarted onto (units crash-looped so, 2026-12-07): install.sh's last step does it.
+    pending = [] if args.restart_only else setup_changed(args.root)
+    if pending:
+        print(f"{args.root.name}: this update changed setup ({'; '.join(pending)}): Run setup to finish it; "
+              "the restarts wait for it", flush=True)
+    else:
+        for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat,
+                                    force=args.force):
+            reports.append(report)
+            print(report, flush=True)
     for report in config_private(dry_run=args.dry_run):
         print(report, flush=True)  # done, nothing to escalate
 
@@ -1650,6 +1683,8 @@ def main(argv: list[str] | None = None) -> int:
     # Only a full pass has seen every condition, so only it may call the rest resolved.
     if synced:
         notify.clear_resolved(active_keys, prefix="git_sync:")
+    if args.update:
+        print("pronis update: done", flush=True)  # the line the person waits for in the Update tab
     return 0
 
 
