@@ -89,6 +89,7 @@ def read(root: str | None = None) -> dict:
         *_addon_steps(here),
         _companions(here),
         _new_addons(here),
+        _setup(here),
         _updates(here),
     ]
     return {
@@ -116,9 +117,18 @@ def _step(step_id: str, label: str, missing: list[str], detail: str,
     }
 
 
+def _setup(root: Path) -> dict:
+    """Root commits that changed what install.sh runs since it last finished (git_sync.setup_changed):
+    Update pulled them and left their restarts to Run setup (D.190)."""
+    pending = git_sync.setup_changed(root)
+    detail = (f"this update changed setup ({'; '.join(pending[:3])}): Run setup to finish it"
+              if pending else "set up for the code on disk")
+    return _step("setup", "setup", pending, detail)
+
+
 def _updates(root: Path) -> dict:
     """Code updates git_sync fetched and did not take: each checkout behind what it last fetched and
-    with nothing of its own (D.188). Run setup takes them; the hover lists the newest titles."""
+    with nothing of its own. The card's Update takes them (D.190); the hover lists the newest titles."""
     def git(repo: Path, *args: str) -> str:
         done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
                               timeout=10, check=False)
@@ -136,7 +146,7 @@ def _updates(root: Path) -> dict:
         waiting.append(name)
         count += int(counts[1])
         titles += [f"{name}: {t}" for t in git(repo, "log", "--format=%s", "-n", "5", "HEAD..@{u}").splitlines()]
-    detail = (f"{count} update(s) waiting in {', '.join(waiting)}; Run setup takes them"
+    detail = (f"{count} update(s) waiting in {', '.join(waiting)}; Update takes them"
               if waiting else "every checkout has what was last fetched")
     step = _step("updates", "updates", waiting, detail, blocking=False)
     step["titles"] = titles

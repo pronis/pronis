@@ -42,6 +42,8 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     path = tmp_path / "sync.toml"
     path.write_text("auto_update = true\n")
     monkeypatch.setattr(git_sync, "SETTINGS", path)
+    # Nor the real stamp install.sh writes: absent here, as on a box set up before it (`stamp` below).
+    monkeypatch.setattr(git_sync, "SETUP_HEAD", tmp_path / "setup-head")
     return path
 
 
@@ -146,16 +148,16 @@ def test_a_memoryfield_rule_waits_for_a_pull_request_and_its_pages_go_up_alone(s
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
-def test_a_code_update_waits_for_run_setup_unless_this_box_takes_them(pair, settings):
-    """By default a box only fetches code: the update waits for Run setup (install.sh), or for
-    the person ticking "Update automatically"."""
+def test_a_code_update_waits_for_update_unless_this_box_takes_them(pair, settings):
+    """By default a box only fetches code: the update waits for the setup card's Update
+    (`pronis update`), or for the person ticking "Update automatically"."""
     server, clone = pair
     before = run(clone, "rev-parse", "HEAD")
     push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
     settings.unlink()
 
     report = git_sync.sync(clone)
-    assert report == "clone: 1 update(s) waiting for Run setup" and git_sync.notice_reason(report) is None
+    assert report == "clone: 1 update(s) waiting for Update" and git_sync.notice_reason(report) is None
     assert run(clone, "rev-parse", "HEAD") == before
     assert run(clone, "rev-parse", "origin/main") == run(server, "rev-parse", "main")
 
@@ -165,6 +167,79 @@ def test_a_code_update_waits_for_run_setup_unless_this_box_takes_them(pair, sett
     assert "waiting" in git_sync.sync(clone)
     settings.write_text("auto_update = true\n")
     assert "fast-forwarded 1" in git_sync.sync(clone)
+
+
+def test_update_takes_a_waiting_code_update_with_automatic_updates_off(pair, settings, monkeypatch):
+    """The setup card's Update (`pronis update`, `git_sync.py --update`) pulls what waits, with no
+    install.sh run, and says when it is done."""
+    server, clone = pair
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    settings.unlink()
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert run(clone, "rev-parse", "HEAD") != run(server, "rev-parse", "main")
+    assert git_sync.main(["--root", str(clone), "--update"]) == 0
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+@pytest.fixture
+def stamp(settings: Path) -> Path:
+    """Where install.sh writes the root commit it last finished on (the `settings` fixture's)."""
+    return git_sync.SETUP_HEAD
+
+
+def test_setup_changed_names_the_setup_commits_since_install_last_finished(pair, stamp):
+    """Only a change to what install.sh runs counts; its tests and notes do not. No stamp (a box
+    set up before install.sh wrote one) or a stamp this checkout lacks counts as up to date."""
+    _, clone = pair
+    assert git_sync.setup_changed(clone) == []
+    stamp.write_text(run(clone, "rev-parse", "HEAD") + "\n")
+    assert git_sync.setup_changed(clone) == []
+
+    for name, title in (("machine/install/test_install.py", "a test"), ("machine/install/README.md", "a note"),
+                        ("docs/x.md", "a page")):
+        (clone / name).parent.mkdir(parents=True, exist_ok=True)
+        commit(clone, "x\n", title, name)
+    assert git_sync.setup_changed(clone) == []
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    commit(clone, "x\n", "the units' installer", "machine/boot/install.sh")
+    assert git_sync.setup_changed(clone) == ["the units' installer", "a new step"]
+
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    assert git_sync.setup_changed(clone) == []
+    stamp.write_text("0" * 40)
+    assert git_sync.setup_changed(clone) == []
+
+
+def test_an_update_that_changes_setup_leaves_the_restarts_to_run_setup(pair, stamp, monkeypatch, capsys):
+    """Units restarted onto code whose setup has not run crash-looped (2026-12-07): the pull goes
+    ahead, the restarts wait for install.sh, whose last step (`--restart-only`) does them."""
+    server, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    (other / "machine/install").mkdir(parents=True)
+    commit(other, "x\n", "a new step", "machine/install/install.sh")
+    run(other, "push", "--quiet", "origin", "main")
+    restarts: list[bool] = []
+    monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **kw: restarts.append(True) or [])
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+
+    assert git_sync.main(["--root", str(clone), "--update"]) == 0
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+    assert restarts == []
+    out = capsys.readouterr().out
+    assert "this update changed setup (a new step): Run setup to finish it" in out
+    assert out.rstrip().endswith("pronis update: done")
+
+    assert git_sync.main(["--root", str(clone), "--restart-only"]) == 0
+    assert restarts == [True]
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert restarts == [True, True]
 
 
 def test_the_memoryfield_is_pulled_without_being_asked(shared, settings):
