@@ -27,6 +27,7 @@ stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import argparse
+import os
 from openjarvis.core.pronis import env as pronis_env
 import subprocess
 import sys
