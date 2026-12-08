@@ -957,7 +957,12 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
 
     shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
-    heads = [p for e in contrib["surface"] for p in _checkout_heads(checkout(catalogue[e["addon"]], root))]
+    # An addon inside the surface checkout (morning) is left to git_sync's RUNS row for hai-surface, which
+    # reads that repo's commits by path, tests left out: its branch file moved on every surface commit, a
+    # test-only one included, and the card asked for a restart that changed nothing (2026-12-08).
+    own = (root / "surface").resolve()
+    heads = [p for e in contrib["surface"] for repo in [checkout(catalogue[e["addon"]], root)]
+             if repo.resolve() != own for p in _checkout_heads(repo)]
     out = {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
     # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
     # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.

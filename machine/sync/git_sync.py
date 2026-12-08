@@ -341,7 +341,9 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "hai-senses-watchdog": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
     "hai-senses-machine": (("senses", "adapters/"), ("senses", "src/")),
     "hai-surface": (("surface", "src/"), ("surface", "uv.lock"),
-                    ("surface", "terminal.tmux.conf")),
+                    ("surface", "terminal.tmux.conf"),
+                    # The morning addon's handlers, which addons.py unit_inputs leaves to this row.
+                    ("surface", "addons/")),
     # Only the files the window process loads: window/ also holds its checks
     # (test_git_sync.py walks window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old

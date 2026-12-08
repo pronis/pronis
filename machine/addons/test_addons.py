@@ -645,6 +645,23 @@ def test_an_addon_in_a_subfolder_contributes_from_there_and_its_inputs_name_the_
     assert addons.unit_inputs(contrib, *world.args())["hai-surface"][-1] == str(d / ".git/HEAD")
 
 
+def test_an_addon_inside_the_surface_checkout_leaves_its_commits_to_git_sync(world):
+    """Morning lives in the surface repo: its branch file moved on every surface commit, a test-only one
+    included, and the card asked for a restart that changed nothing (2026-12-08)."""
+    d = world.add("sub", extra='[surface]\nhandlers = ["hai_sub.handlers"]\n')
+    host = world.repos / "surface"
+    inner = host / "addons/sub"
+    inner.mkdir(parents=True)
+    (d / "addon.toml").rename(inner / "addon.toml")
+    (host / ".git").mkdir()
+    (host / ".git/HEAD").write_text("ref: refs/heads/main\n")
+    world.catalogue["sub"].update(repo="surface", dir="surface", path="addons/sub")
+    world.on("sub")
+    contrib = addons.contributions(*world.args())
+    assert [e["addon"] for e in contrib["surface"]] == ["sub"]
+    assert addons.unit_inputs(contrib, *world.args())["hai-surface"] == [str(world.state_path)]
+
+
 def test_the_real_catalogue_names_repos_on_the_boxs_server():
     """A full URL would send every box to one server; the owner's repos are not on a public host."""
     rows = addons.load_catalogue(REAL_CATALOGUE)
