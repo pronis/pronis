@@ -77,7 +77,7 @@ Before you open a pull request or an issue:
 - **One topic per pull request, and one pull request per topic.** Two unrelated changes are two pull requests, so each can be reviewed, merged or reverted on its own. Changes in the same scope in one repository are one pull request: a follow-up, a fix it needs, or a step that has to merge with it is pushed onto it, never opened beside it.
 - **Title it as the commit it will become** (below): it is the line `main` will show.
 - **Say why, what and how you checked it, briefly.** The description says what problem the change solves, what it changes, and in a line how you verified it (the tests you ran, what you looked at on a running box, what you could not check), and names any `DECISIONS.md` entry it adds or overrules. Leave out what the diff already shows; most descriptions fit in under 120 words. The template GitHub opens with has these headings.
-- **The description holds the decided change.** A question for the reviewer goes in a comment on the pull request, where they read, since the description becomes the commit on `main`; anything you notice outside the change gets its own issue.
+- **The description holds the decided change.** Settle the choices that are yours to make before you open it, or soon after. A question that is truly for the reviewer goes in a comment on the pull request, where they read, since the description becomes the commit on `main`; anything you notice outside the change gets its own issue.
 
 Before it is marked ready, and again before it is merged:
 
