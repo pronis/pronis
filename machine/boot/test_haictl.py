@@ -768,3 +768,23 @@ def test_setup_runs_the_installer_that_run_setup_runs(monkeypatch):
     assert path == "/bin/sh" and argv[0] == "sh" and argv[2:] == ["--dry-run"]
     assert Path(argv[1]) == Path(haictl.__file__).resolve().parents[1] / "install" / "install.sh"
     assert Path(argv[1]).is_file()
+
+
+def test_run_by_its_shebang_it_reruns_itself_under_the_engine_venv(tmp_path: Path) -> None:
+    # A fresh VM (2026-12-08): the docs' `machine/boot/haictl.py status` ran the system python3,
+    # which has no openjarvis, and died with ModuleNotFoundError on every box.
+    import shutil
+    import subprocess
+
+    system = shutil.which("python3", path="/usr/bin:/bin")
+    assert system, "no system python3 to run the script the way its shebang does"
+    script = tmp_path / "machine" / "boot" / "haictl.py"
+    script.parent.mkdir(parents=True)
+    shutil.copy(Path(haictl.__file__), script)
+    engine = tmp_path / "EvolveJarvis" / ".venv" / "bin" / "python"
+    engine.parent.mkdir(parents=True)
+    engine.write_text('#!/bin/sh\necho "engine ran $*"\n')
+    engine.chmod(0o755)
+    done = subprocess.run([system, "-I", str(script), "status"], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == f"engine ran {script} status"

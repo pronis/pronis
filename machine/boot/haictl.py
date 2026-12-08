@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import os
-from openjarvis.core.pronis import env as pronis_env
 import subprocess
 import sys
 import time
@@ -37,6 +36,17 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+try:
+    from openjarvis.core.pronis import env as pronis_env
+except ModuleNotFoundError:
+    # Run by its shebang's system python3, as the docs' `machine/boot/haictl.py status` does: run
+    # again under the engine's venv, like the `pronis` wrapper install.sh writes. A venv lacking
+    # openjarvis raises rather than looping.
+    _ENGINE = Path(__file__).resolve().parents[2] / "EvolveJarvis" / ".venv"
+    if not (_ENGINE / "bin" / "python").is_file() or Path(sys.prefix).resolve() == _ENGINE.resolve():
+        raise
+    os.execv(_ENGINE / "bin" / "python", [str(_ENGINE / "bin" / "python"), __file__, *sys.argv[1:]])
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine.name import NAME  # noqa: E402
