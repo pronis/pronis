@@ -119,16 +119,23 @@ def _step(step_id: str, label: str, missing: list[str], detail: str,
 
 def _setup(root: Path) -> dict:
     """Root commits that changed what install.sh runs since it last finished (git_sync.setup_changed):
-    Update pulled them and left their restarts to Run setup (D.190)."""
+    a box that takes updates runs install.sh for them by itself (D.193), any other asks for Run setup."""
     pending = git_sync.setup_changed(root)
-    detail = (f"this update changed setup ({'; '.join(pending[:3])}): Run setup to finish it"
-              if pending else "set up for the code on disk")
+    head = f"this update changed setup ({'; '.join(pending[:3])}): "
+    if not pending:
+        detail = "set up for the code on disk"
+    elif not git_sync.setup_started_for(root):
+        detail = head + "Run setup to finish it"
+    elif git_sync.setup_running():
+        detail = head + "setup is running by itself"
+    else:
+        detail = head + "the setup run it started by itself did not finish; Run setup to finish it"
     return _step("setup", "setup", pending, detail)
 
 
 def _updates(root: Path) -> dict:
     """Code updates git_sync fetched and did not take: each checkout behind what it last fetched and
-    with nothing of its own. The card's Update takes them (D.190); the hover lists the newest titles."""
+    with nothing of its own. The card's Update takes them (D.192); the hover lists the newest titles."""
     def git(repo: Path, *args: str) -> str:
         done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
                               timeout=10, check=False)

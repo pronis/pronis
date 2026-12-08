@@ -1416,6 +1416,63 @@ def setup_changed(root: Path = ROOT) -> list[str]:
     return out.splitlines()
 
 
+#: The transient unit install.sh runs in when an update changed setup on a box that takes updates.
+SETUP_UNIT = "pronis-setup"
+#: The root commit that unit was last started for: one start per commit, so a run that failed is
+#: not retried every tick; Run setup (or a newer commit) tries again.
+SETUP_ATTEMPT = Path("~/.local/state/hai/setup-attempt")
+
+
+def _spawn_setup(root: Path) -> None:
+    """Start install.sh in a transient user unit, so it outlives this pass and waits for its lock."""
+    done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={SETUP_UNIT}",
+                           "-p", "StandardInput=null", "--", "sh", str(root / "machine/install/install.sh")],
+                          capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip() or f"systemd-run exit {done.returncode}")
+
+
+def setup_started_for(root: Path) -> bool:
+    """Whether `setup_by_itself` already started install.sh for the root's current commit."""
+    try:
+        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
+    except OSError:
+        return False
+
+
+def setup_running() -> bool:
+    """Whether the install.sh run `setup_by_itself` started is still going."""
+    try:
+        return subprocess.run(["systemctl", "--user", "is-active", "--quiet", f"{SETUP_UNIT}.service"],
+                              timeout=10, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> str:
+    """Run install.sh in the background for an update that changed setup, once per root commit (D.193).
+    Its last step (`--restart-only`) restarts only the units with nothing running in them; the rest
+    wait for a later tick or the cockpit's restart button."""
+    head = git(root, "rev-parse", "HEAD")
+    attempt = SETUP_ATTEMPT.expanduser()
+    titles = "; ".join(pending)
+    if setup_started_for(root):
+        return (f"{root.name}: setup for this update already started by itself (journalctl --user -u "
+                f"{SETUP_UNIT}); the restarts wait for it to finish; Run setup if it did not")
+    if dry_run:
+        return f"{root.name}: this update changed setup ({titles}): would run setup by itself"
+    try:
+        _spawn_setup(root)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"{root.name}: this update changed setup ({titles}): setup could not start by itself ({exc}): Run setup to finish it"
+    attempt.parent.mkdir(parents=True, exist_ok=True)
+    tmp = attempt.with_suffix(".tmp")
+    tmp.write_text(head + "\n")
+    os.replace(tmp, attempt)
+    return (f"{root.name}: this update changed setup ({titles}): setup runs by itself in the background "
+            f"(journalctl --user -u {SETUP_UNIT}), then restarts what is idle")
+
+
 def sync(repo: Path, dry_run: bool = False, update: bool = False) -> str:
     """Bring one repository level with its remote. Returns a one-line report.
 
@@ -1637,7 +1694,10 @@ def main(argv: list[str] | None = None) -> int:
     # a running unit just as stale as a fast-forward does. Code whose setup has not run yet is
     # not restarted onto (units crash-looped so, 2026-12-07): install.sh's last step does it.
     pending = [] if args.restart_only else setup_changed(args.root)
-    if pending:
+    if pending and (args.update or auto_update()):
+        # The box takes updates, so it takes their setup too (owner, 2026-12-08).
+        print(setup_by_itself(args.root, pending, dry_run=args.dry_run), flush=True)
+    elif pending:
         print(f"{args.root.name}: this update changed setup ({'; '.join(pending)}): Run setup to finish it; "
               "the restarts wait for it", flush=True)
     else:

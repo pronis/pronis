@@ -44,6 +44,9 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(git_sync, "SETTINGS", path)
     # Nor the real stamp install.sh writes: absent here, as on a box set up before it (`stamp` below).
     monkeypatch.setattr(git_sync, "SETUP_HEAD", tmp_path / "setup-head")
+    monkeypatch.setattr(git_sync, "SETUP_ATTEMPT", tmp_path / "setup-attempt")
+    # Nor a real install.sh run in the background: a test that wants it stands in its own.
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root: pytest.fail("install.sh started"))
     return path
 
 
@@ -212,11 +215,8 @@ def test_setup_changed_names_the_setup_commits_since_install_last_finished(pair,
     assert git_sync.setup_changed(clone) == []
 
 
-def test_an_update_that_changes_setup_leaves_the_restarts_to_run_setup(pair, stamp, monkeypatch, capsys):
-    """Units restarted onto code whose setup has not run crash-looped (2026-12-07): the pull goes
-    ahead, the restarts wait for install.sh, whose last step (`--restart-only`) does them."""
+def _setup_commit_on_server(pair) -> None:
     server, clone = pair
-    stamp.write_text(run(clone, "rev-parse", "HEAD"))
     other = clone.parent / "other"
     run(clone.parent, "clone", "--quiet", str(server), str(other))
     run(other, "config", "user.email", "t@example.invalid")
@@ -224,22 +224,57 @@ def test_an_update_that_changes_setup_leaves_the_restarts_to_run_setup(pair, sta
     (other / "machine/install").mkdir(parents=True)
     commit(other, "x\n", "a new step", "machine/install/install.sh")
     run(other, "push", "--quiet", "origin", "main")
+
+
+def test_an_update_that_changes_setup_runs_setup_by_itself_and_leaves_it_the_restarts(
+        pair, stamp, monkeypatch, capsys):
+    """Units restarted onto code whose setup has not run crash-looped (2026-12-07). A box that takes
+    updates (ticked, or Update pressed) runs install.sh by itself in the background, once per root
+    commit; its last step (`--restart-only`) restarts only the units with nothing running in them."""
+    server, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    _setup_commit_on_server(pair)
     restarts: list[bool] = []
+    spawned: list[Path] = []
     monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **kw: restarts.append(True) or [])
+    monkeypatch.setattr(git_sync, "_spawn_setup", spawned.append)
     monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
 
     assert git_sync.main(["--root", str(clone), "--update"]) == 0
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
-    assert restarts == []
+    assert restarts == [] and spawned == [clone]
     out = capsys.readouterr().out
-    assert "this update changed setup (a new step): Run setup to finish it" in out
+    assert "this update changed setup (a new step): setup runs by itself in the background" in out
     assert out.rstrip().endswith("pronis update: done")
+
+    # The next tick, same commit: install.sh still running or failed, never a second start.
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert restarts == [] and spawned == [clone]
+    assert "setup for this update already started by itself" in capsys.readouterr().out
 
     assert git_sync.main(["--root", str(clone), "--restart-only"]) == 0
     assert restarts == [True]
     stamp.write_text(run(clone, "rev-parse", "HEAD"))
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert restarts == [True, True]
+    assert restarts == [True, True] and spawned == [clone]
+
+
+def test_a_box_that_waits_for_update_leaves_a_setup_change_to_run_setup(pair, stamp, settings,
+                                                                        monkeypatch, capsys):
+    """Unticked, nothing runs by itself: a setup change already on disk (a commit made here) holds
+    the restarts and the card asks for Run setup."""
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    settings.write_text("auto_update = false\n")
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a step made here", "machine/install/install.sh")
+    restarts: list[bool] = []
+    monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **kw: restarts.append(True) or [])
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+    monkeypatch.setattr(git_sync.notify, "notice", lambda *a, **kw: None)
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert restarts == []
+    assert "changed setup (a step made here): Run setup to finish it" in capsys.readouterr().out
 
 
 def test_the_memoryfield_is_pulled_without_being_asked(shared, settings):
