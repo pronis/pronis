@@ -117,6 +117,43 @@ def test_a_subagents_tool_call_leaves_a_waiting_question_alone(pane: Pane) -> No
     assert pane.state() == "working"
 
 
+def test_a_subagents_answered_approval_gives_the_tab_back(pane: Pane, tmp_path: Path) -> None:
+    """A background subagent's approval marked the tab waiting; once the owner
+    answered it, the subagent's next calls were skipped like any other, so the
+    tab stayed orange until the main agent's next turn (2026-12-08). Its own
+    next call ends its own wait; another subagent's does not, and a question
+    the main agent asks is still left alone."""
+    hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
+    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+
+    def run(event: str, payload: str = "{}") -> None:
+        [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
+        subprocess.run(["sh", "-c", command], input=payload, text=True, env=env, check=True, timeout=5)
+
+    run("SubagentStart", '{"agent_id":"a1"}')
+    run("SubagentStart", '{"agent_id":"b2"}')
+    run("Stop")
+    assert pane.state() == "working"
+    run("PermissionRequest", '{"tool_name":"Bash","agent_id":"a1"}')
+    assert pane.state() == "waiting"
+    run("PostToolUse", '{"tool_name":"Bash","agent_id":"b2"}')
+    assert pane.state() == "waiting"
+    run("PostToolUse", '{"tool_name":"Bash","agent_id":"a1"}')
+    assert pane.state() == "working"
+    # Still held: the last subagent's stop finishes the tab.
+    run("SubagentStop", '{"agent_id":"a1"}')
+    run("SubagentStop", '{"agent_id":"b2"}')
+    assert pane.state() == "done"
+
+    # The main agent's own question is never ended by a subagent.
+    run("UserPromptSubmit")
+    run("SubagentStart", '{"agent_id":"c3"}')
+    run("PermissionRequest", '{"tool_name":"Bash","agent_id":"c3"}')
+    run("PermissionRequest", '{"tool_name":"AskUserQuestion"}')
+    run("PostToolUse", '{"tool_name":"Bash","agent_id":"c3"}')
+    assert pane.state() == "waiting"
+
+
 def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> None:
     """Claude Code owns its conversation id and a resume can come back under a
     new one, so the id the tab was launched with is not the one to resume next

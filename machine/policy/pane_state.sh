@@ -27,8 +27,16 @@ running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }
 # A subagent's tool call fires this session's PostToolUse too, with its
 # `agent_id` in the event. It says nothing about the main agent, and marking the
 # tab working over it hid a question the main agent was waiting on (2026-11-24).
-if [ "$1" = working ] && ! [ -t 0 ] && grep -q '"agent_id"[[:space:]]*:' 2>/dev/null; then
-  exit 0
+# The event is read once here: the branches below look at it again.
+ev=; [ -t 0 ] || ev=$(cat)
+agent=$(printf '%s' "$ev" | sed -n 's/.*"agent_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
+waiting_for=$(tmux show-option -pqv -t "$TMUX_PANE" @hai_waiting_for 2>/dev/null)
+if [ "$1" = working ] && printf '%s' "$ev" | grep -q '"agent_id"[[:space:]]*:'; then
+  # Except the call right after its own approval was answered: the wait was
+  # its, and nothing else would end it (the tab stayed orange, 2026-12-08).
+  [ -n "$agent" ] && [ "$agent" = "$waiting_for" ] || exit 0
+  tmux set-option -pu -t "$TMUX_PANE" @hai_waiting_for 2>/dev/null
+  [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)" = waiting ] || exit 0
 fi
 state=$1
 # The turn ended while a background subagent still works: the tab stays
@@ -36,8 +44,16 @@ state=$1
 if [ "$state" = done ] && running; then
   state=working
   tmux set-option -p -t "$TMUX_PANE" @hai_held 1 2>/dev/null
+elif [ "$state" = waiting ] && [ -n "$agent" ]; then
+  # A subagent's approval: remembered so its answer can end the wait, and
+  # `@hai_held` kept so the last subagent's stop still finishes the tab.
+  tmux set-option -p -t "$TMUX_PANE" @hai_waiting_for "$agent" 2>/dev/null
 elif [ "$state" = working ] || [ "$state" = waiting ] || [ "$state" = done ]; then
-  tmux set-option -pu -t "$TMUX_PANE" @hai_held 2>/dev/null
+  # A subagent's own call (the end of its wait) leaves the main agent's marks.
+  if [ -z "$agent" ]; then
+    tmux set-option -pu -t "$TMUX_PANE" @hai_waiting_for 2>/dev/null
+    tmux set-option -pu -t "$TMUX_PANE" @hai_held 2>/dev/null
+  fi
 fi
 case "$state" in
   # `@hai_state_at` marks when the state last changed, not when it was last
@@ -76,7 +92,7 @@ case "$state" in
     done
     ;;
   subagent-start|subagent-stop)
-    id=$(sed -n 's/.*"agent_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
+    id=$agent
     [ -n "$id" ] || exit 0
     if [ "$1" = subagent-start ]; then
       mkdir -p "$bg" 2>/dev/null && : > "$bg/$id"
@@ -92,7 +108,7 @@ case "$state" in
     rm -rf "$bg" 2>/dev/null
     # Claude Code's id is a UUID, omp's the stem of its session file
     # (`<ISO stamp>_<id>`): the character set of transcripts.SAFE_ID either way.
-    id=$(sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9][A-Za-z0-9._-]*\)".*/\1/p' | head -n 1)
+    id=$(printf '%s' "$ev" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9][A-Za-z0-9._-]*\)".*/\1/p' | head -n 1)
     [ -n "$id" ] && tmux set-option -p -t "$TMUX_PANE" @hai_session "$id" 2>/dev/null
     ;;
 esac
