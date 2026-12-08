@@ -980,10 +980,15 @@ def test_a_claude_run_is_isolated_from_the_owners_setup(tmp_path: Path, monkeypa
     plugins = tmp_path / "installed_plugins.json"
     plugins.write_text(json.dumps({"version": 2, "plugins": {"caveman@caveman": [], "x@y": []}}))
     monkeypatch.setattr(coder, "INSTALLED_PLUGINS", plugins)
-    # Claude Code ships builtins that list never names, and adds one with a release: the
-    # binary carries each name (2.1.323 loaded cc-plugin-privacy into a judge run).
+    # Claude Code ships builtins that list never names, and adds one with a release
+    # (2.1.323 loaded cc-plugin-privacy into a judge run); only the binary itself can name
+    # them, since 2.1.339 packs their names with no separator inside its own file.
     binary = tmp_path / "claude"
-    binary.write_bytes(b"\x00\"cc-plugin-privacy\"\x00cc-plugin-you-should-know\x00cc-plugin-privacy\x00")
+    binary.write_text(
+        "#!/bin/sh\n# cc-plugin-privacytengu cc-plugin-telemetryclaude-md-and-agents-mdcc-plugin-tips\n"
+        "[ \"$*\" = 'plugin list --json' ] && echo '[{\"id\": \"cc-plugin-privacy@builtin\"},"
+        " {\"id\": \"caveman@caveman\"}, {\"id\": \"cc-plugin-you-should-know@builtin\"}]'\n")
+    binary.chmod(0o755)
     monkeypatch.setattr(coder, "CLAUDE", binary)
     argv = coder.claude_argv(HAIKU, cwd=tmp_path)
     settings = json.loads(argv[argv.index("--settings") + 1])

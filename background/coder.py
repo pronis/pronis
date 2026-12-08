@@ -66,7 +66,6 @@ import contextlib
 import dataclasses
 import functools
 import json
-import mmap
 import os
 import re
 import shlex
@@ -220,10 +219,6 @@ INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.jso
 #: `hai-memory seed` reads too; read when called. `claude_settings` ignores it: the headless
 #: child runs on the default ~/.claude config, so its plugin-disable list stays `INSTALLED_PLUGINS`.
 CLAUDE_CONFIG_DIR_ENV = "HAI_CLAUDE_CONFIG_DIR"
-#: A plugin Claude Code ships itself, which `installed_plugins.json` never lists: its
-#: binary names each one, and a release adds them (`cc-plugin-privacy`, 2.1.323), so the
-#: list is read from the binary a run starts, never kept here.
-BUILTIN_PLUGIN = re.compile(rb"cc-plugin-[a-z][a-z-]*[a-z]")
 #: A whitelist, never a blacklist: a tool Claude Code adds next release is not handed
 #: to an unattended run by default. `Skill`, `Task` and the web tools stay out.
 EXECUTOR_TOOLS = "Read,Edit,Write,Bash,Grep,Glob"
@@ -1319,17 +1314,20 @@ def _userns_restricted() -> bool:
 
 @functools.lru_cache(maxsize=4)
 def builtin_plugins(binary: str) -> tuple[str, ...]:
-    """The `@builtin` plugin ids a `claude` binary can load, read from the binary itself.
+    """The `@builtin` plugin ids a `claude` binary can load, which `installed_plugins.json`
+    never lists and a release adds to (`cc-plugin-privacy`, 2.1.323).
 
-    shortcut: assumes Claude Code keeps naming builtins `cc-plugin-<name>`; a builtin named
-    otherwise still fails its run by name in `read_stream`."""
+    Asked of the binary a run starts, never kept here: reading the names out of its file
+    broke when 2.1.339 packed them with no separator (`cc-plugin-privacytengu`), so the
+    real ids went unswitched and every planner run failed as not isolated. A binary
+    that cannot answer leaves the list empty; `read_stream` still fails its run by name."""
     try:
-        # Mapped, not read: the binary is some 360 MB.
-        with open(binary, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            names = set(BUILTIN_PLUGIN.findall(data))
-    except (OSError, ValueError):
+        listed = json.loads(subprocess.run(
+            [binary, "plugin", "list", "--json"], capture_output=True, text=True, timeout=60, check=True).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
         return ()
-    return tuple(sorted(f"{name.decode()}@builtin" for name in names))
+    ids = {str(p.get("id", "")) for p in listed if isinstance(p, dict)} if isinstance(listed, list) else set()
+    return tuple(sorted(i for i in ids if i.endswith("@builtin")))
 
 
 def _project_plugins(cwd: Path) -> list[str]:
