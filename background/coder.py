@@ -2022,6 +2022,9 @@ def keep_out_environments(repo: Path) -> None:
                *(f":(glob)**/{marker}" for marker in ENVIRONMENT_MARKERS)).splitlines()
     envs = [f"/{path.removesuffix(marker)}" for path in made for marker in ENVIRONMENT_MARKERS
             if path.endswith(f"/{marker}")]
+    # Bytecode a run of Python leaves anywhere: lane run 23 committed the written tests' caches.
+    if "__pycache__/" not in (exclude.read_text().splitlines() if exclude.is_file() else []):
+        envs.append("__pycache__/")
     if not envs:
         return
     exclude.parent.mkdir(parents=True, exist_ok=True)

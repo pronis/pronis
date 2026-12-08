@@ -1567,6 +1567,32 @@ def test_tests_written_first_are_each_task_s_check_and_stay_as_written(tmp_path:
     assert result.written["red"] is True
 
 
+def test_python_bytecode_caches_stay_out_of_every_commit(tmp_path: Path) -> None:
+    # Lane run 23 (2026-12-08): the test writer ran its own Python tests, and "tests written first"
+    # committed tests/written/__pycache__; each later run of them rewrote those files.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        writer = prompt.startswith("You write the tests")
+        cache = cwd / (coder.WRITTEN_TESTS if writer else "pkg") / "__pycache__"
+        cache.mkdir(parents=True, exist_ok=True)
+        (cache / "util.cpython-313.pyc").write_bytes(b"bytecode")
+        (cwd / (coder.WRITTEN_RUN if writer else "app.txt")).write_text("test -f app.txt\n" if writer else "app\n")
+        return "done"
+
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: "VERDICT: pass\nWHY: ok.")
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(), test_writer="opus"))
+    assert result.written.get("commit"), result.as_dict()
+    committed = coder.git(root, "log", "--all", "--name-only", "--format=").split()
+    assert coder.WRITTEN_RUN in committed and "app.txt" in committed, committed
+    assert not [path for path in committed if "__pycache__" in path], committed
+
+
 def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, monkeypatch) -> None:
     # Lane run 17 (2026-12-05): the third attempt, continuing two attempts' work, was stopped at
     # five failed reads and undone to the task's empty start, so the fourth wrote it all again.
