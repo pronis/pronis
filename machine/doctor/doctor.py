@@ -87,7 +87,7 @@ class Part:
     calls this part."""
 
     name: str
-    kind: str  # http | token | path | command | import | queue
+    kind: str  # http | token | path | command | import | queue | unit
     target: str
     wired: bool = True
     unit: str | None = None
@@ -153,6 +153,9 @@ PARTS: tuple[Part, ...] = (
     Part("senses queue", "queue", "~/.local/state/hai-senses/queue.db",
          note="the reported condition is growth without a reader, never raw size: "
               "depth AND a head that has sat unread ($HAI_SENSES_QUEUE overrides)"),
+    # No port: a WebKit window. It crash-looped unseen on a box where every row here read up (2026-12-08).
+    Part("avatar window", "unit", "pronis-window.service",
+         note="masked on a box with no desktop session (install.sh), which reads as off"),
     Part("cockpit :18704", "http", "http://127.0.0.1:18704/", unit="hai-cockpit.service",
          note="stdlib static root for cockpit/ and avatar/ — no token of its own, the "
               "page carries one to the socket on :18700"),
@@ -404,6 +407,24 @@ def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeou
     return Result(UP, f"{cmd} -> exit 0 {first_line}".rstrip())
 
 
+def probe_unit(unit: str, *, systemctl: str = "systemctl", timeout: float = 5.0) -> Result:
+    """A user unit with no port to ask: its own state, a mask read as off rather than broken."""
+    try:
+        proc = subprocess.run([systemctl, "--user", "show", "-p", "ActiveState", "-p", "SubState",
+                               "-p", "UnitFileState", unit], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return Result(IMPAIRED, f"{unit}: systemctl failed — {type(exc).__name__}: {exc}")
+    state = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+    detail = f"{unit}: {state.get('ActiveState', '?')} ({state.get('SubState', '?')}), {state.get('UnitFileState') or 'not installed'}"
+    if state.get("UnitFileState", "").startswith("masked"):
+        return Result(ABSENT, f"{detail}: turned off on this box")
+    if not state.get("UnitFileState"):
+        return Result(ABSENT, detail)
+    if state.get("ActiveState") == "active" and state.get("SubState") == "running":
+        return Result(UP, detail)
+    return Result(IMPAIRED, detail)
+
+
 def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Result:
     """Import ``module`` with ``src_dir`` on ``sys.path`` and run ``call`` against
     it — real code executing, not a directory listing. Any already-imported copy
@@ -453,6 +474,8 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
                                missing_exit=part.missing_exit, expect=part.expect)
     elif part.kind == "import":
         result = probe_import(part.target, part.module, part.call)
+    elif part.kind == "unit":
+        result = probe_unit(part.target, timeout=part.timeout)
     else:
         result = probe_path(part.target, require=part.require)
     return {

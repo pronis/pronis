@@ -951,3 +951,21 @@ def test_vault_row_probes_the_vault_the_box_configures(tmp_path, monkeypatch):
     assert doctor.check(_real_part("vault"))["status"] == doctor.UP
     monkeypatch.setenv("HAI_VAULT", str(tmp_path / "moved"))
     assert doctor.check(_real_part("vault"))["status"] == doctor.ABSENT
+
+
+def test_the_avatar_window_row_reads_its_unit_and_a_mask_as_off(tmp_path):
+    """The window has no port, so it crash-looped while every row read up (2026-12-08); install.sh masks it on a
+    box with no desktop session, which is off, not broken."""
+    fake = tmp_path / "systemctl"
+
+    def state(active: str, sub: str, file: str) -> str:
+        fake.write_text(f"#!/bin/sh\nprintf 'ActiveState={active}\\nSubState={sub}\\nUnitFileState={file}\\n'\n")
+        fake.chmod(0o755)
+        return doctor.probe_unit("pronis-window.service", systemctl=str(fake)).status
+
+    assert state("active", "running", "enabled") == doctor.UP
+    assert state("activating", "auto-restart", "enabled") == doctor.IMPAIRED
+    assert state("failed", "failed", "enabled") == doctor.IMPAIRED
+    assert state("inactive", "dead", "masked") == doctor.ABSENT
+    assert state("inactive", "dead", "") == doctor.ABSENT
+    assert [p.target for p in doctor.PARTS if p.kind == "unit"] == ["pronis-window.service"]
