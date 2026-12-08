@@ -109,7 +109,7 @@ gates = []
 # pending card in the evening review. It installs nothing, so it ships on; turning
 # it off in the Background panel is this box's way to stop the offers.
 [jobs.offer-shared-skills]
-description = "Offers each skill another Pronis box shared through hai-kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
+description = "Offers each skill another Pronis box shared through kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
 enabled = true
 repo = "~/.local/share/hai/root"
 entrypoint = "machine/proposals.py"

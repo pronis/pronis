@@ -16,7 +16,7 @@
 | `memory/` | the instruction-grade memory policy |
 | `docs/` | documentation for people and agents: six subject hubs (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), each linking its pages; tutorials; how-tos; `ARCHITECTURE.md` |
 | `.hai-shared/` | state carried between boxes, one writer per file (its hostname) |
-| `hai-memoryfield/` | learned pages and the `hai-kit` plugin marketplace, its own repo, a private repository in the `pronis` GitHub organisation |
+| `hai-memoryfield/` | learned pages and the `kit` plugin marketplace, its own repo, a private repository in the `pronis` GitHub organisation |
 | `hai-surface/` | everything the owner sees and touches: the AG-UI gateway, the cockpit page and its panels (Messages included), the avatar, the native window |
 | `hai-context/` | every model call: the proxy on `:18701`, the memory tiers, the cloud fence and its ledger |
 | `hai-senses/` | what the machine notices: the ingest door on `:18702`, the notification, ActivityWatch and file feeds, the engine's own Matrix channel |

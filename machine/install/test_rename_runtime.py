@@ -170,3 +170,15 @@ def test_a_fresh_config_lists_an_old_named_addon_plugin_by_its_plain_name(packag
     assert "research.plugin" in listed and "money.plugin" in listed and "hai_research.plugin" not in listed
     (packages / "research" / "src" / "research").rmdir()  # a checkout without the plain package keeps the old name
     assert "hai_research.plugin" in tomllib.loads(f"m = {engine_config.plugin_modules()}")["m"]
+
+
+def test_the_card_names_the_claude_marketplace_only_while_hai_kit_is_registered(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    assert rename_runtime.marketplace_pending() == [], "no file, nothing to name"
+    known = tmp_path / "plugins" / "known_marketplaces.json"
+    known.parent.mkdir()
+    known.write_text('{"hai-kit": {"source": {"source": "directory", "path": "/x"}}}')
+    (line,) = rename_runtime.marketplace_pending()
+    assert "hai-kit" in line and "kit: dev, research, think, write" in line
+    known.write_text('{"kit": {}}')
+    assert rename_runtime.marketplace_pending() == []

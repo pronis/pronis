@@ -16,7 +16,7 @@ Two runs, each its own process with an empty context, that share only files:
    *pending* proposal: nothing about it reaches the memoryfield until approved.
 
 Before either run, the chain looks: the memoryfield is searched for a skill that
-already covers the need (every installed skill, the ``hai-kit`` packages among them,
+already covers the need (every installed skill, the ``kit`` packages among them,
 has a page there). One that comes close enough ends the chain with what it found,
 and nothing is drafted; ``--draft-anyway`` skips the look.
 

@@ -17,6 +17,7 @@ Usage: rename_runtime.py [--dry-run] [--config PATH]
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -161,6 +162,17 @@ def pending(path: Path | None = None) -> list[str]:
         return _plan(path)[1]
     except (OSError, ValueError):
         return []
+
+
+def marketplace_pending() -> list[str]:
+    """The card line for Claude Code's `hai-kit` marketplace while this box still has it registered:
+    claude/install-plugins.sh (run by setup) re-adds it as `kit`. Read by name, nothing else in the file."""
+    known = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "plugins" / "known_marketplaces.json"
+    try:
+        has_old = "hai-kit" in json.loads(known.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return ["Claude Code's hai-kit plugins take their plain names (kit: dev, research, think, write)"] if has_old else []
 
 
 def run(path: Path | None = None, dry_run: bool = False) -> list[str]:
