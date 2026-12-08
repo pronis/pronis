@@ -228,7 +228,7 @@ gstep "apt update" 300 'sudo apt-get update'
 gstep "apt: installer prerequisites" 900 'sudo DEBIAN_FRONTEND=noninteractive apt-get install -y git python3 python3-dev pkg-config libcairo2-dev libgirepository1.0-dev'
 gstep "apt: server image extras" 900 'sudo DEBIAN_FRONTEND=noninteractive apt-get install -y curl unzip nodejs npm tmux ffmpeg'
 gstep "rustup" 600 "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y"
-gstep "linger and git author" 60 'sudo loginctl enable-linger "$USER" && git config --global user.name "Pronis VM Test" && git config --global user.email vmtest@example.invalid'
+gstep "linger and git author" 60 'sudo loginctl enable-linger "$USER" && git config --global user.name "VM Test" && git config --global user.email vmtest@example.invalid'
 gstep "clone (tutorial step 1)" 600 "git clone $REPO $CLONE"
 gstep "install.sh (tutorial step 3)" 3000 ". \"\$HOME/.cargo/env\" && cd $CLONE && machine/install/install.sh"
 [ "$MODEL" = 1 ] && gstep "model-backend.sh (tutorial step 4)" 3000 "cd $CLONE && machine/install/model-backend.sh"

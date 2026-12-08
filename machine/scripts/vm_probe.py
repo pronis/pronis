@@ -34,7 +34,7 @@ def main(argv: list[str]) -> int:
         failures += 0 if ok else 1
         print(f"{'PASS' if ok else 'FAIL'} {name} {detail}".rstrip(), flush=True)
 
-    # gw= points the page at the guest's live connection, not a host Pronis on 18700.
+    # gw= points the page at the guest's live connection, not the host's own install on 18700.
     url = f"{page_url}/?token={token}&gw={gw}"
     with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
         ctx = p.chromium.launch_persistent_context(
