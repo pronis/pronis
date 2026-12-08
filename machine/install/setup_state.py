@@ -122,6 +122,10 @@ def _setup(root: Path) -> dict:
     """Root commits that changed what install.sh runs since it last finished (git_sync.setup_changed):
     a box that takes updates runs install.sh for them by itself (D.193), any other asks for Run setup."""
     pending = git_sync.setup_changed(root)
+    if pending and git_sync.auto_update() and not git_sync.setup_started_for(root):
+        # Else a change already on disk (a commit made here, the tick turned on while one waited) sat behind
+        # Run setup until the next daily sync; setup_by_itself starts one run per root commit, never a second.
+        git_sync.setup_by_itself(root, pending)
     head = f"this update changed setup ({'; '.join(pending[:3])}): "
     if not pending:
         detail = "set up for the code on disk"

@@ -55,6 +55,9 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(setup_state.rename_folders, "pending", lambda root: [])
     # The restart dry run reads this box's live units; its own test feeds it lines.
     monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [])
+    # Nor this box's tmux and units, nor a real install.sh: a test that wants a run stands in its own.
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
+    monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
     return root
 
 
@@ -398,6 +401,36 @@ def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_
                                 " did not finish; Run setup to finish it")
     stamp.write_text(git("rev-parse", "HEAD") + "\n")
     assert step()["ok"] is True
+
+
+def test_a_box_that_takes_updates_starts_a_waiting_setup_change_when_the_card_reads_it(box, tmp_path, monkeypatch):
+    """With the tick on, setup started by itself only in the daily sync after a pull: a setup change already on
+    disk (a commit made on this box, the tick turned on while one waited) sat behind "Run setup" (2026-12-08)."""
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=box, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "set up")
+    stamp = Path.home() / ".local/state/hai/setup-head"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text(git("rev-parse", "HEAD") + "\n")
+    (box / "machine/install").mkdir(parents=True)
+    (box / "machine/install/install.sh").write_text("echo new step\n")
+    git("add", "machine/install/install.sh")
+    git("commit", "-q", "-m", "a new step")
+    monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "sync.toml")
+    started = []
+    monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: started.append(root))
+    step = lambda: {s["id"]: s for s in setup_state.read(str(box))["steps"]}["setup"]  # noqa: E731
+
+    assert step()["detail"] == "this update changed setup (a new step): Run setup to finish it"
+    assert started == []
+    (tmp_path / "sync.toml").write_text("auto_update = true\n")
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: bool(started))
+    assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    assert started == [box]  # once per root commit, however often the card reads
 
 
 def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeypatch, capsys):
