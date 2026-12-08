@@ -319,15 +319,17 @@ TABLE: list[dict] = [
         "docs": "https://github.com/phillipclapham/anneal-memory#readme",
         "image": "anneal-memory.png",
         "why": "The episodic memory the engine files episodes and dream wraps in (hai-gateway.service), and Claude Code's MCP memory.",
-        "version": "1.0.1",
-        # The path hai-gateway.service runs; any copy already there (e.g. levain's) is left alone.
+        "version": "4.0.5",
+        # The path hai-gateway.service, Claude Code's MCP entry and anneal_sync all run; one pin on every box,
+        # so a copy there that is older (levain's pipx 0.9.9 link, a 1.0.1) is updated over, never left alone.
         "detect": [".local/bin/anneal-memory"],
+        "current": {"run": [".local/bin/anneal-memory", "--version"], "has": "4.0.5"},
         "release": [
             {
                 # No dependencies, so the one pinned wheel is the whole install; `uv tool install` puts it on the PATH.
-                "url": "https://files.pythonhosted.org/packages/b2/59/12eba074ed20194e28f591c72e33b2fe4651f7c858f2c17bef36949cff51/anneal_memory-1.0.1-py3-none-any.whl",
-                "sha256": "a744265a4b1076b032e5beebb3270cf68475d086538436f0d6f31a978f73303b",
-                "dest": ".local/share/hai/wheels/anneal_memory-1.0.1-py3-none-any.whl",
+                "url": "https://files.pythonhosted.org/packages/9a/92/611bc08a4df6cf232a6bdf7c7904aa41a77152ef44a833de2a281b6d3eff/anneal_memory-4.0.5-py3-none-any.whl",
+                "sha256": "17903cb0fc33e2994c4024de465364152d62a8df7be7abe1ef03522e4708c33f",
+                "dest": ".local/share/hai/wheels/anneal_memory-4.0.5-py3-none-any.whl",
                 "unpack": "file",
             },
         ],

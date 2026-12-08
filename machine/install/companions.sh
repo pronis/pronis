@@ -226,10 +226,17 @@ post_zed() {
 }
 
 post_anneal() {
-  local whl
-  whl="$(ls "$HOME"/.local/share/hai/wheels/anneal_memory-*.whl | tail -1)"
+  # The wheel this run unpacked, named by the plan's asset line (field 5 is its dest), not guessed from the folder.
+  local dest
+  dest="$(awk -F'\t' '$1 == "asset" && $2 == "anneal" {print $5}' <<<"$PLAN")"
+  [ -n "$dest" ] || { bad "anneal: the plan names no wheel"; return 1; }
   command -v uv >/dev/null || { bad "anneal: uv is not on the PATH (install.sh needs it too)"; return 1; }
-  uv tool install --quiet "$whl"
+  # --force: levain's pipx link or an older uv install already owns ~/.local/bin/anneal-memory.
+  uv tool install --quiet --force "$HOME/$dest"
+  # levain's hooks run under its venv and fall back to its own anneal, which must not be older than the store.
+  local levain="$HOME/.local/share/pipx/venvs/levain/bin/python"
+  [ -e "$levain" ] || return 0
+  uv pip install --quiet --no-deps --python "$levain" "$HOME/$dest"
 }
 
 post_polybar() {

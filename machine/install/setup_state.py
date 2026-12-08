@@ -30,6 +30,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +43,7 @@ import migrate_pronis  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: install.sh runs this on python3
+from machine.sync import git_sync  # noqa: E402
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
 
@@ -86,11 +88,14 @@ def read(root: str | None = None) -> dict:
         *_addon_steps(here),
         _companions(here),
         _new_addons(here),
+        _updates(here),
     ]
     return {
         "checked": datetime.now(UTC).isoformat(timespec="seconds"),
         "root": str(here),
         "launcher": LAUNCHER,
+        # The card's "Update automatically" tick, as this box has it (git_sync.auto_update).
+        "auto_update": git_sync.auto_update(),
         "done": all(s["ok"] for s in steps if s["blocking"]),
         "steps": steps,
     }
@@ -108,6 +113,33 @@ def _step(step_id: str, label: str, missing: list[str], detail: str,
         "blocking": blocking,
         "fix": fix,
     }
+
+
+def _updates(root: Path) -> dict:
+    """Code updates git_sync fetched and did not take: each checkout behind what it last fetched and
+    with nothing of its own (D.188). Run setup takes them; the hover lists the newest titles."""
+    def git(repo: Path, *args: str) -> str:
+        done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                              timeout=10, check=False)
+        return done.stdout.strip() if done.returncode == 0 else ""
+
+    waiting, titles, count, seen = [], [], 0, set()
+    for repo in (root, *(root / name for name in REPOS)):
+        if not (repo / ".git").exists() or repo.resolve() in seen:
+            continue
+        seen.add(repo.resolve())
+        counts = git(repo, "rev-list", "--left-right", "--count", "HEAD...@{u}").split()
+        if len(counts) != 2 or counts[0] != "0" or counts[1] == "0":
+            continue
+        name = NAME if repo == root else companions.public_name(repo.name)
+        waiting.append(name)
+        count += int(counts[1])
+        titles += [f"{name}: {t}" for t in git(repo, "log", "--format=%s", "-n", "5", "HEAD..@{u}").splitlines()]
+    detail = (f"{count} update(s) waiting in {', '.join(waiting)}; Run setup takes them"
+              if waiting else "every checkout has what was last fetched")
+    step = _step("updates", "updates", waiting, detail, blocking=False)
+    step["titles"] = titles
+    return step
 
 
 def _repositories(root: Path) -> dict:
@@ -334,7 +366,14 @@ def _unit_field(text: str):
     return field
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    # `auto-update on|off`: the card's "Update automatically" tick (hai-surface setup.auto_update).
+    if args[:1] == ["auto-update"]:
+        if args[1:] not in (["on"], ["off"]):
+            print("usage: setup_state.py auto-update on|off", file=sys.stderr)
+            return 2
+        git_sync.set_auto_update(args[1] == "on")
     print(json.dumps(read(pronis_env("HAI_REPOS")), indent=1))
     return 0
 

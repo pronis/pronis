@@ -1215,3 +1215,34 @@ def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -
     assert (box["home"] / ".config/hai/vaults.toml").read_text() == f'private = "{notes}"\n'
     assert f"vault: {notes}, the Obsidian vault holding an AGENTS.md" in result.stdout
 
+
+
+def test_run_setup_pulls_its_own_checkout_first_and_starts_again_on_the_new_copy(tmp_path):
+    """Run setup is how a box takes code updates (D.188), install.sh among them: sh reads a
+    script while it runs it, so the root is pulled before anything else and the run starts
+    over on the new file, with the same arguments and only once."""
+    def git(cwd, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       cwd=cwd, check=True, capture_output=True)
+
+    seed = tmp_path / "seed"
+    for rel in ("machine/install/install.sh", "machine/boot/journal-tee.sh", "NAME"):
+        (seed / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, seed / rel)
+    git(seed, "init", "-q", "-b", "main")
+    git(seed, "add", ".")
+    git(seed, "commit", "-q", "-m", "old installer")
+    git(tmp_path, "clone", "-q", "--bare", str(seed), str(tmp_path / "server.git"))
+    box = tmp_path / "box"
+    git(tmp_path, "clone", "-q", str(tmp_path / "server.git"), str(box))
+    (seed / "machine/install/install.sh").write_text('#!/bin/sh\necho "new installer, updated=$HAI_INSTALL_UPDATED, args=$*"\n')
+    git(seed, "commit", "-q", "-am", "new installer")
+    git(seed, "push", "-q", str(tmp_path / "server.git"), "main")
+
+    env = {k: v for k, v in os.environ.items() if k not in ("HAI_REPOS", "HAI_INSTALL_UPDATED")}
+    env["HOME"] = str(tmp_path / "home")
+    done = subprocess.run(["sh", str(box / "machine/install/install.sh"), "--trust", "observer"],
+                          env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert "new installer; setup starts again on it" in done.stdout, done.stdout
+    assert done.stdout.strip().endswith("new installer, updated=1, args=--trust observer"), done.stdout

@@ -2972,6 +2972,30 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Verified.** No lock file in the composition lists a third-party distribution with one of these names, and no installed package in the engine, surface, context or texting environments uses one as a top-level module (checked 2026-12-05). The alias test and gate of seven R2 pull requests (see the pull requests); prospects' pull request is rebuilt on the plain name after its `prospects.py` moved to `prospect_shared.py`.
 
+## D.185 — Git sync only pulls code; the memoryfield alone is pushed
+
+**Date:** 2026-12-03 · **Files:** `machine/sync/git_sync.py` (`PUSHED`, `held_back`), `machine/sync/README.md`, `docs/talk.md`, `docs/tutorials/first-box.md`, `CLAUDE.md` ("Git")
+
+**Decision.** The sync never pushes a code repository. A checkout with commits of its own is left as it is and a notice says to push a fix or open a pull request; incoming commits wait until then. Once the server holds everything those commits changed, under whatever hashes, the branch moves onto the server's with `git reset --keep`. The memoryfield still goes both ways for its `pages/` alone, so the pages agents write reach every box. Its rules, hooks, skills and plugins are instructions and code every box runs, so a change to them goes through a pull request: while one waits, the sync pushes the pages alone in a commit built on the server's tip, and `memory_write` holds its own push back (owner, 2026-12-07).
+
+**Why.** Every box runs `main`, so a push is a release to everyone, and a timer should not make one. A person decides when a commit leaves the box, for a `fix:` (D.183) as for a pull request.
+
+**Rejected.** Merging incoming commits into a checkout with unpushed ones: after a squash merge the box would carry its own copy of the change and a merge commit for good. Stopping the memoryfield's push as well: sharing pages between boxes is what that repository is for. Holding a whole memoryfield commit back when it mixes a page with a rule: the page would wait on a review it does not need.
+
+**Verified.** `machine/sync/test_git_sync.py`: a code commit is never pushed, a checkout with its own commits takes no merge, and once the change is on the server the checkout moves onto it; a memoryfield commit holding a page and a rule pushes the page alone, keeps the rule, and moves onto the server once the rule arrives there. hai-context's `test_memoryfield_shared.py`: a page written beside a waiting rule is not pushed.
+
+## D.188 — A box takes code updates when its person says so
+
+**Date:** 2026-12-07 · **Files:** `machine/sync/git_sync.py` (`auto_update`, `set_auto_update`), `machine/install/install.sh` (the root's pull and restart), `machine/install/setup_state.py` (`_updates`, `auto-update on|off`), `machine/boot/haictl.py` (`pronis update`), hai-surface `cockpit/setup.js` and `setup.auto_update`
+
+**Decision.** The daily sync still fetches every repository and still pulls the memoryfield, but it fast-forwards a code checkout only on a box whose person ticked "Update automatically from now on" (`auto_update = true` in `~/.config/hai/sync.toml`, off by default). Otherwise the setup card shows an `updates` chip with the waiting commit titles on hover, and **Run setup** takes them: `install.sh` pulls its own checkout first and starts again on the new copy, then step 2 pulls the rest. `pronis update` runs the same installer from a terminal (owner, 2026-12-07).
+
+**Why.** A person sees what changed before it lands, and an update can no longer arrive without the setup it needs: on 2026-12-07 a box took a rename by the daily pull, went down before its setup ran, and came back with units crash-looping. Pressing a button is cheap; the tick is there for whoever would rather not.
+
+**Rejected.** Pulling by default with an opt-out: the box that needs the setup step is the one that silently skipped it. A flag on `git_sync` for the installer to call: `install.sh` already pulls every checkout in step 2, and only its own file needed pulling earlier, since `sh` reads a script while running it. Gating the memoryfield too: its pages are written by agents for every box and carry no setup.
+
+**Verified.** `test_git_sync.py`: a behind checkout waits by default and is fast-forwarded with the setting on, the memoryfield is pulled either way. `test_install.py`: a box whose server holds a new `install.sh` pulls it and the run starts again on it once, with its arguments. `test_setup_state.py`: a fetched update is a short, non-blocking step naming its titles; a checkout with commits of its own is not counted; the tick writes the setting the sync reads. `test_haictl.py`: `pronis update` runs `install.sh`. hai-surface `test_setup.py` and `test_gateway.py` (cockpit only). The card rendered headless with a waiting update, ticked and unticked.
+
 ## D.187 — GitHub runs the gate on every pull request, in a composition of the public repositories
 
 **Date:** 2026-12-06 · **Files:** `.github/workflows/gate.yml`, `.github/ci/compose.sh`, `.github/ci/skipped-tests.txt`

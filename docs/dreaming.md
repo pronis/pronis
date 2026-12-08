@@ -11,7 +11,7 @@ A machine that only learns while someone watches it learns slowly, and a machine
 Dreaming is two background jobs, listed with the others in the Background panel of the cockpit.
 
 - **dream-tick** does the dreaming itself: the briefing, the reflection and the harvest described below.
-- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, whether or not the owner is present, because the engine records episodes while he works too.
+- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, one day of episodes at a time and up to seven days a run, whether or not the owner is present, because the engine records episodes while he works too.
 
 Both are driven by the same runner, which a systemd timer wakes every five minutes. Neither job has its own loop. Other background jobs, such as `inbox-drafts` (which writes reply drafts for the waiting Inbox conversations, see `docs/inbox.md`), are listed in the same panel and manifest and run on the same terms.
 
@@ -118,6 +118,7 @@ A job that is running now shows "running since 22:00" on its row in the Backgrou
 | On or off, per job | Background panel (written to `background/jobs.local.toml`); the shipped default is `enabled` in `background/jobs.toml` | both off |
 | Minutes away before a tick | Background panel, General block | 10 |
 | Seconds allowed for a wrap | Background panel, Dreaming block | 120 |
+| Days of memory one wrap run rewrites at most | `wrap_max_steps` in `[operator.gates]` in `background/dream.local.toml` | 7 |
 | Coding sessions at work before gated jobs wait | Background panel, General block ("coding sessions at most"), or `max_coding_sessions` in `[operator.gates]` | 2 |
 | Sessions read per tick | `[operator.harvest] max_sessions` in `background/dream.local.toml` | 3 |
 | How close a finding must be to something already written to be dropped (0 keeps every finding) | `[operator.harvest] covered_score` in `background/dream.local.toml` | 0.75 |
