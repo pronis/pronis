@@ -26,7 +26,7 @@ def test_the_run_says_it_started_then_how_it_ended(tmp_path: Path, monkeypatch, 
     saved = os.dup(0)
     os.dup2(read, 0)
     try:
-        assert setup_run.main(["a new step"], install) == exit_code
+        assert setup_run.main("Updating: a new step. ", install) == exit_code
     finally:
         os.dup2(saved, 0)
         for fd in (read, write, saved):
@@ -46,10 +46,5 @@ def test_a_notice_that_cannot_be_shown_never_stops_the_run(tmp_path: Path, monke
     ran = tmp_path / "ran"
     install = tmp_path / "install.sh"
     install.write_text(f"touch {ran}\n")
-    assert setup_run.main([], install) == 0 and ran.exists()
+    assert setup_run.main("", install) == 0 and ran.exists()
 
-
-def test_the_started_notice_names_the_first_titles_and_counts_the_rest():
-    titles = [f"change {n}" for n in range(1, 8)]
-    assert setup_run.updating(titles) == "Updating: change 1; change 2; change 3; change 4; change 5; and 2 more. "
-    assert setup_run.updating([]) == ""

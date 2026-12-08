@@ -46,7 +46,7 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(git_sync, "SETUP_HEAD", tmp_path / "setup-head")
     monkeypatch.setattr(git_sync, "SETUP_ATTEMPT", tmp_path / "setup-attempt")
     # Nor a real install.sh run in the background: a test that wants it stands in its own.
-    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, titles: pytest.fail("install.sh started"))
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
     # Nor the cockpit's tmux: a server of this name never runs.
     monkeypatch.setattr(git_sync, "TAB_SOCKET", f"pronis-test-absent-{os.getpid()}")
     return path
@@ -244,28 +244,28 @@ def test_an_update_that_changes_setup_runs_setup_by_itself_and_leaves_it_the_res
     commit(other, "y\n", "a cockpit fix", "surface.txt")
     run(other, "push", "--quiet", "origin", "main")
     restarts: list[bool] = []
-    spawned: list[tuple[Path, list[str]]] = []
+    spawned: list[tuple[Path, str]] = []
     monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **kw: restarts.append(True) or [])
-    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, titles: spawned.append((root, titles)))
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: spawned.append((root, line)))
     monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
 
     assert git_sync.main(["--root", str(clone), "--update"]) == 0
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
-    assert restarts == [] and spawned == [(clone, ["a cockpit fix", "a new step"])]
+    assert restarts == [] and spawned == [(clone, "Updating: a cockpit fix; a new step. ")]
     out = capsys.readouterr().out
     assert "this update changed setup (a new step): setup runs by itself (in an install.sh tab" in out
     assert out.rstrip().endswith("pronis update: done")
 
     # The next tick, same commit: install.sh still running or failed, never a second start.
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert restarts == [] and spawned == [(clone, ["a cockpit fix", "a new step"])]
+    assert restarts == [] and spawned == [(clone, "Updating: a cockpit fix; a new step. ")]
     assert "setup for this update already started by itself" in capsys.readouterr().out
 
     assert git_sync.main(["--root", str(clone), "--restart-only"]) == 0
     assert restarts == [True]
     stamp.write_text(run(clone, "rev-parse", "HEAD"))
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert restarts == [True, True] and spawned == [(clone, ["a cockpit fix", "a new step"])]
+    assert restarts == [True, True] and spawned == [(clone, "Updating: a cockpit fix; a new step. ")]
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
@@ -298,7 +298,7 @@ def test_setup_by_itself_opens_an_install_tab_in_the_running_cockpit(tmp_path, m
             assert time.monotonic() < deadline, git_sync._tab_sessions()
             time.sleep(0.05)
         assert not git_sync.setup_running()
-        SPAWN(root, [])
+        SPAWN(root, "")
         panes = subprocess.run([*tmux, "list-panes", "-a", "-F", "#{session_name} #{session_path}"],
                                capture_output=True, text=True, check=True).stdout.split("\n")
         assert f"hai-install-2 {root}" in panes
@@ -321,10 +321,46 @@ def test_setup_by_itself_runs_in_a_unit_when_the_cockpit_is_down(tmp_path, monke
     (bin_dir / "systemd-run").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {called}\n')
     (bin_dir / "systemd-run").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
-    SPAWN(tmp_path, ["a new step", "a fix"])
+    SPAWN(tmp_path, "Updating: a new step. ")
     argv = called.read_text().split("\n")
     assert f"--unit={git_sync.SETUP_UNIT}" in argv
-    assert argv[-5:-1] == [sys.executable, str(tmp_path / "machine/sync/setup_run.py"), "a new step", "a fix"]
+    assert argv[-4:-1] == [sys.executable, str(tmp_path / "machine/sync/setup_run.py"), "Updating: a new step. "]
+
+
+def test_a_setup_run_still_going_is_never_joined_by_a_second(pair, stamp, monkeypatch):
+    """install.sh takes minutes and stamps only at its end; a tick that pulled another commit meanwhile
+    (HEAD moved, so the once-per-commit record no longer matches) must not start a second run beside it."""
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    monkeypatch.setattr(git_sync, "setup_running", lambda: True)
+    out = git_sync.setup_by_itself(clone, git_sync.setup_changed(clone))
+    assert "setup is already running" in out
+    assert not git_sync.SETUP_ATTEMPT.exists()
+
+
+def test_a_setup_run_that_could_not_start_is_tried_again(pair, stamp, monkeypatch):
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    monkeypatch.setattr(git_sync, "setup_running", lambda: False)
+
+    def refused(root, line):
+        assert git_sync.setup_started_for(root)  # recorded before the start, never after
+        raise OSError("tmux refused the session")
+    monkeypatch.setattr(git_sync, "_spawn_setup", refused)
+    assert "could not start by itself (tmux refused the session)" in git_sync.setup_by_itself(
+        clone, git_sync.setup_changed(clone))
+    assert not git_sync.setup_started_for(clone)
+
+
+def test_the_started_notice_names_the_first_titles_and_counts_the_rest():
+    titles = [f"change {n}" for n in range(1, 8)]
+    assert git_sync.updating(titles) == "Updating: change 1; change 2; change 3; change 4; change 5; and 2 more. "
+    assert git_sync.updating([]) == ""
+    assert len(git_sync.updating(["x" * 5000] * 900)) < 600  # one argv entry however old the stamp
 
 
 def test_a_box_that_waits_for_update_leaves_a_setup_change_to_run_setup(pair, stamp, settings,

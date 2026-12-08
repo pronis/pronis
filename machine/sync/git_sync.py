@@ -1441,13 +1441,26 @@ def _tab_sessions() -> list[tuple[str, bool]]:
     return [(name, dead != "1") for name, _, dead in (line.partition("\t") for line in done.stdout.splitlines())]
 
 
-def _spawn_setup(root: Path, titles: list[str]) -> None:
+#: How many of an update's titles its started notice names; the rest are counted.
+SHOWN = 5
+
+
+def updating(titles: list[str]) -> str:
+    """What an update brings, for its started notice: the first few commit titles by name, the rest
+    counted, so the line (a command-line argument) stays short however old the stamp is."""
+    if not titles:
+        return ""
+    more = len(titles) - SHOWN
+    return "Updating: " + "; ".join(t[:100] for t in titles[:SHOWN]) + (f"; and {more} more" if more > 0 else "") + ". "
+
+
+def _spawn_setup(root: Path, line: str) -> None:
     """Start install.sh, through `setup_run.py` (its start and end notices), so it outlives this pass and
     waits for its lock: in a cockpit terminal tab the cockpit lists without switching to it, else, with
     the cockpit's tmux down, in a transient user unit. The tab joins the running tmux server, which
-    lives in its own scope, so this oneshot unit ending never takes it down. `titles`, what the update
-    brings, go to its started notice."""
-    argv = [sys.executable, str(root / "machine/sync/setup_run.py"), *titles]
+    lives in its own scope, so this oneshot unit ending never takes it down. `line`, what the update
+    brings (`updating`), opens its started notice."""
+    argv = [sys.executable, str(root / "machine/sync/setup_run.py"), line]
     tabs = _tab_sessions()
     if tabs:
         used = {name for name, _ in tabs}
@@ -1487,19 +1500,26 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     head = git(root, "rev-parse", "HEAD")
     attempt = SETUP_ATTEMPT.expanduser()
     titles = "; ".join(pending)
+    # A run still going (this pass's earlier one, or a Run setup tab) is never joined by a second: the
+    # stamp it writes at its end releases the restarts, and HEAD may have moved since it started.
+    if setup_running():
+        return (f"{root.name}: this update changed setup ({titles}): setup is already running "
+                f"({SETUP_WHERE}); the restarts wait for it to finish")
     if setup_started_for(root):
         return (f"{root.name}: setup for this update already started by itself ({SETUP_WHERE}); "
                 "the restarts wait for it to finish; Run setup if it did not")
     if dry_run:
         return f"{root.name}: this update changed setup ({titles}): would run setup by itself"
-    try:
-        _spawn_setup(root, setup_changed(root, paths=()))
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return f"{root.name}: this update changed setup ({titles}): setup could not start by itself ({exc}): Run setup to finish it"
+    # Recorded before the start, so a write that fails never lets the next tick start a second run.
     attempt.parent.mkdir(parents=True, exist_ok=True)
     tmp = attempt.with_suffix(".tmp")
     tmp.write_text(head + "\n")
     os.replace(tmp, attempt)
+    try:
+        _spawn_setup(root, updating(setup_changed(root, paths=())))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        attempt.unlink(missing_ok=True)  # never started: the next tick tries again
+        return f"{root.name}: this update changed setup ({titles}): setup could not start by itself ({exc}): Run setup to finish it"
     return (f"{root.name}: this update changed setup ({titles}): setup runs by itself "
             f"({SETUP_WHERE}), then restarts what is idle")
 
