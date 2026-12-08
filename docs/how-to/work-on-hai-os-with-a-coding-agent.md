@@ -16,7 +16,7 @@ Nothing to run. To confirm what loaded, `/context` lists the memory files in pla
 
 ## 1b. Accept the plugins
 
-`.claude/settings.json` names the plugins this repository is worked with: `hai-dev` (the writing-code process, commits, handoffs) from the `hai-kit` marketplace in `hai-memoryfield/`, `ponytail` (the smallest change that works), `caveman` (terse replies) and `context7` (current library docs). The first session after you trust the folder adds the marketplaces; `/plugin` shows the plugins and installs any that are not yet there.
+`.claude/settings.json` names the plugins this repository is worked with: `dev` (the writing-code process, commits, handoffs) from the `kit` marketplace in `hai-memoryfield/`, `ponytail` (the smallest change that works), `caveman` (terse replies) and `context7` (current library docs). The first session after you trust the folder adds the marketplaces; `/plugin` shows the plugins and installs any that are not yet there.
 
 To turn one off for yourself only, set it to `false` under `enabledPlugins` in `.claude/settings.local.json`, which is never committed.
 

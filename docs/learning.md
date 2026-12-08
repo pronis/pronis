@@ -10,7 +10,7 @@ The whole chain is one tool, `learn`, that the avatar calls with a single argume
 
 ## What a run does
 
-First, the run looks at what this setup already has. It searches the memoryfield, which holds a page for every skill installed here (the `hai-kit` packages among them), with the query "skill for: <the need>". If a skill comes close enough, the run stops: nothing is researched or drafted, and the notice names what already covers the need. "Close enough" is a similarity score of 0.72 by default. If the memoryfield cannot answer, the run goes on as if nothing were found. The check exists because the chain once drafted a new skill for converting HTML to Markdown although hai-research already ships `web-to-markdown`.
+First, the run looks at what this setup already has. It searches the memoryfield, which holds a page for every skill installed here (the `kit` packages among them), with the query "skill for: <the need>". If a skill comes close enough, the run stops: nothing is researched or drafted, and the notice names what already covers the need. "Close enough" is a similarity score of 0.72 by default. If the memoryfield cannot answer, the run goes on as if nothing were found. The check exists because the chain once drafted a new skill for converting HTML to Markdown although the `research` plugin already ships `web-to-markdown`.
 
 After that look, a run is two separate processes that share only files, so each starts with an empty context and focuses on one thing.
 
@@ -45,7 +45,7 @@ Every change is a proposal, listed in the evening review as a diff, like a pull 
 
 | Change | State when you see it | What the buttons do |
 | --- | --- | --- |
-| A drafted skill | waiting | **Approve** installs it in the agents' library; **Approve and share** also publishes it in hai-kit's `hai-learned` package; **Reject** drops it |
+| A drafted skill | waiting | **Approve** installs it in the agents' library; **Approve and share** also publishes it in kit's `learned` package; **Reject** drops it |
 | A skill another box shared | waiting | **Approve** installs it here; **Reject** drops it and it is not offered again |
 | A memoryfield page an agent wrote | already written | **Keep** closes the card; **Cancel** deletes it on every machine |
 | A repository that passed (a `code/github-repo` page) | waiting | **Approve** writes the page; **Reject** drops it |
@@ -55,12 +55,12 @@ A model wrote a drafted skill from web pages, and its text steers the agents tha
 
 ## Sharing a skill with other boxes
 
-**Approve and share** installs a drafted skill here and publishes it in the `hai-learned` package of the `hai-kit` marketplace, which lives in the memoryfield repository. The share is a commit there, and git sync pushes it like any other. It refuses a skill whose text names this computer, its user or its home folder, because the marketplace reaches other people. It also refuses on a computer whose memoryfield checkout may not publish.
+**Approve and share** installs a drafted skill here and publishes it in the `learned` package of the `kit` marketplace, which lives in the memoryfield repository. The share is a commit there, and git sync pushes it like any other. It refuses a skill whose text names this computer, its user or its home folder, because the marketplace reaches other people. It also refuses on a computer whose memoryfield checkout may not publish.
 
 A shared skill then reaches other people in two ways:
 
-- **Another Pronis box** pulls the memoryfield through git sync. Its `offer-shared-skills` background job runs at most once an hour and costs no tokens. It turns each skill in `hai-learned` that the box has not installed in its agents' library and has not offered before into a pending card in that box's evening review. The card's reason reads "shared through hai-kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
-- **Someone using Claude Code** without Pronis runs `claude plugin install hai-learned@hai-kit` once the marketplace is added (`hai-memoryfield/README.md`).
+- **Another Pronis box** pulls the memoryfield through git sync. Its `offer-shared-skills` background job runs at most once an hour and costs no tokens. It turns each skill in `learned` that the box has not installed in its agents' library and has not offered before into a pending card in that box's evening review. The card's reason reads "shared through kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
+- **Someone using Claude Code** without Pronis runs `claude plugin install learned@kit` once the marketplace is added (`hai-memoryfield/README.md`).
 
 The drafted mark travels with the skill, so a receiving box's coding lane holds it to the same threshold as a skill drafted there.
 
@@ -87,4 +87,4 @@ The drafted mark travels with the skill, so a receiving box's coding lane holds 
 
 **Where the changes go.** Proposals live in `.hai-shared/proposals/`.
 
-**Sharing a skill with other boxes.** The `hai-learned` package is `hai-memoryfield/plugins/hai-learned/`. `git_sync` pushes the share commit, and another box pulls the memoryfield through `git_sync`. The share is refused on a computer whose memoryfield checkout has `hai.push` set to false. The drafted mark is the `.hai-drafted` file.
+**Sharing a skill with other boxes.** The `learned` package is `hai-memoryfield/plugins/learned/`. `git_sync` pushes the share commit, and another box pulls the memoryfield through `git_sync`. The share is refused on a computer whose memoryfield checkout has `hai.push` set to false. The drafted mark is the `.hai-drafted` file.

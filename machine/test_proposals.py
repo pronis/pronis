@@ -243,8 +243,8 @@ def market(tmp_path, monkeypatch) -> Path:
     """A hai-memoryfield checkout with one local package and one upstream plugin listed."""
     repo = tmp_path / "hai-memoryfield"
     (repo / ".claude-plugin").mkdir(parents=True)
-    listing = {"name": "hai-kit", "owner": {"name": "hai"}, "description": "d", "plugins": [
-        {"name": "hai-dev", "description": "code", "source": "./plugins/hai-dev"},
+    listing = {"name": "kit", "owner": {"name": "hai"}, "description": "d", "plugins": [
+        {"name": "dev", "description": "code", "source": "./plugins/dev"},
         {"name": "batman", "source": {"source": "url", "url": "https://example.invalid/batman.git"}},
     ]}
     (repo / ".claude-plugin" / "marketplace.json").write_text(json.dumps(listing, indent=2) + "\n")
@@ -272,21 +272,21 @@ def test_approve_and_share_installs_here_and_publishes_to_hai_kit(tmp_path, mark
 
     done = proposals.approve_share(record["id"])
 
-    assert done["state"] == proposals.APPROVED and done["shared"] == "plugins/hai-learned/skills/html-to-md"
+    assert done["state"] == proposals.APPROVED and done["shared"] == "plugins/learned/skills/html-to-md"
     assert (tmp_path / "skills" / "html-to-md" / "SKILL.md").read_text().endswith("steps\n")
-    package = market / "plugins" / "hai-learned"
+    package = market / "plugins" / "learned"
     assert (package / "skills" / "html-to-md" / "scripts" / "run.sh").read_text() == "echo hi\n"
     assert (package / "skills" / "html-to-md" / ".hai-drafted").is_file(), "the drafted mark travels"
-    assert json.loads((package / ".claude-plugin" / "plugin.json").read_text())["name"] == "hai-learned"
+    assert json.loads((package / ".claude-plugin" / "plugin.json").read_text())["name"] == "learned"
     listed = json.loads((market / ".claude-plugin" / "marketplace.json").read_text())["plugins"]
-    assert [p["name"] for p in listed] == ["hai-dev", "hai-learned", "batman"]
-    assert listed[1]["source"] == "./plugins/hai-learned"
-    assert git(market, "log", "-1", "--format=%s") == "share(hai-learned): html-to-md\n"
+    assert [p["name"] for p in listed] == ["dev", "learned", "batman"]
+    assert listed[1]["source"] == "./plugins/learned"
+    assert git(market, "log", "-1", "--format=%s") == "share(learned): html-to-md\n"
     committed = git(market, "show", "--name-only", "--format=", "HEAD").split()
     assert sorted(committed) == sorted([
-        ".claude-plugin/marketplace.json", "plugins/hai-learned/.claude-plugin/plugin.json",
-        "plugins/hai-learned/skills/html-to-md/.hai-drafted", "plugins/hai-learned/skills/html-to-md/SKILL.md",
-        "plugins/hai-learned/skills/html-to-md/scripts/run.sh",
+        ".claude-plugin/marketplace.json", "plugins/learned/.claude-plugin/plugin.json",
+        "plugins/learned/skills/html-to-md/.hai-drafted", "plugins/learned/skills/html-to-md/SKILL.md",
+        "plugins/learned/skills/html-to-md/scripts/run.sh",
     ])
     assert git(market, "status", "--porcelain") == ""
 
@@ -296,8 +296,8 @@ def test_a_second_share_lists_the_package_once(tmp_path, market):
     proposals.approve_share(drafted(tmp_path, "pdf-tables", "---\nname: pdf-tables\n---\nx\n")["id"])
 
     listed = json.loads((market / ".claude-plugin" / "marketplace.json").read_text())["plugins"]
-    assert [p["name"] for p in listed].count("hai-learned") == 1
-    assert (market / "plugins" / "hai-learned" / "skills" / "pdf-tables" / "SKILL.md").is_file()
+    assert [p["name"] for p in listed].count("learned") == 1
+    assert (market / "plugins" / "learned" / "skills" / "pdf-tables" / "SKILL.md").is_file()
 
 
 @pytest.mark.parametrize("leak", ["home", "host", "user", "listed"])
@@ -319,7 +319,7 @@ def test_a_skill_naming_this_box_or_its_owner_is_never_shared(tmp_path, market, 
 
     assert proposals.load(record["id"])["state"] == proposals.PENDING
     assert not (tmp_path / "skills" / "html-to-md").exists(), "nothing installed either"
-    assert not (market / "plugins" / "hai-learned").exists()
+    assert not (market / "plugins" / "learned").exists()
 
 
 def test_a_box_that_may_not_publish_refuses_to_share(tmp_path, market):
@@ -358,13 +358,26 @@ def test_a_share_whose_commit_fails_leaves_the_marketplace_as_it_was(tmp_path, m
 # --- offered on other boxes --------------------------------------------------
 
 
-def published(market: Path, name: str, body: str = "steps\n") -> Path:
-    folder = market / "plugins" / "hai-learned" / "skills" / name
+def published(market: Path, name: str, body: str = "steps\n", package: str = "learned") -> Path:
+    folder = market / "plugins" / package / "skills" / name
     (folder / "scripts").mkdir(parents=True)
     (folder / "SKILL.md").write_text(f"---\nname: {name}\n---\n{body}")
     (folder / ".hai-drafted").write_text("drafted by the learning chain, run r1\n")
     (folder / "scripts" / "run.sh").write_text("echo hi\n")
     return folder
+
+
+def test_a_skill_in_the_old_package_is_still_offered_once(tmp_path, market):
+    published(market, "old-only", package="hai-learned")
+    published(market, "both", package="hai-learned")
+    published(market, "both", "new body\n")
+
+    offers = {o["title"]: o for o in proposals.offer_shared()}
+
+    assert sorted(offers) == ["both", "old-only"]
+    assert offers["old-only"]["offered"] == "plugins/hai-learned/skills/old-only"
+    assert offers["both"]["offered"] == "plugins/learned/skills/both", "the new folder wins"
+    assert proposals.offer_shared() == []
 
 
 def test_each_shared_skill_this_box_lacks_is_offered_once(tmp_path, market):
@@ -378,8 +391,8 @@ def test_each_shared_skill_this_box_lacks_is_offered_once(tmp_path, market):
     assert [o["title"] for o in offers] == ["html-to-md", "pdf-tables"]
     offer = offers[0]
     assert (offer["state"], offer["kind"], offer["source"], offer["why"]) == (
-        proposals.PENDING, "skill", "hai-kit", "shared through hai-kit")
-    assert offer["offered"] == "plugins/hai-learned/skills/html-to-md"
+        proposals.PENDING, "skill", "kit", "shared through kit")
+    assert offer["offered"] == "plugins/learned/skills/html-to-md"
     installed = tmp_path / "agent-skills" / "html-to-md"
     assert {f["path"]: f["after"] for f in offer["change"]["files"]} == {
         str(installed / ".hai-drafted"): "drafted by the learning chain, run r1\n",

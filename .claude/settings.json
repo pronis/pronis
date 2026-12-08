@@ -1,6 +1,6 @@
 {
   "extraKnownMarketplaces": {
-    "hai-kit": {
+    "kit": {
       "source": {
         "source": "directory",
         "path": "./hai-memoryfield"
@@ -20,7 +20,7 @@
     }
   },
   "enabledPlugins": {
-    "hai-dev@hai-kit": true,
+    "dev@kit": true,
     "ponytail@ponytail": true,
     "caveman@caveman": true,
     "context7@claude-plugins-official": true
