@@ -166,8 +166,9 @@ def pending(path: Path | None = None) -> list[str]:
 
 def marketplace_pending() -> list[str]:
     """The card line for Claude Code's `hai-kit` marketplace while this box still has it registered:
-    claude/install-plugins.sh (run by setup) re-adds it as `kit`. Read by name, nothing else in the file."""
-    known = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "plugins" / "known_marketplaces.json"
+    claude/install-plugins.sh (run by setup) re-adds it as `kit`. Read by name, nothing else in the file. `~/.claude`, never
+    `$CLAUDE_CONFIG_DIR`: install.sh runs that script with it unset, so the card names the config the run migrates."""
+    known = Path.home() / ".claude" / "plugins" / "known_marketplaces.json"
     try:
         has_old = "hai-kit" in json.loads(known.read_text(encoding="utf-8"))
     except (OSError, ValueError):

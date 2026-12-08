@@ -1281,7 +1281,7 @@ LOADED_ANYWAY: set[str] = set()
 def _project_plugins(cwd: Path) -> list[str]:
     """The plugins a folder's own `.claude/settings*.json` (or a parent's) switches on, which
     `--setting-sources project` still loads and installed_plugins.json does not list: hai-os's
-    `dev@kit` (then `hai-dev@hai-kit`) failed every claude run there as "not isolated" (2026-11-15)."""
+    `hai-dev@hai-kit` (now `dev@kit`) failed every claude run there as "not isolated" (2026-11-15)."""
     found: list[str] = []
     for folder in (cwd, *cwd.parents):
         for name in ("settings.json", "settings.local.json"):
