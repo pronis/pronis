@@ -40,6 +40,8 @@ Within the same level, the newer one wins. The messaging applications are Signal
 
 Each line starts with a small mark instead of a word, so the kind and the importance read before the text does. Hovering over a mark names it.
 
+On a page that has the Activity panel, the setup card (and an approval waiting on a page without the Approvals panel) floats just under the panel's heading, as wide as the panel and as tall as the card. It covers the newest lines until you close it with its ×. On a page without the panel, those cards float under the cockpit's header, at the top right.
+
 | Mark | Kind |
 | --- | --- |
 | briefcase | a work message (Slack, or the others in `HAI_WORK_APPS`) |
