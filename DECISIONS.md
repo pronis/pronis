@@ -3079,3 +3079,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Moving the key only in setup: a window restarted by the daily sync would keep the old component for days. Keeping the old desktop ids: the old names would outlive R7. `pronis-install:` or `setup:` as prefix: a third name for one command.
 
 **Verified.** Tests with only the old and with only the new name for the alias import and run, the shims, the KDE move (old holder, fresh box, a second start, a failed take, a file someone else wrote), Hyprland and Cinnamon (the re-bind replaces); the card line. See the PRs for the run output.
+
+## D.195 — The containers are `searxng` and `ntfy` with the labels `searxng.settings` and `ntfy.settings`; the old names are read until R7
+
+**Date:** 2026-12-08 · **Files:** `machine/install/{install.sh,push.sh,rename_runtime.py,setup_state.py}`, `machine/install/ntfy/server.yml`, `machine/boot/units/pronis-gateway.service`, `machine/contracts/test_searxng_keeps_no_query_log.py`, `RULES.md`, `docs/sharing.md`
+
+**Decision.** The SearXNG container is `searxng` and the ntfy container is `ntfy`. Each carries a plain label holding the hash of its settings (`searxng.settings`, `ntfy.settings`), replacing `hai.searxng` and `hai.ntfy`. A box that still has the old container gets it replaced by one helper, `swap_container`: stop the old one, check the bind-mounted data path where there is one (ntfy), run the new one on the same mounts and port, wait for it to answer, and only then remove the old one. A new container that stays silent is removed and the old one started again, and the run goes on. The gateway unit starts `searxng`, else `hai-searxng`; the contract test and push.sh's `exec` calls take whichever name exists. The setup card names the change from the old container's trace files until a `containers-renamed` stamp exists, without calling docker. money's Actual runs as an npm server, so there is no Actual container to rename; money's one-shot classifier container becomes `money-classify` in its own PR.
+
+**Why.** The prefix `hai-` has no plain form worth keeping, and a container recreated empty would lose the ntfy user database and tokens. The label names what it records (the settings the container was started with) instead of repeating the product.
+
+**Rejected.** `docker rename`: it keeps the old label, so the next run would recreate the container anyway. Asking docker from the setup card: the card reads files only. Removing the old container before the new one answers: a failed start would leave the box with neither.
+
+**Verified.** Each reader has a test with only the new name and with only the old; `test_install` asserts the call order from the fake docker's log, the rollback, a second run that changes nothing and a fresh box that makes only the new names. See the PRs for the run output.

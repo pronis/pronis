@@ -85,19 +85,44 @@ def box(tmp_path: Path) -> dict:
     # the real box; the stub answers `serve status` from serve.json when a test writes one.
     stub(bin_dir, "tailscale", f'echo "tailscale $*" >> {calls}\n'
                                f'[ "$1 $2" = "serve status" ] && cat {tmp_path}/serve.json 2>/dev/null\nexit 0')
-    # SearXNG runs in Docker (D.100). This stub is a daemon that is up and keeps one
-    # container's label in docker/label, so a test never starts a real container.
+    # SearXNG and ntfy run in Docker (D.100, D.128). This stub is a daemon that is up and keeps
+    # one file per container in docker/ (its label inside, `.stopped` beside it while stopped),
+    # so a test never starts a real container and reads the order of the calls from calls.log.
+    # `run` refuses a taken name as docker does. A container answers `exec ... user list` unless
+    # FAKE_NTFY_SILENT names it; `user add` makes the owner account a later `user list` shows.
     state = tmp_path / "docker"
     state.mkdir()
     stub(bin_dir, "docker", f"""echo "docker $*" >> {calls}
+S={state}
+last=; for a in "$@"; do last=$a; done
 case "$1" in
   info) exit "${{FAKE_DOCKER_INFO:-0}}" ;;
-  inspect) [ -f {state}/label ] || exit 1
-           case "$*" in *Labels*) cat {state}/label ;; esac ;;
-  run) for a in "$@"; do case "$a" in hai.searxng=*) echo "${{a#hai.searxng=}}" > {state}/label ;; esac; done ;;
-  rm) rm -f {state}/label ;;
+  inspect) [ -f "$S/c.$last" ] || exit 1
+           case "$*" in *Labels*) cat "$S/c.$last" ;; esac ;;
+  run) name=; label=; prev=
+       for a in "$@"; do
+         [ "$prev" = --name ] && name=$a
+         [ "$prev" = --label ] && label=${{a#*=}}
+         prev=$a
+       done
+       [ -f "$S/c.$name" ] && exit 125
+       echo "$label" > "$S/c.$name" ;;
+  stop) [ -f "$S/c.$2" ] && touch "$S/c.$2.stopped" ;;
+  start) [ -f "$S/c.$2" ] || exit 1; rm -f "$S/c.$2.stopped" ;;
+  rm) rm -f "$S/c.$last" "$S/c.$last.stopped" ;;
+  exec) n=$2; [ "$n" = --env-file ] && n=$4
+        [ -f "$S/c.$n" ] && [ ! -f "$S/c.$n.stopped" ] && [ "${{FAKE_NTFY_SILENT:-}}" != "$n" ] || exit 1
+        case "$*" in
+          *"user list"*) [ -f "$S/owner" ] && echo "user owner admin" ;;
+          *"user add"*) touch "$S/owner" ;;
+          *"token add"*) echo "token tk_abc123xyz created" ;;
+        esac ;;
 esac
 exit 0""")
+    # Whether the new container answers on its port: install.sh asks with curl.
+    # Any other curl (the companions' release lookups) reaches the real one, as before the stub.
+    real_curl = shutil.which("curl") or "/usr/bin/curl"
+    stub(bin_dir, "curl", f'case "$*" in\n*/healthz*) echo "curl $*" >> {calls}; exit "${{FAKE_CURL_EXIT:-0}}";; esac\nexec {real_curl} "$@"')
     env = dict(os.environ)
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"),
@@ -107,6 +132,8 @@ exit 0""")
         HAI_DREAM_TOML=str(dream_toml),
         # The server is otherwise read off this checkout's own remote, which a moved box has on GitHub.
         HAI_GIT_BASE="http://git.invalid/hai",
+        # One try, no second between tries: a container that does not answer is a test case, not a wait.
+        PRONIS_ANSWER_TRIES="1",
     )
     env.pop("HAI_TOKEN_FILE", None)
     # A fake box has to be fake in every variable that decides where a file
@@ -238,7 +265,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
 def test_push_is_off_by_default_and_on_runs_ntfy_on_the_tailnet_only(box: dict) -> None:
     """--push on (D.128, 2026-11-14) runs ntfy on loopback behind `tailscale serve`;
     without the flag a box gets nothing, and a dry run still writes nothing."""
-    assert "hai-ntfy" not in install(box, "--dry-run").stdout
+    assert "binwiederhier/ntfy" not in install(box, "--dry-run").stdout
     out = install(box, "--dry-run", "--push", "on").stdout
     assert "-p 127.0.0.1:18712:8080 binwiederhier/ntfy:v2.33.1 serve" in out
     assert "would: tailscale serve --bg --https=18712 http://127.0.0.1:18712" in out
@@ -1091,7 +1118,7 @@ def test_a_new_searxng_tag_recreates_the_container(box: dict):
     box["calls"].write_text("", encoding="utf-8")
     box["env"]["HAI_SEARXNG_TAG"] = "2099.01.01-abcdef123"
     assert install(box).returncode == 0
-    assert _docker_calls(box, "rm") == ["docker rm -f hai-searxng"]
+    assert _docker_calls(box, "rm") == ["docker rm -f searxng"]
     (run,) = _docker_calls(box, "run")
     assert run.endswith("searxng/searxng:2099.01.01-abcdef123")
 
@@ -1111,7 +1138,7 @@ def test_a_searxng_contact_is_stored_once_and_recreates_the_container(box: dict)
                if ln.startswith("SEARXNG_CONTACT_URL=")]
     assert contact == ["SEARXNG_CONTACT_URL=https://example.invalid/contact"]
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
-    assert _docker_calls(box, "rm") == ["docker rm -f hai-searxng"]
+    assert _docker_calls(box, "rm") == ["docker rm -f searxng"]
     assert len(_docker_calls(box, "run")) == 1
 
     # The env file is the box's record: a rerun without the variable keeps it and changes nothing.
@@ -1121,6 +1148,165 @@ def test_a_searxng_contact_is_stored_once_and_recreates_the_container(box: dict)
     assert third.returncode == 0, third.stdout + third.stderr
     assert "no contact set" not in third.stdout
     assert not _docker_calls(box, "run") and not _docker_calls(box, "rm")
+
+
+def _containers(box: dict) -> list[str]:
+    """The containers the fake daemon holds now, by name."""
+    return sorted(p.name[2:] for p in (box["calls"].parent / "docker").glob("c.*") if not p.name.endswith(".stopped"))
+
+
+def _seed_container(box: dict, name: str) -> None:
+    (box["calls"].parent / "docker" / f"c.{name}").write_text("an-older-label\n", encoding="utf-8")
+
+
+def _verbs(box: dict) -> list[str]:
+    """Every docker verb and curl probe the run made, with the container it named, in order."""
+    out = []
+    for line in box["calls"].read_text(encoding="utf-8").splitlines():
+        words = line.split()
+        if words[:1] == ["curl"] and "/healthz" in line:
+            out.append("curl")
+        elif words[:1] == ["docker"] and words[1] in ("stop", "start", "rm", "run", "exec"):
+            if words[1] == "exec" and words[2] == "--env-file":
+                words = words[:2] + words[4:]
+            name = words[words.index("--name") + 1] if words[1] == "run" else \
+                (words[2] if words[1] in ("exec", "stop", "start") else words[-1])
+            what = " ".join(words[3:6]) if words[1] == "exec" else ""
+            out.append(f"{words[1]} {name} {what}".strip())
+    return out
+
+
+def test_a_fresh_box_makes_searxng_under_its_plain_name_only(box: dict):
+    make_checkouts(box)
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    (run,) = _docker_calls(box, "run")
+    assert "--name searxng " in run and "--label searxng.settings=" in run
+    assert _containers(box) == ["searxng"]
+    assert _verbs(box) == ["run searxng"]
+
+
+def test_an_old_searxng_is_stopped_then_replaced_and_removed_only_after_the_new_one_answers(box: dict):
+    make_checkouts(box)
+    _seed_container(box, "hai-searxng")
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verbs(box) == ["stop hai-searxng", "run searxng", "curl", "rm hai-searxng"]
+    assert _containers(box) == ["searxng"]
+    # The new one is the old one's settings on the same port: the bind mounts and the port are the old line's.
+    (run,) = _docker_calls(box, "run")
+    assert "-p 127.0.0.1:18711:8080" in run and "settings.yml:/etc/searxng/settings.yml:ro" in run
+
+    box["calls"].write_text("", encoding="utf-8")
+    again = install(box)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert _verbs(box) == [] and _containers(box) == ["searxng"]
+
+
+def test_a_searxng_that_does_not_answer_is_removed_and_the_old_one_comes_back(box: dict):
+    make_checkouts(box)
+    _seed_container(box, "hai-searxng")
+    box["env"]["FAKE_CURL_EXIT"] = "7"
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verbs(box) == ["stop hai-searxng", "run searxng", "curl", "rm searxng", "start hai-searxng"]
+    assert _containers(box) == ["hai-searxng"]
+    assert "searxng did not answer" in result.stdout and "hai-searxng is running again" in result.stdout
+
+    # The next run tries again and, now that it answers, finishes the swap.
+    box["env"]["FAKE_CURL_EXIT"] = "0"
+    box["calls"].write_text("", encoding="utf-8")
+    assert install(box).returncode == 0
+    assert _verbs(box) == ["stop hai-searxng", "run searxng", "curl", "rm hai-searxng"]
+    assert _containers(box) == ["searxng"]
+
+
+def test_a_searxng_left_beside_its_replacement_is_removed_once_the_new_one_answers(box: dict):
+    make_checkouts(box)
+    assert install(box).returncode == 0
+    _seed_container(box, "hai-searxng")
+    box["calls"].write_text("", encoding="utf-8")
+    assert install(box).returncode == 0
+    assert _verbs(box) == ["curl", "rm hai-searxng"]
+    assert _containers(box) == ["searxng"]
+
+
+def _push_box(box: dict) -> Path:
+    """A box that has run push before: the account, a token, the topic and ntfy's data."""
+    make_checkouts(box)
+    conf = box["home"] / ".config" / "hai"
+    (conf / "ntfy" / "data").mkdir(parents=True)
+    (conf / "ntfy" / "data" / "auth.db").write_text("accounts", encoding="utf-8")
+    (conf / "ntfy" / "owner.env").write_text("NTFY_PASSWORD=x\n", encoding="utf-8")
+    (conf / "ntfy" / "topic").write_text("hai-0123456789ab\n", encoding="utf-8")
+    (conf / "push.env").write_text("NTFY_TOKEN=tk_before\nNTFY_URL=http://127.0.0.1:18712\nNTFY_TOPIC=hai-0123456789ab\n",
+                                   encoding="utf-8")
+    (box["calls"].parent / "docker" / "owner").touch()
+    return conf
+
+
+def test_a_fresh_push_makes_ntfy_under_its_plain_name_only(box: dict):
+    make_checkouts(box)
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ntfy" in _containers(box) and not [v for v in _verbs(box) if "hai-ntfy" in v]
+    (run,) = [c for c in _docker_calls(box, "run") if "binwiederhier/ntfy" in c]
+    assert "--name ntfy " in run and "--label ntfy.settings=" in run
+    assert "tk_abc123xyz" in (box["home"] / ".config" / "hai" / "push.env").read_text(encoding="utf-8")
+
+
+def test_an_old_ntfy_keeps_its_data_and_token_and_is_removed_after_the_new_one_answers(box: dict):
+    conf = _push_box(box)
+    _seed_container(box, "hai-ntfy")
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    ntfy_calls = [v for v in _verbs(box) if "ntfy" in v]
+    assert ntfy_calls[:4] == ["stop hai-ntfy", "run ntfy", "exec ntfy ntfy user list", "rm hai-ntfy"]
+    assert all("hai-ntfy" not in v for v in ntfy_calls[4:]), ntfy_calls
+    (run,) = [c for c in _docker_calls(box, "run") if "binwiederhier/ntfy" in c]
+    assert f"-v {conf}/ntfy/data:/var/lib/ntfy" in run  # the same bind mount, never a new empty one
+    assert "user add" not in box["calls"].read_text(encoding="utf-8")  # the account is in that data
+    assert "token add" not in box["calls"].read_text(encoding="utf-8")
+    assert (conf / "push.env").read_text(encoding="utf-8").startswith("NTFY_TOKEN=tk_before\n")
+    assert [c for c in _containers(box) if "ntfy" in c] == ["ntfy"]
+
+    box["calls"].write_text("", encoding="utf-8")
+    assert install(box, "--push", "on").returncode == 0
+    assert not [v for v in _verbs(box) if v.split()[0] in ("stop", "start", "rm", "run")]
+
+
+def test_an_old_ntfy_whose_data_is_missing_is_not_renamed(box: dict):
+    conf = _push_box(box)
+    (conf / "ntfy" / "data" / "auth.db").unlink()
+    _seed_container(box, "hai-ntfy")
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [v for v in _verbs(box) if "ntfy" in v][:2] == ["stop hai-ntfy", "start hai-ntfy"]
+    assert not [c for c in _docker_calls(box, "run") if "binwiederhier/ntfy" in c]
+    assert [c for c in _containers(box) if "ntfy" in c] == ["hai-ntfy"]
+    assert "ntfy/data is empty or missing" in result.stdout
+
+
+def test_a_ntfy_that_does_not_answer_is_removed_and_the_old_one_serves_the_rest_of_the_run(box: dict):
+    _push_box(box)
+    _seed_container(box, "hai-ntfy")
+    box["env"]["FAKE_NTFY_SILENT"] = "ntfy"
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    ntfy_calls = [v for v in _verbs(box) if "ntfy" in v]
+    assert ntfy_calls[:4] == ["stop hai-ntfy", "run ntfy", "exec ntfy ntfy user list", "rm ntfy"]
+    assert ntfy_calls[4] == "start hai-ntfy"
+    assert all("exec ntfy " not in v for v in ntfy_calls[5:]) and any(v.startswith("exec hai-ntfy ntfy access") for v in ntfy_calls)
+    assert [c for c in _containers(box) if "ntfy" in c] == ["hai-ntfy"]
+    assert "ntfy did not answer" in result.stdout
+
+
+def test_push_off_removes_ntfy_under_either_name(box: dict):
+    make_checkouts(box)
+    for name in ("ntfy", "hai-ntfy"):
+        _seed_container(box, name)
+        assert install(box, "--push", "off").returncode == 0
+        assert [c for c in _containers(box) if "ntfy" in c] == []
 
 
 @pytest.mark.parametrize("bad", ["https://a b", "https://x' ; touch pwned '", "ftp://x", "https://"])
@@ -1150,7 +1336,7 @@ def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
         pytest.skip("docker lives in /usr/bin here, so it cannot be left off PATH")
     box["env"]["PATH"] = bare
     (box["home"] / ".config").rename(box["home"] / "cfg-old")
-    (box["calls"].parent / "docker" / "label").unlink(missing_ok=True)
+    shutil.rmtree(box["calls"].parent / "docker")
     (box["calls"].parent / "bin" / "docker").unlink()
     missing = install(box)
     assert missing.returncode == 0, missing.stdout + missing.stderr

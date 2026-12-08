@@ -300,3 +300,41 @@ def test_the_card_names_the_old_kde_shortcut_files_only_while_they_are_there(tmp
     assert "hai-voice-toggle.desktop" in line and "hai-window-toggle.desktop" not in line and "same keys" in line
     (apps / "hai-voice-toggle.desktop").unlink()
     assert rename_runtime.toggle_pending(apps) == []
+
+
+def containers_home(tmp_path, monkeypatch, searxng=False, ntfy=False, stamp=False, docker=True):
+    """A home with the files a box that ran each container's step holds, and a docker program or not."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(rename_runtime.shutil, "which", lambda name: "/usr/bin/docker" if docker else None)
+    config = tmp_path / ".config" / "hai"
+    config.mkdir(parents=True)
+    for held, trace in ((searxng, "searxng/env"), (ntfy, "ntfy/owner.env"), (stamp, "containers-renamed")):
+        if held:
+            (config / trace).parent.mkdir(exist_ok=True)
+            (config / trace).write_text("x\n")
+    return config
+
+
+def test_the_card_names_each_container_a_box_could_still_hold_under_its_old_name(tmp_path, monkeypatch):
+    containers_home(tmp_path, monkeypatch, searxng=True, ntfy=True)
+    (line,) = rename_runtime.containers_pending()
+    assert "hai-searxng takes the name searxng" in line and "hai-ntfy takes the name ntfy" in line
+    assert "removed only after the new one answers" in line
+
+
+def test_a_box_with_only_one_of_them_names_only_that_one(tmp_path, monkeypatch):
+    containers_home(tmp_path, monkeypatch, searxng=True)
+    (line,) = rename_runtime.containers_pending()
+    assert "hai-searxng" in line and "ntfy" not in line
+
+
+def test_the_card_goes_quiet_once_install_wrote_its_stamp_and_on_a_box_that_never_ran_them(tmp_path, monkeypatch):
+    containers_home(tmp_path, monkeypatch, searxng=True, ntfy=True, stamp=True)
+    assert rename_runtime.containers_pending() == []
+    containers_home(tmp_path / "fresh", monkeypatch)
+    assert rename_runtime.containers_pending() == []
+
+
+def test_a_box_without_docker_has_nothing_to_rename(tmp_path, monkeypatch):
+    containers_home(tmp_path, monkeypatch, searxng=True, docker=False)
+    assert rename_runtime.containers_pending() == []

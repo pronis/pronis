@@ -1,4 +1,4 @@
-# hai-ntfy (machine/install/push.sh): the phone push channel for approvals and
+# ntfy (machine/install/push.sh): the phone push channel for approvals and
 # Claude Code questions. Nobody reads or writes without an account; the owner's
 # account is made by push.sh. Loopback only, published to the tailnet by
 # `tailscale serve`.

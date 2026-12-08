@@ -173,6 +173,60 @@ BRIDGES_FILE="$HOME/.config/hai/bridges"
 MESSAGES="${MESSAGES_FLAG:-$(cat "$MESSAGES_FILE" 2>/dev/null || true)}"
 case "$MESSAGES" in off|own|friend) ;; *) MESSAGES=off ;; esac
 if [ "$BRIDGES_SET" = 1 ]; then BRIDGES="$BRIDGES_FLAG"; else BRIDGES="$(cat "$BRIDGES_FILE" 2>/dev/null || true)"; fi
+# F4d (D.195): a Docker container loses its `hai-` prefix. The new one is started on the old one's
+# mounts and port and the old one is removed only once the new one answers, so the data is never
+# left with no container and never lands in a new empty volume.
+have_container() { docker inspect "$1" >/dev/null 2>&1; }
+# answers CMD...: true once CMD succeeds, within PRONIS_ANSWER_TRIES tries a second apart.
+answers() {
+  _tries=0
+  while [ "$_tries" -lt "${PRONIS_ANSWER_TRIES:-10}" ]; do
+    "$@" >/dev/null 2>&1 && return 0
+    _tries=$((_tries + 1))
+    [ "$_tries" -lt "${PRONIS_ANSWER_TRIES:-10}" ] && sleep 1
+  done
+  return 1
+}
+# swap_container OLD NEW LABEL WANT DATA ANSWER RUN: make NEW run from the settings WANT (stored under
+# LABEL), replacing OLD when it exists. DATA is the host folder the container keeps its data in
+# ("" for none): it must hold something, or OLD would hand NEW an empty one. ANSWER is the shell
+# command that succeeds once NEW serves; RUN starts NEW. Returns 1 when OLD was kept.
+swap_container() {
+  _old=$1 _new=$2 _label=$3 _want=$4 _data=$5 _answer=$6 _start=$7
+  _had="$(docker inspect -f "{{index .Config.Labels \"$_label\"}}" "$_new" 2>/dev/null || true)"
+  if [ "$_had" = "$_want" ]; then
+    note "$_new already runs from these settings — unchanged"
+    # Left behind by a run that stopped between the new container's start and the old one's removal.
+    if have_container "$_old" && { [ "$DRY" = 1 ] || answers sh -c "$_answer"; }; then run "docker rm -f $_old"; fi
+    return 0
+  fi
+  _kept=""
+  if have_container "$_old"; then
+    _kept=1
+    note "$_old becomes $_new, on the same mounts and port"
+    run "docker stop $_old"
+    if [ "$DRY" != 1 ] && [ -n "$_data" ] && [ -z "$(ls -A "$_data" 2>/dev/null)" ]; then
+      note "WARNING: $_data is empty or missing, so $_new would start without the data $_old keeps; $_old is running again and keeps its name"
+      docker start "$_old" >/dev/null 2>&1
+      INCOMPLETE="$INCOMPLETE
+   $_old was not renamed to $_new: $_data is empty or missing (re-run when it holds the data)"
+      return 1
+    fi
+  fi
+  have_container "$_new" && run "docker rm -f $_new"
+  if [ -n "$_kept" ]; then run "$_start || echo 'WARNING: docker run $_new failed'"; else run "$_start"; fi
+  [ -n "$_kept" ] || return 0
+  if [ "$DRY" = 1 ] || answers sh -c "$_answer"; then
+    run "docker rm $_old"
+  else
+    note "WARNING: $_new did not answer, so it is removed and $_old is running again; the next run tries again"
+    docker rm -f "$_new" >/dev/null 2>&1
+    docker start "$_old" >/dev/null 2>&1
+    INCOMPLETE="$INCOMPLETE
+   $_old was not renamed to $_new: $_new did not answer (the next run tries again)"
+    return 1
+  fi
+}
 . "$HERE/push.sh"
 push_resolve
 
@@ -964,7 +1018,7 @@ if ! command -v docker >/dev/null 2>&1; then
   note "  sudo pacman -S docker && sudo systemctl enable --now docker && sudo usermod -aG docker \$USER"
   note "  sudo apt install docker.io && sudo usermod -aG docker \$USER   (then log in again)"
 elif [ "$DRY" = 1 ]; then
-  echo "   would: docker run searxng/searxng:$SEARXNG_TAG as hai-searxng on 127.0.0.1:$SEARXNG_PORT (when absent, or its tag or settings changed)"
+  echo "   would: docker run searxng/searxng:$SEARXNG_TAG as searxng (replacing a hai-searxng once the new one answers) on 127.0.0.1:$SEARXNG_PORT (when absent, or its tag or settings changed)"
 elif ! docker info >/dev/null 2>&1; then
   note "WARNING: the docker daemon is not reachable by this user; searxng was not started"
   note "  sudo systemctl enable --now docker && sudo usermod -aG docker \$USER   (then log in again)"
@@ -986,16 +1040,20 @@ else
   grep -q '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env" \
     || note "  no contact set: Wikipedia, Wikidata and maps stay off (HAI_SEARXNG_CONTACT_URL=https://… ./install.sh)"
   WANT="$({ cat "$SEARXNG_SETTINGS"; echo "$SEARXNG_TAG $SEARXNG_PORT"; grep '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env"; } | sha256sum | cut -d' ' -f1)"
-  HAVE="$(docker inspect -f '{{index .Config.Labels "hai.searxng"}}' hai-searxng 2>/dev/null || true)"
-  if [ "$HAVE" = "$WANT" ]; then
-    note "hai-searxng $SEARXNG_TAG already runs from these settings — unchanged"
-  else
-    docker inspect hai-searxng >/dev/null 2>&1 && run "docker rm -f hai-searxng"
-    run "docker run -d --name hai-searxng --restart unless-stopped --label hai.searxng=$WANT --log-driver none --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID --cap-add DAC_OVERRIDE --security-opt no-new-privileges --env-file $SEARXNG_DIR/env -v $SEARXNG_SETTINGS:/etc/searxng/settings.yml:ro -p 127.0.0.1:$SEARXNG_PORT:8080 searxng/searxng:$SEARXNG_TAG"
-  fi
+  # Answers on its health page, and is told apart from the old container by name, never by port.
+  swap_container hai-searxng searxng searxng.settings "$WANT" "" \
+    "curl -fsS -m 3 http://127.0.0.1:$SEARXNG_PORT/healthz" \
+    "docker run -d --name searxng --restart unless-stopped --label searxng.settings=$WANT --log-driver none --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID --cap-add DAC_OVERRIDE --security-opt no-new-privileges --env-file $SEARXNG_DIR/env -v $SEARXNG_SETTINGS:/etc/searxng/settings.yml:ro -p 127.0.0.1:$SEARXNG_PORT:8080 searxng/searxng:$SEARXNG_TAG" || true
 fi
 
 push_install
+
+# F4d: with no old-named container left on a box whose Docker answers, the setup card stops naming the
+# rename (rename_runtime.containers_pending). A kept old container leaves the card line for the next run.
+if [ "$DRY" != 1 ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 \
+   && ! have_container hai-searxng && ! have_container hai-ntfy; then
+  run "mkdir -p $HOME/.config/hai && touch $HOME/.config/hai/containers-renamed"
+fi
 
 # The constitution per reader and kind of work (D.84). Without it the judge and
 # the synthesiser call their model with none, and only a SOUL save in the
