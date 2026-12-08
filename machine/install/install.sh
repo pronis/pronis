@@ -12,7 +12,7 @@
 # --trust chooses the autonomy preset once, the run that first writes the
 # engine config; change it later by hand, not by a different --trust.
 # --messages is stored in ~/.config/hai/messages and kept by a re-run without
-# the flag. Chat is the `messages` addon (hai-texting): own or friend also enables it, and its
+# the flag. Chat is the `messages` addon (hai-texting): --messages own or friend also enables it (a re-run never does: the Marketplace switch stands), and its
 # install hook then runs this box's Matrix server (own, D.76); off enables nothing.
 #
 # What it leaves behind, and nothing else the owner must learn:
@@ -391,7 +391,7 @@ done
 # git_sync.config_private does the same for a box installed before.
 run "mkdir -p $HOME/.config/hai && chmod 700 $HOME/.config/hai"
 
-# Chat is the `messages` addon. The answer is recorded here; own or friend also switches the addon on
+# Chat is the `messages` addon. The answer is recorded here; own or friend given now also switches the addon on
 # (cloned and linked just below), off leaves the addon as it is.
 if [ "$(cat "$MESSAGES_FILE" 2>/dev/null || true)" != "$MESSAGES" ]; then
   run "mkdir -p $HOME/.config/hai && printf '%s\\n' $MESSAGES > $MESSAGES_FILE"
@@ -399,7 +399,9 @@ fi
 if [ "$BRIDGES_SET" = 1 ] && [ "$(cat "$BRIDGES_FILE" 2>/dev/null || true)" != "$BRIDGES" ]; then
   run "mkdir -p $HOME/.config/hai && printf '%s\\n' '$BRIDGES' > $BRIDGES_FILE"
 fi
-if [ "$MESSAGES" != off ] && [ "$DRY" != 1 ]; then
+# Only an answer given now (--messages): the stored one is no consent to undo the Marketplace switch, which
+# every re-run turned back on (2026-12-08). The card's own answer belongs to the addon, so it is on already.
+if [ -n "$MESSAGES_FLAG" ] && [ "$MESSAGES" != off ] && [ "$DRY" != 1 ]; then
   python3 "$ROOT/machine/addons/addons.py" enable messages >/dev/null || note "messages addon not enabled (see above); enable it in the Marketplace"
 fi
 

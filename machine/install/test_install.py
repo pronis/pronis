@@ -1381,6 +1381,29 @@ def test_hai_money_gets_npm_ci_and_nothing_else_runs(box: dict):
     assert not [l for l in calls.splitlines() if "/money" in l and not l.startswith("npm ci")]
 
 
+def test_a_rerun_keeps_messages_off_when_the_owner_switched_it_off(box: dict) -> None:
+    """The stored answer (own, since the box's first setup) is no consent to switch Messages back on: every
+    Run setup re-enabled it after the owner turned it off in the Marketplace (2026-12-08)."""
+    make_checkouts(box)
+    # Every python3 call logged: an enable that the test box refuses for its own reasons still shows here.
+    real = shutil.which("python3")
+    stub(Path(box["env"]["PATH"].split(":")[0]), "python3", f'echo "python3 $*" >> {box["calls"]}\nexec {real} "$@"')
+    hai = box["home"] / ".config" / "hai"
+    hai.mkdir(parents=True, exist_ok=True)
+    (hai / "messages").write_text("own\n", encoding="utf-8")
+    (hai / "addons").write_text("hands research\n", encoding="utf-8")
+    (hai / "addons-addressed").write_text("messages\n", encoding="utf-8")
+    catalogue = tomllib.loads((ROOT / "machine/addons/catalogue.toml").read_text(encoding="utf-8"))["addons"]
+    seen = box["home"] / ".local" / "state" / "hai" / "addons-seen"
+    seen.parent.mkdir(parents=True, exist_ok=True)
+    seen.write_text(" ".join(sorted(catalogue)) + "\n", encoding="utf-8")
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (hai / "addons").read_text(encoding="utf-8").split() == ["hands", "research"]
+    assert (hai / "messages").read_text(encoding="utf-8") == "own\n"
+    assert not [l for l in box["calls"].read_text(encoding="utf-8").splitlines() if "addons.py enable messages" in l]
+
+
 def test_a_fresh_install_runs_the_default_on_addons_only_and_the_card_offers_the_marketplace(box: dict) -> None:
     """The real install, then the sync git_sync runs after it, on a home with no addons file."""
     make_checkouts(box)
