@@ -76,7 +76,8 @@ def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> li
     for n, rule in enumerate(pats, 1):
         if found(rule, joined):
             hits += [("path", sha.decode()[:10], "", n) for sha, path in names.items() if found(rule, path)]
-    shas = b"\n".join(o.split(b" ", 1)[0] for o in objs if o) + b"\n"
+    # One line per object: a push with no new objects sends none, where an empty line would read back as ` missing`.
+    shas = b"".join(o.split(b" ", 1)[0] + b"\n" for o in objs if o)
     batch = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], input=shas,
                            capture_output=True, check=True).stdout
     i = 0

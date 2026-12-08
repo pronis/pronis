@@ -213,6 +213,12 @@ def test_the_hook_holds_main_in_hai_os_only(tmp_path):
     assert push(side, ZEROS).returncode == 0
 
 
+def test_a_push_with_no_new_commits_passes(box):
+    """A new branch at a commit the remote already has sends no objects; the scan has nothing to read."""
+    repo, conf = box
+    git(repo, "update-ref", "refs/remotes/origin/main", git(repo, "rev-parse", "HEAD"))
+    assert pp.check_push(push_lines(repo), repo, conf, remote="origin") == []
+
 def test_a_rebased_branch_is_not_held_for_commits_already_on_the_destination(box):
     """A branch rebased onto main carries main's newer commits, which `^<old branch tip>` does not
     exclude. Those are already public on the destination remote; only this push's own commits are
