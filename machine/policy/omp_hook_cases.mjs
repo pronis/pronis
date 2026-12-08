@@ -125,6 +125,23 @@ if (name === "server_down") {
   const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
   env.HAI_POLICY_URL = `http://127.0.0.1:${probe.port}`;
   probe.stop(true);
+} else if (name === "gate_back_after_restart") {
+  // A gate being restarted: behind a proxy it first resets each connection, then
+  // nothing listens, then it answers again on the same port.
+  const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+  const port = probe.port;
+  probe.stop(true);
+  const { createServer } = await import("node:net");
+  const resetting = createServer((socket) => socket.destroy());
+  await new Promise((r) => resetting.listen(port, "127.0.0.1", r));
+  env.HAI_POLICY_URL = `http://127.0.0.1:${port}`;
+  setTimeout(() => resetting.close(), 200);
+  setTimeout(() => {
+    server = Bun.serve({ port, hostname: "127.0.0.1", fetch: (request) => {
+      hits.push(`${request.method} ${new URL(request.url).pathname}`);
+      return Response.json({ decision: "allow", class: "read", reason: "read only" });
+    } });
+  }, 400);
 } else if (name === "no_base_url") {
   delete env.HAI_POLICY_URL;
 } else if (name === "sandboxed_context") {
@@ -156,7 +173,7 @@ if (process.env.HAI_TEST_TMUX_PANE) {
 
 const BUDGET_MS = 700; // HANDLER_BUDGET_MS, shrunk so the last poll straddles it
 const opts = { env, ui, spawn, surface, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS };
-if (name.includes("slow_gate")) opts.budgetMs = BUDGET_MS;
+if (name.includes("slow_gate") || name === "server_down") opts.budgetMs = BUDGET_MS;
 const t0 = Date.now();
 const result = await decide(event, opts);
 const elapsedMs = Date.now() - t0;
@@ -167,3 +184,5 @@ if (answeredLate.armed) answeredLate.state = "approved";
 const retry = name.startsWith("retry_") ? ((await decide(event, opts)) ?? null) : undefined;
 server?.stop(true);
 console.log(JSON.stringify({ elapsedMs, budgetMs: BUDGET_MS, result: result ?? null, retry, hits, notified, surfaced, contexts, terminals, agents }));
+// A gate that comes back after decide gave up would keep the process alive.
+process.exit(0);

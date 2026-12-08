@@ -194,6 +194,14 @@ def test_an_unreachable_gate_blocks() -> None:
     assert hits == []
 
 
+def test_a_gate_back_from_a_restart_within_the_budget_answers_the_call() -> None:
+    # 2026-12-08: an install run restarted the gateway for 80 s, five lane calls in
+    # a row came back "could not be reached", and the run monitor stopped the agent.
+    result, hits = run("gate_back_after_restart")
+    assert result is None
+    assert hits == ["POST /v1/policy/decide"]
+
+
 def test_a_malformed_answer_blocks() -> None:
     result, _ = run("malformed")
     assert "could not be reached" in blocked(result)

@@ -72,6 +72,13 @@ const agentName = (env) => (env.PRONIS_POLICY_AGENT ?? env.HAI_POLICY_AGENT) || 
 /** One HTTP call to the gate. Past this the gate counts as unreachable. */
 export const GATE_TIMEOUT_MS = 5_000;
 
+/** Connection errors a restarting gate gives (directly, or reset by the socket proxy
+ *  in front of it); the decide is retried on these until the handler budget runs out. */
+const GATE_RESTARTING = new Set(["ECONNREFUSED", "ECONNRESET"]);
+
+/** The pause between those retries. */
+const GATE_RETRY_MS = 250;
+
 /** How often a parked row is re-read while waiting for an answer. */
 export const APPROVAL_POLL_MS = 1_000;
 
@@ -300,16 +307,24 @@ export async function decide(event, opts = {}) {
   }
 
   let verdict;
-  try {
-    verdict = await call(`${base}/v1/policy/decide`, {
-      method: "POST",
-      body: JSON.stringify({
-        tool: event.toolName, input: event.input ?? {}, agent: agentName(env),
-        context: (env.PRONIS_POLICY_CONTEXT ?? env.HAI_POLICY_CONTEXT) || undefined, terminal: paneName(env) || undefined,
-      }),
-    });
-  } catch (err) {
-    return block(`could not be reached (${err.message ?? err}), so nothing approved this call.`);
+  for (;;) {
+    try {
+      verdict = await call(`${base}/v1/policy/decide`, {
+        method: "POST",
+        body: JSON.stringify({
+          tool: event.toolName, input: event.input ?? {}, agent: agentName(env),
+          context: (env.PRONIS_POLICY_CONTEXT ?? env.HAI_POLICY_CONTEXT) || undefined, terminal: paneName(env) || undefined,
+        }),
+      });
+      break;
+    } catch (err) {
+      // A gate being restarted refuses or resets connections for a minute or so; failing
+      // each call at once let an unattended run's monitor count five in a row as a stuck agent.
+      if (!GATE_RESTARTING.has(err?.code) || end - Date.now() <= GATE_RETRY_MS) {
+        return block(`could not be reached (${err.message ?? err}), so nothing approved this call.`);
+      }
+      await new Promise((r) => setTimeout(r, GATE_RETRY_MS));
+    }
   }
 
   const decision = verdict.decision;
