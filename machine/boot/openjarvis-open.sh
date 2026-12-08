@@ -12,7 +12,7 @@ set -eu
 . "$(dirname "$0")/journal-tee.sh"
 journal_tee openjarvis-open
 ENGINE="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis"
-URL="${HAI_OPENJARVIS_URL:-http://127.0.0.1:8000}"
+URL="${PRONIS_OPENJARVIS_URL:-${HAI_OPENJARVIS_URL:-http://127.0.0.1:8000}}"
 
 if ! curl -fs "$URL/health" >/dev/null 2>&1; then
   echo "engine down — starting hai-gateway.service"
@@ -68,7 +68,7 @@ fi
 # xdg-open with it before the browser has the request.
 # The engine 401s every /v1 call without a token. The cockpit's own principal: an
 # owner page that does not write long-term memory (only `surface` does).
-TOKEN_FILE="${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/hai/tokens/cockpit}"
+TOKEN_FILE="${PRONIS_OPENJARVIS_TOKEN_FILE:-${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/hai/tokens/cockpit}}"
 OPEN="$URL/"
 if [ -r "$TOKEN_FILE" ]; then
   TOKEN="$(cat "$TOKEN_FILE")"

@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from openjarvis.core.pronis import env as pronis_env
 import signal
 import sqlite3
 import subprocess
@@ -658,7 +659,7 @@ _places_cache: tuple[list[str], float] | None = None
 
 def _terminal_tables() -> tuple[Path, ...]:
     """The launcher table and the owner's custom one beside it (hai-surface's `table.py`)."""
-    main = Path(os.environ.get("HAI_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
+    main = Path(pronis_env("HAI_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
     return main, main.with_name("user_terminals.toml")
 
 

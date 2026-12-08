@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import subprocess
@@ -89,11 +90,14 @@ def keep(rows: list[dict], now: datetime, *, min_stars: int, max_age_days: int) 
 
 def ask_critic(prompt: str, run_id: str) -> str:
     """One completion through hai-context, escalated to the pinned reasoning model."""
+    token = pronis_env("HAI_TOKEN")
+    if token is None:
+        raise KeyError("HAI_TOKEN")
     body = json.dumps({"model": "local", "stream": False,
                        "messages": [{"role": "user", "content": prompt}],
                        "chat_template_kwargs": {"enable_thinking": False}}).encode()
     request = urllib.request.Request(f"{CONTEXT}/v1/chat/completions", data=body, headers={
-        "Authorization": f"Bearer {os.environ['HAI_TOKEN']}", "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json",
         "x-hai-escalate": "reason", "x-hai-escalate-reason": "repo scout critic",
         "x-hai-task": f"scout-{run_id}"})
     with urllib.request.urlopen(request, timeout=300) as answer:

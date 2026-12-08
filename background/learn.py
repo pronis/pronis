@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env
 import shutil
 import subprocess
 import sys
@@ -59,19 +59,19 @@ EXISTS_SCORE = 0.72
 
 
 def state_root() -> Path:
-    return Path(os.environ.get("HAI_LEARN_STATE") or Path.home() / ".local/state/hai/learn")
+    return Path(pronis_env("HAI_LEARN_STATE") or Path.home() / ".local/state/hai/learn")
 
 
 def research_cli() -> str:
-    return os.environ.get("HAI_RESEARCH_CLI") or str(REPO / "hai-research" / ".venv" / "bin" / "hai-research")
+    return pronis_env("HAI_RESEARCH_CLI") or str(REPO / "hai-research" / ".venv" / "bin" / "hai-research")
 
 
 def agent_skills() -> Path:
-    return Path(os.environ.get("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
+    return Path(pronis_env("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
 
 
 def exists_score() -> float:
-    return float(os.environ.get("HAI_LEARN_EXISTS_SCORE") or EXISTS_SCORE)
+    return float(pronis_env("HAI_LEARN_EXISTS_SCORE") or EXISTS_SCORE)
 
 
 def look_first(need: str) -> dict:

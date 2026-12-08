@@ -26,7 +26,7 @@ function reportSession(_event, ctx) {
  * `--resume` fires `session_start` too, and its session file already exists;
  * a fresh one is written only at the first assistant message. */
 function prefillAsk(_event, ctx) {
-  const text = process.env.HAI_PREFILL;
+  const text = process.env.PRONIS_PREFILL ?? process.env.HAI_PREFILL;
   if (!text || ctx?.agent?.kind === "sub") return;
   if (ctx?.sessionManager?.isSessionOnDisk?.()) return;
   ctx?.ui?.setEditorText?.(text);

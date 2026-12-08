@@ -30,6 +30,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import subprocess
 import sys
@@ -1305,7 +1306,7 @@ def main(argv: list[str] | None = None) -> int:
         # change gate's yes was spent on that asking: asking it again here read
         # "nothing changed" on every run the runner let through. By hand, with
         # no runner in front of it, the tick gates itself.
-        if os.environ.get(GATED_ENV):
+        if pronis_env(GATED_ENV):
             gates = dict.fromkeys(
                 ("change_gate", "afk_gate", "battery_gate", "signed_in_gate"), _default_true
             )

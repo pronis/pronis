@@ -562,13 +562,13 @@ def test_the_real_composition_is_discovered(tmp_path):
 
 @pytest.fixture
 def forge(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
-    """A 'server' directory holding hai-os.git and hai-memoryfield.git side by
+    """A 'server' directory holding hai-os.git and memoryfield.git side by
     side, and a composition root cloned from the first — the shape a box is in
     before anything has cloned the shared memoryfield (D.52). One entry in
     `CLONED` stands for all of them."""
-    monkeypatch.setattr(git_sync, "CLONED", ("hai-memoryfield",))
+    monkeypatch.setattr(git_sync, "CLONED", ("memoryfield",))
     server = tmp_path / "server"
-    for name in ("hai-os", "hai-memoryfield"):
+    for name in ("hai-os", "memoryfield"):
         seed = tmp_path / f"seed-{name}"
         seed.mkdir()
         run(seed, "init", "--quiet", "--initial-branch=main")
@@ -584,24 +584,24 @@ def test_a_missing_shared_checkout_is_cloned_beside_the_root(forge):
     _, root = forge
     [report] = git_sync.clone_missing(root)
     assert "cloned" in report
-    assert run(root / "hai-memoryfield", "remote") == "origin"
+    assert run(root / "memoryfield", "remote") == "origin"
     assert git_sync.notice_reason(report) is None
     assert git_sync.clone_missing(root) == []
 
 
 def test_an_existing_directory_is_never_cloned_over(forge):
     _, root = forge
-    (root / "hai-memoryfield").mkdir()
-    (root / "hai-memoryfield" / "note.md").write_text("mine\n")
-    assert git_sync.clone_missing(root) == []
-    assert (root / "hai-memoryfield" / "note.md").read_text() == "mine\n"
-
-
-def test_a_checkout_under_its_new_name_is_not_cloned_again(forge):
-    _, root = forge
     (root / "memoryfield").mkdir()
+    (root / "memoryfield" / "note.md").write_text("mine\n")
     assert git_sync.clone_missing(root) == []
-    assert not (root / "hai-memoryfield").exists()
+    assert (root / "memoryfield" / "note.md").read_text() == "mine\n"
+
+
+def test_a_checkout_under_its_old_name_is_not_cloned_again(forge):
+    _, root = forge
+    (root / "hai-memoryfield").mkdir()
+    assert git_sync.clone_missing(root) == []
+    assert not (root / "memoryfield").exists()
 
 
 def test_a_renamed_symlinked_sidecar_lists_one_repository(tmp_path):
@@ -633,18 +633,18 @@ def test_a_unit_alias_is_linked_beside_the_unit(tmp_path, monkeypatch):
 def test_a_server_without_the_repository_is_reported_quietly(forge):
     server, root = forge
     import shutil
-    shutil.rmtree(server / "hai-memoryfield.git")
+    shutil.rmtree(server / "memoryfield.git")
     [report] = git_sync.clone_missing(root)
     assert "not cloned" in report
     assert git_sync.notice_reason(report) is None
-    assert not (root / "hai-memoryfield").exists()
+    assert not (root / "memoryfield").exists()
 
 
 def test_dry_run_clones_nothing(forge):
     _, root = forge
     [report] = git_sync.clone_missing(root, dry_run=True)
     assert "would clone" in report
-    assert not (root / "hai-memoryfield").exists()
+    assert not (root / "memoryfield").exists()
 
 
 @pytest.fixture(autouse=True)
@@ -715,7 +715,7 @@ def composition(tmp_path: Path, monkeypatch) -> Path:
     next lands after it.
     """
     root = tmp_path / "hai-os"
-    for repo in (root, root / "hai-context"):
+    for repo in (root, root / "context"):
         (repo / "src").mkdir(parents=True)
         run(repo, "init", "--quiet", "--initial-branch=main")
         run(repo, "config", "user.email", "t@example.invalid")
@@ -741,7 +741,7 @@ def restarted(calls) -> list[str]:
 
 
 def test_a_unit_whose_code_changed_after_it_started_is_restarted(composition, no_real_units):
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
@@ -750,10 +750,21 @@ def test_a_unit_whose_code_changed_after_it_started_is_restarted(composition, no
     assert any(r.startswith("hai-context: restarted") for r in reports)
 
 
+def test_a_change_in_a_sidecar_reached_through_its_old_name_link_restarts_once(composition, no_real_units):
+    (composition / "hai-context").symlink_to("context")
+    change(composition / "context", "src/code.py")
+
+    reports = git_sync.restart_stale(composition)
+
+    assert sorted(restarted(no_real_units)) == ["hai-context.service", "hai-gateway.service"]
+    assert [r for r in reports if r.startswith("hai-context: restarted")] == [
+        "hai-context: restarted — context changed since it started"]
+
+
 def test_a_second_restart_pass_waits_for_the_first(composition, no_real_units):
     """The cockpit's restart button and a running pass once synced the engine's venv together; one lost."""
     import threading
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
     git_sync._state_dir().mkdir(parents=True, exist_ok=True)
     first = open(git_sync._state_dir() / git_sync.RESTART_LOCK, "w")
     fcntl.flock(first, fcntl.LOCK_EX)  # the pass already restarting
@@ -767,9 +778,9 @@ def test_a_second_restart_pass_waits_for_the_first(composition, no_real_units):
 
 
 def test_docs_and_tests_never_restart_anything(composition, no_real_units):
-    change(composition / "hai-context", "README.md")
-    change(composition / "hai-context", "src/tests/test_code.py")
-    change(composition / "hai-context", "src/test_code.py")
+    change(composition / "context", "README.md")
+    change(composition / "context", "src/tests/test_code.py")
+    change(composition / "context", "src/test_code.py")
 
     assert git_sync.restart_stale(composition) == []
     assert no_real_units == []
@@ -785,7 +796,7 @@ def test_a_changed_unit_file_restarts_that_unit(composition, no_real_units):
 
 def test_a_unit_that_is_not_running_is_left_stopped(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     assert git_sync.restart_stale(composition) == []
     assert no_real_units == []
@@ -793,7 +804,7 @@ def test_a_unit_that_is_not_running_is_left_stopped(composition, no_real_units, 
 
 def test_a_live_coding_run_defers_the_restart(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "unit_busy", lambda unit: unit == "hai-gateway")
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
@@ -803,7 +814,7 @@ def test_a_live_coding_run_defers_the_restart(composition, no_real_units, monkey
 
 def test_sound_playing_in_a_unit_defers_its_restart(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "unit_sounding", lambda unit: unit == "hai-gateway")
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
@@ -834,7 +845,7 @@ def test_unit_sounding_ignores_an_idle_web_audio_stream(monkeypatch):
 
 
 def test_the_windows_own_checks_never_restart_it(composition, no_real_units, monkeypatch):
-    surface = composition / "hai-surface"
+    surface = composition / "surface"
     (surface / "window").mkdir(parents=True)
     run(surface, "init", "--quiet", "--initial-branch=main")
     run(surface, "config", "user.email", "t@example.invalid")
@@ -856,7 +867,7 @@ def test_the_windows_own_checks_never_restart_it(composition, no_real_units, mon
 def test_a_new_voice_lock_syncs_the_live_environment_the_wake_word_runs(
         composition, no_real_units, monkeypatch):
     """hai-wake runs hai-voice's .venv-live; a sync of .venv would leave it on old wheels."""
-    voice = composition / "hai-voice"
+    voice = composition / "voice"
     (voice / "src").mkdir(parents=True)
     run(voice, "init", "--quiet", "--initial-branch=main")
     run(voice, "config", "user.email", "t@example.invalid")
@@ -872,7 +883,7 @@ def test_a_new_voice_lock_syncs_the_live_environment_the_wake_word_runs(
 
     git_sync.restart_stale(composition)
 
-    assert synced == [("hai-voice", ".venv-live", ("--group", "live", "--group", "stt"))]
+    assert synced == [("voice", ".venv-live", ("--group", "live", "--group", "stt"))]
     assert restarted(no_real_units) == ["hai-wake.service"]
 
 
@@ -881,11 +892,11 @@ def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restar
     synced: list[str] = []
     monkeypatch.setattr(git_sync, "_uv_sync",
                         lambda repo, extras, environment=None: synced.append(repo.name) or False)
-    change(composition / "hai-context", "uv.lock")
+    change(composition / "context", "uv.lock")
 
     reports = git_sync.restart_stale(composition)
 
-    assert synced == ["hai-context"]
+    assert synced == ["context"]
     assert restarted(no_real_units) == []
     assert any("dependencies not synced" in r for r in reports)
     assert git_sync.notice_reason(reports[0]) == "deps-failed"
@@ -893,7 +904,7 @@ def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restar
 
 def engine_checkout(root: Path) -> Path:
     """The engine's checkout, committed before the units started like the rest."""
-    repo = root / "EvolveJarvis"
+    repo = root / "engine"
     (repo / "src").mkdir(parents=True)
     run(repo, "init", "--quiet", "--initial-branch=main")
     run(repo, "config", "user.email", "t@example.invalid")
@@ -914,7 +925,7 @@ def test_a_rust_change_rebuilds_the_extension_before_the_restart(
 
     git_sync.restart_stale(composition)
 
-    assert built == ["EvolveJarvis"]
+    assert built == ["engine"]
     assert restarted(no_real_units) == ["hai-gateway.service"]
 
 
@@ -929,7 +940,7 @@ def test_a_build_older_than_the_unit_start_is_still_caught_up(
     monkeypatch.setattr(git_sync, "_rust_build", lambda repo: built.append(repo.name) or True)
 
     git_sync.restart_stale(composition)
-    assert built == ["EvolveJarvis"]
+    assert built == ["engine"]
 
     (repo / git_sync.RUST_STAMP).write_text(git_sync._rust_tree(repo) + "\n")
     no_real_units.clear()
@@ -995,7 +1006,7 @@ def test_a_failed_chromium_download_is_retried_and_restarts_nothing(
 def test_a_console_script_an_exact_sync_deleted_is_put_back_and_its_failed_unit_started(
         composition, no_real_units, monkeypatch):
     """install.sh's exact sync dropped hai-surface's old-name script; the unit crash-looped until setup (2026-12-06)."""
-    repo = composition / "hai-context"
+    repo = composition / "context"
     (repo / "pyproject.toml").write_text('[project]\nname = "context"\n'
                                          '[project.scripts]\nhai-context = "context:main"\npronis-context = "context:main"\n')
     (repo / ".venv" / "bin").mkdir(parents=True)
@@ -1011,19 +1022,19 @@ def test_a_console_script_an_exact_sync_deleted_is_put_back_and_its_failed_unit_
     monkeypatch.setattr(git_sync, "systemctl", lambda *args: no_real_units.append(args) or subprocess.CompletedProcess(
         args, 0 if args[:2] == ("is-failed", "--quiet") and args[2] == "hai-context.service" else 1, "", ""))
 
-    assert git_sync.restart_stale(composition, dry_run=True) == ["hai-context: would put back hai-context"]
+    assert git_sync.restart_stale(composition, dry_run=True) == ["context: would put back hai-context"]
     assert synced == []
     reports = git_sync.restart_stale(composition)
 
-    assert synced == [("hai-context", "context")]
-    assert "hai-context: put back hai-context" in reports
+    assert synced == [("context", "context")]
+    assert "context: put back hai-context" in reports
     assert ("start", "hai-context.service") in no_real_units
     assert ("start", "hai-gateway.service") not in no_real_units  # not failed: left to its own restart
     assert git_sync.restart_stale(composition) == []
 
 
 def test_dry_run_restarts_nothing(composition, no_real_units):
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, dry_run=True)
 
@@ -1033,17 +1044,17 @@ def test_dry_run_restarts_nothing(composition, no_real_units):
 
 def test_a_dry_run_names_what_the_forced_button_would_cut(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, dry_run=True)
 
-    assert ("hai-context: would restart — hai-context changed since it started;"
+    assert ("hai-context: would restart — context changed since it started;"
             " would cut off: a model call is in flight") in reports
 
 
 def test_a_change_the_unit_already_started_on_restarts_nothing(composition, no_real_units):
-    change(composition / "hai-context", "src/code.py")
-    backdate(composition / "hai-context")
+    change(composition / "context", "src/code.py")
+    backdate(composition / "context")
 
     assert git_sync.restart_stale(composition) == []
 
@@ -1135,7 +1146,7 @@ def test_every_module_the_window_loads_restarts_it():
     refresh nor git_sync saw the unit as stale."""
     import ast
 
-    window = git_sync.ROOT / "hai-surface" / "window"
+    window = git_sync.ROOT / "surface" / "window"
     if not (window / "hai_window.py").exists():
         pytest.skip("no hai-surface checkout")
     local = {p.stem for p in window.glob("*.py")}
@@ -1151,41 +1162,41 @@ def test_every_module_the_window_loads_restarts_it():
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module in local:
                 todo.append(node.module)
     assert {"hai_window", "pages", "shared"} <= loaded
-    listed = {prefix for repo, prefix in git_sync.RUNS["hai-window"] if repo == "hai-surface"}
+    listed = {prefix for repo, prefix in git_sync.RUNS["hai-window"] if repo == "surface"}
     assert {f"window/{m}.py" for m in loaded} - listed == set()
 
 
 def test_a_guest_chatting_defers_the_restart_of_hai_context(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert "hai-context.service" not in restarted(no_real_units)
-    assert "hai-context: hai-context changed, restart deferred — a guest is chatting" in reports
+    assert "hai-context: context changed, restart deferred — a guest is chatting" in reports
 
 
 def test_an_owner_model_call_in_flight_defers_the_restart_of_hai_context(
         composition, no_real_units, monkeypatch):
     # 2026-11-14: a sync restart answered a research run's model call with a 500, 14 min in.
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert "hai-context.service" not in restarted(no_real_units)
-    assert "hai-context: hai-context changed, restart deferred — a model call is in flight" in reports
+    assert "hai-context: context changed, restart deferred — a model call is in flight" in reports
 
 
 def test_a_live_research_run_defers_the_units_it_runs_through(composition, no_real_units,
                                                               monkeypatch):
     monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert "hai-context.service" not in restarted(no_real_units)
-    assert "hai-context: hai-context changed, restart deferred — a research run is live" in reports
+    assert "hai-context: context changed, restart deferred — a research run is live" in reports
     assert ("ledger_running", "a research run is live", "research") in git_sync.UNIT_HOLDERS["hai-surface"]
 
 
@@ -1214,7 +1225,7 @@ def test_every_unit_git_sync_restarts_has_a_holders_entry():
 def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
     # The lanes are restated from hai-surface's runs.SOURCES; a new lane needs a decision here.
     spec = importlib.util.spec_from_file_location(
-        "surface_runs", git_sync.ROOT / "hai-surface" / "src" / "surface" / "runs.py")
+        "surface_runs", git_sync.ROOT / "surface" / "src" / "surface" / "runs.py")
     runs = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runs)
     state = Path.home() / ".local" / "state" / "hai"
@@ -1233,23 +1244,23 @@ def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
 def test_a_deferral_names_every_holder(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert ("hai-context: hai-context changed, restart deferred — a model call is in flight;"
+    assert ("hai-context: context changed, restart deferred — a model call is in flight;"
             " a guest is chatting") in reports
 
 
 def test_a_running_model_bench_holds_the_gateway_and_hai_context(composition, no_real_units,
                                                                  monkeypatch):
     monkeypatch.setattr(git_sync, "bench_running", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert restarted(no_real_units) == []
-    assert ("hai-context: hai-context changed, restart deferred — a model bench is running"
+    assert ("hai-context: context changed, restart deferred — a model bench is running"
             in reports)
     assert any(r.startswith("hai-gateway:") and r.endswith("a model bench is running")
                for r in reports)
@@ -1273,12 +1284,12 @@ def test_bench_running_reads_the_active_tiiny_units(monkeypatch):
 def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_units,
                                                           monkeypatch):
     monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, force=True)
 
     assert "hai-context.service" in restarted(no_real_units)
-    assert ("hai-context: restarted — hai-context changed since it started;"
+    assert ("hai-context: restarted — context changed since it started;"
             " cut off: a research run is live") in reports
 
 
@@ -1405,26 +1416,26 @@ def test_an_at_jarvis_turn_defers_the_units_it_runs_through(composition, no_real
                                                            monkeypatch):
     # 2026-11-12: restarts of hai-surface and hai-gateway cut off @jarvis turns mid-answer.
     monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert restarted(no_real_units) == []
     assert reports == [
-        "hai-gateway: hai-context changed, restart deferred — an @jarvis turn is running",
-        "hai-context: hai-context changed, restart deferred — an @jarvis turn is running"]
+        "hai-gateway: context changed, restart deferred — an @jarvis turn is running",
+        "hai-context: context changed, restart deferred — an @jarvis turn is running"]
 
 
 def test_a_sync_asked_from_a_chat_leaves_the_units_it_runs_through(composition, no_real_units):
     # 2026-11-14: the engine's git_sync tool runs in hai-gateway; restarting it cuts its own reply.
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, from_chat=True)
 
     assert restarted(no_real_units) == []
     assert reports == [
-        "hai-gateway: hai-context changed, restart left to the next tick — the chat that asked for this sync runs on it",
-        "hai-context: hai-context changed, restart left to the next tick — the chat that asked for this sync runs on it"]
+        "hai-gateway: context changed, restart left to the next tick — the chat that asked for this sync runs on it",
+        "hai-context: context changed, restart left to the next tick — the chat that asked for this sync runs on it"]
     assert all(git_sync.notice_reason(r) is None for r in reports)
 
 
@@ -1761,11 +1772,12 @@ def test_a_settings_file_edited_after_a_unit_started_restarts_it(composition, no
     assert restarted(no_real_units) == ["hai-surface.service"]
 
 
-def test_an_addon_checkout_on_its_pin_is_routine_and_any_other_detached_head_a_notice(pair):
+@pytest.mark.parametrize("manifest", ["addon.toml", "hai-addon.toml"])
+def test_an_addon_checkout_on_its_pin_is_routine_and_any_other_detached_head_a_notice(pair, manifest):
     _, clone = pair
     run(clone, "checkout", "--quiet", "--detach")
     assert git_sync.notice_reason(git_sync.sync(clone)) == "detached"
-    (clone / "hai-addon.toml").write_text('id = "x"\n')
+    (clone / manifest).write_text('id = "x"\n')
     line = git_sync.sync(clone)
     assert line == "clone: at its addons catalogue pin" and git_sync.notice_reason(line) is None
 

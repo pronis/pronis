@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import signal
 import statistics
@@ -46,7 +47,7 @@ import tiiny_bench  # noqa: E402
 import tiiny_probe  # noqa: E402
 from plan import read_rows  # noqa: E402
 
-CONTEXT = os.environ.get("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
+CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
 #: The taskset the published `agent/told` rows ran on (run G), so a new model's rows compare with them.
 TASKSET = ROOT / "docs/research/data/2026-11-local-coding-bench/tasks/taskset-symptoms.json"
 SETUP = clearance.JUDGED_SETUP
@@ -181,7 +182,7 @@ def box_models(name: str) -> list[str]:
 
 
 def read_token(name: str) -> str:
-    path = Path(os.environ.get("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / name
+    path = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / name
     try:
         return path.read_text(encoding="utf-8").strip()
     except OSError as exc:

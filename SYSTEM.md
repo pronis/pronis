@@ -21,7 +21,7 @@ Not a repo: `llama.cpp` at `~/Documents/GitHub/llama.cpp` serves the local model
 
 ## Core and addons
 
-Core is the rest. An addon is a feature with a `hai-addon.toml`, usually its own repo, that a box switches on or off in the Marketplace. `machine/addons/addons.py` is the one seam: `catalogue.toml` lists the supported addons, `~/.config/hai/addons` holds the enabled ids (no file: the `default = true` rows), and `contributions` says what they add: units (a `hai.target` drop-in), jobs, engine plugins (`PYTHONPATH` env file), panels, surface handlers. Core never imports an addon. Guide: `docs/addons.md`.
+Core is the rest. An addon is a feature with a `addon.toml`, usually its own repo, that a box switches on or off in the Marketplace. `machine/addons/addons.py` is the one seam: `catalogue.toml` lists the supported addons, `~/.config/hai/addons` holds the enabled ids (no file: the `default = true` rows), and `contributions` says what they add: units (a `hai.target` drop-in), jobs, engine plugins (`PYTHONPATH` env file), panels, surface handlers. Core never imports an addon. Guide: `docs/addons.md`.
 
 ## How to change one of them
 

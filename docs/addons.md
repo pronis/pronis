@@ -4,7 +4,7 @@ This page is for someone who wants to add a feature to Pronis without touching i
 
 ## Core and addons
 
-Core is what every box runs: the engine, the context proxy, the surface shell, the background runner, the doctor, the policy and the memory. An addon is everything else: a feature a box can do without. It is usually its own repository with a file called `hai-addon.toml` at its root, and sometimes a folder inside a core repository (the morning brief lives in `hai-surface/addons/morning`).
+Core is what every box runs: the engine, the context proxy, the surface shell, the background runner, the doctor, the policy and the memory. An addon is everything else: a feature a box can do without. It is usually its own repository with a file called `addon.toml` at its root, and sometimes a folder inside a core repository (the morning brief lives in `hai-surface/addons/morning`).
 
 An addon never patches core files, and core never names an addon. The addon declares what it brings in its manifest, and core reads those declarations through one module.
 

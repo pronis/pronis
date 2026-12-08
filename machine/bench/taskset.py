@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from reconstruct import Turn, is_golden_test, reconstruct_commit, reconstruct_turn, turns
+from mounts import sidecars
 from sandbox import denied_root
 
 GATE = ".conductor-check"
@@ -212,8 +213,9 @@ def build_taskset(transcripts_dir: Path, *, file_history_root: Path | None = Non
 
 
 def default_repos(root: Path = HAI_OS) -> list[Path]:
-    """hai-os and every `hai-*` sidecar checked out inside it."""
-    return [root, *sorted(p for p in root.glob("hai-*") if (p / ".git").exists())]
+    """The composition root and every sidecar checked out inside it."""
+    # The engine is an upstream fork: its history is mostly not this project's work.
+    return [root, *(p for p in sidecars(root) if p.name != "engine")]
 
 
 def build_commit_taskset(repos: list[Path], *, until: str = COMMITS_UNTIL) -> dict:

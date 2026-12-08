@@ -21,7 +21,7 @@ own system prompt.
 from __future__ import annotations
 
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +31,7 @@ from candidate import CandidateResult, _coder
 from sandbox import bwrap_argv, pasta_problem, run_group
 
 #: Where each harness's npm prefix lives on this box.
-HARNESS_DIR = Path(os.environ.get("HAI_HARNESS_DIR", "~/.local/share/hai/harnesses")).expanduser()
+HARNESS_DIR = Path(pronis_env("HAI_HARNESS_DIR", "~/.local/share/hai/harnesses")).expanduser()
 #: hai-context, the only port a cell reaches.
 CONTEXT_PORT = 18701
 CONTEXT_URL = f"http://127.0.0.1:{CONTEXT_PORT}/v1"
@@ -196,7 +196,7 @@ class CliAgentCandidate:
         prefix = HARNESS_DIR / self.harness
         if not (prefix / BINARIES[self.harness]).exists():
             raise FileNotFoundError(f"{self.harness} is not installed under {prefix} (see cli_agent.py)")
-        token = os.environ.get("HAI_TOKEN")
+        token = pronis_env("HAI_TOKEN")
         if not token:
             # Without it every model call is refused and the cell grades an untouched tree.
             raise RuntimeError("HAI_TOKEN is not set; launch the plan from a unit that reads it (README)")
@@ -205,7 +205,7 @@ class CliAgentCandidate:
             raise RuntimeError(f"{problem}; without it a web cell would share the host's network")
         coder.prepare_repo(repo_copy)
         home = repo_copy.parent / "harness-home"
-        background = bool(os.environ.get("HAI_RUNNER_JOB", "").strip())
+        background = bool(pronis_env("HAI_RUNNER_JOB", "").strip())
         write_home(self.harness, tier, home, background=background, max_time_s=max_time_s)
         venv = coder._venv_base(repo_copy)
         env = {"HAI_TOKEN": token, "HOME": SANDBOX_HOME, **QUIET_ENV, **HARNESS_ENV.get(self.harness, {})}

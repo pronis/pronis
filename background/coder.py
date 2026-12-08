@@ -67,6 +67,7 @@ import dataclasses
 import functools
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shlex
 import shutil
@@ -185,7 +186,7 @@ REPO = Path(__file__).resolve().parent.parent
 #: `track_record.py` sums every box's file into each skill's record.
 USAGE = REPO / ".hai-shared" / "usage"
 #: The memoryfield's pages, where the fold writes one track-record page per skill.
-PAGES = Path(os.environ.get("HAI_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
+PAGES = Path(pronis_env("HAI_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
 #: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
 HAI_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
@@ -469,7 +470,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     text = models.read_text(encoding="utf-8")
-    marks = ([f"{PRIORITY_HEADER}: background"] if os.environ.get(RUNNER_JOB_ENV, "").strip() else []) + (
+    marks = ([f"{PRIORITY_HEADER}: background"] if pronis_env(RUNNER_JOB_ENV, "").strip() else []) + (
         [f"x-hai-kind: {kind}"] if kind else [])
     if marks:
         # A scheduled run waits behind the owner and his guests at the model's gate, as its
@@ -523,7 +524,7 @@ def bridged_ports(profile_root: Path) -> tuple[int, ...]:
     models = loopback_ports(catalogue.read_text(encoding="utf-8"))
     if not models:
         raise CoderError(f"{catalogue} names no loopback baseUrl, and the sandbox reaches nothing else")
-    gate = urllib.parse.urlsplit(os.environ.get("HAI_POLICY_URL", "http://127.0.0.1:8000"))
+    gate = urllib.parse.urlsplit(pronis_env("HAI_POLICY_URL", "http://127.0.0.1:8000"))
     if gate.hostname not in ("127.0.0.1", "localhost") or gate.port is None:
         raise CoderError(f"HAI_POLICY_URL={gate.geturl()} is not a loopback port the sandbox can be bridged to")
     return tuple(sorted(models | {gate.port}))
@@ -574,7 +575,7 @@ def sandbox_argv(
         tools=OMP_READER_TOOLS if read_only else OMP_TOOLS + (",task" if helper else ""),
     )
     inner = [*head, *inner[1:]]
-    passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
+    passed = {key: value for key in SANDBOX_ENV if (value := pronis_env(key))}
     passed["OMP_SKIP_SETUP"] = "1"
     passed.setdefault("HAI_POLICY_URL", "http://127.0.0.1:8000")
     # Confined, so the gate judges it against the engine's `sandboxed` bar: the
@@ -1112,7 +1113,7 @@ def is_local_model(model: str) -> bool:
 def load_catalogue(path: Path | None = None) -> Catalogue:
     # `HAI_TIERS_FILE` lets one bench run add tiers for models the tracked catalogue lacks
     # (`machine/bench/clearance_bench.py`) without editing it; unset, the catalogue is `TIERS`.
-    path = path or Path(os.environ.get("HAI_TIERS_FILE") or TIERS)
+    path = path or Path(pronis_env("HAI_TIERS_FILE") or TIERS)
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as err:
@@ -1773,7 +1774,7 @@ def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> Ste
         "at": datetime.now(UTC).isoformat(),
         "status": "done" if step.ok else "failed",
         # The background job that launched this run, if one did (`runner.run_job`).
-        "parent": os.environ.get("HAI_RUN_PARENT"),
+        "parent": pronis_env("HAI_RUN_PARENT"),
         "tier": tier.name,
         "runner": tier.runner,
         "fenced": tier.runner == "omp",
@@ -2178,7 +2179,7 @@ def skill_catalogue() -> dict[str, SkillRef]:
     the installed plugins' skills. The first root to carry a name wins it."""
     roots = list(SKILL_ROOTS)
     plugins_file = INSTALLED_PLUGINS
-    if profile := os.environ.get(CLAUDE_CONFIG_DIR_ENV):
+    if profile := pronis_env(CLAUDE_CONFIG_DIR_ENV):
         roots = [r for r in roots if r[0] != CLAUDE_SKILLS] + [(Path(profile).expanduser() / "skills", "curated")]
         plugins_file = Path(profile).expanduser() / "plugins" / "installed_plugins.json"
     try:
@@ -3270,7 +3271,7 @@ def run_goal(
     row = {
         "id": run_dir.name, "at": datetime.now(UTC).isoformat(), "status": "running",
         "goal": next((ln.strip() for ln in goal.splitlines() if ln.strip()), "")[:120],
-        "parent": os.environ.get("HAI_RUN_PARENT"), "pid": os.getpid(), "argv": sys.orig_argv,
+        "parent": pronis_env("HAI_RUN_PARENT"), "pid": os.getpid(), "argv": sys.orig_argv,
     }
     _record_goal(row)
     try:

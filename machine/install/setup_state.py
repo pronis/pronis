@@ -42,6 +42,7 @@ import engine_config  # noqa: E402
 import migrate_pronis  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
+from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: install.sh runs this on python3
 from machine.sync import git_sync  # noqa: E402
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
@@ -188,7 +189,7 @@ def _dependencies(root: Path) -> dict:
 
 
 def _tokens() -> dict:
-    directory = Path(os.environ.get("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    directory = Path(pronis_env("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
     missing = [p for p in PRINCIPALS
                if not (directory / p).is_file() or (directory / p).stat().st_size == 0]
     return _step("tokens", "tokens", missing,
@@ -262,7 +263,7 @@ def _engine_config() -> dict:
 
 
 def _addon_steps(root: Path) -> list[dict]:
-    """The setup-card steps the enabled addons contribute (`[setup] steps` in hai-addon.toml): each is a
+    """The setup-card steps the enabled addons contribute (`[setup] steps` in addon.toml): each is a
     Python file with `steps(root) -> list[dict]`, rows shaped like `_step`'s. A box with no addon that
     has one asks nothing. A catalogue or state file that cannot be read adds none here, `_new_addons`
     says why; a provider that raises leaves its own short, non-blocking row naming the error."""
@@ -373,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
             print("usage: setup_state.py auto-update on|off", file=sys.stderr)
             return 2
         git_sync.set_auto_update(args[1] == "on")
-    print(json.dumps(read(os.environ.get("HAI_REPOS")), indent=1))
+    print(json.dumps(read(pronis_env("HAI_REPOS")), indent=1))
     return 0
 
 

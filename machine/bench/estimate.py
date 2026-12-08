@@ -27,6 +27,7 @@ import argparse
 import json
 import math
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shlex
 import shutil
@@ -51,7 +52,7 @@ import clearance_bench  # noqa: E402
 from hai_context import boxes, cloud, modeltier  # noqa: E402
 from hai_context.identity import KINDS  # noqa: E402
 
-CONTEXT = os.environ.get("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
+CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
 PURPOSES = ("reason", "cheap")
 MAX_IDS = 64
 STAMP = re.compile(r"^\d{8}-\d{6}$")
@@ -96,7 +97,7 @@ class UsageError(SystemExit):
 
 
 def state_path() -> Path:
-    return Path(os.environ.get("HAI_ESTIMATE_FILE") or "~/.local/state/hai/model-estimate.json").expanduser()
+    return Path(pronis_env("HAI_ESTIMATE_FILE") or "~/.local/state/hai/model-estimate.json").expanduser()
 
 
 def read_state() -> dict | None:
@@ -216,7 +217,7 @@ def start(model: str, ids: list[str], *, clock: datetime | None = None) -> dict:
     write_state(state)
     # The unit gets the user manager's environment, not the caller's: hai-research's settings
     # (its SearXNG above all) are handed over by name, so no value reaches a command line.
-    research_env = [f"--setenv={name}" for name in sorted(os.environ) if name.startswith("HAI_RESEARCH_")]
+    research_env = [f"--setenv={name}" for name in sorted(os.environ) if name.startswith(("HAI_RESEARCH_", "PRONIS_RESEARCH_"))]
     argv = ["systemd-run", "--user", f"--unit={unit}", "--collect", *research_env, sys.executable, str(Path(__file__).resolve()),
             "run", "--model", model, "--stamp", stamp, *ids]
     done = systemd_run(argv)
@@ -234,7 +235,7 @@ def show() -> dict:
 
 
 def models_dir() -> Path:
-    return Path(os.environ.get("HAI_MODELS_DIR") or "~/Documents/models").expanduser()
+    return Path(pronis_env("HAI_MODELS_DIR") or "~/Documents/models").expanduser()
 
 
 _QUANT = re.compile(r"(?:-UD)?-(?:I?Q\d[A-Z0-9_]*|BF16|F16|F32)$", re.IGNORECASE)
@@ -343,7 +344,7 @@ def gather_facts(ids: list[str]) -> dict:
 
 
 def research_cli() -> str:
-    return os.environ.get("HAI_ESTIMATE_RESEARCH_CLI") or str(ROOT / "hai-research" / ".venv" / "bin" / "hai-research")
+    return pronis_env("HAI_ESTIMATE_RESEARCH_CLI") or str(ROOT / "hai-research" / ".venv" / "bin" / "hai-research")
 
 
 def research_one(model: str, model_id: str, params_b: float | None) -> dict:
@@ -351,7 +352,7 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
     size = f" ({params_b:g}B)" if params_b else ""
     question = (f"What is the language model {name}{size} built for, how does it score on benchmarks, "
                 "and what are its weaknesses?")
-    env = {k: v for k, v in os.environ.items() if k not in ("HAI_RESEARCH_MODEL", "HAI_RESEARCH_ESCALATE")}
+    env = {k: v for k, v in os.environ.items() if k not in ("HAI_RESEARCH_MODEL", "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_MODEL", "PRONIS_RESEARCH_ESCALATE")}
     if model in PURPOSES:
         env["HAI_RESEARCH_ESCALATE"] = model
     else:
@@ -376,7 +377,7 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
 
 
 def read_token() -> str:
-    base = Path(os.environ.get("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser()
+    base = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser()
     for path in (base / "research", Path("~/.config/hai/token").expanduser()):
         if path.is_file():
             try:

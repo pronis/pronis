@@ -26,6 +26,7 @@ import fcntl
 import json
 import math
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import signal
 import subprocess
@@ -364,12 +365,12 @@ def coding_sessions(
 #: hai-context's own token meter (README: "The token meter"), env-overridable
 #: the way `machine/doctor` overrides its own endpoints and token file.
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
-TOKEN_METER_URL = os.environ.get("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
+TOKEN_METER_URL = pronis_env("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
 #: The cloud ledger beside it: dollars spent today, which the dial's `daily_usd`
 #: cap is checked against. Derived from the meter URL so one env var moves both.
 CLOUD_LEDGER_URL = TOKEN_METER_URL.removesuffix("/v1/tokens/spent") + "/v1/cloud/ledger"
-TOKEN_FILE = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
-TOKEN_DIR = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+TOKEN_FILE = Path(pronis_env("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+TOKEN_DIR = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
 #: Set in a job's environment to its id, so an entrypoint that can also run by
 #: hand (dream_tick.py) knows the gates jobs.toml names were asked already.
 GATED_ENV = "HAI_RUNNER_JOB"
