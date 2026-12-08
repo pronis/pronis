@@ -8,7 +8,7 @@ Allow forty minutes, most of it downloads. You need a Linux account with `git` a
 
 On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep Pronis apart from your own desktop in a virtual machine and use it from your usual browser: [Run Pronis in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
 
-One prerequisite needs an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
+One prerequisite needs an administrator, once. The hands addon (desktop control, on by default) depends on pygobject, which publishes no wheel, so its install step builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them: without them that step stops before building, names the line below, and the rest of the install goes on without hands until you run it and install again:
 
 ```sh
 sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
