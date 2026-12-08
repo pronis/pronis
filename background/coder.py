@@ -1114,8 +1114,10 @@ class Catalogue:
     #: `[roles] pinned_retries`: how often a run pinned to one tier retries a rejected task
     #: there, in place of the ladder it gave up.
     pinned_retries: int = 3
+    #: `[roles] test_writer`: the tier that writes every task's tests before any code; empty, none does.
+    test_writer: str = ""
 
-    def pin(self, *, planner: str = "", coder: str = "") -> Catalogue:
+    def pin(self, *, planner: str = "", coder: str = "", test_writer: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
 
         A pinned coding tier is all the planner is offered and all a task runs on, and it
@@ -1127,6 +1129,9 @@ class Catalogue:
         if coder:
             self.tier(coder)
             out = dataclasses.replace(out, pinned=coder, ladder=())
+        if test_writer:
+            self.tier(test_writer)
+            out = dataclasses.replace(out, test_writer=test_writer)
         return out
 
     def tier(self, name: str) -> Tier:
@@ -1225,6 +1230,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         concurrency=int((data.get("lane") or {}).get("concurrency", 2)),
         look=_look_rules(data.get("look") or {}),
         quota_wait_s=int(roles.get("quota_wait_s", 6 * 3600)),
+        test_writer=str(roles.get("test_writer", "")),
     )
     if catalogue.quota_wait_s < 0:
         raise CoderError("[roles] quota_wait_s is seconds, 0 or more (0 never waits)")
@@ -1236,7 +1242,8 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         raise CoderError(f"[roles] tests = {catalogue.tests!r}; it is one of {TEST_MODES}")
     # A role or rung naming a missing or blocked tier fails here, at load, rather than
     # an hour into a run when the first task climbs onto it.
-    for name in (catalogue.planner, catalogue.judge, catalogue.cleanup, *catalogue.ladder):
+    for name in (catalogue.planner, catalogue.judge, catalogue.cleanup, *catalogue.ladder,
+                 *([catalogue.test_writer] if catalogue.test_writer else [])):
         catalogue.tier(name)
     if catalogue.ask and catalogue.tier(catalogue.ask).runner != "claude":
         raise CoderError(f"[roles] ask = {catalogue.ask!r}; it must name a claude tier")
@@ -2867,13 +2874,71 @@ Your task, number {index}: {title}
 Keep to these rules:
 {rules}
 
-{skill}{check_stop}
+{skill}{written}{check_stop}
 {previous}{retry}
 End with a short report for the agents after you: what you changed (files, functions)
 and anything they must know.
 
 For reference, the goal the whole run is working toward:
 {goal}"""
+
+#: Where the test writer's tests live, and the command that runs some tasks' of them.
+WRITTEN_TESTS = "tests/written"
+WRITTEN_RUN = f"{WRITTEN_TESTS}/run.sh"
+
+TEST_WRITER_PROMPT = """You write the tests of an automated coding run before any code of it exists.
+Other agents, on a smaller model, then do the tasks below one at a time; your tests are how the
+run knows each task is done, and those agents cannot change them.
+
+The tasks:
+{tasks}
+
+Write tests only, all of them under `{folder}/`: anything you write elsewhere is thrown away when
+you stop. Write `{run}` too: `sh {run} 2 3` runs the tests of tasks 2 and 3, and with no task named
+it runs them all; it exits 0 only when every test it ran passed, and for a failure it prints the
+task's number and what failed, in a line an agent can act on.
+
+- Test what a command can show on a machine with no display: values a function returns, files a
+  program writes and what is in them, exit codes, messages.
+- A value a test expects comes from a source you read (a paper, a reference implementation, a
+  library's documentation), named in a comment beside it, or from arithmetic you ran; never from memory.
+- Fix a name the code must use (a file, a function, a flag) only where its task names it or the test
+  cannot run without it, and write it in the test, where an agent reads it.
+- A task with nothing a command can check gets no test; `sh {run}` with its number then passes.
+- `{run}` runs in the agents' sandbox: the repository as `/repo`, no network, nothing installed but
+  what the tasks install. It builds what it tests with the build a task sets up; when something it
+  needs is missing, it fails saying what is missing.
+
+Run `sh {run}` before you stop and see the tests fail, as the code is not written yet. End with one
+line per task: its number and the tests that check it.
+
+{context}
+
+The goal the whole run is working toward:
+{goal}"""
+
+#: Told to each agent of a run whose tests were written first.
+WRITTEN_NOTE = (f"The tests for this task were written before any code, under `{WRITTEN_TESTS}/`, by a stronger "
+                "model: read them first, as they say what done means and the names your code must use. They are "
+                f"fixed: any change you make under `{WRITTEN_TESTS}/` is put back when you stop. If you believe a "
+                "test is wrong, say which and why in your report, and make the others pass.\n")
+
+
+def written_check(check: Sequence[str] | None, numbers: Sequence[int]) -> list[str]:
+    """The run's check, then the written tests of the tasks `numbers` names."""
+    tests = f"sh {WRITTEN_RUN} {' '.join(map(str, numbers))}".rstrip()
+    return ["sh", "-c", (f"{shlex.join(check)} && " if check else "") + tests]
+
+
+def put_back(cwd: Path, commit_id: str, *paths: str) -> list[str]:
+    """`paths` as `commit_id` holds them, files added under them removed; returns what had changed."""
+    touched = git(cwd, "diff", "--name-only", commit_id, "--", *paths).split()
+    added = git(cwd, "ls-files", "--others", "--exclude-standard", "--", *paths).split()
+    git(cwd, "checkout", "-q", commit_id, "--", *paths)
+    for path in added:
+        (cwd / path).unlink(missing_ok=True)
+    return touched + added
+
 
 TASK_JUDGE_PROMPT = """You are reviewing one task of an automated coding run. You did not do
 the work, and you must not change anything: read files if you need to, never edit.
@@ -2989,6 +3054,8 @@ class TaskRecord:
 @dataclass
 class OrchestraResult:
     base: str = ""
+    #: What the test writer left (`write_tests`): its commit, whether its tests failed before any code.
+    written: dict = field(default_factory=dict)
     planning: list[dict] = field(default_factory=list)
     tasks: list[TaskRecord] = field(default_factory=list)
     cleanup: dict = field(default_factory=dict)
@@ -3536,6 +3603,9 @@ def orchestrate(
         json.dumps([dataclasses.asdict(t) for t in result.tasks], indent=2), encoding="utf-8"
     )
 
+    if catalogue.test_writer:
+        result.written = write_tests(goal, result, cwd=cwd, catalogue=catalogue, run=run, prepared=prepared,
+                                     max_time_s=max_time_s, web=web)
     chain = all(t.after == ([n - 1] if n > 1 else []) for n, t in enumerate(result.tasks, 1))
     if catalogue.concurrency > 1 and not chain:
         _run_fanned_out(result, goal=goal, cwd=cwd, session_dir=session_dir, catalogue=catalogue, check=check,
@@ -3552,6 +3622,9 @@ def orchestrate(
                 break
 
     done = [t for t in result.tasks if t.status == "done"]
+    if result.written.get("commit"):
+        # The clean-up and the final check keep every accepted task's written tests passing.
+        check = written_check(check, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"])
     if done:
         head = git(cwd, "rev-parse", "HEAD").strip()
         listing = "\n".join(f"{n}. [{t.tier}, {t.status}] {t.title}: {t.handover[:600]}"
@@ -3696,6 +3769,40 @@ def _control_due(task: TaskRecord, rules: SkillRules) -> bool:
     return runs % rules.control_every == 0
 
 
+def write_tests(goal: str, result: OrchestraResult, *, cwd: Path, catalogue: Catalogue,
+                run: Callable[..., StepResult], prepared: str, max_time_s: int, web: bool) -> dict:
+    """The test writer's step: its tests under WRITTEN_TESTS committed, anything else it wrote thrown away.
+
+    Enforced here, not by its prompt: a writer's code would hand the agents a solved task."""
+    head = git(cwd, "rev-parse", "HEAD").strip()
+    writer = catalogue.tier(catalogue.test_writer)
+    step = run(catalogue.test_writer, TEST_WRITER_PROMPT.format(
+        tasks="\n".join(f"{n}. {t.title}: {t.instruction}" for n, t in enumerate(result.tasks, 1)),
+        folder=WRITTEN_TESTS, run=WRITTEN_RUN, goal=goal,
+        context=agent_context(writer.runner, catalogue.tests, None, prepared,
+                              budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
+                              helper=writer.helper)))
+    info: dict = {"tier": catalogue.test_writer, "step": step_dict(step)}
+    for entry in git(cwd, "status", "--porcelain", "-z", "-uall", "--no-renames").split("\0"):
+        path = entry[3:]
+        if not path or path.startswith(f"{WRITTEN_TESTS}/"):
+            continue
+        if git(cwd, "ls-files", "--", path).strip():
+            git(cwd, "checkout", "-q", head, "--", path)
+        else:
+            (cwd / path).unlink(missing_ok=True)
+    if not (cwd / WRITTEN_RUN).is_file():
+        _undo(cwd, head)
+        info["why"] = f"the writer left no {WRITTEN_RUN}, so the tasks run without written tests"
+        return info
+    stage(cwd)
+    info["commit"] = commit(cwd, f"tests written first [{catalogue.test_writer}]")
+    before = run_check(["sh", WRITTEN_RUN], cwd)
+    # They should fail with no code yet; a pass means they check nothing the tasks will write.
+    info["red"], info["tail"] = not before.ok, before.tail[-1500:]
+    return info
+
+
 def _run_task(
     task: TaskRecord,
     index: int,
@@ -3711,6 +3818,9 @@ def _run_task(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     web: bool = False,
 ) -> None:
+    written = result.written.get("commit", "")
+    if written:
+        check = written_check(check, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"] + [index])
     check_text = shlex.join(check) if check else "(no check)"
     outline = "\n".join(
         f"{n}. {t.title}" + (" (done)" if t.status == "done" else "") for n, t in enumerate(result.tasks, 1)
@@ -3726,7 +3836,7 @@ def _run_task(
         head = git(cwd, "rev-parse", "HEAD").strip()
         prompt = TASK_PROMPT.format(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
-            skill=skill_block,
+            skill=skill_block, written=WRITTEN_NOTE if written else "",
             **{**check_lines(check),
                "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared,
                                            budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
@@ -3738,6 +3848,8 @@ def _run_task(
             goal=goal,
         )
         step = run(tier_name, prompt)
+        if written:
+            put_back(cwd, written, WRITTEN_TESTS)
         checked = run_check(check, cwd)
         verdict = "fail"
         if step.trigger:
@@ -4063,6 +4175,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tiers", type=Path, default=TIERS, help="the tier catalogue to plan against")
     parser.add_argument("--planner", default="", help="the tier that plans this goal, instead of [roles] planner")
     parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
+    parser.add_argument("--test-writer", default="",
+                        help="the tier that writes every task's tests before any code, instead of [roles] test_writer")
     parser.add_argument("--web", action="store_true",
                         help="give every task the internet (an omp agent through pasta); the planner and judges are unchanged")
     parser.add_argument("--tests", choices=TEST_MODES, default="",
@@ -4104,7 +4218,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if answer["ok"] else 1
     if args.goal_file or args.goal:
         try:
-            catalogue = load_catalogue(args.tiers).pin(planner=args.planner, coder=args.coder)
+            catalogue = load_catalogue(args.tiers).pin(planner=args.planner, coder=args.coder, test_writer=args.test_writer)
             if args.tests:
                 catalogue = dataclasses.replace(catalogue, tests=args.tests)
             outcome = run_goal(

@@ -1525,6 +1525,48 @@ def test_only_a_blocking_defect_rejects_and_follow_ups_go_to_the_clean_up(tmp_pa
     assert cleaned and "the README names no build step" in cleaned[0]
 
 
+def test_tests_written_first_are_each_task_s_check_and_stay_as_written(tmp_path: Path) -> None:
+    # The bench (2026-11): a failing test a cloud model wrote first raised the local model's passes,
+    # 7 of 11 against 3; lane run 22's own tests missed the maths its judges then failed it for.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[tuple[str, bool]] = []
+    written = 'grep -q "timer fixed" app.txt || { echo "task 1: app.txt has no fixed timer"; exit 1; }\n'
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text(written)
+            (cwd / "app.txt").write_text("a stub the writer was not asked for\n")
+            return "wrote the tests"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append((app.read_text() if app.exists() else "", (cwd / coder.WRITTEN_RUN).exists()))
+        if len(seen) == 1:
+            app.write_text("app with a wrapping timer\n")
+            (cwd / coder.WRITTEN_RUN).write_text("exit 0\n")
+        else:
+            app.write_text("app with the timer fixed\n")
+        return "wrote app.txt"
+
+    judged: list[str] = []
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: judged.append(prompt) or "VERDICT: pass\nWHY: ok.")
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=1), test_writer="opus"))
+    task = result.tasks[0]
+    assert task.status == "done" and [a.check_ok for a in task.attempts] == [False, True], result.as_dict()
+    assert seen == [("", True), ("app with a wrapping timer\n", True)], "the writer's stub was kept"
+    assert len(judged) == 1, "an attempt failing the written tests reached the judge"
+    assert "app.txt has no fixed timer" in task.attempts[0].why
+    first = next(p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+                 and not p.startswith("You write the tests"))
+    assert f"sh {coder.WRITTEN_RUN} 1" in first and "put back" in first
+    assert (root / coder.WRITTEN_RUN).read_text() == written
+    assert result.written["red"] is True
+
+
 def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, monkeypatch) -> None:
     # Lane run 17 (2026-12-05): the third attempt, continuing two attempts' work, was stopped at
     # five failed reads and undone to the task's empty start, so the fourth wrote it all again.
