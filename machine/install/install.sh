@@ -868,7 +868,7 @@ if [ "$TRUST" = experimental ] && [ ! -e "${PRONIS_UNSAFE_UNLOCK_FILE:-${HAI_UNS
 fi
 
 # The coding lane's omp profile. `background/coder.py` and the cockpit's
-# "omp — through hai-context" terminal both spawn omp with `--profile hai
+# "omp — through hai-context" terminal both spawn omp with `--profile door
 # --model hai/own-local`, and omp routes a turn by the model name its profile
 # carries: with no such profile on disk both fail inside omp on a fresh box.
 # `own-local` is a name hai-context answers for the card (`hai-local`, the alias
@@ -890,19 +890,22 @@ link_profile_file() {  # <template> <profile file>
   fi
 }
 echo
-note "omp coding profile — $HOME/.omp/profiles/hai/agent"
-link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/hai/agent/models.yml"
+# The folder an older run made as `hai` moves to `door` first (it keeps a link at the old name), or the links
+# below would create `door` beside it. The setup card named it before this run (rename_runtime.py).
+run "python3 $ROOT/machine/install/rename_runtime.py --profiles"
+note "omp coding profile — $HOME/.omp/profiles/door/agent"
+link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/door/agent/models.yml"
 # Appended to omp's system prompt: what a local model measured it cannot do (the lane writes the same file).
-link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/hai/agent/APPEND_SYSTEM.md"
+link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/door/agent/APPEND_SYSTEM.md"
 # context7 in every omp tab with nothing to set up: Claude Code's plugin URL carries
 # `?client=claude-code-plugin`, which makes context7 demand an OAuth login omp would need
 # once per profile; the plain URL answers without a key (2026-11-22). The template also
 # turns the plugin's copy off. omp's own default profile gets it only where it has no
 # mcp.json of the owner's yet.
-link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/hai/agent/mcp.json"
+link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/door/agent/mcp.json"
 link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/cloud/agent/mcp.json"
 # The theme omp-hai-config.yml and omp-cloud-config.yml name: the owner's messages on their own bubble.
-link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/hai/agent/themes/hai-titanium.json"
+link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/door/agent/themes/hai-titanium.json"
 link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/cloud/agent/themes/hai-titanium.json"
 if [ -e "$HOME/.omp/agent/mcp.json" ] && ! [ -L "$HOME/.omp/agent/mcp.json" ]; then
   note "$HOME/.omp/agent/mcp.json is your own — left as it is (context7 there is yours to add)"

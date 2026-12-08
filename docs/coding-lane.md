@@ -369,7 +369,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 - On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
 - Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
 - The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.
-- The addendum is `hai-surface/omp-hai-APPEND_SYSTEM.md`: the lane writes it into each run's throwaway profile, and `install.sh` links it into `~/.omp/profiles/hai/agent/`.
+- The addendum is `hai-surface/omp-hai-APPEND_SYSTEM.md`: the lane writes it into each run's throwaway profile, and `install.sh` links it into `~/.omp/profiles/door/agent/`.
 - The helper's Qwen was told to name the cloud model on its task call and never did (0 of 3 live calls on 2026-11-17).
 - The unexpected-stop check is omp's `unexpectedStopDetection`; its classifier is the profile's `smol` role, set to the run's own model.
 

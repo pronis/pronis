@@ -1,6 +1,6 @@
 """Runs a cockpit tab's agent inside the bench sandbox, with the paths it has outside.
 
-    python3 tab_sandbox.py -- omp --profile hai ...
+    python3 tab_sandbox.py -- omp --profile door ...
 
 The cockpit puts this in front of a launcher marked `sandbox = true` in
 `terminals.toml` (`omp-hai`). Inside, the agent sees:
@@ -194,7 +194,7 @@ def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]]
     # A profile's models.yml or config.yml is often a link into a checkout, by a path
     # that exists nowhere inside: each such target goes in, read-only, at that path.
     for link in [*profile.glob("*"), *profile.glob("agent/*")]:
-        if link.is_symlink() and link.exists() and not link.resolve().is_relative_to(profile):
+        if link.is_symlink() and link.exists() and not link.resolve().is_relative_to(profile.resolve()):
             target = os.readlink(link)
             ro.append((link.resolve(), target if os.path.isabs(target) else str(link.parent / target)))
     return ro, rw
