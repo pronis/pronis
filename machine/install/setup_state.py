@@ -91,6 +91,7 @@ def read(root: str | None = None) -> dict:
         _new_addons(here),
         _setup(here),
         _updates(here),
+        _restarts(here),
     ]
     return {
         "checked": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -153,11 +154,32 @@ def _updates(root: Path) -> dict:
         waiting.append(name)
         count += int(counts[1])
         titles += [f"{name}: {t}" for t in git(repo, "log", "--format=%s", "-n", "5", "HEAD..@{u}").splitlines()]
-    detail = (f"{count} update(s) waiting in {', '.join(waiting)}; Update takes them"
+    # A box that takes updates pulls on its next tick: asking for the button there read as broken.
+    taker = "the next sync takes them by itself" if git_sync.auto_update() else "Update takes them"
+    detail = (f"{count} update(s) waiting in {', '.join(waiting)}; {taker}"
               if waiting else "every checkout has what was last fetched")
     step = _step("updates", "updates", waiting, detail, blocking=False)
     step["titles"] = titles
     return step
+
+
+def _restarts(root: Path) -> dict:
+    """Services still running older code than the disk's (git_sync's restart dry run), and why each
+    waits: a sync tick restarts one once nothing runs in it, after setup when an update changed setup;
+    the cockpit's restart button does it now and cuts what it names."""
+    waiting, why = [], []
+    for line in git_sync._restart_units(root, dry_run=True):
+        unit, _, rest = line.partition(": would restart — ")
+        if not rest:
+            continue
+        waiting.append(unit)
+        _, _, cut = rest.partition("; would cut off: ")
+        why.append(f"{unit} waits: {cut}" if cut else f"{unit} restarts on the next sync")
+    if not waiting:
+        return _step("restarts", "restarts", [], "every service runs the code on disk", blocking=False)
+    after = "once setup finishes, " if git_sync.setup_changed(root) else ""
+    detail = f"{after}{'; '.join(why)}; the restart button restarts them now"
+    return _step("restarts", "restarts", waiting, detail, blocking=False)
 
 
 def _repositories(root: Path) -> dict:

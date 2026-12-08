@@ -53,6 +53,8 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     # The fake root is named hai-os, which the folder-names step would flag; its own test turns it back on.
     monkeypatch.setattr(setup_state.rename_folders, "pending", lambda root: [])
+    # The restart dry run reads this box's live units; its own test feeds it lines.
+    monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [])
     return root
 
 
@@ -338,7 +340,24 @@ def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box
     assert step["detail"] == "1 update(s) waiting in surface; Update takes them"
     assert state["auto_update"] is False
     (tmp_path / "sync.toml").write_text("auto_update = true\n")
-    assert setup_state.read(str(box))["auto_update"] is True
+    state = setup_state.read(str(box))
+    assert state["auto_update"] is True
+    assert ({s["id"]: s for s in state["steps"]}["updates"]["detail"]
+            == "1 update(s) waiting in surface; the next sync takes them by itself")
+
+
+def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
+    """A deferred restart was only in the journal: the card showed every step done while the cockpit
+    ran old code behind a coding run (2026-12-08). The lines are git_sync's dry run, as it prints them."""
+    monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [
+        "hai-surface: would restart — addons changed since it started; would cut off: a coding goal is running",
+        "hai-gateway: would restart — engine changed since it started",
+    ])
+    step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
+    assert step["ok"] is False and step["blocking"] is False
+    assert step["missing"] == ["hai-surface", "hai-gateway"]
+    assert step["detail"] == ("hai-surface waits: a coding goal is running; "
+                              "hai-gateway restarts on the next sync; the restart button restarts them now")
 
 
 def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box, monkeypatch):
