@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import companions  # noqa: E402
 import engine_config  # noqa: E402
 import migrate_pronis  # noqa: E402
+import rename_runtime  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: install.sh runs this on python3
@@ -154,7 +155,8 @@ def _names(root: Path) -> dict:
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())
     units = migrate_pronis.units_pending(root, _user_units())
-    missing = sorted({*old_names, *folders, *units})
+    runtime = rename_runtime.pending(engine_config_path())
+    missing = sorted({*old_names, *folders, *units, *runtime})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
                   f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
@@ -165,6 +167,9 @@ def _names(root: Path) -> dict:
     elif units:
         detail = (f"{len(units)} services still run under the old hai name ({', '.join(units[:3])}); "
                   "Run setup links each by its pronis name and keeps the old one as a second name, with nothing stopped")
+    elif runtime:
+        detail = (f"{len(runtime)} runtime names in this box's files are still the old ones ({'; '.join(runtime)}); "
+                  "Run setup renames them in place, every other line kept")
     else:
         detail = "every checkout has its GitHub name"
     return _step("names", "folder names", missing, detail, fix="machine/install/install.sh")
@@ -215,26 +220,8 @@ def _units(root: Path) -> dict:
 
 
 def engine_config_path() -> Path:
-    """Where OpenJarvis reads its config — resolved the way it resolves it.
-
-    `get_config_dir()` takes `$OPENJARVIS_HOME`, then `$XDG_DATA_HOME/openjarvis`,
-    then `~/.openjarvis`, and which branch a box takes depends on the environment
-    of whoever is asking: a login shell here exports no `XDG_DATA_HOME` and the
-    systemd --user manager does. Asking the engine's own venv would be exact and
-    costs a subprocess on every read, so the precedence is mirrored — but a
-    candidate that *exists* wins over one that merely comes first, which is what
-    keeps this sidecar's answer the same as the owner's shell's.
-    """
-    candidates = []
-    if os.environ.get("OPENJARVIS_HOME"):
-        candidates.append(Path(os.environ["OPENJARVIS_HOME"]) / "config.toml")
-    if os.environ.get("XDG_DATA_HOME"):
-        candidates.append(Path(os.environ["XDG_DATA_HOME"]) / "openjarvis/config.toml")
-    candidates.append(Path("~/.openjarvis/config.toml").expanduser())
-    for path in candidates:
-        if path.is_file():
-            return path
-    return candidates[0]
+    """Where OpenJarvis reads its config, resolved the way it resolves it (`rename_runtime.config_path`)."""
+    return rename_runtime.config_path()
 
 
 def _engine_config() -> dict:

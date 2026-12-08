@@ -176,7 +176,7 @@ console.log(JSON.stringify({ seen, out }));
 WITHOUT_ENGINE = [
     ("machine/sync", "git_sync"), ("machine", "notify"), ("machine/install", "setup_state"),
     ("machine/install", "engine_config"), ("machine/install", "companions"), ("machine/install", "rename_folders"),
-    ("machine/install", "migrate_pronis"), ("machine/addons", "addons"), ("background", "vault_paths"),
+    ("machine/install", "migrate_pronis"), ("machine/install", "rename_runtime"), ("machine/addons", "addons"), ("background", "vault_paths"),
     ("machine/policy", "tab_sandbox"),
 ]
 

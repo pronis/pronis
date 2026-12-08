@@ -338,3 +338,18 @@ def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeyp
     assert setup_state.main(["auto-update", "off"]) == 0
     assert setup_state.git_sync.auto_update() is False
     assert setup_state.main(["auto-update", "maybe"]) == 2
+
+
+def test_a_box_whose_engine_config_lists_the_old_plugin_names_is_offered_the_rename(box):
+    import rename_runtime
+
+    install_everything(box)
+    config = setup_state.engine_config_path()
+    text = config.read_text()
+    assert '"senses.plugin"' in text  # the card's own key lists the plain names
+    config.write_text(text.replace('"senses.plugin"', '"hai_senses.plugin"'))
+    names = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]
+    assert names["ok"] is False and "hai_senses.plugin" in names["missing"][0] and "plain names" in names["missing"][0]
+    assert "Run setup renames them in place" in names["detail"]
+    rename_runtime.run(config)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
