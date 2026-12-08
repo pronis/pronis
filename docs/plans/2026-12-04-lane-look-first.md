@@ -67,3 +67,19 @@ The twentieth lane run's first task built, rendered and passed its own `ctest` b
 
 - **Files:** `background/tiers.toml` (`judge = "sonnet"`), any doc naming the judge model (`docs/coding-lane.md`).
 - **Why:** the prompt already asks for every defect (30798748) and haiku still named them a round late in lane run 20 (debug messenger and depth target absent in attempt 2, named after attempt 3); ENGINEERING's rule gives a role a model still fails after its prompt was fixed to another model.
+
+## Third part: a judge that blocks only on what breaks the task, and tests written first (2026-12-08)
+
+In 22 lane runs no task was accepted. The twenty-second run's first attempt passed its check and was rejected; its three retries met a new list each time, and the judge's lists never shrank. The bench (`docs/research/2026-11-local-coding-bench.md`) found the same pattern on real fixes (7 of 8 rejected attempts passed the author's tests) and found that a failing test written first by a cloud model raised the local model's passes (7 of 11 against 3 of 11), while a test the local model wrote itself lowered them. The owner, 2026-12-08: build both before lane 23, with Opus as the test writer for now; a test writer is not the lasting answer to the model's own mistakes.
+
+### Chunk 8: the judge separates blocking defects from follow-ups
+
+- **Files:** `background/coder.py` (`TASK_JUDGE_PROMPT`, `parse_verdict`, `TaskRecord.follow_ups`, `CLEANUP_PROMPT`), `background/test_coder.py`.
+- **Constraints:** the judge lists `BLOCKING:` (the task does not do what it asks, or breaks behaviour it did not ask to change) and `FOLLOW-UP:` (everything else), each one per line or `none`. Code decides the verdict: fail when anything is blocking, whatever its `VERDICT:` line says. A retry is told the blocking list only. An accepted task's follow-ups go to the clean-up agent, which already runs after the tasks and is undone whole if it breaks the check. An answer with no `BLOCKING:` section is read as before.
+- **Done-check:** an `orchestrate` test whose judge answers a pass verdict with a blocking item rejects the attempt; one with only follow-ups accepts it and the clean-up prompt carries them. Red first, mutation-checked.
+
+### Chunk 9: tests written first by a stronger tier
+
+- **Files:** `background/coder.py` (`[roles] test_writer`, `--test-writer`, a writing step between the plan and the first task, the per-task check), `background/tiers.toml`, `background/test_coder.py`, `docs/coding-lane.md`.
+- **Constraints:** off unless `[roles] test_writer` or `--test-writer` names a tier. After the plan, that tier gets the goal and the numbered tasks and writes tests only under `tests/written/`, with `tests/written/run.sh <n>...` running the listed tasks' tests (none listed: all); code throws away anything it wrote elsewhere and commits the rest. Each task's check becomes the run's check and then `run.sh` with the done tasks and its own number; after every attempt `tests/written/` is put back as written before the check runs. The agents are told the tests are fixed and to report one they believe wrong. A writer that leaves no `run.sh` leaves the run as it was, and says so.
+- **Done-check:** an `orchestrate` test with a fake writer: its file outside `tests/written/` is gone, an agent's edit to a written test is undone, a task whose `run.sh` fails is rejected before the judge with its tail, and the task prompt names the command. Red first, mutation-checked.
