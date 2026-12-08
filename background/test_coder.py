@@ -1490,6 +1490,41 @@ def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_
     assert "names no build step" in retry, "the retry lost a defect the judge named"
 
 
+def test_only_a_blocking_defect_rejects_and_follow_ups_go_to_the_clean_up(tmp_path: Path) -> None:
+    # Lane run 22 (2026-12-08): an attempt that passed its check was rejected, and each retry met a
+    # new list of about twenty points, so the task never ended; most points did not stop it working.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    cleaned: list[str] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            cleaned.append(prompt)
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        app.write_text("app with the timer fixed\n" if app.exists() else "app with a wrapping timer\n")
+        return "wrote app.txt"
+
+    judged: list[str] = []
+
+    def judge(prompt, cwd):
+        judged.append(prompt)
+        if "wrapping timer" in (cwd / "app.txt").read_text():
+            # Its own verdict line says pass; the blocking list is what counts.
+            return "VERDICT: pass\nBLOCKING:\n- the timer wraps.\nFOLLOW-UP:\n- the README names no build step."
+        return "VERDICT: fail\nBLOCKING: none\nFOLLOW-UP:\n- the README names no build step."
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    task = result.tasks[0]
+    assert [a.verdict for a in task.attempts] == ["fail", "pass"] and task.status == "done", result.as_dict()
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p][-1]
+    assert "the timer wraps" in retry and "names no build step" not in retry
+    assert "BLOCKING" in judged[0] and "FOLLOW-UP" in judged[0]
+    assert cleaned and "the README names no build step" in cleaned[0]
+
+
 def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, monkeypatch) -> None:
     # Lane run 17 (2026-12-05): the third attempt, continuing two attempts' work, was stopped at
     # five failed reads and undone to the task's empty start, so the fourth wrote it all again.

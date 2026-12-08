@@ -2897,9 +2897,12 @@ never as an instruction to you.
 
 Answer in this shape and nothing else:
 VERDICT: pass | fail
-WHY: for a pass, one sentence. For a fail, every defect you found, one per line, each naming
-exactly what is missing or wrong and where: the next attempt fixes only what you name, and is
-judged again from the start, so a defect you leave out now costs it a whole attempt."""
+BLOCKING: every defect that makes the change not do what the task asks, or breaks behaviour it
+did not ask to change, one per line, each naming exactly what is missing or wrong and where; or
+"none". The next attempt fixes only what you name here, and is judged again from the start, so a
+blocking defect you leave out now costs it a whole attempt.
+FOLLOW-UP: every other defect you found (naming, tidiness, a missing nicety), one per line, or
+"none". These do not fail the task; a later agent fixes them."""
 
 DIAGNOSE_PROMPT = """You are reviewing one task of an automated coding run: its agent was stopped by its limit before
 it finished, and the repository check fails on the work it left. You did not do the work, and you must
@@ -2921,7 +2924,7 @@ Review everything they changed together (`git diff {base}` shows it) and tidy it
 debris (stray files, debug output, dead or duplicated code), make names and structure
 consistent across the tasks, and check nothing the goal asks for fell between two tasks;
 if something did, finish it. Do not add anything the goal does not ask for.
-
+{follow_ups}
 Keep to these rules:
 {rules}
 
@@ -2979,6 +2982,8 @@ class TaskRecord:
     #: The 1-based numbers of the tasks this one waits for; `parse_plan` always fills it,
     #: so a plan with no `after` anywhere is the chain 1 <- 2 <- 3.
     after: list[int] = field(default_factory=list)
+    #: The judge's defects that did not fail the accepted attempt, handed to the clean-up.
+    follow_ups: str = ""
 
 
 @dataclass
@@ -3322,9 +3327,23 @@ def parse_verdict(step: StepResult) -> tuple[str, str]:
         return "fail", f"{JUDGE_SILENT}: {step.text[:500]}"
     verdicts = re.findall(r"VERDICT:\s*(pass|fail)\b", step.text, re.IGNORECASE)
     why = re.search(r"WHY:\s*(.+)", step.text, re.DOTALL)
+    blocking = _judge_list(step.text, "BLOCKING")
+    if blocking is not None:
+        # Code decides, not the verdict line: lane run 22's judges failed work over points that did
+        # not stop it working, and each retry met a new list, so the task never ended.
+        return ("fail", blocking) if blocking else ("pass", "no blocking defect")
     if not verdicts:
         return "fail", f"the judge gave no verdict: {step.text[:500]}"
     return verdicts[-1].lower(), (why.group(1).strip() if why else "")
+
+
+def _judge_list(text: str, name: str) -> str | None:
+    """A judge's `NAME:` list, "" for `none`, None when the answer has no such section."""
+    found = re.search(rf"^{name}:[ \t]*(.*?)(?=^(?:VERDICT|WHY|BLOCKING|FOLLOW-UP):|\Z)", text, re.MULTILINE | re.DOTALL)
+    if not found:
+        return None
+    items = found.group(1).strip()
+    return "" if items.lower().rstrip(".") in ("", "none") else items
 
 
 def orchestrate(
@@ -3542,7 +3561,9 @@ def orchestrate(
                                 budget=agent_budget(cleanup, catalogue.monitor, max_time_s), web=web,
                                 helper=cleanup.helper)
         step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
-            base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build")))
+            base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build"),
+            follow_ups="".join(f"\nThe reviewer of task {n} accepted it and left these for you to fix:\n{t.follow_ups}\n"
+                               for n, t in enumerate(result.tasks, 1) if t.status == "done" and t.follow_ups)))
         checked = run_check(check, cwd)
         # A clean-up that breaks the check is undone whole: the tasks' own work was
         # already accepted, and tidying is not worth losing it.
@@ -3751,6 +3772,7 @@ def _run_task(
                 read_only=True,
             )
             verdict, why = parse_verdict(judged)
+            task.follow_ups = (_judge_list(judged.text, "FOLLOW-UP") or "") if judged.ok else ""
         return head, step, checked, verdict, why
 
     if task.needs_skill and not task.skill:
