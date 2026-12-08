@@ -1029,6 +1029,9 @@ run "python3 $ROOT/machine/alignment/compose.py"
 # it started comes back on the new code, and a stopped one stays stopped — the
 # same step hai-git-sync.timer takes after each pull (machine/sync/README.md).
 if [ -x "$REPOS/EvolveJarvis/.venv/bin/python" ]; then
+  # It prints only once every restart is done, and the gateway alone can take two minutes:
+  # a tab closed in that silence leaves services on the old code (owner, 2026-12-08).
+  note "restarting the services whose code changed: this can take a few minutes with nothing printed; leave this tab open until it prints \"hai-install: done\""
   run "$REPOS/EvolveJarvis/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
 fi
 
