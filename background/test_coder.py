@@ -1193,6 +1193,8 @@ def test_a_builtin_plugin_no_list_named_is_switched_off_and_the_run_rerun(tmp_pa
     # 2.1.339's `plugin list` named cc-plugin-easel at 08:44 and not at 08:55, yet a judge run at
     # 11:18 loaded it, and its verdict was thrown away as "not isolated".
     monkeypatch.setattr(coder, "LOADED_ANYWAY", set())
+    # The box's own `plugin list` names easel on some days; this run is the day it did not.
+    monkeypatch.setattr(coder, "builtin_plugins", lambda binary: ())
     easel = {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-easel@builtin"}
     disabled: list[dict] = []
 
