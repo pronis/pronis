@@ -1267,7 +1267,7 @@ def _pid_alive(pid: int) -> bool:
         return False
     try:
         return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
-    except FileNotFoundError:  # reaped between the signal and the read
+    except (FileNotFoundError, ProcessLookupError):  # reaped between the signal and the read, or mid-read
         return False
 
 
