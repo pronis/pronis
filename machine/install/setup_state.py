@@ -178,7 +178,8 @@ def _restarts(root: Path) -> dict:
     if not waiting:
         return _step("restarts", "restarts", [], "every service runs the code on disk", blocking=False)
     after = "once setup finishes, " if git_sync.setup_changed(root) else ""
-    detail = f"{after}{'; '.join(why)}; the restart button restarts them now"
+    held = any(" waits: " in w for w in why)
+    detail = f"{after}{'; '.join(why)}; the restart button restarts them now{' and cuts that work off' if held else ''}"
     return _step("restarts", "restarts", waiting, detail, blocking=False)
 
 

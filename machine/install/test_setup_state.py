@@ -357,7 +357,11 @@ def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
     assert step["ok"] is False and step["blocking"] is False
     assert step["missing"] == ["hai-surface", "hai-gateway"]
     assert step["detail"] == ("hai-surface waits: a coding goal is running; "
-                              "hai-gateway restarts on the next sync; the restart button restarts them now")
+                              "hai-gateway restarts on the next sync; the restart button restarts them now and cuts that work off")
+    monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [
+        "hai-gateway: would restart — engine changed since it started"])
+    step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
+    assert step["detail"] == "hai-gateway restarts on the next sync; the restart button restarts them now"
 
 
 def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box, monkeypatch):
