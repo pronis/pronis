@@ -13,15 +13,15 @@ Type=exec
 # the sidecar's own .venv does not carry them, so this runs system python3.
 WorkingDirectory=%h/.local/share/hai/root/hai-surface/window
 # No HAI_WINDOW_SIZE: the idle orb is the monitor's logical width over 12.8
-# (hai_window.py's idle_size), the same share of any screen: 120 on a 1536-wide
+# (window.py's idle_size), the same share of any screen: 120 on a 1536-wide
 # desktop, 150 on a 1920 one. Only the orb scales; the dashboard size is fixed.
 # Speech is spawned per utterance from hai-voice's own virtualenv, so nothing
 # here loads a model; a box without it simply shows no microphone.
-ExecStart=/usr/bin/python3 %h/.local/share/hai/root/hai-surface/window/hai_window.py
+ExecStart=/usr/bin/python3 %h/.local/share/hai/root/hai-surface/window/window.py
 Restart=on-failure
 RestartSec=2
 # WebKitGTK's JavaScriptCore can deadlock the window's main loop while the
-# process stays up (hai_window.feed_watchdog); the loop pings every 15s, and a
+# process stays up (window.feed_watchdog); the loop pings every 15s, and a
 # silent one is killed and restarted. SIGKILL, not the default SIGABRT: a core
 # of a wedged WebKit process is ~800M and Ubuntu's apport would pop a crash dialog.
 WatchdogSec=30

@@ -211,7 +211,7 @@ The cockpit only receives notifications while it holds the desktop's notificatio
 
 ## Technical details
 
-**Where a notification appears.** The code lives in `hai-surface`: `src/surface/dbus_daemon.py` receives the notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js` show them, and `window/hai_window.py` draws the popup cards.
+**Where a notification appears.** The code lives in `hai-surface`: `src/surface/dbus_daemon.py` receives the notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js` show them, and `window/window.py` draws the popup cards.
 
 **Filtering the Activity panel, and marking it read.** A page never set starts from the filter last chosen before the toggles replaced it.
 

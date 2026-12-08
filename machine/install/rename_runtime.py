@@ -218,6 +218,22 @@ def marketplace_pending() -> list[str]:
     return ["Claude Code's hai-kit plugins take their plain names (kit: dev, research, think, write)"] if has_old else []
 
 
+#: The KDE shortcut components an older window wrote: the window moves each key to `voice-toggle.desktop` /
+#: `window-toggle.desktop` when it next starts (F4e, D.* in DECISIONS.md) and removes the old file; setup's restart of
+#: the window is what runs it, so the card names it until then.
+OLD_TOGGLE_DESKTOPS = ("hai-voice-toggle.desktop", "hai-window-toggle.desktop")
+
+
+def toggle_pending(apps: Path | None = None) -> list[str]:
+    """The card line for the old KDE shortcut files while they are still in the applications folder."""
+    apps = apps or Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
+    old = [name for name in OLD_TOGGLE_DESKTOPS if (apps / name).is_file()]
+    if not old:
+        return []
+    return [f"the window's two KDE shortcuts ({', '.join(old)}) move to voice-toggle.desktop and window-toggle.desktop "
+            "when the window restarts: the same keys, the old files removed"]
+
+
 PROFILE_OLD, PROFILE_NEW = "hai", "door"
 
 

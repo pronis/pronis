@@ -135,7 +135,7 @@ Both times are kept per machine. Every automatic shutdown, idle or scheduled, fi
 
 **The surface.** The per-module reference is `hai-surface/docs/ARCHITECTURE.md`; the rules a coding agent follows there are `hai-surface/CLAUDE.md`.
 
-**Four processes.** The gateway is `hai-surface/src/surface/gateway.py`, the static file server is `machine/boot/cockpit_server.py` over `hai-surface/cockpit/`, and the native window is `hai-surface/window/hai_window.py`. The port split is deliberate. The engine's model registry probes some ports for inference servers, and it never probes `:18704`. The gateway is WebSocket-only, so a stray GET gets a 4xx, which the boot health check still counts as alive.
+**Four processes.** The gateway is `hai-surface/src/surface/gateway.py`, the static file server is `machine/boot/cockpit_server.py` over `hai-surface/cockpit/`, and the native window is `hai-surface/window/window.py`. The port split is deliberate. The engine's model registry probes some ports for inference servers, and it never probes `:18704`. The gateway is WebSocket-only, so a stray GET gets a 4xx, which the boot health check still counts as alive.
 
 **What the surface connects to.** Approvals go through `/v1/approvals/...`, and hai-context is at `:18701`. The tmux server uses socket `hai` and config `terminal.tmux.conf`. `dbus_daemon.py` owns `org.freedesktop.Notifications`. The background jobs are in `pronis/background/`: the observability board (`snapshot.js`) reads `snapshot.json`, which `background/observe.py` writes. The doctor's report is `machine/doctor/last.json`, which `hai-cockpit.service` links in as `data/doctor.json`, read with the cockpit's token. The session log is `sessionlog.py`.
 

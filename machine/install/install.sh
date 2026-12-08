@@ -1,5 +1,5 @@
 #!/bin/sh
-# hai-install — the one command that turns a fresh Ubuntu user account into a
+# install — the one command that turns a fresh Ubuntu user account into a
 # HAI OS box. No sudo: everything it writes is under $HOME.
 #
 #   machine/install/install.sh --dry-run                  # print, execute nothing
@@ -25,9 +25,9 @@ set -eu
 unset DISPLAY WAYLAND_DISPLAY
 
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
-# Every run is in the journal too: journalctl --user -t hai-install
+# Every run is in the journal too (-t hai-install reads the runs made before the tag lost its prefix): journalctl --user -t install -t hai-install
 . "$HERE/../boot/journal-tee.sh"
-journal_tee hai-install
+journal_tee install
 ROOT="$(cd "$HERE/../.." && pwd)"
 DREAM_TOML="${PRONIS_DREAM_TOML:-${HAI_DREAM_TOML:-$ROOT/background/dream.toml}}"
 # The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and
@@ -118,32 +118,32 @@ while [ $# -gt 0 ]; do
       shift
       case "${1:-}" in
         observer|assistant|partner|experimental) TRUST="$1" ;;
-        *) echo "hai-install: --trust needs observer, assistant, partner, or experimental" >&2; exit 2 ;;
+        *) echo "install: --trust needs observer, assistant, partner, or experimental" >&2; exit 2 ;;
       esac
       shift ;;
     --messages)
       shift
       case "${1:-}" in
         off|own|friend) MESSAGES_FLAG="$1" ;;
-        *) echo "hai-install: --messages needs off, own, or friend" >&2; exit 2 ;;
+        *) echo "install: --messages needs off, own, or friend" >&2; exit 2 ;;
       esac
       shift ;;
     --push)
       shift
       case "${1:-}" in
         on|off) PUSH_FLAG="$1" ;;
-        *) echo "hai-install: --push needs on or off" >&2; exit 2 ;;
+        *) echo "install: --push needs on or off" >&2; exit 2 ;;
       esac
       shift ;;
     --bridges)
       shift
       # Only the shape is checked here; the addon's install hook says which names it cannot enable.
       BRIDGES_FLAG="$(printf '%s' "${1:-}" | tr ',' ' ' | xargs)"
-      case "$BRIDGES_FLAG" in *[!a-z0-9_\ ]*) echo "hai-install: --bridges needs network names such as signal,whatsapp" >&2; exit 2 ;; esac
+      case "$BRIDGES_FLAG" in *[!a-z0-9_\ ]*) echo "install: --bridges needs network names such as signal,whatsapp" >&2; exit 2 ;; esac
       BRIDGES_SET=1
       shift ;;
     -h|--help) sed -n '2,20p' "$0" | cut -c3- ; exit 0 ;;
-    *) echo "hai-install: unknown option: $1 (try --help)" >&2; exit 2 ;;
+    *) echo "install: unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
 
@@ -151,7 +151,7 @@ step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
 # What did not finish but did not stop the install: named in the closing summary, tried again next run.
 INCOMPLETE=""
-fail() { echo "hai-install: FAIL — $*" >&2; exit 1; }
+fail() { echo "install: FAIL — $*" >&2; exit 1; }
 
 # Every mutating action goes through run(): one string, printed either way, and
 # executed only when this is not a dry run. Nothing else in this script writes.
@@ -176,8 +176,8 @@ if [ "$BRIDGES_SET" = 1 ]; then BRIDGES="$BRIDGES_FLAG"; else BRIDGES="$(cat "$B
 . "$HERE/push.sh"
 push_resolve
 
-[ "$DRY" = 1 ] && echo "hai-install: DRY RUN — nothing below is executed"
-echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST, messages: $MESSAGES"
+[ "$DRY" = 1 ] && echo "install: DRY RUN — nothing below is executed"
+echo "install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST, messages: $MESSAGES"
 
 # --------------------------------------------------------------------------
 step "1/6  tools"
@@ -391,7 +391,7 @@ for d in "$REPOS" "$REPOS"/*; do
   [ "$d" = "$REPOS" ] || [ -d "$HOME/.config/hai/publish" ] || continue
   hooks="$(git -C "$d" rev-parse --path-format=absolute --git-path hooks)" || continue
   if [ -e "$hooks/pre-push" ] && [ "$(readlink -f "$hooks/pre-push")" != "$(readlink -f "$check")" ]; then
-    echo "hai-install: $d has its own pre-push hook; the push checks are not installed there" >&2
+    echo "install: $d has its own pre-push hook; the push checks are not installed there" >&2
     continue
   fi
   [ -L "$hooks/pre-push" ] || run "mkdir -p '$hooks' && ln -sfn '$check' '$hooks/pre-push'"
@@ -1008,7 +1008,7 @@ run "python3 $ROOT/machine/alignment/compose.py"
 if [ -x "$REPOS/EvolveJarvis/.venv/bin/python" ]; then
   # It prints only once every restart is done, and the gateway alone can take two minutes:
   # a tab closed in that silence leaves services on the old code (owner, 2026-12-08).
-  note "restarting the services whose code changed: this can take a few minutes with nothing printed; leave this tab open until it prints \"hai-install: done\""
+  note "restarting the services whose code changed: this can take a few minutes with nothing printed; leave this tab open until it prints \"install: done\""
   run "$REPOS/EvolveJarvis/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
 fi
 
@@ -1036,7 +1036,7 @@ step "6/6  hai-doctor"
 if [ "$DRY" = 1 ]; then
   echo "   would: $ROOT/machine/doctor/hai-doctor"
   echo
-  echo "hai-install: dry run complete — nothing was written"
+  echo "install: dry run complete — nothing was written"
   exit 0
 fi
 # Red lines here are expected on a first install: nothing is started yet, and
@@ -1075,7 +1075,7 @@ fi
 
 if [ -n "$INCOMPLETE" ]; then
   echo
-  echo "hai-install: not everything finished:$INCOMPLETE"
+  echo "install: not everything finished:$INCOMPLETE"
 fi
 
 # The root commit this run set up: a later pull touching setup asks for Run setup again (git_sync.setup_changed).
@@ -1086,7 +1086,7 @@ if [ -e "$ROOT/.git" ]; then
 fi
 
 echo
-echo "hai-install: done"
+echo "install: done"
 if PATH="$LOGIN_PATH" command -v pronis >/dev/null 2>&1; then
   echo "  up:      pronis up   (down/restart/status also work; haictl, the old name, still does)"
 else

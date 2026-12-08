@@ -287,3 +287,16 @@ def test_the_profile_dry_run_moves_nothing_and_main_takes_the_flag(tmp_path, mon
     assert "would move" in capsys.readouterr().out and not (profiles / "door").exists()
     assert rename_runtime.main(["--profiles"]) == 0
     assert (profiles / "door").is_dir() and (profiles / "hai").is_symlink()
+
+
+def test_the_card_names_the_old_kde_shortcut_files_only_while_they_are_there(tmp_path):
+    apps = tmp_path / "applications"
+    assert rename_runtime.toggle_pending(apps) == [], "no folder, nothing to name"
+    apps.mkdir()
+    (apps / "voice-toggle.desktop").write_text("[Desktop Entry]\n")  # the new name alone: a fresh box
+    assert rename_runtime.toggle_pending(apps) == []
+    (apps / "hai-voice-toggle.desktop").write_text("[Desktop Entry]\n")
+    (line,) = rename_runtime.toggle_pending(apps)
+    assert "hai-voice-toggle.desktop" in line and "hai-window-toggle.desktop" not in line and "same keys" in line
+    (apps / "hai-voice-toggle.desktop").unlink()
+    assert rename_runtime.toggle_pending(apps) == []

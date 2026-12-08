@@ -40,7 +40,7 @@ The Vulkan asset rather than the plain one, and not CUDA: upstream ships no Linu
 
 `install.sh` clones the core repositories itself and leaves everything else to `machine/addons/addons.py`. The enabled addons are the ids in `~/.config/hai/addons`; when that file does not exist, which is the case on a fresh box, they are the catalogue rows (`machine/addons/catalogue.toml`) marked `default = true`. The installer never writes that file, so a box that has chosen nothing keeps following the catalogue's defaults, and a choice made in the Marketplace is stored there later.
 
-In order, the script runs `addons.py clone` (downloads each enabled addon that has no checkout, at the catalogue's pinned commit, and leaves an existing checkout alone because each box keeps its own pin), then `addons.py apply` (writes the gateway's extra `PYTHONPATH`, the `hai.target` drop-in and the unit links for what the addons bring), then, in step 5b, runs each enabled addon's `[install] script` through `addons.py install-scripts`, with `UV` and `PYTHON_PIN` in its environment. A hook that fails is reported, does not stop the install, runs again on the next run and is named in the closing summary (`hai-install: not everything finished`). On a box with no engine config yet, the installer also runs `addons.py seen`, which marks every catalogue row as already seen so the first sync does not adopt a row that exists for boxes that were using the feature before it became an addon; a fresh box gets the defaults and nothing else. `machine/install/test_install.py` runs this on a throwaway home and checks that exactly the default-on addons end up enabled and that the setup card still offers the Marketplace. Writing an addon: `docs/addons.md`.
+In order, the script runs `addons.py clone` (downloads each enabled addon that has no checkout, at the catalogue's pinned commit, and leaves an existing checkout alone because each box keeps its own pin), then `addons.py apply` (writes the gateway's extra `PYTHONPATH`, the `hai.target` drop-in and the unit links for what the addons bring), then, in step 5b, runs each enabled addon's `[install] script` through `addons.py install-scripts`, with `UV` and `PYTHON_PIN` in its environment. A hook that fails is reported, does not stop the install, runs again on the next run and is named in the closing summary (`install: not everything finished`). On a box with no engine config yet, the installer also runs `addons.py seen`, which marks every catalogue row as already seen so the first sync does not adopt a row that exists for boxes that were using the feature before it became an addon; a fresh box gets the defaults and nothing else. `machine/install/test_install.py` runs this on a throwaway home and checks that exactly the default-on addons end up enabled and that the setup card still offers the Marketplace. Writing an addon: `docs/addons.md`.
 
 ## Companion apps — `companions.sh`
 
@@ -95,7 +95,7 @@ Three ways in. Two of them start with the target; one cannot start here at all.
 | cockpit page | `http://127.0.0.1:18704/` | `hai-cockpit.service`, part of `hai.target` |
 | avatar page | `http://127.0.0.1:18704/avatar/index.html` | the same server (`cockpit/avatar` is a symlink to `../avatar`) |
 | `jarvis` CLI | `EvolveJarvis/.venv/bin/jarvis` | nothing — run by hand |
-| native always-on window | `hai-surface/window/hai_window.py` | nothing — run by hand; X11 or Hyprland |
+| native always-on window | `hai-surface/window/window.py` | nothing — run by hand; X11 or Hyprland |
 
 `hai-cockpit.service` is stdlib `http.server` (`machine/boot/cockpit_server.py`) over `hai-surface/cockpit/` — the page has no build step and no dependency, so a directory and a port is the whole requirement. `18704` continues the HAI range and is deliberately not a port OpenJarvis's engine registry probes (`RULES.md`); the surface README's older `python3 -m http.server 8080` instruction would put the page on `mlx`'s probe port, which is the exact mistake that once routed inference around `hai-context`.
 
@@ -117,7 +117,7 @@ The doctor report is the one thing this static root cannot serve: `machine/docto
 env LLAMACPP_API_KEY="$(cat ~/.config/hai/token)" EvolveJarvis/.venv/bin/jarvis ask "…"
 ```
 
-**The native window places itself two different ways.** `window/hai_window.py` is GTK3 + WebKit2 either way. On X11 it takes always-on-top from `_NET_WM_STATE_ABOVE` and the corner from `gtk_window_move`. On Hyprland — so on Omarchy — neither exists, and `window/hypr.py` asks the compositor for the equivalent over `hyprctl`: float, pin, and a move dispatch onto the top-right of the monitor's work area. It detects the session itself (`HYPRLAND_INSTANCE_SIGNATURE`); there is no flag to set.
+**The native window places itself two different ways.** `window/window.py` is GTK3 + WebKit2 either way. On X11 it takes always-on-top from `_NET_WM_STATE_ABOVE` and the corner from `gtk_window_move`. On Hyprland — so on Omarchy — neither exists, and `window/hypr.py` asks the compositor for the equivalent over `hyprctl`: float, pin, and a move dispatch onto the top-right of the monitor's work area. It detects the session itself (`HYPRLAND_INSTANCE_SIGNATURE`); there is no flag to set.
 
 On any _other_ Wayland compositor the window still opens and works — it just lands wherever that compositor puts it, since a Wayland client cannot position itself. `gtk-layer-shell` is the portable answer there and is a package to install (`extra/gtk-layer-shell`), which the hyprctl route is not — it needs nothing an Omarchy install does not already have. The cockpit and avatar pages in a browser remain a complete surface in that case.
 
@@ -146,8 +146,8 @@ A real run against the **owner's** `$HOME` cannot happen from a task sandbox (wr
 ## Transcript — dry run, this box, 2026-09-08
 
 ```
-hai-install: DRY RUN — nothing below is executed
-hai-install: checkouts in ~/Documents/GitHub/pronis, python 3.12, config in ~/.config/hai, trust dial: assistant
+install: DRY RUN — nothing below is executed
+install: checkouts in ~/Documents/GitHub/pronis, python 3.12, config in ~/.config/hai, trust dial: assistant
 
 == 1/6  tools
    git      git version 2.55.0
@@ -181,7 +181,7 @@ hai-install: checkouts in ~/Documents/GitHub/pronis, python 3.12, config in ~/.c
 == 6/6  hai-doctor
    would: ~/Documents/GitHub/pronis/machine/doctor/hai-doctor
 
-hai-install: dry run complete — nothing was written
+install: dry run complete — nothing was written
 ```
 
 Three facts that transcript records: the checkouts are Syncthing copies with no remote; that run's shell exported `XDG_DATA_HOME`, so step 5 resolved the `~/.local/share/openjarvis` branch; and every section is already in place, so a re-run writes nothing.
@@ -213,7 +213,7 @@ shared local token  up       — /tmp/…/home/.config/hai/token: 64 bytes, mode
 first red line: vault  absent — /tmp/…/home/Documents/vault: no such path
    (doctor found red lines — expected until the target is started)
 
-hai-install: done
+install: done
   start:   systemctl --user enable --now pronis.target
   status:  …/machine/doctor/hai-doctor
 
