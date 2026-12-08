@@ -72,7 +72,7 @@ The avatar window (`hai-window.service`) needs a graphical session. On a guest w
 systemctl --user mask --force --now pronis-window.service
 ```
 
-Nothing else depends on it. `pronis status` keeps a `window` row, which then reads inactive. If the guest later gets a desktop, undo with `systemctl --user unmask pronis-window.service`.
+Nothing else depends on it. `pronis status` keeps a `window` row, which then reads `off` (turned off on this box) and does not count as a fault. If the guest later gets a desktop, undo with `systemctl --user unmask pronis-window.service`.
 
 The engine also needs the `anneal-memory` companion, and `hai-gateway.service` crash-loops without it. The installer installs it when it is missing, whatever the setup card says.
 
@@ -131,10 +131,10 @@ The local model loads on its first request, so the first doctor run after a boot
 
 On a guest with no desktop, the board is not all green even when everything you can use works. The 19 November run ended at `19 parts: 17 up, 1 impaired, 1 absent`. These rows are expected there:
 
-- `window` inactive (masked in step 3).
+- `window` absent in the doctor (masked in step 3); `haictl status` shows it `off`, not a fault.
 - `agent launchers` until Claude Code and omp are installed. That run counted it `impaired`; it now reads `missing`, an amber note in the cockpit rather than a red chip, and no longer counts as a fault.
 - The vault absent until step 5.
-- `activitywatch sync` inactive, since ActivityWatch has no desktop to watch.
+- `activitywatch sync` `off` in `haictl status` (ActivityWatch is not installed on this box), since ActivityWatch has no desktop to watch.
 
 The installer's warnings about xvfb, xdotool, openbox, pasta, Docker and Tailscale are optional parts: the window checks, the coding lane's sandbox, web search and sharing, in that order.
 

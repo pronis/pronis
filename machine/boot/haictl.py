@@ -80,6 +80,9 @@ class ServiceCheck:
     # every minute while ActivityWatch is not up, so waiting on it only delays
     # the table and ends in "gave up".
     wait: bool = True
+    # The app the unit runs, when it is an optional companion: a box without it is not
+    # degraded (its unit exits 127, the shell finding no binary).
+    companion: str = ""
 
 
 SERVICES: tuple[ServiceCheck, ...] = (
@@ -95,7 +98,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("cockpit page", "hai-cockpit.service", "http://127.0.0.1:18704/"),
     ServiceCheck("window", "hai-window.service"),
     ServiceCheck("senses: machine", "hai-senses-machine.service"),
-    ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False),
+    ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False, companion="ActivityWatch"),
     ServiceCheck("scheduler", "hai-scheduler.timer"),
     ServiceCheck(
         "mcp servers",
@@ -117,6 +120,23 @@ def systemctl_state(unit: str, *, run: Callable = DEFAULT_RUN) -> str:
     return result.stdout.strip() or "unknown"
 
 
+def turned_off(svc: ServiceCheck, *, run: Callable = DEFAULT_RUN) -> str | None:
+    """Why a stopped unit is this box's choice rather than a fault: masked on purpose
+    (as the doctor reads it), or its optional companion app not installed."""
+    result = run(
+        ["systemctl", "--user", "show", "-p", "UnitFileState", "-p", "ExecMainStatus", svc.unit],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    show = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    if show.get("UnitFileState", "").startswith("masked"):
+        return "turned off on this box"
+    if svc.companion and show.get("ExecMainStatus") == "127":
+        return f"{svc.companion} is not installed on this box"
+    return None
+
+
 def probe_health(url: str, *, urlopen: Callable = DEFAULT_URLOPEN, timeout: float = 2.0) -> str:
     """"ok" for any HTTP response at all — even a 401/403 proves the process answered,
     which is all a status probe needs (RULES.md: never handle a shared secret here).
@@ -136,6 +156,9 @@ def check_service(
     if svc.unit is None:
         return {"name": svc.name, "state": "n/a", "detail": svc.gap, "ok": False}
     state = systemctl_state(svc.unit, run=run)
+    why = None if state == "active" else turned_off(svc, run=run)
+    if why:
+        return {"name": svc.name, "state": "off", "detail": why, "ok": False}
     if svc.health_url is None:
         detail = "-"
     else:
@@ -148,10 +171,14 @@ def collect(*, run: Callable = DEFAULT_RUN, urlopen: Callable = DEFAULT_URLOPEN)
     return [check_service(svc, run=run, urlopen=urlopen) for svc in SERVICES]
 
 
+#: Row states that are no fault of the box: no unit exists yet, or the box goes without it.
+NOT_HERE = ("n/a", "off")
+
+
 def render(rows: list[dict]) -> str:
     lines = []
     for row in rows:
-        flag = "--" if row["state"] == "n/a" else ("OK" if row["ok"] else "!!")
+        flag = "--" if row["state"] in NOT_HERE else ("OK" if row["ok"] else "!!")
         lines.append(f"{flag:<3} {row['name']:<24} {row['state']:<10} {row['detail']}")
     return "\n".join(lines)
 
@@ -178,7 +205,7 @@ def note(msg: str) -> str:
 
 
 def degraded(rows: list[dict]) -> bool:
-    return any(not row["ok"] and row["state"] != "n/a" for row in rows)
+    return any(not row["ok"] and row["state"] not in NOT_HERE for row in rows)
 
 
 def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
@@ -262,7 +289,7 @@ def wait_healthy(
     unwaited = {svc.name for svc in SERVICES if not svc.wait}
     for attempt in range(attempts):
         rows = collect(run=run, urlopen=urlopen)
-        if all(row["ok"] or row["state"] == "n/a" or row["name"] in unwaited for row in rows):
+        if all(row["ok"] or row["state"] in NOT_HERE or row["name"] in unwaited for row in rows):
             return True, rows
         if attempt < attempts - 1:
             sleep(interval)

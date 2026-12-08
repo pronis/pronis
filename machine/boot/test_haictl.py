@@ -788,3 +788,39 @@ def test_run_by_its_shebang_it_reruns_itself_under_the_engine_venv(tmp_path: Pat
     done = subprocess.run([system, "-I", str(script), "status"], capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == f"engine ran {script} status"
+
+
+def _fake_systemctl(units: dict[str, tuple[str, str]]):
+    """*units* maps a unit to (is-active output, `show` output), as a fresh box's systemd answers."""
+
+    def run(cmd, **kwargs):
+        active, show = units.get(cmd[-1], ("active", "UnitFileState=enabled\nExecMainStatus=0"))
+        return type("R", (), {"stdout": show if "show" in cmd else active, "returncode": 0})()
+
+    return run
+
+
+def test_a_headless_guest_is_not_degraded_by_a_window_turned_off_or_activitywatch_not_installed():
+    """A fresh server-image guest (VM run, 2026-12-08): the window unit masked by the
+    install, aw-sync exiting 127 for want of ActivityWatch. Both rows said `!!` and
+    `haictl status` exited 1 on a box with nothing wrong."""
+    run = _fake_systemctl({
+        "hai-window.service": ("inactive", "UnitFileState=masked\nExecMainStatus=0"),
+        "hai-aw-sync.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127"),
+    })
+    rows = {row["name"]: row for row in haictl.collect(run=run, urlopen=_fake_urlopen("ok"))}
+    assert rows["window"]["state"] == "off"
+    assert rows["window"]["detail"] == "turned off on this box"
+    assert rows["activitywatch sync"]["state"] == "off"
+    assert rows["activitywatch sync"]["detail"] == "ActivityWatch is not installed on this box"
+    assert "--  window" in haictl.render(list(rows.values()))
+    assert not haictl.degraded(list(rows.values()))
+
+
+def test_a_core_unit_whose_program_is_missing_still_degrades_the_box():
+    """Exit 127 on the gateway is a broken install (its venv gone), never a choice."""
+    run = _fake_systemctl({"hai-gateway.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127")})
+    rows = haictl.collect(run=run, urlopen=_fake_urlopen("ok"))
+    gateway = next(row for row in rows if row["name"] == "gateway")
+    assert gateway["state"] == "failed"
+    assert haictl.degraded(rows)
