@@ -219,7 +219,7 @@ def marketplace_pending() -> list[str]:
 
 
 #: The KDE shortcut components an older window wrote: the window moves each key to `voice-toggle.desktop` /
-#: `window-toggle.desktop` when it next starts (F4e, D.* in DECISIONS.md) and removes the old file; setup's restart of
+#: `window-toggle.desktop` when it next starts (F4e, D.194) and removes the old file; setup's restart of
 #: the window is what runs it, so the card names it until then.
 OLD_TOGGLE_DESKTOPS = ("hai-voice-toggle.desktop", "hai-window-toggle.desktop")
 
