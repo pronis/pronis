@@ -444,7 +444,7 @@ def cmd_trust(action: str | None) -> int:
 
 def cmd_update(dry_run: bool) -> int:
     """The setup card's Update, from a terminal: git_sync takes the code updates waiting and restarts
-    what changed, never running install.sh (D.190)."""
+    what changed, never running install.sh (D.192)."""
     sync = Path(__file__).resolve().parents[1] / "sync" / "git_sync.py"
     os.execv(sys.executable, [sys.executable, str(sync), "--update", *(["--dry-run"] if dry_run else [])])
     return 1  # execv only returns by raising

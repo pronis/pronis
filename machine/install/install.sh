@@ -315,7 +315,7 @@ for entry in $REPO_LIST; do
   else
     run "git -C $dir fetch --quiet $remote $branch"
     # Setup never pulls a checkout it already has: the setup card's Update (`pronis update`,
-    # git_sync.py --update) takes code updates, and a pull that changed setup asks for this run (D.190).
+    # git_sync.py --update) takes code updates, and a pull that changed setup asks for this run (D.192).
     ahead="$(git -C "$dir" rev-list --count "$remote/$branch..$branch" 2>/dev/null || echo 0)"
     behind="$(git -C "$dir" rev-list --count "$branch..$remote/$branch" 2>/dev/null || echo 0)"
     if [ "$ahead" != 0 ] && [ "$behind" != 0 ]; then

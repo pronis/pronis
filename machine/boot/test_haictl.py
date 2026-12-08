@@ -750,7 +750,7 @@ def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monke
 
 
 def test_update_takes_the_code_updates_without_running_the_installer(monkeypatch):
-    """`pronis update` is the setup card's Update: git_sync's pull and restarts, never install.sh (D.190)."""
+    """`pronis update` is the setup card's Update: git_sync's pull and restarts, never install.sh (D.192)."""
     seen = []
     monkeypatch.setattr(haictl.os, "execv", lambda path, argv: seen.append((path, argv)))
     haictl.main(["update", "--dry-run"])

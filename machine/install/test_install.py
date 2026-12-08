@@ -414,7 +414,7 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def test_setup_leaves_a_waiting_update_to_update_and_names_it(box: dict, tmp_path: Path) -> None:
-    """Run setup never pulls a checkout it already has: the setup card's Update takes code updates (D.190).
+    """Run setup never pulls a checkout it already has: the setup card's Update takes code updates (D.192).
     A checkout with commits of its own the server moved past is named and left too, and the install goes on."""
     make_checkouts(box)
     behind, server = _behind_its_server(box, tmp_path, "hai-senses", "NEWS")
@@ -1280,7 +1280,7 @@ def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -
 
 
 def test_run_setup_never_pulls_its_own_checkout(tmp_path):
-    """Updating the code is the setup card's Update, apart from Run setup (D.190): the
+    """Updating the code is the setup card's Update, apart from Run setup (D.192): the
     installer runs the copy on disk and leaves a newer one on the server to Update."""
     def git(cwd, *args):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],

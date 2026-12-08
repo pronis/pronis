@@ -1420,7 +1420,7 @@ def sync(repo: Path, dry_run: bool = False, update: bool = False) -> str:
     """Bring one repository level with its remote. Returns a one-line report.
 
     A code checkout is fast-forwarded only when `update` (the setup card's Update, `pronis update`)
-    or `auto_update()`; otherwise its incoming commits wait (D.190)."""
+    or `auto_update()`; otherwise its incoming commits wait (D.192)."""
     return _sync(repo, dry_run, update)
 
 

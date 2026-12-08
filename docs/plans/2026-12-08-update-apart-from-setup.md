@@ -16,6 +16,6 @@ Owner decision, 2026-12-08, revising D.188: "install.sh running is a separate th
 2. **Installer and CLI** (`install.sh`: drop the self-pull and step 2's fast-forward, keep clones, stamp `setup-head` at the end; `haictl.py`: `pronis update` runs `git_sync.py --update`; `test_install.py`, `test_haictl.py`). Done-check: install on a behind checkout leaves it behind and names it; the stamp is written; `pronis update` execs git_sync.
 3. **Setup step** (`setup_state.py`: `updates` detail says Update; new `setup` step from the stamp; `test_setup_state.py`). Done-check: a stamp behind a `machine/install/` commit is a blocking short step; no stamp is ok.
 4. **Card** (hai-surface `cockpit/setup.js`, `terminals.toml` `[terminals.update]`, `cockpit/selftest.py`). Done-check: the updates row has an Update button that starts the `update` tab; the running and cut states work for it; full cockpit check green; screenshot looked at.
-5. **Docs**: `docs/tutorials/first-box.md`, `docs/notifications.md` (setup card), `machine/sync/README.md`, `CLAUDE.md` (Git line), DECISIONS D.190 superseding D.188's "Run setup takes them".
+5. **Docs**: `docs/tutorials/first-box.md`, `docs/notifications.md` (setup card), `machine/sync/README.md`, `CLAUDE.md` (Git line), DECISIONS D.192 superseding D.188's "Run setup takes them".
 
 pronis and hai-surface land together: the card's Update button starts a launcher the surface half adds and a command the pronis half adds.
