@@ -3131,7 +3131,7 @@ def _run_task(
                     diff=diff[:DIFF_MAX_CHARS] or "(no change at all)",
                     **check_lines(check),
                     handover=step.handover or "(it said nothing)",
-                    # Pronis's rules are its own house style; a judge of another project held its code
+                    # This system's rules are its own house style; a judge of another project held its code
                     # to them and failed work the task asked for (lane runs 20 and 22).
                     rules=("\nAnd does it keep to these rules?\n" + engineering("Build")
                            if (cwd / ENGINEERING.relative_to(ENGINEERING.parents[2])).is_file() else ""),

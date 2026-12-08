@@ -1428,7 +1428,7 @@ def test_every_attempt_leaves_one_ledger_row_whatever_its_verdict(tmp_path: Path
 
 def test_the_judge_holds_a_task_to_pronis_s_rules_only_in_pronis(tmp_path: Path) -> None:
     # Lane runs 20 and 22: judges of a project built from nothing failed its scene for
-    # constants that Pronis's "a number is a setting" rule forbids.
+    # constants that this system's "a number is a setting" rule forbids.
     def judged(root: Path) -> tuple[str, str]:
         plan = {"tasks": [{"title": "t", "tier": "opus", "instruction": "write ok.txt"}]}
         tasks: list[str] = []
@@ -1453,7 +1453,7 @@ def test_the_judge_holds_a_task_to_pronis_s_rules_only_in_pronis(tmp_path: Path)
     task, verdict = judged(elsewhere)
     assert "## Build" in task
     assert "## Build" not in verdict and "these rules" not in verdict
-    # On Pronis itself the judge holds the task to them: test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_all_of_them.
+    # On this system's own repo the judge holds the task to them: test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_all_of_them.
 
 
 def test_a_failing_check_rejects_an_attempt_without_asking_the_judge(tmp_path: Path) -> None:
@@ -2057,7 +2057,7 @@ def test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_a
     build, verify = coder.engineering("Build"), coder.engineering("Plan and verify")
     assert build.count("\n- ") >= 5 and verify.count("\n- ") >= 3
     root = repo(tmp_path)
-    # A run on Pronis itself: elsewhere its judge is not given them (test_the_judge_holds_a_task_to_pronis_s_rules_only_in_pronis).
+    # A run on this system's own repo: elsewhere its judge is not given them (test_the_judge_holds_a_task_to_pronis_s_rules_only_in_pronis).
     (root / "machine" / "alignment").mkdir(parents=True)
     (root / "machine" / "alignment" / "ENGINEERING.md").write_text("# rules\n")
     coder.git(root, "add", "-A")
