@@ -464,6 +464,24 @@ def test_setup_leaves_a_waiting_update_to_update_and_names_it(box: dict, tmp_pat
     assert "origin accepts a push from this box" in result.stdout
 
 
+def test_setup_started_by_a_pre_d192_install_pulls_the_rest(box: dict, tmp_path: Path) -> None:
+    """A pre-D.192 install.sh pulls the root, then starts this one with HAI_INSTALL_UPDATED=1 and no pull of
+    its own: left behind, the new root's unit started the old surface's missing window.py (2026-12-08)."""
+    make_checkouts(box)
+    behind, server = _behind_its_server(box, tmp_path, "hai-senses", "NEWS")
+    diverged, _ = _behind_its_server(box, tmp_path, "hai-context", "NEWS")
+    _git(diverged, "commit", "--quiet", "--allow-empty", "-m", "never pushed")
+    kept = _git(diverged, "rev-parse", "HEAD")
+    box["env"]["HAI_INSTALL_UPDATED"] = "1"
+
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _git(behind, "rev-parse", "HEAD") == _git(server, "rev-parse", "main")
+    assert (behind / "NEWS").read_text(encoding="utf-8") == "from elsewhere\n"
+    assert "hai-senses has 1 update(s) waiting" not in result.stdout
+    assert _git(diverged, "rev-parse", "HEAD") == kept  # commits of its own: still named and left
+
+
 def test_a_finished_run_stamps_the_root_commit_it_set_up(box: dict) -> None:
     """git_sync.setup_changed reads the stamp: a later pull touching setup asks for Run setup again."""
     make_checkouts(box)
