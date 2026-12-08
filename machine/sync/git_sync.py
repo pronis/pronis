@@ -1398,9 +1398,11 @@ def set_auto_update(on: bool) -> None:
 
 #: Where install.sh records the root commit it last finished on (`setup_changed`).
 SETUP_HEAD = Path("~/.local/state/hai/setup-head")
-#: What install.sh runs, as pathspecs: a root commit touching these changed setup. Its tests and notes do not.
+#: What install.sh runs, as pathspecs: a root commit touching these changed setup. Its tests and notes do not,
+#: nor the tools beside it that the cockpit runs live (the setup card's reader, the model panel's writer).
 SETUP_PATHS = ("machine/install/", "machine/boot/install.sh",
-               ":(exclude,glob)**/test_*", ":(exclude,glob)**/*.md")
+               ":(exclude,glob)**/test_*", ":(exclude,glob)**/*.md",
+               ":(exclude)machine/install/setup_state.py", ":(exclude)machine/install/capabilities.py")
 
 
 def setup_changed(root: Path = ROOT, paths: tuple[str, ...] = SETUP_PATHS) -> list[str]:

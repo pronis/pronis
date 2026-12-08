@@ -206,7 +206,9 @@ def test_setup_changed_names_the_setup_commits_since_install_last_finished(pair,
     assert git_sync.setup_changed(clone) == []
 
     for name, title in (("machine/install/test_install.py", "a test"), ("machine/install/README.md", "a note"),
-                        ("docs/x.md", "a page")):
+                        ("docs/x.md", "a page"),
+                        # read live by the setup card and the model panel; install.sh never runs them
+                        ("machine/install/setup_state.py", "the card"), ("machine/install/capabilities.py", "a tool")):
         (clone / name).parent.mkdir(parents=True, exist_ok=True)
         commit(clone, "x\n", title, name)
     assert git_sync.setup_changed(clone) == []
