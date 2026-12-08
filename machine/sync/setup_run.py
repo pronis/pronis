@@ -19,6 +19,8 @@ from machine.name import NAME
 
 #: The started notice's own name, which the closing notice marks read.
 REF = "setup-by-itself"
+#: How many of the update's titles the started notice names; the rest are counted.
+SHOWN = 5
 
 
 def _say(title: str, body: str, urgency: str = "normal", ref: str = "") -> None:
@@ -29,9 +31,17 @@ def _say(title: str, body: str, urgency: str = "normal", ref: str = "") -> None:
         pass
 
 
-def main(install: Path = ROOT / "machine/install/install.sh") -> int:
+def updating(titles: list[str]) -> str:
+    """The started notice's first line: the update's commit titles, the first few by name."""
+    if not titles:
+        return ""
+    more = len(titles) - SHOWN
+    return "Updating: " + "; ".join(titles[:SHOWN]) + (f"; and {more} more" if more > 0 else "") + ". "
+
+
+def main(titles: list[str], install: Path = ROOT / "machine/install/install.sh") -> int:
     _say(f"{NAME} update started",
-         "An update changed setup, so install.sh is running by itself, shown in an install.sh tab "
+         updating(titles) + "It changed setup, so install.sh is running by itself, shown in an install.sh tab "
          "when the cockpit is open. "
          "At its end it restarts the services with nothing running in them.", ref=REF)
     # Nobody started it, so nothing waits on a question: with no tty on its input, install.sh asks none.
@@ -52,4 +62,4 @@ def main(install: Path = ROOT / "machine/install/install.sh") -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

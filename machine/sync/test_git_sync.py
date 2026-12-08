@@ -46,7 +46,7 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(git_sync, "SETUP_HEAD", tmp_path / "setup-head")
     monkeypatch.setattr(git_sync, "SETUP_ATTEMPT", tmp_path / "setup-attempt")
     # Nor a real install.sh run in the background: a test that wants it stands in its own.
-    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root: pytest.fail("install.sh started"))
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, titles: pytest.fail("install.sh started"))
     # Nor the cockpit's tmux: a server of this name never runs.
     monkeypatch.setattr(git_sync, "TAB_SOCKET", f"pronis-test-absent-{os.getpid()}")
     return path
@@ -239,29 +239,33 @@ def test_an_update_that_changes_setup_runs_setup_by_itself_and_leaves_it_the_res
     server, clone = pair
     stamp.write_text(run(clone, "rev-parse", "HEAD"))
     _setup_commit_on_server(pair)
+    # Then a commit that leaves setup alone: the started notice names it too, as part of the update.
+    other = clone.parent / "other"
+    commit(other, "y\n", "a cockpit fix", "surface.txt")
+    run(other, "push", "--quiet", "origin", "main")
     restarts: list[bool] = []
-    spawned: list[Path] = []
+    spawned: list[tuple[Path, list[str]]] = []
     monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **kw: restarts.append(True) or [])
-    monkeypatch.setattr(git_sync, "_spawn_setup", spawned.append)
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, titles: spawned.append((root, titles)))
     monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
 
     assert git_sync.main(["--root", str(clone), "--update"]) == 0
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
-    assert restarts == [] and spawned == [clone]
+    assert restarts == [] and spawned == [(clone, ["a cockpit fix", "a new step"])]
     out = capsys.readouterr().out
     assert "this update changed setup (a new step): setup runs by itself (in an install.sh tab" in out
     assert out.rstrip().endswith("pronis update: done")
 
     # The next tick, same commit: install.sh still running or failed, never a second start.
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert restarts == [] and spawned == [clone]
+    assert restarts == [] and spawned == [(clone, ["a cockpit fix", "a new step"])]
     assert "setup for this update already started by itself" in capsys.readouterr().out
 
     assert git_sync.main(["--root", str(clone), "--restart-only"]) == 0
     assert restarts == [True]
     stamp.write_text(run(clone, "rev-parse", "HEAD"))
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert restarts == [True, True] and spawned == [clone]
+    assert restarts == [True, True] and spawned == [(clone, ["a cockpit fix", "a new step"])]
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
@@ -294,7 +298,7 @@ def test_setup_by_itself_opens_an_install_tab_in_the_running_cockpit(tmp_path, m
             assert time.monotonic() < deadline, git_sync._tab_sessions()
             time.sleep(0.05)
         assert not git_sync.setup_running()
-        SPAWN(root)
+        SPAWN(root, [])
         panes = subprocess.run([*tmux, "list-panes", "-a", "-F", "#{session_name} #{session_path}"],
                                capture_output=True, text=True, check=True).stdout.split("\n")
         assert f"hai-install-2 {root}" in panes
@@ -317,10 +321,10 @@ def test_setup_by_itself_runs_in_a_unit_when_the_cockpit_is_down(tmp_path, monke
     (bin_dir / "systemd-run").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {called}\n')
     (bin_dir / "systemd-run").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
-    SPAWN(tmp_path)
+    SPAWN(tmp_path, ["a new step", "a fix"])
     argv = called.read_text().split("\n")
     assert f"--unit={git_sync.SETUP_UNIT}" in argv
-    assert argv[-3:-1] == [sys.executable, str(tmp_path / "machine/sync/setup_run.py")]
+    assert argv[-5:-1] == [sys.executable, str(tmp_path / "machine/sync/setup_run.py"), "a new step", "a fix"]
 
 
 def test_a_box_that_waits_for_update_leaves_a_setup_change_to_run_setup(pair, stamp, settings,

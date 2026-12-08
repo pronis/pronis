@@ -1403,16 +1403,17 @@ SETUP_PATHS = ("machine/install/", "machine/boot/install.sh",
                ":(exclude,glob)**/test_*", ":(exclude,glob)**/*.md")
 
 
-def setup_changed(root: Path = ROOT) -> list[str]:
-    """Titles of the root commits that changed setup since install.sh last finished, newest first.
-    Empty with no stamp (a box set up before install.sh wrote one) or one this checkout lacks."""
+def setup_changed(root: Path = ROOT, paths: tuple[str, ...] = SETUP_PATHS) -> list[str]:
+    """Titles of the root commits that changed setup since install.sh last finished, newest first;
+    with `paths=()`, of every root commit since then. Empty with no stamp (a box set up before
+    install.sh wrote one) or one this checkout lacks."""
     try:
         stamp = SETUP_HEAD.expanduser().read_text().strip()
     except OSError:
         return []
     if not stamp:
         return []
-    out = git(root, "log", "--format=%s", f"{stamp}..HEAD", "--", *SETUP_PATHS, check=False)
+    out = git(root, "log", "--format=%s", f"{stamp}..HEAD", "--", *paths, check=False)
     return out.splitlines()
 
 
@@ -1440,12 +1441,13 @@ def _tab_sessions() -> list[tuple[str, bool]]:
     return [(name, dead != "1") for name, _, dead in (line.partition("\t") for line in done.stdout.splitlines())]
 
 
-def _spawn_setup(root: Path) -> None:
+def _spawn_setup(root: Path, titles: list[str]) -> None:
     """Start install.sh, through `setup_run.py` (its start and end notices), so it outlives this pass and
     waits for its lock: in a cockpit terminal tab the cockpit lists without switching to it, else, with
     the cockpit's tmux down, in a transient user unit. The tab joins the running tmux server, which
-    lives in its own scope, so this oneshot unit ending never takes it down."""
-    argv = [sys.executable, str(root / "machine/sync/setup_run.py")]
+    lives in its own scope, so this oneshot unit ending never takes it down. `titles`, what the update
+    brings, go to its started notice."""
+    argv = [sys.executable, str(root / "machine/sync/setup_run.py"), *titles]
     tabs = _tab_sessions()
     if tabs:
         used = {name for name, _ in tabs}
@@ -1491,7 +1493,7 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     if dry_run:
         return f"{root.name}: this update changed setup ({titles}): would run setup by itself"
     try:
-        _spawn_setup(root)
+        _spawn_setup(root, setup_changed(root, paths=()))
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"{root.name}: this update changed setup ({titles}): setup could not start by itself ({exc}): Run setup to finish it"
     attempt.parent.mkdir(parents=True, exist_ok=True)
