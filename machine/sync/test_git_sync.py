@@ -1222,8 +1222,13 @@ def test_every_unit_git_sync_restarts_has_a_holders_entry():
         assert all(callable(getattr(git_sync, probe)) for probe, *_ in probes)
 
 
-def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
+def test_every_ledger_lane_with_a_pid_is_read_and_held_on(monkeypatch):
     # The lanes are restated from hai-surface's runs.SOURCES; a new lane needs a decision here.
+    # runs.py imports its siblings as `surface.x`; the root's `surface/` folder, imported earlier as a
+    # namespace package, would hide the real one.
+    monkeypatch.syspath_prepend(str(git_sync.ROOT / "surface" / "src"))
+    if getattr(sys.modules.get("surface"), "__file__", True) is None:
+        monkeypatch.delitem(sys.modules, "surface")
     spec = importlib.util.spec_from_file_location(
         "surface_runs", git_sync.ROOT / "surface" / "src" / "surface" / "runs.py")
     runs = importlib.util.module_from_spec(spec)

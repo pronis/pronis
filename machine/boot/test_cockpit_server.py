@@ -105,8 +105,9 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
     source = next(d for d in (real / "hai-surface/src/surface", real / "hai-surface/src/hai_surface")
                   if (d / "addon_routes.py").is_file())
     (root / "hai-surface/src" / pkg).mkdir(parents=True)
-    for name in ("addon_routes.py", "addon_seam.py"):
-        shutil.copy(source / name, root / "hai-surface/src" / pkg / name)
+    for name in ("addon_routes.py", "addon_seam.py", "pronis_env.py"):
+        if (source / name).is_file():  # pronis_env.py arrived with the PRONIS_* readers
+            shutil.copy(source / name, root / "hai-surface/src" / pkg / name)
     (root / "hai-surface/cockpit").mkdir()
     addon = tmp_path / "repos/hai-demo"
     (addon / "cockpit").mkdir(parents=True)

@@ -348,7 +348,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     # copy polls the token-gated data/ without a token, so the board goes stale.
     "hai-window": tuple(("surface", f"window/{m}.py") for m in (
         "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
-        "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
+        "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.
     "hai-wake": (("voice", "src/"), ("voice", "uv.lock")),
