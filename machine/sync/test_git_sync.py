@@ -197,6 +197,23 @@ def stamp(settings: Path) -> Path:
     return git_sync.SETUP_HEAD
 
 
+def test_an_update_from_a_terminal_tells_the_setup_card_without_moving_the_stamp(pair, stamp, monkeypatch):
+    """The card polls the stamp's mtime (surface setup.finished_runs) and heard only of an Update in its own
+    tab: `pronis update` in a terminal left it stale (2026-12-08). The commit inside stays install.sh's."""
+    server, clone = pair
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+    stamp.write_text(run(clone, "rev-parse", "HEAD") + "\n")
+    os.utime(stamp, ns=(0, 0))
+    before = stamp.read_text()
+
+    assert git_sync.main(["--root", str(clone), "--update", "--dry-run"]) == 0
+    assert stamp.stat().st_mtime_ns == 0
+    assert git_sync.main(["--root", str(clone), "--update"]) == 0
+    assert stamp.stat().st_mtime_ns > 0
+    assert stamp.read_text() == before
+
+
 def test_setup_changed_names_the_setup_commits_since_install_last_finished(pair, stamp):
     """Only a change to what install.sh runs counts; its tests and notes do not. No stamp (a box
     set up before install.sh wrote one) or a stamp this checkout lacks counts as up to date."""

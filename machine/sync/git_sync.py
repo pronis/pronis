@@ -1799,6 +1799,10 @@ def main(argv: list[str] | None = None) -> int:
     if synced:
         notify.clear_resolved(active_keys, prefix="git_sync:")
     if args.update:
+        if not args.dry_run:
+            # The setup card re-checks when the stamp's mtime moves; the commit inside stays install.sh's.
+            with contextlib.suppress(OSError):
+                os.utime(SETUP_HEAD.expanduser())
         print("pronis update: done", flush=True)  # the line the person waits for in the Update tab
     return 0
 
