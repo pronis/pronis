@@ -25,6 +25,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 
 - A defect the owner reported gets a test on the real path that fails before the fix.
 - A feature a person uses is planned from its usage list (who, which device, how long, what real input, what goes wrong around them: a locked screen, a large file, a slow or failing model, a second run) and proven by an end-to-end test per journey on real-shaped input; unit tests come under it, never instead.
+- The usage list also names the states the change arrives in, each a test or a named skip: a box still on the previous release running the first half of the move (an old `install.sh` that pulls, then runs the new one), data and settings written before the change, a run that stopped halfway, and every other route to the same end (a button, a terminal, the box's own run).
 - Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
 - A step a person must run is documented in the same change.
 - What a person sees is explained in the same change: the panel's `?` page (`docs/*.md`, named in `library.py`), and `docs/pronis.html` for a new system. A change its page does not describe is not done.
