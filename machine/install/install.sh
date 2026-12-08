@@ -329,8 +329,30 @@ for entry in $REPO_LIST; do
     # remote to fetch from — their content is already whatever the other box has.
     note "$name has no remote (Syncthing checkout) — left as is"
   else
-    PUSH_PROBE="${PUSH_PROBE:-$dir}"; PROBE_REMOTE="${PROBE_REMOTE:-$remote}"
-    run "git -C $dir fetch --quiet $remote $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
+    run "git -C $dir fetch --quiet $remote $branch"
+    # Commits of its own on a branch the server has moved past cannot fast-forward: that one checkout is
+    # named and left, and the install goes on (git_sync's held_back says the same each day).
+    ahead="$(git -C "$dir" rev-list --count "$remote/$branch..$branch" 2>/dev/null || echo 0)"
+    behind="$(git -C "$dir" rev-list --count "$branch..$remote/$branch" 2>/dev/null || echo 0)"
+    # An uncommitted edit to a file the incoming commits change stops the fast-forward too; edits elsewhere ride along.
+    # Never stashed: a session may be writing that file right now.
+    edited="$(git -C "$dir" status --porcelain --untracked-files=all | cut -c4- | sed 's/.* -> //')"
+    blocked="$(git -C "$dir" diff --name-only "$branch" "$remote/$branch" -- 2>/dev/null | while IFS= read -r f; do
+      if printf '%s\n' "$edited" | grep -qxF -- "$f"; then printf ' %s' "$f"; fi; done)"
+    blocked="${blocked# }"
+    if [ "$ahead" != 0 ] && [ "$behind" != 0 ]; then
+      note "$name has $ahead commit(s) that are not on $remote/$branch, and $remote/$branch has $behind new one(s): left as it is"
+      INCOMPLETE="$INCOMPLETE
+   $name was not updated: push its $ahead commit(s) to $remote/$branch, or open a pull request from a branch, then run setup again"
+    elif [ -n "$blocked" ] && [ "$behind" != 0 ]; then
+      note "$name has uncommitted edits to files its $behind new commit(s) change ($blocked): left as it is"
+      INCOMPLETE="$INCOMPLETE
+   $name was not updated: commit or undo the edits to $blocked, then run setup again"
+    else
+      # The push probe below needs a checkout level with its server: a diverged one is refused as a non-fast-forward.
+      PUSH_PROBE="${PUSH_PROBE:-$dir}"; PROBE_REMOTE="${PROBE_REMOTE:-$remote}"
+      run "git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
+    fi
   fi
 done
 
