@@ -1421,15 +1421,42 @@ SETUP_UNIT = "pronis-setup"
 #: The root commit that unit was last started for: one start per commit, so a run that failed is
 #: not retried every tick; Run setup (or a newer commit) tries again.
 SETUP_ATTEMPT = Path("~/.local/state/hai/setup-attempt")
+#: The cockpit's terminal tabs: its tmux server, and the session name of its `install` launcher's tabs
+#: (hai-surface terminals.toml), so a run started here reads as that launcher's tab.
+TAB_SOCKET = "hai"
+SETUP_TAB = "hai-install"
+SETUP_WHERE = f"in an install.sh tab in the cockpit, or journalctl --user -u {SETUP_UNIT} with the cockpit down"
+
+
+def _tab_sessions() -> list[tuple[str, bool]]:
+    """`(name, still running)` of each of the cockpit's terminal tabs; none when its tmux is down."""
+    try:
+        done = subprocess.run(["tmux", "-L", TAB_SOCKET, "list-panes", "-a", "-F", "#{session_name}\t#{pane_dead}"],
+                              capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if done.returncode:
+        return []
+    return [(name, dead != "1") for name, _, dead in (line.partition("\t") for line in done.stdout.splitlines())]
 
 
 def _spawn_setup(root: Path) -> None:
-    """Start install.sh in a transient user unit, so it outlives this pass and waits for its lock."""
-    done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={SETUP_UNIT}",
-                           "-p", "StandardInput=null", "--", "sh", str(root / "machine/install/install.sh")],
-                          capture_output=True, text=True, timeout=TIMEOUT)
+    """Start install.sh, through `setup_run.py` (its start and end notices), so it outlives this pass and
+    waits for its lock: in a cockpit terminal tab the cockpit lists without switching to it, else, with
+    the cockpit's tmux down, in a transient user unit. The tab joins the running tmux server, which
+    lives in its own scope, so this oneshot unit ending never takes it down."""
+    argv = [sys.executable, str(root / "machine/sync/setup_run.py")]
+    tabs = _tab_sessions()
+    if tabs:
+        used = {name for name, _ in tabs}
+        n = next(n for n in range(1, len(used) + 2) if f"{SETUP_TAB}-{n}" not in used)
+        cmd = ["tmux", "-L", TAB_SOCKET, "new-session", "-d", "-s", f"{SETUP_TAB}-{n}", "-c", str(root), "--", *argv]
+    else:
+        cmd = ["systemd-run", "--user", "--quiet", "--collect", f"--unit={SETUP_UNIT}",
+               "-p", "StandardInput=null", "--", *argv]
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
     if done.returncode:
-        raise OSError((done.stderr or done.stdout).strip() or f"systemd-run exit {done.returncode}")
+        raise OSError((done.stderr or done.stdout).strip() or f"{cmd[0]} exit {done.returncode}")
 
 
 def setup_started_for(root: Path) -> bool:
@@ -1441,7 +1468,9 @@ def setup_started_for(root: Path) -> bool:
 
 
 def setup_running() -> bool:
-    """Whether the install.sh run `setup_by_itself` started is still going."""
+    """Whether an install.sh run is still going: in a cockpit tab, or in the unit `setup_by_itself` starts."""
+    if any(running and name.startswith(f"{SETUP_TAB}-") for name, running in _tab_sessions()):
+        return True
     try:
         return subprocess.run(["systemctl", "--user", "is-active", "--quiet", f"{SETUP_UNIT}.service"],
                               timeout=10, check=False).returncode == 0
@@ -1457,8 +1486,8 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     attempt = SETUP_ATTEMPT.expanduser()
     titles = "; ".join(pending)
     if setup_started_for(root):
-        return (f"{root.name}: setup for this update already started by itself (journalctl --user -u "
-                f"{SETUP_UNIT}); the restarts wait for it to finish; Run setup if it did not")
+        return (f"{root.name}: setup for this update already started by itself ({SETUP_WHERE}); "
+                "the restarts wait for it to finish; Run setup if it did not")
     if dry_run:
         return f"{root.name}: this update changed setup ({titles}): would run setup by itself"
     try:
@@ -1469,8 +1498,8 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     tmp = attempt.with_suffix(".tmp")
     tmp.write_text(head + "\n")
     os.replace(tmp, attempt)
-    return (f"{root.name}: this update changed setup ({titles}): setup runs by itself in the background "
-            f"(journalctl --user -u {SETUP_UNIT}), then restarts what is idle")
+    return (f"{root.name}: this update changed setup ({titles}): setup runs by itself "
+            f"({SETUP_WHERE}), then restarts what is idle")
 
 
 def sync(repo: Path, dry_run: bool = False, update: bool = False) -> str:

@@ -47,7 +47,12 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(git_sync, "SETUP_ATTEMPT", tmp_path / "setup-attempt")
     # Nor a real install.sh run in the background: a test that wants it stands in its own.
     monkeypatch.setattr(git_sync, "_spawn_setup", lambda root: pytest.fail("install.sh started"))
+    # Nor the cockpit's tmux: a server of this name never runs.
+    monkeypatch.setattr(git_sync, "TAB_SOCKET", f"pronis-test-absent-{os.getpid()}")
     return path
+
+#: The real spawn, which `settings` replaces for every other test.
+SPAWN = git_sync._spawn_setup
 
 
 @pytest.fixture
@@ -244,7 +249,7 @@ def test_an_update_that_changes_setup_runs_setup_by_itself_and_leaves_it_the_res
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
     assert restarts == [] and spawned == [clone]
     out = capsys.readouterr().out
-    assert "this update changed setup (a new step): setup runs by itself in the background" in out
+    assert "this update changed setup (a new step): setup runs by itself (in an install.sh tab" in out
     assert out.rstrip().endswith("pronis update: done")
 
     # The next tick, same commit: install.sh still running or failed, never a second start.
@@ -257,6 +262,65 @@ def test_an_update_that_changes_setup_runs_setup_by_itself_and_leaves_it_the_res
     stamp.write_text(run(clone, "rev-parse", "HEAD"))
     assert git_sync.main(["--root", str(clone)]) == 0
     assert restarts == [True, True] and spawned == [clone]
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+def test_setup_by_itself_opens_an_install_tab_in_the_running_cockpit(tmp_path, monkeypatch):
+    """With the cockpit's tmux running, the run is one more `install` tab (hai-install-<n>, the lowest
+    free n), so it shows in the tab row without the cockpit switching to it; while its pane lives,
+    setup counts as running."""
+    sock = f"pronis-test-{os.getpid()}"
+    monkeypatch.setattr(git_sync, "TAB_SOCKET", sock)
+    # A spawn that missed the tab must fail here, never start a real unit on this box.
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/systemd-run").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "bin/systemd-run").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    tmux = ["tmux", "-L", sock, "-f", "/dev/null"]
+    root = tmp_path / "root"
+    (root / "machine/sync").mkdir(parents=True)
+    # Stands in for the real runner: stays up until told, so the tab is seen running.
+    release = tmp_path / "release"
+    (root / "machine/sync/setup_run.py").write_text(
+        f"import pathlib, time\nwhile not pathlib.Path({str(release)!r}).exists(): time.sleep(0.05)\n")
+    subprocess.run([*tmux, "new-session", "-d", "-s", "hai-claude-1", "sleep 60"], check=True)
+    try:
+        assert not git_sync.setup_running()  # another launcher's tab is not a setup run
+        # The cockpit keeps a finished launcher's pane (remain-on-exit): an earlier run's tab, done.
+        subprocess.run([*tmux, "set-option", "-g", "remain-on-exit", "on"], check=True)
+        subprocess.run([*tmux, "new-session", "-d", "-s", "hai-install-1", "true"], check=True)
+        deadline = time.monotonic() + 10
+        while git_sync._tab_sessions() != [("hai-claude-1", True), ("hai-install-1", False)]:
+            assert time.monotonic() < deadline, git_sync._tab_sessions()
+            time.sleep(0.05)
+        assert not git_sync.setup_running()
+        SPAWN(root)
+        panes = subprocess.run([*tmux, "list-panes", "-a", "-F", "#{session_name} #{session_path}"],
+                               capture_output=True, text=True, check=True).stdout.split("\n")
+        assert f"hai-install-2 {root}" in panes
+        assert git_sync.setup_running()
+        release.touch()
+        deadline = time.monotonic() + 10
+        while git_sync.setup_running() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not git_sync.setup_running()
+    finally:
+        subprocess.run([*tmux, "kill-server"], check=False)
+        (Path(os.environ.get("TMUX_TMPDIR") or "/tmp") / f"tmux-{os.getuid()}" / sock).unlink(missing_ok=True)
+
+
+def test_setup_by_itself_runs_in_a_unit_when_the_cockpit_is_down(tmp_path, monkeypatch):
+    """No cockpit tmux (a headless box, the cockpit stopped): the run goes to the transient unit."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    called = tmp_path / "called"
+    (bin_dir / "systemd-run").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {called}\n')
+    (bin_dir / "systemd-run").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    SPAWN(tmp_path)
+    argv = called.read_text().split("\n")
+    assert f"--unit={git_sync.SETUP_UNIT}" in argv
+    assert argv[-3:-1] == [sys.executable, str(tmp_path / "machine/sync/setup_run.py")]
 
 
 def test_a_box_that_waits_for_update_leaves_a_setup_change_to_run_setup(pair, stamp, settings,
