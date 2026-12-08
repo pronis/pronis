@@ -158,6 +158,15 @@ When the server refuses this guest's pushes (a protected branch, a read-only tok
 git -C ~/Documents/GitHub/pronis/senses config hai.push false
 ```
 
+## Re-prove this guide from a blank image
+
+`machine/scripts/vm-fresh-install.sh` boots a throwaway headless Ubuntu 24.04 guest under QEMU, follows steps 1 and 2 and the first-box tutorial literally, runs the status and doctor checks, and writes a log of every step's exit code and every place it had to step outside the guide. It checks the host first (QEMU, KVM access, 6 GB of free memory and swap, 25 GB of disk), caches the verified cloud image, and powers the guest off and deletes its overlay at the end. A full run takes about an hour, so start it when the host has the memory to spare.
+
+```sh
+machine/scripts/vm-fresh-install.sh --dry-run          # list the steps, boot nothing
+machine/scripts/vm-fresh-install.sh --probe --model    # the full run, with a cockpit chat check
+```
+
 ## Not covered
 
 Nobody has yet passed a GPU through to the guest, run voice in a VM, or run hai-hands against a guest desktop.
