@@ -70,7 +70,7 @@ ENABLED_TOOLS = (
     ' "gdocs_append", "gdocs_replace", "contacts_find", "contacts_get_info"]'
 )
 PLUGIN_MODULES = (
-    '["hai_senses.plugin", "hai_context.memory.plugin", "background.plugin"]'
+    '["senses.plugin", "context.memory.plugin", "background.plugin"]'
 )
 def _with_addons(core: str, extra: list[str]) -> str:
     """The core JSON list, then the addons' entries not already in it; the core string itself when none."""
