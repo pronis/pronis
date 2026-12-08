@@ -46,7 +46,6 @@ import getpass
 import hashlib
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
 import re
 import socket
 import subprocess
@@ -59,6 +58,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from machine.name import NAME  # noqa: E402
+from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: context's contract test loads this file
 APPLIED, PENDING = "applied", "pending"
 APPROVED, REJECTED, CANCELLED, KEPT = "approved", "rejected", "cancelled", "kept"
 OPEN = (APPLIED, PENDING)
