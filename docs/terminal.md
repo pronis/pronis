@@ -165,7 +165,7 @@ A static page reopens after a reboot like any other tab, and re-reads its file w
 
 tmux sessions survive the page but not a reboot or a logout. So the cockpit also writes down every open tab, one file per box, so the other box never restores this one's tabs. The first time the page opens against an empty tmux server, it starts every recorded tab again, in the directory it was in.
 
-- **Claude Code** tabs come back as the same conversation, resumed where they left off.
+- **Claude Code** tabs come back as the same conversation, resumed where they left off. Claude Code remembers that you trust your home folder for one session only, so a tab started there would stop on its "Is this a project you created or one you trust?" question every time; the cockpit answers "Yes, I trust this folder" for you, in the home folder only. In any other folder the question stays yours, and Claude Code remembers your answer.
 - **omp** tabs resume the conversation the tab last reported holding, wherever omp saved it; when it reported none, or that file is gone, they resume the newest conversation in the tab's own folder.
 - **Everything else** simply runs its command again.
 
