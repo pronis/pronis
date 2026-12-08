@@ -32,6 +32,9 @@ _ENTRY = re.compile(r"^(hai_senses|hai_context|hai_research)\.(.+)$")
 _SECTION = re.compile(r"^\[plugins\][ \t]*(#.*)?$", re.MULTILINE)
 _KEY = re.compile(r"^modules[ \t]*=[ \t]*\[", re.MULTILINE)
 
+#: The repos root: each plugin package's checkout sits in it under its plain or `hai-` folder name.
+ROOT = Path(__file__).resolve().parents[2]
+
 Rewrite = Callable[[str], tuple[str, list[str]]]
 
 
@@ -73,6 +76,12 @@ def _entries(text: str, start: int) -> tuple[list[tuple[int, int, str]], int]:
     raise ValueError("the plugins list is not closed")
 
 
+def _ready(package: str) -> bool:
+    """The plain package is in its checkout. A sidecar whose pull was skipped, or an addon pinned before its
+    package rename, has only `hai_<package>`: its old entry stays, since the engine would skip the plain one."""
+    return any((ROOT / folder / "src" / package).is_dir() for folder in (package, f"hai-{package}"))
+
+
 def plugins_row(text: str) -> tuple[str, list[str]]:
     """Rename the `hai_<x>.` entries of `[plugins] modules`; the entries it changed come back as `old`."""
     section = _SECTION.search(text)
@@ -88,7 +97,7 @@ def plugins_row(text: str) -> tuple[str, list[str]]:
     changed: list[str] = []
     for start, end, value in entries:
         match = _ENTRY.match(value)
-        new = f"{PLUGIN_PACKAGES[match[1]]}.{match[2]}" if match else value
+        new = f"{PLUGIN_PACKAGES[match[1]]}.{match[2]}" if match and _ready(PLUGIN_PACKAGES[match[1]]) else value
         if new in seen:
             # Drop the entry, its comma and, when nothing else is on its line, the line.
             tail = re.compile(r"[ \t]*,?").match(text, end).end()
@@ -101,7 +110,7 @@ def plugins_row(text: str) -> tuple[str, list[str]]:
                 changed.append(value)
             continue
         seen.add(new)
-        if match:
+        if new != value:
             edits.append((start + 1, end - 1, new))
             changed.append(value)
     for start, end, repl in reversed(edits):

@@ -340,10 +340,12 @@ def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeyp
     assert setup_state.main(["auto-update", "maybe"]) == 2
 
 
-def test_a_box_whose_engine_config_lists_the_old_plugin_names_is_offered_the_rename(box):
+def test_a_box_whose_engine_config_lists_the_old_plugin_names_is_offered_the_rename(box, monkeypatch):
     import rename_runtime
 
     install_everything(box)
+    (box / "senses/src/senses").mkdir(parents=True, exist_ok=True)  # senses past its package rename
+    monkeypatch.setattr(rename_runtime, "ROOT", box)
     config = setup_state.engine_config_path()
     text = config.read_text()
     assert '"senses.plugin"' in text  # the card's own key lists the plain names

@@ -38,6 +38,16 @@ enabled = true
 NEW = ["senses.plugin", "context.memory.plugin", "research.plugin", "background.plugin"]
 
 
+@pytest.fixture(autouse=True)
+def packages(tmp_path_factory, monkeypatch):
+    """A repos root holding every plain package, as a box past R2 has; a test removes one to stand for a stale checkout."""
+    root = tmp_path_factory.mktemp("root")
+    for package in rename_runtime.PLUGIN_PACKAGES.values():
+        (root / package / "src" / package).mkdir(parents=True)
+    monkeypatch.setattr(rename_runtime, "ROOT", root)
+    return root
+
+
 @pytest.fixture
 def config(tmp_path):
     path = tmp_path / "config.toml"
@@ -141,3 +151,12 @@ def test_the_core_list_the_box_writes_is_already_plain():
     import engine_config
 
     assert all(rename_runtime._ENTRY.match(m) is None for m in tomllib.loads(f"m = {engine_config.PLUGIN_MODULES}")["m"])
+
+
+def test_a_package_whose_checkout_has_no_plain_name_yet_keeps_its_old_entry(config, packages):
+    (packages / "context" / "src" / "context").rmdir()  # context's pull was skipped: only hai_context is there
+    (packages / "hai-research" / "src" / "research").mkdir(parents=True)  # the old link name still counts
+    (packages / "research" / "src" / "research").rmdir()
+    lines = rename_runtime.run(config)
+    assert modules(config) == ["senses.plugin", "hai_context.memory.plugin", "research.plugin", "background.plugin"]
+    assert "hai_context" not in lines[0] and rename_runtime.pending(config) == []
