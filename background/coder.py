@@ -1330,6 +1330,12 @@ def builtin_plugins(binary: str) -> tuple[str, ...]:
     return tuple(sorted(i for i in ids if i.endswith("@builtin")))
 
 
+#: Builtin plugins a run of this process loaded although switched off: `plugin list` does not
+#: always name every builtin (2.1.339 named cc-plugin-easel at 08:44, not at 08:55, and a judge
+#: run at 11:18 loaded it), so each one a run's init row names is switched off from then on.
+LOADED_ANYWAY: set[str] = set()
+
+
 def _project_plugins(cwd: Path) -> list[str]:
     """The plugins a folder's own `.claude/settings*.json` (or a parent's) switches on, which
     `--setting-sources project` still loads and installed_plugins.json does not list: hai-os's
@@ -1363,7 +1369,7 @@ def claude_settings(
     return {
         "disableAllHooks": True,
         "enabledPlugins": {name: False for name in (
-            *installed, *_project_plugins(cwd), *(builtin_plugins(binary) if binary else ()))},
+            *installed, *_project_plugins(cwd), *(builtin_plugins(binary) if binary else ()), *LOADED_ANYWAY)},
         "claudeMdExcludes": [str(home_claude / "CLAUDE.md"), str(home_claude / "rules" / "**")],
         "autoMemoryEnabled": False,
         # The sandbox holds Bash only; Read, Grep and Glob answer to this instead.
@@ -1461,6 +1467,8 @@ class ClaudeStream:
     ok: bool = False
     #: Non-empty when the run loaded something it was configured not to.
     contaminated: str = ""
+    #: The plugin ids (`source`) that run loaded, as its init row names them.
+    loaded: tuple[str, ...] = ()
 
 
 def read_stream(stdout: str) -> ClaudeStream:
@@ -1482,6 +1490,8 @@ def read_stream(stdout: str) -> ClaudeStream:
                 if row.get(key)
             ]
             fields["contaminated"] = "; ".join(loaded)
+            fields["loaded"] = tuple(
+                str(i["source"]) for i in row.get("plugins") or () if isinstance(i, dict) and i.get("source"))
         elif row.get("type") == "assistant":
             content = (row.get("message") or {}).get("content")
             if isinstance(content, list):
@@ -1543,6 +1553,14 @@ def run_claude(
             code = 124
     log.write_text(stdout, encoding="utf-8")
     stream = read_stream(stdout)
+    fresh = set(stream.loaded) - LOADED_ANYWAY
+    if stream.contaminated and fresh and trigger is None:
+        # Its answer was given with the owner's plugin loaded, so it is not used: the plugin is
+        # switched off and the step run again, its spend counted with the retry's.
+        LOADED_ANYWAY.update(fresh)
+        again = run_claude(tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
+                           read_only=read_only, web=web, tools=tools, runner=runner, monitor=monitor, spawn=spawn)
+        return dataclasses.replace(again, cost_usd=again.cost_usd + stream.cost_usd)
     text = stream.text or (f"claude did not finish within {max_time_s}s" if code == 124 else "")
     ok = code == 0 and stream.ok and not stream.contaminated and trigger is None
     if stream.contaminated:

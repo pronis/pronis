@@ -1189,6 +1189,27 @@ def test_a_claude_run_that_loaded_a_plugin_is_refused(tmp_path: Path) -> None:
     assert "caveman" in step.text
 
 
+def test_a_builtin_plugin_no_list_named_is_switched_off_and_the_run_rerun(tmp_path: Path, monkeypatch) -> None:
+    # 2.1.339's `plugin list` named cc-plugin-easel at 08:44 and not at 08:55, yet a judge run at
+    # 11:18 loaded it, and its verdict was thrown away as "not isolated".
+    monkeypatch.setattr(coder, "LOADED_ANYWAY", set())
+    easel = {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-easel@builtin"}
+    disabled: list[dict] = []
+
+    def runner(argv, **kwargs):
+        disabled.append(json.loads(argv[argv.index("--settings") + 1])["enabledPlugins"])
+        loaded = [] if disabled[-1].get("cc-plugin-easel@builtin") is False else [easel]
+        return subprocess.CompletedProcess(argv, 0, stream("VERDICT: pass", cost=0.3, plugins=loaded), "")
+
+    step = coder.run_claude(HAIKU, "p", session_dir=tmp_path, cwd=tmp_path, runner=runner)
+    assert len(disabled) == 2 and "cc-plugin-easel@builtin" not in disabled[0]
+    assert step.ok and step.text == "VERDICT: pass"
+    assert step.cost_usd == pytest.approx(0.6)
+    # Learned once for the process: the next run starts with it switched off.
+    coder.run_claude(HAIKU, "p", session_dir=tmp_path, cwd=tmp_path, runner=runner)
+    assert len(disabled) == 3 and disabled[2]["cc-plugin-easel@builtin"] is False
+
+
 def test_a_claude_run_over_budget_is_not_ok(tmp_path: Path) -> None:
     def runner(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 0, stream(is_error=True), "")
