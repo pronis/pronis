@@ -82,6 +82,12 @@ def _ready(package: str) -> bool:
     return any((ROOT / folder / "src" / package).is_dir() for folder in (package, f"hai-{package}"))
 
 
+def plain_module(value: str) -> str:
+    """`hai_senses.plugin` -> `senses.plugin` once the plain package is in its checkout; any other value as is."""
+    match = _ENTRY.match(value)
+    return f"{PLUGIN_PACKAGES[match[1]]}.{match[2]}" if match and _ready(PLUGIN_PACKAGES[match[1]]) else value
+
+
 def plugins_row(text: str) -> tuple[str, list[str]]:
     """Rename the `hai_<x>.` entries of `[plugins] modules`; the entries it changed come back as `old`."""
     section = _SECTION.search(text)
@@ -97,7 +103,7 @@ def plugins_row(text: str) -> tuple[str, list[str]]:
     changed: list[str] = []
     for start, end, value in entries:
         match = _ENTRY.match(value)
-        new = f"{PLUGIN_PACKAGES[match[1]]}.{match[2]}" if match and _ready(PLUGIN_PACKAGES[match[1]]) else value
+        new = plain_module(value)
         if new in seen:
             # Drop the entry, its comma and, when nothing else is on its line, the line.
             tail = re.compile(r"[ \t]*,?").match(text, end).end()

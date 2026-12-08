@@ -160,3 +160,13 @@ def test_a_package_whose_checkout_has_no_plain_name_yet_keeps_its_old_entry(conf
     lines = rename_runtime.run(config)
     assert modules(config) == ["senses.plugin", "hai_context.memory.plugin", "research.plugin", "background.plugin"]
     assert "hai_context" not in lines[0] and rename_runtime.pending(config) == []
+
+
+def test_a_fresh_config_lists_an_old_named_addon_plugin_by_its_plain_name(packages, monkeypatch):
+    import engine_config
+
+    monkeypatch.setattr(engine_config, "_addon_engine", lambda: {"plugins": ["hai_research.plugin", "money.plugin"]})
+    listed = tomllib.loads(f"m = {engine_config.plugin_modules()}")["m"]
+    assert "research.plugin" in listed and "money.plugin" in listed and "hai_research.plugin" not in listed
+    (packages / "research" / "src" / "research").rmdir()  # a checkout without the plain package keeps the old name
+    assert "hai_research.plugin" in tomllib.loads(f"m = {engine_config.plugin_modules()}")["m"]

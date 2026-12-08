@@ -552,7 +552,11 @@ def test_the_written_config_offers_the_composition_its_own_tools(box: dict) -> N
     # The engine's own default three are named again rather than inherited: the
     # list replaces them, so leaving them out would silently drop `think`.
     assert {"think", "calculator", "web_search"} <= enabled
-    assert {"hai_research.plugin", "background.plugin"} <= set(loaded["plugins"]["modules"])
+    sys.path.insert(0, str(ROOT / "machine/install"))
+    import rename_runtime
+
+    # research's pinned manifest may still list the old name: the written config carries the plain one once it imports.
+    assert {rename_runtime.plain_module("hai_research.plugin"), "background.plugin"} <= set(loaded["plugins"]["modules"])
     # Through sh -c and a quoted heredoc, intact: the model names itself after the system.
     assert f"you are {NAME}." in loaded["agent"]["default_system_prompt"]
 

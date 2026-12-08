@@ -52,6 +52,9 @@ sys.path.insert(0, str(ROOT / "background"))
 from machine.pronis_env import env as pronis_env  # noqa: E402
 from trust import Dial, budget_for, load_dream  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "machine/install"))
+import rename_runtime  # noqa: E402
+
 #: The core's PROXY, ENABLED_TOOLS and PLUGIN_MODULES. install.sh no longer restates the
 #: last two: it asks `engine_config.py tools|plugins`, which add the enabled addons'.
 PROXY = "http://127.0.0.1:18701"
@@ -87,7 +90,8 @@ def _addon_engine() -> dict:
 
 
 def plugin_modules() -> str:
-    return _with_addons(PLUGIN_MODULES, _addon_engine()["plugins"])
+    # An addon pinned before its manifest took the plain name still lists `hai_research.plugin`.
+    return _with_addons(PLUGIN_MODULES, [rename_runtime.plain_module(m) for m in _addon_engine()["plugins"]])
 
 
 def enabled_tools() -> str:
