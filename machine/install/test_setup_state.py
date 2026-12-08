@@ -256,6 +256,18 @@ def test_a_folder_under_its_old_name_is_offered_the_rename_and_blocks_the_card(b
     assert names["ok"] is True and state["done"] is True and "GitHub name" in names["detail"]
 
 
+def test_a_box_that_ran_the_searxng_step_is_offered_the_container_rename(box, monkeypatch):
+    monkeypatch.setattr(setup_state.rename_runtime.shutil, "which", lambda name: "/usr/bin/docker")
+    install_everything(box)
+    env = Path.home() / ".config/hai/searxng/env"
+    env.parent.mkdir(parents=True)
+    env.write_text("SEARXNG_SECRET=x\n")
+    names = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]
+    assert names["ok"] is False and "hai-searxng takes the name searxng" in names["missing"][0]
+    (env.parent.parent / "containers-renamed").write_text("")
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+
+
 def test_a_box_with_folders_under_the_hai_name_is_offered_their_rename(box):
     install_everything(box)
     home = Path.home()

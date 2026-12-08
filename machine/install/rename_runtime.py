@@ -13,6 +13,9 @@ The third change is not a text row: the omp profile folder `~/.omp/profiles/hai`
 runs before install.sh links the profile's files, or those links would create `door` first; when both are real
 folders it changes nothing and says so. The provider id `hai` inside `models.yml` keeps its name.
 
+The fourth is the Docker containers `hai-searxng` and `hai-ntfy` (F4d), which install.sh replaces by `searxng` and
+`ntfy` on the same mounts; `containers_pending` only names them on the card, from files, never from Docker.
+
 A row is a text edit, never a TOML round trip: the file carries the owner's own edits and comments, and every
 byte outside the renamed entries stays. The write is atomic, the result must still parse, a second run changes
 nothing, and a name that ends up listed twice keeps its first entry. A missing file is reported, never created.
@@ -272,6 +275,25 @@ def profile_run(profiles: Path | None = None, dry_run: bool = False) -> list[str
     os.rename(profiles / PROFILE_OLD, profiles / PROFILE_NEW)
     os.symlink(PROFILE_NEW, profiles / PROFILE_OLD)  # relative: the folder survives a changed home path
     return [f"moved {profiles / PROFILE_OLD} to {PROFILE_NEW}, {PROFILE_OLD} now links to it"]
+
+
+#: The Docker containers that lose their `hai-` prefix (F4d), each with the file a box that ran its step
+#: holds under `~/.config/hai`: SearXNG's env file, ntfy's owner account file. install.sh swaps them.
+CONTAINERS = {"hai-searxng": ("searxng", "searxng/env"), "hai-ntfy": ("ntfy", "ntfy/owner.env")}
+
+
+def containers_pending(config: Path | None = None) -> list[str]:
+    """The card line for the Docker containers while one could still have its old name. Docker is never
+    asked from here (setup_state reads files only): a box that ran a container's step has its trace file
+    (SearXNG's env, ntfy's owner file), and install.sh writes `containers-renamed` once Docker answers and
+    no old-named container is left. No docker program, no trace or the stamp present: nothing to name."""
+    config = config or Path.home() / ".config" / "hai"
+    if shutil.which("docker") is None or (config / "containers-renamed").exists():
+        return []
+    held = [f"{old} takes the name {new}" for old, (new, trace) in CONTAINERS.items() if (config / trace).exists()]
+    if not held:
+        return []
+    return [f"Docker: {'; '.join(held)}, started on the same mounts and port, the old container removed only after the new one answers"]
 
 
 def run(path: Path | None = None, dry_run: bool = False) -> list[str]:

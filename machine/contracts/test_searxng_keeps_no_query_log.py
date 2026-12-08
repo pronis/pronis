@@ -29,7 +29,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-NAME = "hai-searxng"
+NAMES = ("searxng", "hai-searxng")  # the plain name first; the old one until R7 (D.195)
 PORT = int(os.environ.get("HAI_SEARXNG_PORT", "18711"))
 URL = f"http://127.0.0.1:{PORT}"
 # Where a file that held a query could sit on the host: the tracked settings and the
@@ -43,13 +43,23 @@ def _docker(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=60)
 
 
+def running_name(ask=_docker) -> str | None:
+    """The running SearXNG container: the plain name first, the old one second, none when neither runs."""
+    for name in NAMES:
+        state = ask("inspect", "-f", "{{.State.Running}}", name)
+        if state.returncode == 0 and state.stdout.strip() == "true":
+            return name
+    return None
+
+
 @pytest.fixture(scope="module")
-def container() -> None:
+def container() -> str:
     if not shutil.which("docker"):
         pytest.skip("docker is not installed on this box, so SearXNG does not run here")
-    state = _docker("inspect", "-f", "{{.State.Running}}", NAME)
-    if state.returncode != 0 or state.stdout.strip() != "true":
-        pytest.skip(f"no running container {NAME}: run machine/install/install.sh")
+    name = running_name()
+    if name is None:
+        pytest.skip(f"no running container {' or '.join(NAMES)}: run machine/install/install.sh")
+    return name
 
 
 def _search(q: str) -> dict:
@@ -82,7 +92,7 @@ def test_a_loopback_query_returns_json_and_no_log_holds_it(container) -> None:
     time.sleep(2)  # a buffered writer would have flushed by now
 
     leaks: list[str] = []
-    logs = _docker("logs", NAME)
+    logs = _docker("logs", container)
     # `--log-driver none` makes `docker logs` refuse; any other answer must not hold the probe.
     if probe in logs.stdout + logs.stderr:
         leaks.append("docker logs")
@@ -94,7 +104,7 @@ def test_a_loopback_query_returns_json_and_no_log_holds_it(container) -> None:
             if probe.encode() in path.read_bytes():
                 leaks.append(str(path))
     inside = _docker(
-        "exec", "-e", f"PROBE={probe}", NAME, "sh", "-c",
+        "exec", "-e", f"PROBE={probe}", container, "sh", "-c",
         f'grep -rlsF -- "$PROBE" {" ".join(CONTAINER_DIRS)} 2>/dev/null; true',
     )
     assert inside.returncode == 0, inside.stderr
@@ -103,8 +113,17 @@ def test_a_loopback_query_returns_json_and_no_log_holds_it(container) -> None:
 
 
 def test_the_container_logs_nothing_and_listens_on_loopback_only(container) -> None:
-    info = json.loads(_docker("inspect", NAME).stdout)[0]
+    info = json.loads(_docker("inspect", container).stdout)[0]
     assert info["HostConfig"]["LogConfig"]["Type"] == "none"
     bindings = info["HostConfig"]["PortBindings"]
     assert bindings, "the container publishes no port"
     assert [b["HostIp"] for hosts in bindings.values() for b in hosts] == ["127.0.0.1"]
+
+
+@pytest.mark.parametrize("running, expected", [
+    ({"searxng"}, "searxng"), ({"hai-searxng"}, "hai-searxng"), ({"searxng", "hai-searxng"}, "searxng"), (set(), None),
+])
+def test_the_reader_finds_the_container_under_the_new_name_the_old_one_or_neither(running, expected) -> None:
+    def ask(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(args, 0 if args[-1] in running else 1, stdout="true\n" if args[-1] in running else "")
+    assert running_name(ask) == expected
