@@ -196,6 +196,7 @@ PARTS: tuple[Part, ...] = (
 class Result:
     status: str
     output: str
+    off: bool = False  # turned off on this box on purpose (a masked unit): shown, never a red line
 
 
 def load_port_table(units_dir: Path = UNITS_DIR) -> dict[str, tuple[str, str]]:
@@ -417,7 +418,7 @@ def probe_unit(unit: str, *, systemctl: str = "systemctl", timeout: float = 5.0)
     state = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
     detail = f"{unit}: {state.get('ActiveState', '?')} ({state.get('SubState', '?')}), {state.get('UnitFileState') or 'not installed'}"
     if state.get("UnitFileState", "").startswith("masked"):
-        return Result(ABSENT, f"{detail}: turned off on this box")
+        return Result(ABSENT, f"{detail}: turned off on this box", off=True)
     if not state.get("UnitFileState"):
         return Result(ABSENT, detail)
     if state.get("ActiveState") == "active" and state.get("SubState") == "running":
@@ -481,7 +482,8 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
     return {
         "name": part.name,
         "status": result.status,
-        "wired": part.wired,
+        "wired": part.wired and not result.off,
+        "off": result.off,
         "probe": part.target,
         "output": result.output,
         "note": part.note,

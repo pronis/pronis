@@ -969,3 +969,21 @@ def test_the_avatar_window_row_reads_its_unit_and_a_mask_as_off(tmp_path):
     assert state("inactive", "dead", "masked") == doctor.ABSENT
     assert state("inactive", "dead", "") == doctor.ABSENT
     assert [p.target for p in doctor.PARTS if p.kind == "unit"] == ["pronis-window.service"]
+
+
+def test_a_unit_masked_on_this_box_is_off_and_never_the_first_red_line(tmp_path, monkeypatch):
+    """A guest with no desktop masks the window; the doctor still exited 1 on it, "first red line: avatar
+    window absent" (VM run, 2026-12-08). A unit that stops without the mask stays red."""
+    fake = tmp_path / "systemctl"
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    window = next(p for p in doctor.PARTS if p.kind == "unit")
+
+    fake.write_text("#!/bin/sh\nprintf 'ActiveState=inactive\\nSubState=dead\\nUnitFileState=masked\\n'\n")
+    fake.chmod(0o755)
+    row = doctor.check(window)
+    assert (row["status"], row["off"], row["wired"]) == (doctor.ABSENT, True, False)
+    assert doctor.failures([row]) == []
+
+    fake.write_text("#!/bin/sh\nprintf 'ActiveState=failed\\nSubState=failed\\nUnitFileState=enabled\\n'\n")
+    row = doctor.check(window)
+    assert doctor.failures([row]) == [row]
