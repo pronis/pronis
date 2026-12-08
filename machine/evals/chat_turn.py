@@ -32,7 +32,7 @@ def _open(path: str, token: str, body: dict | None = None):
 def main(message: str) -> None:
     token = (Path.home() / ".config/hai/tokens/evals").read_text().strip()
     info = json.load(_open("/v1/info", token))
-    model = info.get("model") or "hai-local"
+    model = info.get("model") or "own-local"
     print("model:", model, flush=True)
     body = {"model": model, "stream": True, "messages": [{"role": "user", "content": message}]}
     text: list[str] = []

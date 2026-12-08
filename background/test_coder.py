@@ -2648,3 +2648,8 @@ def test_claude_bash_skips_the_socket_filter_only_where_apparmor_would_refuse_it
     sandbox = coder.claude_settings(tmp_path)["sandbox"]
     assert sandbox.get("network", {}).get("allowAllUnixSockets", False) is opened
     assert sandbox["enabled"] is True and sandbox["allowUnsandboxedCommands"] is False
+
+
+def test_the_cards_plain_and_old_alias_both_count_as_local() -> None:
+    assert coder.is_local_model("hai/own-local") and coder.is_local_model("hai/hai-local")
+    assert not coder.is_local_model("hai/some-cloud-model")

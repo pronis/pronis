@@ -415,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-url", default="http://127.0.0.1:18701")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--case", action="append", help="run only this case (repeatable)")
-    parser.add_argument("--model", default="hai-local",
+    parser.add_argument("--model", default="own-local",
                         help="the model name hai-context routes (any-local when the box loads none)")
     parser.add_argument("--soul", help="SOUL file instead of the live [memory_files]")
     parser.add_argument("--user", help="USER file instead of the live [memory_files]")

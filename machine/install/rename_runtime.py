@@ -5,6 +5,9 @@ The first row is `~/.openjarvis/config.toml`'s `[plugins] modules` list: the eng
 `hai_senses.plugin`, `hai_context.memory.plugin` and `hai_research.plugin` become `senses.plugin`,
 `context.memory.plugin` and `research.plugin` (the packages answer both names since R2; `hai_*` goes at R7).
 
+The second row is `[memory] default_backend = "hai"`, which becomes `"composite"` once the context checkout
+registers that key (F4b; the door registers both, so a box that has not run it keeps working).
+
 A row is a text edit, never a TOML round trip: the file carries the owner's own edits and comments, and every
 byte outside the renamed entries stays. The write is atomic, the result must still parse, a second run changes
 nothing, and a name that ends up listed twice keeps its first entry. A missing file is reported, never created.
@@ -129,9 +132,43 @@ def _plugins_card(changed: list[str]) -> str:
     return f"the engine plugins {', '.join(changed)} take their plain names"
 
 
-#: (name, rewrite, card line from what the rewrite changed). Later chunks (F4b-e, F8) add their rows here.
+_MEMORY = re.compile(r"^\[memory\][ \t]*(#.*)?$", re.MULTILINE)
+_BACKEND = re.compile(r"^(default_backend[ \t]*=[ \t]*)([\"'])hai\2", re.MULTILINE)
+
+
+def _backend_ready() -> bool:
+    """The context checkout registers the plain key. Without it the engine would find no backend named
+    `composite` and run without memory tiers, so a box whose context pull was skipped keeps `hai`."""
+    for folder in ("context", "hai-context"):
+        try:
+            if 'KEYS = ("composite"' in (ROOT / folder / "src/context/memory/composite.py").read_text(encoding="utf-8"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def backend_row(text: str) -> tuple[str, list[str]]:
+    """`default_backend = "hai"` in `[memory]` becomes `"composite"`; the key under `[tools.storage]` is another table's."""
+    section = _MEMORY.search(text)
+    if not section or not _backend_ready():
+        return text, []
+    nxt = re.compile(r"^\[", re.MULTILINE).search(text, section.end())
+    end = nxt.start() if nxt else len(text)
+    found = _BACKEND.search(text, section.end(), end)
+    if not found:
+        return text, []
+    return text[:found.start()] + found[1] + found[2] + "composite" + found[2] + text[found.end():], ["hai"]
+
+
+def _backend_card(changed: list[str]) -> str:
+    return "the memory backend `default_backend = \"hai\"` takes its plain name \"composite\""
+
+
+#: (name, rewrite, card line from what the rewrite changed). Later chunks (F4c-e, F8) add their rows here.
 ROWS: list[tuple[str, Rewrite, Callable[[list[str]], str]]] = [
     ("plugins", plugins_row, _plugins_card),
+    ("backend", backend_row, _backend_card),
 ]
 
 

@@ -869,9 +869,10 @@ fi
 
 # The coding lane's omp profile. `background/coder.py` and the cockpit's
 # "omp — through hai-context" terminal both spawn omp with `--profile hai
-# --model hai/hai-local`, and omp routes a turn by the model name its profile
+# --model hai/own-local`, and omp routes a turn by the model name its profile
 # carries: with no such profile on disk both fail inside omp on a fresh box.
-# `hai-local` is the alias hai-llama-server.service serves under, so nothing in
+# `own-local` is a name hai-context answers for the card (`hai-local`, the alias
+# hai-llama-server.service serves under, until R7), so nothing in
 # the template is box-specific. Each composition-owned profile file is a link to
 # its template, so a fix there reaches every box on its next pull (D.109); a copy
 # found in its place is kept as `.bak`, as it may carry a provider the owner added.

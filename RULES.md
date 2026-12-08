@@ -41,7 +41,7 @@ What is fixed across Pronis: repos, contracts, ports, gates, and where work stop
 
 - Browser checks run headless with a throwaway profile, killed in the same call; native windows only under `xvfb-run` (xprop/xdotool). Nothing opens a window, tab or notification on the real desktop.
 - The GPU (RTX 4050, 6 GB) may be used, never depended on: everything passes CPU-only. `hai-llama-server.service` runs llama.cpp's prebuilt Vulkan build, which carries the CPU backends too.
-- The default local model is Nemotron 3 Nano 4B (`~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`), served as `hai-local` — the name every caller routes by — at `n_ctx` 32768, a floor because omp's smallest prompt is about 10,500 tokens. `nomic-embed-text` is the embedding model, never a generation fallback.
+- The default local model is Nemotron 3 Nano 4B (`~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`), served as `hai-local` (callers name it `own-local`, the name every caller routes by; `hai-local` is read until R7) — at `n_ctx` 32768, a floor because omp's smallest prompt is about 10,500 tokens. `nomic-embed-text` is the embedding model, never a generation fallback.
 - Allowed downloads are user-local, no sudo: llama.cpp source and its prebuilt Vulkan asset; one test GGUF of 2 GB or less and the default model into `~/Documents/models/`; faster-whisper distil/small and Kokoro weights; the opencode release binary; the python/npm deps a lane's tests need. Anything bigger or stranger: report blocked.
 
 ## Owner-facing surface

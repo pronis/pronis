@@ -147,7 +147,7 @@ PROFILE = "hai"
 #: omp routes a turn by the model name its profile owns, never by a base URL
 #: (measured, `hai-surface/src/surface/terminal.py:24-27`), so the name has
 #: to be the one `models.yml` carries. `any-local` is whichever local model is loaded, the
-#: inference box's first: `hai-local` alone is this box's own model, which the owner can
+#: inference box's first: `own-local` alone is this box's own model, which the owner can
 #: switch off, and a run pointed at it then spun on refused calls (2026-11-12).
 MODEL = "hai/any-local"
 
@@ -1107,7 +1107,8 @@ class Catalogue:
 def is_local_model(model: str) -> bool:
     """Whether an omp tier's `hai/<id>` runs on the owner's or a friend's own hardware."""
     provider, _, model_id = model.partition("/")
-    return provider == PROFILE and (model_id.startswith(BOX_PREFIX) or model_id in ("hai-local", "any-local", "any-shared"))
+    named = ("own-local", "hai-local", "any-local", "any-shared")
+    return provider == PROFILE and (model_id.startswith(BOX_PREFIX) or model_id in named)
 
 
 def load_catalogue(path: Path | None = None) -> Catalogue:
@@ -1530,7 +1531,7 @@ def run_claude(
 #: a model that answers with the whole text of a file it saw only the first half of
 #: deletes the second half, so the choice is show it whole or not at all.
 CTX_FILE_MAX_CHARS = 24_000
-#: What all the shown files may come to together. `hai-local` is a 4B model with a
+#: What all the shown files may come to together. `own-local` is a 4B model with a
 #: 32k-token window and the protocol asks for whole files back, so the answer needs
 #: at least as much room as the question.
 CTX_TOTAL_MAX_CHARS = 48_000

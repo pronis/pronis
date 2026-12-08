@@ -66,7 +66,7 @@ By default llama.cpp divides the layers by free memory across this laptop's GPU 
 
 ## What everything else sees
 
-Nothing changes for the rest of Pronis. The pooled model is the head laptop's own model, answered under the usual `hai-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
+Nothing changes for the rest of Pronis. The pooled model is the head laptop's own model, answered under the usual `own-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
 
 ## Turning it off
 

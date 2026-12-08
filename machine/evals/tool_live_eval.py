@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     cases = [c for c in live_cases() if not args.only or c.name in args.only]
     assert cases, "no case to run"
     token = (Path.home() / ".config/hai/tokens/evals").read_text().strip()
-    model = json.load(chat_turn._open("/v1/info", token)).get("model") or "hai-local"
+    model = json.load(chat_turn._open("/v1/info", token)).get("model") or "own-local"
     print(f"model: {model}, {len(cases)} cases", flush=True)
     results = []
     for case in cases:
