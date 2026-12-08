@@ -295,7 +295,7 @@ def test_a_box_that_links_its_units_by_the_old_name_is_offered_the_new_one(box):
 
 
 def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box, tmp_path, monkeypatch):
-    """git_sync fetches code and leaves it for Update (D.190); the card says what waits.
+    """git_sync fetches code and leaves it for Update (D.192); the card says what waits.
     A checkout with commits of its own is held back for a pull request, not counted here."""
     monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "sync.toml")
 
@@ -329,8 +329,8 @@ def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box
     assert setup_state.read(str(box))["auto_update"] is True
 
 
-def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box):
-    """Update pulls code; a pull touching what install.sh runs needs Run setup before its restarts (D.190).
+def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box, monkeypatch):
+    """Update pulls code; a pull touching what install.sh runs needs Run setup before its restarts (D.192).
     No stamp (a box set up before install.sh wrote one) counts as set up."""
     def git(*args):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
@@ -352,6 +352,15 @@ def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_
     assert step()["ok"] is False and step()["blocking"] is True and state["done"] is False
     assert step()["missing"] == ["a new step"]
     assert step()["detail"] == "this update changed setup (a new step): Run setup to finish it"
+    # The sync started install.sh by itself for this commit (D.193): the card says so while it runs,
+    # and asks for Run setup once it ended without finishing.
+    (stamp.parent / "setup-attempt").write_text(git("rev-parse", "HEAD") + "\n")
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: True)
+    assert step()["ok"] is False
+    assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
+    assert step()["detail"] == ("this update changed setup (a new step): the setup run it started by itself"
+                                " did not finish; Run setup to finish it")
     stamp.write_text(git("rev-parse", "HEAD") + "\n")
     assert step()["ok"] is True
 

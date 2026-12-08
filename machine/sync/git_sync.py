@@ -1403,17 +1403,125 @@ SETUP_PATHS = ("machine/install/", "machine/boot/install.sh",
                ":(exclude,glob)**/test_*", ":(exclude,glob)**/*.md")
 
 
-def setup_changed(root: Path = ROOT) -> list[str]:
-    """Titles of the root commits that changed setup since install.sh last finished, newest first.
-    Empty with no stamp (a box set up before install.sh wrote one) or one this checkout lacks."""
+def setup_changed(root: Path = ROOT, paths: tuple[str, ...] = SETUP_PATHS) -> list[str]:
+    """Titles of the root commits that changed setup since install.sh last finished, newest first;
+    with `paths=()`, of every root commit since then. Empty with no stamp (a box set up before
+    install.sh wrote one) or one this checkout lacks."""
     try:
         stamp = SETUP_HEAD.expanduser().read_text().strip()
     except OSError:
         return []
     if not stamp:
         return []
-    out = git(root, "log", "--format=%s", f"{stamp}..HEAD", "--", *SETUP_PATHS, check=False)
+    out = git(root, "log", "--format=%s", f"{stamp}..HEAD", "--", *paths, check=False)
     return out.splitlines()
+
+
+#: The transient unit install.sh runs in when an update changed setup on a box that takes updates.
+SETUP_UNIT = "pronis-setup"
+#: The root commit that unit was last started for: one start per commit, so a run that failed is
+#: not retried every tick; Run setup (or a newer commit) tries again.
+SETUP_ATTEMPT = Path("~/.local/state/hai/setup-attempt")
+#: The cockpit's terminal tabs: its tmux server, and the session name of its `install` launcher's tabs
+#: (hai-surface terminals.toml), so a run started here reads as that launcher's tab.
+TAB_SOCKET = "hai"
+SETUP_TAB = "hai-install"
+SETUP_WHERE = f"in an install.sh tab in the cockpit, or journalctl --user -u {SETUP_UNIT} with the cockpit down"
+
+
+def _tab_sessions() -> list[tuple[str, bool]]:
+    """`(name, still running)` of each of the cockpit's terminal tabs; none when its tmux is down."""
+    try:
+        done = subprocess.run(["tmux", "-L", TAB_SOCKET, "list-panes", "-a", "-F", "#{session_name}\t#{pane_dead}"],
+                              capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if done.returncode:
+        return []
+    return [(name, dead != "1") for name, _, dead in (line.partition("\t") for line in done.stdout.splitlines())]
+
+
+#: How many of an update's titles its started notice names; the rest are counted.
+SHOWN = 5
+
+
+def updating(titles: list[str]) -> str:
+    """What an update brings, for its started notice: the first few commit titles by name, the rest
+    counted, so the line (a command-line argument) stays short however old the stamp is."""
+    if not titles:
+        return ""
+    more = len(titles) - SHOWN
+    return "Updating: " + "; ".join(t[:100] for t in titles[:SHOWN]) + (f"; and {more} more" if more > 0 else "") + ". "
+
+
+def _spawn_setup(root: Path, line: str) -> None:
+    """Start install.sh, through `setup_run.py` (its start and end notices), so it outlives this pass and
+    waits for its lock: in a cockpit terminal tab the cockpit lists without switching to it, else, with
+    the cockpit's tmux down, in a transient user unit. The tab joins the running tmux server, which
+    lives in its own scope, so this oneshot unit ending never takes it down. `line`, what the update
+    brings (`updating`), opens its started notice."""
+    argv = [sys.executable, str(root / "machine/sync/setup_run.py"), line]
+    tabs = _tab_sessions()
+    if tabs:
+        used = {name for name, _ in tabs}
+        n = next(n for n in range(1, len(used) + 2) if f"{SETUP_TAB}-{n}" not in used)
+        cmd = ["tmux", "-L", TAB_SOCKET, "new-session", "-d", "-s", f"{SETUP_TAB}-{n}", "-c", str(root), "--", *argv]
+    else:
+        cmd = ["systemd-run", "--user", "--quiet", "--collect", f"--unit={SETUP_UNIT}",
+               "-p", "StandardInput=null", "--", *argv]
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip() or f"{cmd[0]} exit {done.returncode}")
+
+
+def setup_started_for(root: Path) -> bool:
+    """Whether `setup_by_itself` already started install.sh for the root's current commit."""
+    try:
+        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
+    except OSError:
+        return False
+
+
+def setup_running() -> bool:
+    """Whether an install.sh run is still going: in a cockpit tab, or in the unit `setup_by_itself` starts."""
+    if any(running and name.startswith(f"{SETUP_TAB}-") for name, running in _tab_sessions()):
+        return True
+    try:
+        return subprocess.run(["systemctl", "--user", "is-active", "--quiet", f"{SETUP_UNIT}.service"],
+                              timeout=10, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> str:
+    """Run install.sh in the background for an update that changed setup, once per root commit (D.193).
+    Its last step (`--restart-only`) restarts only the units with nothing running in them; the rest
+    wait for a later tick or the cockpit's restart button."""
+    head = git(root, "rev-parse", "HEAD")
+    attempt = SETUP_ATTEMPT.expanduser()
+    titles = "; ".join(pending)
+    # A run still going (this pass's earlier one, or a Run setup tab) is never joined by a second: the
+    # stamp it writes at its end releases the restarts, and HEAD may have moved since it started.
+    if setup_running():
+        return (f"{root.name}: this update changed setup ({titles}): setup is already running "
+                f"({SETUP_WHERE}); the restarts wait for it to finish")
+    if setup_started_for(root):
+        return (f"{root.name}: setup for this update already started by itself ({SETUP_WHERE}); "
+                "the restarts wait for it to finish; Run setup if it did not")
+    if dry_run:
+        return f"{root.name}: this update changed setup ({titles}): would run setup by itself"
+    # Recorded before the start, so a write that fails never lets the next tick start a second run.
+    attempt.parent.mkdir(parents=True, exist_ok=True)
+    tmp = attempt.with_suffix(".tmp")
+    tmp.write_text(head + "\n")
+    os.replace(tmp, attempt)
+    try:
+        _spawn_setup(root, updating(setup_changed(root, paths=())))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        attempt.unlink(missing_ok=True)  # never started: the next tick tries again
+        return f"{root.name}: this update changed setup ({titles}): setup could not start by itself ({exc}): Run setup to finish it"
+    return (f"{root.name}: this update changed setup ({titles}): setup runs by itself "
+            f"({SETUP_WHERE}), then restarts what is idle")
 
 
 def sync(repo: Path, dry_run: bool = False, update: bool = False) -> str:
@@ -1637,7 +1745,10 @@ def main(argv: list[str] | None = None) -> int:
     # a running unit just as stale as a fast-forward does. Code whose setup has not run yet is
     # not restarted onto (units crash-looped so, 2026-12-07): install.sh's last step does it.
     pending = [] if args.restart_only else setup_changed(args.root)
-    if pending:
+    if pending and (args.update or auto_update()):
+        # The box takes updates, so it takes their setup too (owner, 2026-12-08).
+        print(setup_by_itself(args.root, pending, dry_run=args.dry_run), flush=True)
+    elif pending:
         print(f"{args.root.name}: this update changed setup ({'; '.join(pending)}): Run setup to finish it; "
               "the restarts wait for it", flush=True)
     else:
