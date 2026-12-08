@@ -749,10 +749,21 @@ def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monke
     assert "usage: pronis trust" in capsys.readouterr().err
 
 
-def test_update_runs_the_installer_that_run_setup_runs(monkeypatch):
+def test_update_takes_the_code_updates_without_running_the_installer(monkeypatch):
+    """`pronis update` is the setup card's Update: git_sync's pull and restarts, never install.sh (D.190)."""
     seen = []
     monkeypatch.setattr(haictl.os, "execv", lambda path, argv: seen.append((path, argv)))
     haictl.main(["update", "--dry-run"])
+    path, argv = seen[0]
+    assert path == haictl.sys.executable and argv[0] == path and argv[2:] == ["--update", "--dry-run"]
+    assert Path(argv[1]) == Path(haictl.__file__).resolve().parents[1] / "sync" / "git_sync.py"
+    assert Path(argv[1]).is_file()
+
+
+def test_setup_runs_the_installer_that_run_setup_runs(monkeypatch):
+    seen = []
+    monkeypatch.setattr(haictl.os, "execv", lambda path, argv: seen.append((path, argv)))
+    haictl.main(["setup", "--dry-run"])
     path, argv = seen[0]
     assert path == "/bin/sh" and argv[0] == "sh" and argv[2:] == ["--dry-run"]
     assert Path(argv[1]) == Path(haictl.__file__).resolve().parents[1] / "install" / "install.sh"

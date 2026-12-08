@@ -413,48 +413,40 @@ def _git(repo: Path, *args: str) -> str:
                           check=True, capture_output=True, text=True).stdout
 
 
-def test_a_checkout_with_unpushed_commits_is_named_and_the_others_still_update(box: dict, tmp_path: Path) -> None:
-    """A local commit the server has moved past stopped the whole install with git's raw
-    `merge --ff-only` error (hai-surface, 2026-12-08): every later step stayed short."""
+def test_setup_leaves_a_waiting_update_to_update_and_names_it(box: dict, tmp_path: Path) -> None:
+    """Run setup never pulls a checkout it already has: the setup card's Update takes code updates (D.190).
+    A checkout with commits of its own the server moved past is named and left too, and the install goes on."""
     make_checkouts(box)
+    behind, server = _behind_its_server(box, tmp_path, "hai-senses", "NEWS")
     diverged, _ = _behind_its_server(box, tmp_path, "hai-context", "NEWS")
-    synced, server = _behind_its_server(box, tmp_path, "hai-senses", "NEWS")
     _git(diverged, "commit", "--quiet", "--allow-empty", "-m", "never pushed")
-    kept = _git(diverged, "rev-parse", "HEAD")
+    level, _ = _behind_its_server(box, tmp_path, "hai-voice", "NEWS")
+    _git(level, "fetch", "--quiet", "origin")
+    _git(level, "merge", "--quiet", "--ff-only", "origin/main")
+    kept = {repo: _git(repo, "rev-parse", "HEAD") for repo in (behind, diverged)}
 
     result = install(box)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "hai-context has 1 commit(s) that are not on origin/main, and origin/main has 1 new one(s): left as it is" \
-        in result.stdout
-    summary = result.stdout[result.stdout.index("hai-install: not everything finished:"):]
-    assert ("hai-context was not updated: push its 1 commit(s) to origin/main, or open a pull request from a branch, "
-            "then run setup again") in summary
-    assert _git(diverged, "rev-parse", "HEAD") == kept
-    assert _git(synced, "rev-parse", "HEAD") == _git(server, "rev-parse", "main")
-    # The push probe asks a checkout that updated: the diverged one's refusal is a non-fast-forward, not a read-only token.
+    assert "hai-senses has 1 update(s) waiting: the setup card's Update (or pronis update) takes them" in result.stdout
+    assert ("hai-context has 1 commit(s) that are not on origin/main, and origin/main has 1 new one(s): "
+            "left as it is until they are pushed or merged through a pull request") in result.stdout
+    assert {repo: _git(repo, "rev-parse", "HEAD") for repo in kept} == kept
+    assert _git(behind, "rev-parse", "origin/main") == _git(server, "rev-parse", "main")  # fetched, so the card counts it
+    assert "was not updated" not in result.stdout  # nothing to fix: Update takes it
+    # The push probe asks the level checkout: a behind or diverged one is refused as a non-fast-forward.
     assert "origin accepts a push from this box" in result.stdout
 
 
-def test_an_uncommitted_edit_holds_back_only_a_checkout_whose_update_changes_that_file(
-    box: dict, tmp_path: Path
-) -> None:
-    """An edit to a file the new commits change stops git's fast-forward; an edit to any other file rides along."""
+def test_a_finished_run_stamps_the_root_commit_it_set_up(box: dict) -> None:
+    """git_sync.setup_changed reads the stamp: a later pull touching setup asks for Run setup again."""
     make_checkouts(box)
-    held, _ = _behind_its_server(box, tmp_path, "hai-context", "NEWS")
-    moved, server = _behind_its_server(box, tmp_path, "hai-senses", "NEWS")
-    (held / "NEWS").write_text("mine, not committed\n", encoding="utf-8")
-    (moved / "pyproject.toml").write_text('[project]\nname = "hai-senses"\n# mine\n', encoding="utf-8")
-    before = _git(held, "rev-parse", "HEAD")
-
+    stamp = box["home"] / ".local/state/hai/setup-head"
+    assert install(box, "--dry-run").returncode == 0
+    assert not stamp.exists()
     result = install(box)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "hai-context has uncommitted edits to files its 1 new commit(s) change (NEWS): left as it is" in result.stdout
-    summary = result.stdout[result.stdout.index("hai-install: not everything finished:"):]
-    assert "hai-context was not updated: commit or undo the edits to NEWS, then run setup again" in summary
-    assert _git(held, "rev-parse", "HEAD") == before
-    assert (held / "NEWS").read_text(encoding="utf-8") == "mine, not committed\n"
-    assert _git(moved, "rev-parse", "HEAD") == _git(server, "rev-parse", "main")
-    assert "# mine" in (moved / "pyproject.toml").read_text(encoding="utf-8")
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+    assert stamp.read_text() == head.stdout
 
 
 def test_the_push_checks_guard_hai_os_on_every_box_and_every_checkout_on_the_owners(box: dict) -> None:
@@ -1287,10 +1279,9 @@ def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -
 
 
 
-def test_run_setup_pulls_its_own_checkout_first_and_starts_again_on_the_new_copy(tmp_path):
-    """Run setup is how a box takes code updates (D.188), install.sh among them: sh reads a
-    script while it runs it, so the root is pulled before anything else and the run starts
-    over on the new file, with the same arguments and only once."""
+def test_run_setup_never_pulls_its_own_checkout(tmp_path):
+    """Updating the code is the setup card's Update, apart from Run setup (D.190): the
+    installer runs the copy on disk and leaves a newer one on the server to Update."""
     def git(cwd, *args):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
                        cwd=cwd, check=True, capture_output=True)
@@ -1305,14 +1296,15 @@ def test_run_setup_pulls_its_own_checkout_first_and_starts_again_on_the_new_copy
     git(tmp_path, "clone", "-q", "--bare", str(seed), str(tmp_path / "server.git"))
     box = tmp_path / "box"
     git(tmp_path, "clone", "-q", str(tmp_path / "server.git"), str(box))
-    (seed / "machine/install/install.sh").write_text('#!/bin/sh\necho "new installer, updated=$HAI_INSTALL_UPDATED, args=$*"\n')
+    (seed / "machine/install/install.sh").write_text('#!/bin/sh\necho "new installer"\n')
     git(seed, "commit", "-q", "-am", "new installer")
     git(seed, "push", "-q", str(tmp_path / "server.git"), "main")
 
-    env = {k: v for k, v in os.environ.items() if k not in ("HAI_REPOS", "HAI_INSTALL_UPDATED")}
+    env = {k: v for k, v in os.environ.items() if k not in ("HAI_REPOS", "PRONIS_REPOS")}
     env["HOME"] = str(tmp_path / "home")
     done = subprocess.run(["sh", str(box / "machine/install/install.sh"), "--trust", "observer"],
                           env=env, capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0, done.stderr
-    assert "new installer; setup starts again on it" in done.stdout, done.stdout
-    assert done.stdout.strip().endswith("new installer, updated=1, args=--trust observer"), done.stdout
+    # This trimmed tree cannot finish a real install; what matters is that it never pulled.
+    assert "new installer" not in done.stdout + done.stderr
+    assert "old installer" in subprocess.run(["git", "log", "-1", "--format=%s"], cwd=box, capture_output=True,
+                                              text=True).stdout

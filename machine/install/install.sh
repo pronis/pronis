@@ -43,22 +43,6 @@ DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
 # still on disk as a rollback (DECISIONS.md B.15).
 REPOS="${PRONIS_REPOS:-${HAI_REPOS:-$ROOT}}"
 NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for every rename
-# Run setup is how a box takes code updates (D.188), and this file is one of them: the root is pulled first
-# and the run starts again on the new copy, since sh reads a script while it runs it. Step 2 pulls the rest.
-if [ -z "${HAI_INSTALL_UPDATED:-}" ] && [ "$REPOS" = "$ROOT" ] && [ -d "$ROOT/.git" ]; then
-  case " $* " in
-    *" --dry-run "*) echo "   would pull $ROOT first and start setup again if it changed" ;;
-    *)
-      before="$(git -C "$ROOT" rev-parse HEAD)"
-      # Under git_sync's lock (machine/sync/git_sync.py LOCK): two fetches into one repo fail.
-      flock -w 300 "$ROOT/.git/hai-git-sync.lock" git -C "$ROOT" pull --ff-only --quiet \
-        || echo "   $ROOT was not updated (offline, or commits of its own); setup goes on with this copy"
-      if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$before" ]; then
-        echo "   $NAME updated to $(git -C "$ROOT" log -1 --format='%h %s'); setup starts again on it"
-        HAI_INSTALL_UPDATED=1 exec sh "$0" "$@"
-      fi ;;
-  esac
-fi
 # The server the checkout itself came from, so a box built from one server takes the rest from it too.
 GIT_BASE="${PRONIS_GIT_BASE:-${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}}"
 GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
@@ -330,28 +314,17 @@ for entry in $REPO_LIST; do
     note "$name has no remote (Syncthing checkout) — left as is"
   else
     run "git -C $dir fetch --quiet $remote $branch"
-    # Commits of its own on a branch the server has moved past cannot fast-forward: that one checkout is
-    # named and left, and the install goes on (git_sync's held_back says the same each day).
+    # Setup never pulls a checkout it already has: the setup card's Update (`pronis update`,
+    # git_sync.py --update) takes code updates, and a pull that changed setup asks for this run (D.190).
     ahead="$(git -C "$dir" rev-list --count "$remote/$branch..$branch" 2>/dev/null || echo 0)"
     behind="$(git -C "$dir" rev-list --count "$branch..$remote/$branch" 2>/dev/null || echo 0)"
-    # An uncommitted edit to a file the incoming commits change stops the fast-forward too; edits elsewhere ride along.
-    # Never stashed: a session may be writing that file right now.
-    edited="$(git -C "$dir" status --porcelain --untracked-files=all | cut -c4- | sed 's/.* -> //')"
-    blocked="$(git -C "$dir" diff --name-only "$branch" "$remote/$branch" -- 2>/dev/null | while IFS= read -r f; do
-      if printf '%s\n' "$edited" | grep -qxF -- "$f"; then printf ' %s' "$f"; fi; done)"
-    blocked="${blocked# }"
     if [ "$ahead" != 0 ] && [ "$behind" != 0 ]; then
-      note "$name has $ahead commit(s) that are not on $remote/$branch, and $remote/$branch has $behind new one(s): left as it is"
-      INCOMPLETE="$INCOMPLETE
-   $name was not updated: push its $ahead commit(s) to $remote/$branch, or open a pull request from a branch, then run setup again"
-    elif [ -n "$blocked" ] && [ "$behind" != 0 ]; then
-      note "$name has uncommitted edits to files its $behind new commit(s) change ($blocked): left as it is"
-      INCOMPLETE="$INCOMPLETE
-   $name was not updated: commit or undo the edits to $blocked, then run setup again"
-    else
-      # The push probe below needs a checkout level with its server: a diverged one is refused as a non-fast-forward.
+      note "$name has $ahead commit(s) that are not on $remote/$branch, and $remote/$branch has $behind new one(s): left as it is until they are pushed or merged through a pull request"
+    elif [ "$behind" != 0 ]; then
+      note "$name has $behind update(s) waiting: the setup card's Update (or pronis update) takes them"
+    elif [ "$ahead" = 0 ]; then
+      # The push probe below needs a checkout level with its server: any other is refused as a non-fast-forward.
       PUSH_PROBE="${PUSH_PROBE:-$dir}"; PROBE_REMOTE="${PROBE_REMOTE:-$remote}"
-      run "git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
     fi
   fi
 done
@@ -1103,6 +1076,13 @@ fi
 if [ -n "$INCOMPLETE" ]; then
   echo
   echo "hai-install: not everything finished:$INCOMPLETE"
+fi
+
+# The root commit this run set up: a later pull touching setup asks for Run setup again (git_sync.setup_changed).
+if [ -e "$ROOT/.git" ]; then
+  mkdir -p "$HOME/.local/state/hai"
+  git -C "$ROOT" rev-parse HEAD > "$HOME/.local/state/hai/setup-head.tmp" \
+    && mv "$HOME/.local/state/hai/setup-head.tmp" "$HOME/.local/state/hai/setup-head"
 fi
 
 echo

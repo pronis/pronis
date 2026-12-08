@@ -443,8 +443,16 @@ def cmd_trust(action: str | None) -> int:
 
 
 def cmd_update(dry_run: bool) -> int:
-    """The setup card's Run setup, from a terminal: install.sh pulls the code updates waiting and
-    sets up what they need (D.188), the way out when an update left the cockpit unable to show its card."""
+    """The setup card's Update, from a terminal: git_sync takes the code updates waiting and restarts
+    what changed, never running install.sh (D.190)."""
+    sync = Path(__file__).resolve().parents[1] / "sync" / "git_sync.py"
+    os.execv(sys.executable, [sys.executable, str(sync), "--update", *(["--dry-run"] if dry_run else [])])
+    return 1  # execv only returns by raising
+
+
+def cmd_setup(dry_run: bool) -> int:
+    """The setup card's Run setup, from a terminal: install.sh, the way out when an update left the
+    cockpit unable to show its card."""
     install = Path(__file__).resolve().parents[1] / "install" / "install.sh"
     os.execv("/bin/sh", ["sh", str(install), *(["--dry-run"] if dry_run else [])])
     return 1  # execv only returns by raising
@@ -454,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"pronis — {NAME} composition control")
     parser.add_argument(
         "command",
-        choices=["status", "start", "stop", "restart", "up", "down", "trust", "update"],
+        choices=["status", "start", "stop", "restart", "up", "down", "trust", "update", "setup"],
         nargs="?",
         default="status",
     )
@@ -463,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="start/stop/restart/update: print what would run, execute nothing",
+        help="start/stop/restart/update/setup: print what would run, execute nothing",
     )
     args = parser.parse_args(argv)
     command = ALIASES.get(args.command, args.command)
@@ -472,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_trust(args.action)
     if command == "update":
         return cmd_update(dry_run=args.dry_run)
+    if command == "setup":
+        return cmd_setup(dry_run=args.dry_run)
     if command == "start":
         return cmd_start(dry_run=args.dry_run)
     if command == "stop":
