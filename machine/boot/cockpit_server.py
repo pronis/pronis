@@ -32,7 +32,7 @@ NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"  # a plain script: mach
 QUERY = re.compile(r"\?\S*")
 
 
-# Same choice as the window (hai_window.default_token_file): the cockpit's own
+# Same choice as the window (window.default_token_file): the cockpit's own
 # token, else the pre-migration shared file on a box that has not re-run install.sh.
 TOKEN_DIR = Path("~/.config/hai/tokens/cockpit").expanduser()
 TOKEN_LEGACY = Path("~/.config/hai/token").expanduser()

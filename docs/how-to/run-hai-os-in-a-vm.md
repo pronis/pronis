@@ -125,7 +125,7 @@ systemctl --user restart hai-surface.service
 
 ## 6. Check what is really working
 
-`machine/boot/haictl.py status` says which units are up; `machine/doctor/hai-doctor` asks each part and prints its answer. A green board means each service answers its probe, not that every feature works end to end. Some rows say how shallow they are (`agent launchers` notes "up only means each program starts"), optional companions do not turn the board red, and `hai-install: done` does not mean every companion installed. Try the features you care about once (a chat, a Talk tab, a coding run) before trusting them.
+`machine/boot/haictl.py status` says which units are up; `machine/doctor/hai-doctor` asks each part and prints its answer. A green board means each service answers its probe, not that every feature works end to end. Some rows say how shallow they are (`agent launchers` notes "up only means each program starts"), optional companions do not turn the board red, and `install: done` does not mean every companion installed. Try the features you care about once (a chat, a Talk tab, a coding run) before trusting them.
 
 The local model loads on its first request, so the first doctor run after a boot can time out on the model row. Run it again once a chat has answered.
 

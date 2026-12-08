@@ -61,7 +61,7 @@ machine/install/install.sh --dry-run
 It prints six numbered steps and executes none of them. The last line is:
 
 ```
-hai-install: dry run complete — nothing was written
+install: dry run complete — nothing was written
 ```
 
 Read the six steps. Everything the next command does is on that list.
@@ -85,7 +85,7 @@ The same six steps, for real. The installer:
 **The doctor's red lines here are correct.** Nothing is started yet. The last lines tell you what to run next:
 
 ```
-hai-install: done
+install: done
   start:   systemctl --user enable --now pronis.target
   status:  …/machine/doctor/hai-doctor
 ```

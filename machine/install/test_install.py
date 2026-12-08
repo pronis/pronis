@@ -1233,7 +1233,7 @@ def test_a_failing_addon_hook_is_named_at_the_end_and_runs_again_next_time(box: 
     hook.write_text(f'#!/bin/sh\n[ -f {marker} ] || {{ echo "hook broke" >&2; exit 1; }}\n', encoding="utf-8")
     first = install(box)
     assert first.returncode == 0, first.stdout + first.stderr
-    tail = first.stdout.split("hai-install: not everything finished:")[1]
+    tail = first.stdout.split("install: not everything finished:")[1]
     # install.sh renamed the checkout to its GitHub name (D.180) before running the hooks.
     assert f"addon hook {box['repos'] / 'research' / hook.relative_to(box['repos'] / 'hai-research')} failed" in tail
     assert "companion anneal-memory" not in tail
@@ -1261,7 +1261,7 @@ def test_an_outdated_companion_is_updated_without_asking_and_a_failed_update_is_
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Install these updates now?" not in result.stdout
     assert "Olda -> 2" in result.stdout
-    assert "a companion update failed" in result.stdout.split("hai-install: not everything finished:")[1]
+    assert "a companion update failed" in result.stdout.split("install: not everything finished:")[1]
 
 
 def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -> None:

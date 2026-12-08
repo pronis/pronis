@@ -343,11 +343,11 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "hai-surface": (("surface", "src/"), ("surface", "uv.lock"),
                     ("surface", "terminal.tmux.conf")),
     # Only the files the window process loads: window/ also holds its checks
-    # (test_git_sync.py walks hai_window.py's imports against this list).
+    # (test_git_sync.py walks window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
     "hai-window": tuple(("surface", f"window/{m}.py") for m in (
-        "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
+        "window", "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
         "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.

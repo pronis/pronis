@@ -1356,15 +1356,15 @@ def test_a_merge_refused_over_a_peers_edit_is_transient_not_a_conflict(shared, m
 
 def test_every_module_the_window_loads_restarts_it():
     """A change to window/pages.py left hai-window on its old code: the list named
-    four of the nine modules hai_window.py imports, so neither the cockpit's
+    four of the nine modules window.py imports, so neither the cockpit's
     refresh nor git_sync saw the unit as stale."""
     import ast
 
     window = git_sync.ROOT / "surface" / "window"
-    if not (window / "hai_window.py").exists():
-        pytest.skip("no hai-surface checkout")
+    if not (window / "window.py").exists():
+        pytest.skip("no hai-surface checkout with window.py")
     local = {p.stem for p in window.glob("*.py")}
-    loaded, todo = set(), ["hai_window"]
+    loaded, todo = set(), ["window"]
     while todo:
         name = todo.pop()
         if name in loaded:
@@ -1375,9 +1375,23 @@ def test_every_module_the_window_loads_restarts_it():
                 todo += [a.name.split(".")[0] for a in node.names if a.name.split(".")[0] in local]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module in local:
                 todo.append(node.module)
-    assert {"hai_window", "pages", "shared"} <= loaded
+    assert {"window", "pages", "shared"} <= loaded
     listed = {prefix for repo, prefix in git_sync.RUNS["hai-window"] if repo == "surface"}
     assert {f"window/{m}.py" for m in loaded} - listed == set()
+    # The alias is what a unit written before the rename still starts, so a change to it restarts the window.
+    assert "window/hai_window.py" in listed
+
+
+def test_the_window_unit_starts_a_file_surface_ships_and_the_old_path_still_starts_the_window():
+    """Surface merges before the root: its new `window.py` is there when this unit takes the new path, and a
+    box that pulled surface alone (the old unit) still reaches `main()` through `hai_window.py` (F4e)."""
+    unit = (git_sync.ROOT / "machine/boot/units/pronis-window.service").read_text(encoding="utf-8")
+    (exec_start,) = [line for line in unit.splitlines() if line.startswith("ExecStart=")]
+    assert exec_start.endswith("/hai-surface/window/window.py")
+    window = git_sync.ROOT / "surface" / "window"
+    if not (window / "window.py").exists():
+        pytest.skip("no hai-surface checkout with window.py")
+    assert (window / "hai_window.py").is_file() and 'window.main()' in (window / "hai_window.py").read_text()
 
 
 def test_a_guest_chatting_defers_the_restart_of_hai_context(composition, no_real_units, monkeypatch):
