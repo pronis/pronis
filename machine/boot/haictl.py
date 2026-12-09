@@ -242,8 +242,9 @@ def linked_name(unit: str) -> str:
 #: Stderr fragments that mean "already in the state we asked for", not a
 #: failure: systemd says this for a unit whose file was never installed (this
 #: box has no hai-llama-embed.service, so every `down` exited non-zero on it),
-#: and tmux says its own when there is no server left to kill.
-ALREADY_STOPPED = ("not loaded", "no server running", "No such file or directory")
+#: and tmux says its own when there is no server left to kill (a socket file
+#: with no server behind it is refused).
+ALREADY_STOPPED = ("not loaded", "no server running", "No such file or directory", "Connection refused")
 
 
 def run_systemctl_command(
@@ -365,26 +366,28 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-llama-embed.service",
 )
 
-#: hai-surface/src/surface/terminal.py's own TMUX_SOCKET — hai-os python
-#: cannot import that sidecar's venv-only package (RULES.md), so this is
-#: restated, same as background/coder.py and hai-surface/terminals.toml
-#: already restate other cross-repo constants.
-SURFACE_TMUX_SOCKET = "hai"
+#: surface's own TMUX_SOCKET and the one an older surface used (its OLD_SOCKETS,
+#: plan F5, D.196; `hai` read until R7) — this python cannot import that sidecar's
+#: venv-only package (RULES.md), so they are restated, same as background/coder.py
+#: and surface/terminals.toml already restate other cross-repo constants.
+SURFACE_TMUX_SOCKETS = ("cockpit", "hai")
 
 
 def live_terminal_sessions(*, run: Callable = DEFAULT_RUN) -> int:
     """How many cockpit terminal sessions the tmux server is holding, 0 if it
-    is not running. Reported by `stop` before it closes them, so a `down` says
-    what it is taking with it rather than doing it silently."""
-    result = run(
-        ["tmux", "-L", SURFACE_TMUX_SOCKET, "list-sessions"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        return 0
-    return len([line for line in result.stdout.splitlines() if line.strip()])
+    is not running, under either socket name. Reported by `stop` before it closes
+    them, so a `down` says what it is taking with it rather than doing it silently."""
+    count = 0
+    for socket in SURFACE_TMUX_SOCKETS:
+        result = run(
+            ["tmux", "-L", socket, "list-sessions"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            count += len([line for line in result.stdout.splitlines() if line.strip()])
+    return count
 
 
 def stop_commands() -> list[list[str]]:
@@ -407,7 +410,7 @@ def stop_commands() -> list[list[str]]:
     be nothing left to restore.
     """
     commands = [["systemctl", "--user", "stop", unit] for unit in STOP_ORDER]
-    commands.append(["tmux", "-L", SURFACE_TMUX_SOCKET, "kill-server"])
+    commands += [["tmux", "-L", socket, "kill-server"] for socket in SURFACE_TMUX_SOCKETS]
     return commands
 
 

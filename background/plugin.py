@@ -406,7 +406,7 @@ class TabMessagesTool(BaseTool):
             ),
             parameters={"type": "object", "properties": {
                 "tab": {"type": "string",
-                        "description": "Optional: one tab's name, like hai-claude-3, as `code` or this tool gave it."},
+                        "description": "Optional: one tab's name, like claude-3, as `code` or this tool gave it."},
                 "wait": {"type": "boolean",
                          "description": "Optional, with `tab` only: true holds the answer until that tab is done."},
             }},

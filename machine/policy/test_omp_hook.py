@@ -81,19 +81,21 @@ def test_the_approval_names_the_launcher_that_raised_it() -> None:
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is read from tmux")
-def test_a_call_from_a_cockpit_tab_names_it() -> None:
+@pytest.mark.parametrize(("socket", "tab"), [("cockpit", "omp-3"), ("hai", "hai-omp-3")])
+def test_a_call_from_a_cockpit_tab_names_it(socket: str, tab: str) -> None:
     # The cockpit dims the approval once this tab is on screen; outside the
-    # cockpit's own `hai` tmux server the call names none.
+    # cockpit's own tmux server (`cockpit`, or `hai` before setup's switch,
+    # plan F5) the call names none.
     assert _out("allow")["terminals"] == [None]
     folder = tempfile.mkdtemp(prefix="omh-")  # short: a socket path is capped near 108 bytes
-    server = ["tmux", "-S", f"{folder}/hai", "-f", "/dev/null"]
+    server = ["tmux", "-S", f"{folder}/{socket}", "-f", "/dev/null"]
     try:
-        subprocess.run([*server, "new-session", "-d", "-s", "hai-omp-3", "--", "sleep", "60"],
+        subprocess.run([*server, "new-session", "-d", "-s", tab, "--", "sleep", "60"],
                        check=True, timeout=5)
-        pane = subprocess.run([*server, "display-message", "-p", "-t", "hai-omp-3", "#{pane_id}"],
+        pane = subprocess.run([*server, "display-message", "-p", "-t", tab, "#{pane_id}"],
                               capture_output=True, text=True, check=True, timeout=5).stdout.strip()
-        env = {**os.environ, "HAI_TEST_TMUX": f"{folder}/hai,0,0", "HAI_TEST_TMUX_PANE": pane}
-        assert _out("allow", env)["terminals"] == ["hai-omp-3"]
+        env = {**os.environ, "HAI_TEST_TMUX": f"{folder}/{socket},0,0", "HAI_TEST_TMUX_PANE": pane}
+        assert _out("allow", env)["terminals"] == [tab]
     finally:
         subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
         shutil.rmtree(folder, ignore_errors=True)

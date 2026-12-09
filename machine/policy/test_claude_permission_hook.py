@@ -143,23 +143,25 @@ def test_an_approval_on_the_orb_allows_the_call(token_file: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is read from tmux")
-def test_a_prompt_from_a_cockpit_tab_names_it(token_file: Path) -> None:
+@pytest.mark.parametrize(("socket", "tab"), [("cockpit", "claude-2"), ("hai", "hai-claude-2")])
+def test_a_prompt_from_a_cockpit_tab_names_it(token_file: Path, socket: str, tab: str) -> None:
     """The cockpit dims the approval once this tab is on screen, so the row
-    names the tab: the session on the cockpit's own `hai` tmux server."""
+    names the tab: the session on the cockpit's own tmux server, `cockpit`, or
+    `hai` with its old names before setup's switch (plan F5)."""
     folder = tempfile.mkdtemp(prefix="cph-")  # short: a socket path is capped near 108 bytes
-    server = ["tmux", "-S", f"{folder}/hai", "-f", "/dev/null"]
+    server = ["tmux", "-S", f"{folder}/{socket}", "-f", "/dev/null"]
     try:
-        subprocess.run([*server, "new-session", "-d", "-s", "hai-claude-2", "--", "sleep", "60"],
+        subprocess.run([*server, "new-session", "-d", "-s", tab, "--", "sleep", "60"],
                        check=True, timeout=5)
-        pane = subprocess.run([*server, "display-message", "-p", "-t", "hai-claude-2", "#{pane_id}"],
+        pane = subprocess.run([*server, "display-message", "-p", "-t", tab, "#{pane_id}"],
                               capture_output=True, text=True, check=True, timeout=5).stdout.strip()
-        tmux = {"TMUX": f"{folder}/hai,0,0", "TMUX_PANE": pane}
+        tmux = {"TMUX": f"{folder}/{socket},0,0", "TMUX_PANE": pane}
         _, engine = run([{"status": "pending"}, {"status": "approved"}], token_file,
                         path=os.environ["PATH"], tmux=tmux)
     finally:
         subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
         shutil.rmtree(folder, ignore_errors=True)
-    assert engine.hits[0][2]["terminal"] == "hai-claude-2"
+    assert engine.hits[0][2]["terminal"] == tab
 
 
 def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path) -> None:

@@ -1426,23 +1426,31 @@ SETUP_UNIT = "pronis-setup"
 #: The root commit that unit was last started for: one start per commit, so a run that failed is
 #: not retried every tick; Run setup (or a newer commit) tries again.
 SETUP_ATTEMPT = Path("~/.local/state/hai/setup-attempt")
-#: The cockpit's terminal tabs: its tmux server, and the session name of its `install` launcher's tabs
-#: (hai-surface terminals.toml), so a run started here reads as that launcher's tab.
-TAB_SOCKET = "hai"
-SETUP_TAB = "hai-install"
+#: The cockpit's terminal tabs: each tmux socket its server may run on, newest first, with the session name
+#: of its `install` launcher's tabs there (surface terminals.toml), so a run started here reads as that
+#: launcher's tab. A surface older than the rename (plan F5, D.196) runs `hai` and lists only `hai-` names;
+#: setup ends that server. Both read until R7.
+TAB_SOCKETS = {"cockpit": "install", "hai": "hai-install"}
 SETUP_WHERE = f"in an install.sh tab in the cockpit, or journalctl --user -u {SETUP_UNIT} with the cockpit down"
+
+
+def _tab_server() -> tuple[str, list[tuple[str, bool]]]:
+    """The socket the cockpit's tmux answers on and `(name, still running)` of each of its tabs; `("", [])`
+    when it is down."""
+    for sock in TAB_SOCKETS:
+        try:
+            done = subprocess.run(["tmux", "-L", sock, "list-panes", "-a", "-F", "#{session_name}\t#{pane_dead}"],
+                                  capture_output=True, text=True, timeout=10, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return "", []
+        if not done.returncode:
+            return sock, [(name, dead != "1") for name, _, dead in (line.partition("\t") for line in done.stdout.splitlines())]
+    return "", []
 
 
 def _tab_sessions() -> list[tuple[str, bool]]:
     """`(name, still running)` of each of the cockpit's terminal tabs; none when its tmux is down."""
-    try:
-        done = subprocess.run(["tmux", "-L", TAB_SOCKET, "list-panes", "-a", "-F", "#{session_name}\t#{pane_dead}"],
-                              capture_output=True, text=True, timeout=10, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    if done.returncode:
-        return []
-    return [(name, dead != "1") for name, _, dead in (line.partition("\t") for line in done.stdout.splitlines())]
+    return _tab_server()[1]
 
 
 #: How many of an update's titles its started notice names; the rest are counted.
@@ -1465,11 +1473,11 @@ def _spawn_setup(root: Path, line: str) -> None:
     lives in its own scope, so this oneshot unit ending never takes it down. `line`, what the update
     brings (`updating`), opens its started notice."""
     argv = [sys.executable, str(root / "machine/sync/setup_run.py"), line]
-    tabs = _tab_sessions()
+    sock, tabs = _tab_server()
     if tabs:
-        used = {name for name, _ in tabs}
-        n = next(n for n in range(1, len(used) + 2) if f"{SETUP_TAB}-{n}" not in used)
-        cmd = ["tmux", "-L", TAB_SOCKET, "new-session", "-d", "-s", f"{SETUP_TAB}-{n}", "-c", str(root), "--", *argv]
+        used, tab = {name for name, _ in tabs}, TAB_SOCKETS[sock]
+        n = next(n for n in range(1, len(used) + 2) if f"{tab}-{n}" not in used)
+        cmd = ["tmux", "-L", sock, "new-session", "-d", "-s", f"{tab}-{n}", "-c", str(root), "--", *argv]
     else:
         cmd = ["systemd-run", "--user", "--quiet", "--collect", f"--unit={SETUP_UNIT}",
                "-p", "StandardInput=null", "--", *argv]
@@ -1488,7 +1496,8 @@ def setup_started_for(root: Path) -> bool:
 
 def setup_running() -> bool:
     """Whether an install.sh run is still going: in a cockpit tab, or in the unit `setup_by_itself` starts."""
-    if any(running and name.startswith(f"{SETUP_TAB}-") for name, running in _tab_sessions()):
+    if any(running and name.startswith(tuple(f"{tab}-" for tab in TAB_SOCKETS.values()))
+           for name, running in _tab_sessions()):
         return True
     try:
         return subprocess.run(["systemctl", "--user", "is-active", "--quiet", f"{SETUP_UNIT}.service"],

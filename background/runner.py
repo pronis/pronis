@@ -307,8 +307,9 @@ def _own_job(job_id: str, entry: dict, repos_base: Path) -> dict:
 _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
 
 
-#: hai-surface's tmux server for the cockpit's tabs (`terminal.TMUX_SOCKET`).
-CODING_SOCKET = "hai"
+#: surface's tmux server for the cockpit's tabs (`terminal.TMUX_SOCKET`), and `hai`, the socket an
+#: older surface used until setup's switch (`OLD_SOCKETS`, plan F5, D.196; read until R7).
+CODING_SOCKETS = ("cockpit", "hai")
 #: `terminal.STALE_WORKING_S`: a pane the hooks call `working` that drew nothing
 #: for this long is a hook that never ran, not an agent at work.
 CODING_FRESH_S = 20.0
@@ -330,22 +331,24 @@ def coding_sessions(
     No tmux, or no server running, is no session; a tmux that does not answer
     is None, which the caller reads as "cannot tell".
     """
-    try:
-        result = run(
-            ["tmux", "-L", CODING_SOCKET, "list-panes", "-a", "-F",
-             "#{pane_id}\t#{pane_dead}\t#{window_activity}\t#{@hai_state}"],
-            capture_output=True, text=True, timeout=5,
-        )
-    except FileNotFoundError:
-        return 0
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return 0  # "no server running": nothing is open
+    lines: list[str] = []
+    for socket in CODING_SOCKETS:
+        try:
+            result = run(
+                ["tmux", "-L", socket, "list-panes", "-a", "-F",
+                 "#{pane_id}\t#{pane_dead}\t#{window_activity}\t#{@hai_state}"],
+                capture_output=True, text=True, timeout=5,
+            )
+        except FileNotFoundError:
+            return 0
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode == 0:  # else "no server running": nothing is open there
+            lines += result.stdout.splitlines()
     clock = time.time() if now is None else now
     root = subagents or Path.home() / ".local" / "state" / "hai" / "subagents"
     count = 0
-    for line in result.stdout.splitlines():
+    for line in lines:
         pane, dead, activity, state = (line.split("\t") + [""] * 4)[:4]
         if dead == "1" or not state:
             continue

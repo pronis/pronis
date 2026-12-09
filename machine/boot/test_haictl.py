@@ -4,6 +4,7 @@ server started outside it) — no real systemctl, no real socket.
 
 from __future__ import annotations
 
+import types
 import urllib.error
 from pathlib import Path
 
@@ -408,21 +409,28 @@ def test_main_routes_start_and_passes_dry_run(monkeypatch):
 # live_terminal_sessions — what `stop` reports before closing the terminals
 
 
-def _fake_run_tmux(stdout: str = "", returncode: int = 0):
+def _fake_run_tmux(stdout: str = "", returncode: int = 0, socket: str = "cockpit"):
+    """A tmux whose server runs on `socket` only; every other socket has none."""
     class _Result:
-        def __init__(self) -> None:
+        def __init__(self, stdout: str, returncode: int) -> None:
             self.stdout = stdout
             self.returncode = returncode
 
     def run(cmd, **kwargs):
         assert cmd[0] == "tmux", f"unexpected command: {cmd}"
-        return _Result()
+        return _Result(stdout, returncode) if cmd[2] == socket else _Result("", 1)
 
     return run
 
 
 def test_live_terminal_sessions_counts_what_tmux_lists():
-    run = _fake_run_tmux("hai-claude-1: 1 windows\nhai-claude-2: 1 windows\n")
+    run = _fake_run_tmux("claude-1: 1 windows\nclaude-2: 1 windows\n")
+    assert haictl.live_terminal_sessions(run=run) == 2
+
+
+def test_live_terminal_sessions_counts_the_server_an_older_surface_started():
+    """Before setup's switch (plan F5) the cockpit's tmux still runs on socket `hai`."""
+    run = _fake_run_tmux("hai-claude-1: 1 windows\nhai-claude-2: 1 windows\n", socket="hai")
     assert haictl.live_terminal_sessions(run=run) == 2
 
 
@@ -545,9 +553,10 @@ def test_stop_commands_kills_the_tmux_server_last():
     sessions come and go, so a server killed while it is still watching is
     recorded as empty and there is nothing left for `up` to restore."""
     commands = haictl.stop_commands()
-    assert commands[-1] == ["tmux", "-L", haictl.SURFACE_TMUX_SOCKET, "kill-server"]
+    # Either socket's server, the plain one and the one an older surface started (plan F5).
+    assert commands[-2:] == [["tmux", "-L", "cockpit", "kill-server"], ["tmux", "-L", "hai", "kill-server"]]
     surface = commands.index(["systemctl", "--user", "stop", "hai-surface.service"])
-    assert surface < len(commands) - 1
+    assert surface < len(commands) - 2
 
 
 # ---------------------------------------------------------------------------
@@ -640,7 +649,7 @@ def test_stop_closes_the_terminals_and_says_how_many(monkeypatch, capsys):
     assert code == 0
     stop_calls = [c[-1] for c in calls if c[:3] == ["systemctl", "--user", "stop"]]
     assert "hai-surface.service" in stop_calls
-    assert ["tmux", "-L", haictl.SURFACE_TMUX_SOCKET, "kill-server"] in calls
+    assert ["tmux", "-L", "cockpit", "kill-server"] in calls and ["tmux", "-L", "hai", "kill-server"] in calls
     assert "closing 6 cockpit terminal sessions" in capsys.readouterr().out
 
 
@@ -666,6 +675,23 @@ def test_stop_treats_a_unit_that_was_never_installed_as_already_stopped(monkeypa
     assert code == 0
     # Still printed: benign never means hidden.
     assert "not loaded" in capsys.readouterr().err
+
+
+def test_stop_treats_either_socket_with_no_server_as_already_stopped(monkeypatch, capsys):
+    """After setup's switch (plan F5) only one socket has a server; tmux leaves the other's file,
+    which a `kill-server` is refused on, and a missing one is no such file."""
+    monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
+    monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
+    stopped, _ = _fake_run_stop()
+
+    def run(cmd, **kwargs):
+        if cmd[-1] == "kill-server":
+            why = {"hai": "Connection refused", "cockpit": "No such file or directory"}[cmd[2]]
+            return types.SimpleNamespace(stdout="", returncode=1,
+                                         stderr=f"error connecting to /tmp/tmux-1000/{cmd[2]} ({why})\n")
+        return stopped(cmd, **kwargs)
+
+    assert haictl.cmd_stop(dry_run=False, run=run) == 0
 
 
 # ---------------------------------------------------------------------------

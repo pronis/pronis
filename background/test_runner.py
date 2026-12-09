@@ -1148,8 +1148,10 @@ def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     assert rows[1]["job"] == "fake" and rows[1]["seconds"] >= 0
 
 
-def _panes(lines: str, code: int = 0):
-    return lambda *a, **k: subprocess.CompletedProcess(a, code, stdout=lines, stderr="")
+def _panes(lines: str, code: int = 0, socket: str = "cockpit"):
+    """A tmux whose server runs on `socket` only; the other socket has none."""
+    return lambda argv, **k: (subprocess.CompletedProcess(argv, code, stdout=lines, stderr="") if argv[2] == socket
+                              else subprocess.CompletedProcess(argv, 1, stdout="", stderr="no server running"))
 
 
 def test_coding_sessions_counts_agents_at_work_and_their_subagents(tmp_path):
@@ -1166,6 +1168,8 @@ def test_coding_sessions_counts_agents_at_work_and_their_subagents(tmp_path):
         "%6\t0\t999\t",         # a shell tab, no agent
     ])
     assert coding_sessions(now=now, run=_panes(panes), subagents=tmp_path) == 2
+    # The server an older surface started, before setup's switch (plan F5), is counted the same.
+    assert coding_sessions(now=now, run=_panes(panes, socket="hai"), subagents=tmp_path) == 2
     assert coding_sessions(now=now, run=_panes("", 1), subagents=tmp_path) == 0
 
 

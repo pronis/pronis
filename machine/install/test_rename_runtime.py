@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import socket
+import subprocess
 import sys
+import tempfile
 import tomllib
+import types
 from pathlib import Path
 
 import pytest
@@ -338,3 +343,93 @@ def test_the_card_goes_quiet_once_install_wrote_its_stamp_and_on_a_box_that_neve
 def test_a_box_without_docker_has_nothing_to_rename(tmp_path, monkeypatch):
     containers_home(tmp_path, monkeypatch, searxng=True, docker=False)
     assert rename_runtime.containers_pending() == []
+
+
+# -- the cockpit's tmux server (F5) -------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def terminals(tmp_path):
+    """A repos root whose surface reads the new socket, its record of open tabs, and a private tmux socket folder,
+    short enough for a unix socket path. Every tmux call goes there, never to this box's `hai` server."""
+    root = tmp_path / "repos"
+    (root / "surface/src/surface/terminals").mkdir(parents=True)
+    (root / "surface/src/surface/terminals/tmux.py").write_text('OLD_SOCKETS = {"cockpit": "hai"}\n')
+    tmp = Path(tempfile.mkdtemp(prefix="rr-", dir="/tmp"))
+    env = {**os.environ, "TMUX_TMPDIR": str(tmp)}
+    calls: list[list[str]] = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if argv[0] == "tmux":
+            return subprocess.run(argv, env=env, **kwargs)
+        assert argv[:2] == ["systemctl", "--user"], argv
+        return subprocess.CompletedProcess(argv, 0 if argv[2] != "is-active" or argv[-1] == "pronis-surface.service" else 3)
+
+    state = root / ".hai-shared/terminals"
+    state.mkdir(parents=True)
+    records = state / f"sessions-{rename_runtime.re.sub(r'[^A-Za-z0-9._-]', '_', socket.gethostname()) or 'host'}.json"
+    yield types.SimpleNamespace(root=root, dir=tmp / f"tmux-{os.getuid()}", env=env, run=run, calls=calls,
+                                records=records, state=state)
+    subprocess.run(["tmux", "-L", "hai", "kill-server"], env=env, capture_output=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _old_server(t, *names: str) -> None:
+    for name in names:
+        subprocess.run(["tmux", "-L", "hai", "-f", "/dev/null", "new-session", "-d", "-s", name, "sleep 600"],
+                       env=t.env, check=True, timeout=5)
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+def test_the_switch_saves_the_tabs_then_ends_the_old_server_with_the_surface_stopped(terminals):
+    t = terminals
+    _old_server(t, "hai-claude-1", "hai-install-1")
+    tabs = {"hai-claude-1": {"key": "claude", "cwd": "/tmp", "session_id": "abc"},
+            "hai-install-2": {"key": "install", "cwd": "/tmp"}}
+    t.records.write_text(json.dumps(tabs))
+    assert rename_runtime.terminals_pending(t.root, t.dir)
+    assert rename_runtime.terminals_run(t.root, t.dir, dry_run=True, run=t.run)[0].startswith("would")
+    assert t.calls == [] and (t.dir / "hai").exists(), "a dry run asks nothing and ends nothing"
+
+    lines = rename_runtime.terminals_run(t.root, t.dir, run=t.run)
+    assert "ended the tmux server hai after saving its 2 terminals" in lines[0], lines
+    saved = json.loads((t.state / f"{t.records.stem}.before-cockpit.json").read_text())
+    assert saved == {"live": ["hai-claude-1", "hai-install-1"], "records": tabs}
+    # Setup's own tab is never restored: it would run setup a second time.
+    assert json.loads(t.records.read_text()) == {"hai-claude-1": tabs["hai-claude-1"]}
+    assert not (t.dir / "hai").exists() and not rename_runtime.terminals_pending(t.root, t.dir)
+    steps = [c[2] if c[0] == "systemctl" else c[3] for c in t.calls if c[-1] != "hai-surface.service"]
+    assert steps == ["list-sessions", "is-active", "stop", "kill-server", "start"], t.calls
+    assert ["systemctl", "--user", "stop", "hai-surface.service"] not in t.calls, "only the active unit is stopped"
+
+    assert rename_runtime.terminals_run(t.root, t.dir, run=t.run) == [], "a second run changes nothing"
+
+
+def test_a_socket_file_with_no_server_is_removed_and_nothing_stopped(terminals):
+    t = terminals
+    t.dir.mkdir(mode=0o700)
+    with socket.socket(socket.AF_UNIX) as left:
+        left.bind(str(t.dir / "hai"))  # bound, never listening: what tmux leaves when it exits
+    assert rename_runtime.terminals_run(t.root, t.dir, run=t.run) == [f"removed {t.dir / 'hai'}, left by a tmux server that has ended"]
+    assert not (t.dir / "hai").exists() and t.calls == []
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+def test_nothing_ends_while_the_surface_checkout_cannot_list_the_new_names(terminals):
+    t = terminals
+    _old_server(t, "hai-claude-1")
+    (t.root / "surface/src/surface/terminals/tmux.py").write_text('TMUX_SOCKET = "hai"\n')
+    assert not rename_runtime.terminals_pending(t.root, t.dir)
+    assert "stays on socket hai" in rename_runtime.terminals_run(t.root, t.dir, run=t.run)[0]
+    assert t.calls == [] and (t.dir / "hai").exists()
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+def test_an_unreadable_record_ends_nothing(terminals):
+    t = terminals
+    _old_server(t, "hai-claude-1")
+    t.records.write_text("[1, 2]")
+    with pytest.raises(ValueError, match="not a JSON object"):
+        rename_runtime.terminals_run(t.root, t.dir, run=t.run)
+    assert not any(c[0] == "systemctl" or "kill-server" in c for c in t.calls)

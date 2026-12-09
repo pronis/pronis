@@ -9,11 +9,14 @@
 # so every path exits 0.
 [ -n "$TMUX_PANE" ] || exit 0
 # Prints the cockpit tab this pane is, for an approval to name: the session,
-# and only on the cockpit's own server (`tmux -L hai`), so a personal tmux
+# and only on the cockpit's own server (`tmux -L cockpit`, or `hai`, the socket an
+# older surface used until setup's switch, read until R7), so a personal tmux
 # session never passes for a tab of the same name. A read, so not logged.
 if [ "$1" = name ]; then
   socket=${TMUX%%,*}
-  [ "${socket##*/}" = hai ] && tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null
+  case "${socket##*/}" in
+    cockpit|hai) tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null ;;
+  esac
   exit 0
 fi
 # Subagents running under this pane's agent: one file per `agent_id`, so two
