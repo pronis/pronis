@@ -24,7 +24,9 @@
 
 [roles]
 planner = "opus"
-judge = "haiku"
+# Sonnet, not haiku: with the prompt asking for every defect, haiku still named a task's missing
+# requirements a round late (lane run 20, 2026-12-07), and each round costs a local model hours.
+judge = "sonnet"
 cleanup = "sonnet"
 # The claude tier the `code` tool's `ask` runner uses: a headless, read-only run that answers
 # inside the turn, for a question nobody will pick up later in a tab. Empty, the runner refuses.
@@ -35,10 +37,19 @@ ask = "sonnet"
 # the tier its plan gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
 ladder = ["ctx-any-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
+# A run pinned to one tier (the cockpit's coder pick) has no rung to climb, so a rejected task
+# retries on that tier this many times instead, each retry fixing the judged work in place.
+pinned_retries = 3
+# How long, in seconds, a read-only claude run (the planner, a judge) that meets the subscription's
+# limit waits for the reset and asks again, before its task stops as blocked with its work kept; 0 never waits.
+quota_wait_s = 21600
 # Who runs a task's tests: "during", the agent itself before it stops (it is given a command
 # that prints only the failures); "after", only the lane's --check once the agent has stopped,
 # which keeps test output out of a small model's window but needs a check. `--tests` overrides it.
 tests = "during"
+# The tier that writes every task's tests before any code, under tests/written/, which the agents cannot
+# change; each task's check then runs them. Empty, nobody does. `--test-writer` overrides it for one run.
+test_writer = ""
 
 # How a skill earns trust (docs/coding-lane.md §7). Change these here, nowhere else.
 [skills]
@@ -75,6 +86,22 @@ prefer_pass = 0.8
 [lane]
 concurrency = 2
 
+# What a project the look step picks must meet before a goal in an empty repository starts from
+# its code (docs/coding-lane.md, "Looking first"). Both are read off GitHub's API, never the model.
+[look]
+# SPDX ids a picked project may carry
+licences = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", "Unlicense"]
+# the largest repository it fetches, by GitHub's size of the whole repository with its history
+# (more than the shallow fetch brings); a disk guard, not a judge of how much code is readable
+max_size_mb = 1000
+# how many answers the look may give; a refused one goes back with its reason until then
+tries = 2
+# seconds the fetch of the picked project may take
+fetch_timeout_s = 600
+# how many times a URL that gave no answer or a server error is asked again, and the seconds between
+check_tries = 3
+check_wait_s = 20
+
 # What stops a running agent (docs/coding-lane.md §4, background/run_monitor.py). The
 # monitor only counts what the agent did, never whether the work is good; a trigger stops
 # the process and the task counts as a failed attempt with the trigger as its reason, so
@@ -84,8 +111,10 @@ concurrency = 2
 consecutive_failures = 5
 # the call past this many tool calls stops the agent (one good omp run made 317)
 step_budget = 150
-# the same tool with the same arguments twice in a row stops the agent
-repeated_call = true
+# this many calls in a row of the same tool with the same arguments stop the agent (0: never).
+# At 2, lane run 14's agent was stopped for running one grep twice after its context compacted,
+# and 68 minutes of good work were reset (2026-12-05); a stuck agent repeats a third time.
+repeated_calls = 3
 # an omp planner (a local or open model) stops past this many tool calls, and one call with
 # no tools writes the plan from what it read; the Tiiny's Qwen read 32-40 files and never
 # wrote one (2026-11-12). A claude planner is not counted.
@@ -127,7 +156,7 @@ edit = "replace"
 # running and its work dropped (2026-12-03); the run monitor's step budget stops a stuck agent.
 max_time_s = 14400
 # At about one tool call a minute, the monitor's 150 would stop an agent 2.5 hours into those
-# 4: the fifth PBR lane run's first agent was at 121 calls after 140 minutes, still building
+# 4: the fifth lane run's first agent was at 121 calls after 140 minutes, still building
 # (2026-12-03). The repeated-call and failure counts still stop a stuck one.
 step_budget = 400
 
@@ -160,6 +189,11 @@ max_time_s = 14400
 step_budget = 400
 bench_only = true
 helper = "hai/deepseek/deepseek-v4.1-flash"
+
+# any-local's reply cap too (hai-surface/omp-hai-models.yml): at omp's 4096 the thirteenth
+# lane run lost four whole-file writes (2026-12-05).
+[tiers.tiiny-helped.omp_model]
+maxTokens = 16384
 
 # The tiiny tier with an hour: separates running out of time from not understanding (run E).
 [tiers.tiiny-60]

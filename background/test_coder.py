@@ -177,6 +177,10 @@ def test_a_web_level_gets_the_internet_and_keeps_its_bridge(tmp_path: Path, monk
     assert argv[0] == "pasta" and "--unshare-net" not in argv
     assert "/bridge" in argv
     assert sandboxed(tmp_path)[0] == "bwrap"
+    # An editing agent with the internet can search it, as the look step does; offline it cannot.
+    assert f"--tools={coder.OMP_TOOLS},web_search" in argv
+    assert f"--tools={coder.OMP_TOOLS}" in sandboxed(tmp_path)
+    assert f"--tools={coder.OMP_READER_TOOLS}" in sandboxed(tmp_path, web=True, read_only=True)
 
 
 def test_a_web_level_on_a_box_without_a_usable_pasta_is_refused(tmp_path: Path, monkeypatch) -> None:
@@ -905,7 +909,7 @@ def test_a_tiers_own_time_limit_replaces_the_runs(tmp_path: Path, monkeypatch) -
 def test_a_tiers_own_step_budget_replaces_the_monitors(tmp_path: Path, monkeypatch) -> None:
     """The Tiiny's Qwen makes about one tool call a minute: at the monitor's 150 calls, an agent
     still building its program would be stopped and reset 2.5 hours into its 4-hour backstop
-    (the fifth PBR lane run, 2026-12-03)."""
+    (the fifth lane run, 2026-12-03)."""
     path = tmp_path / "tiers.toml"
     path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/m"\nuse_for = "x"\nstep_budget = 400\n'
                     '[tiers.r]\nrunner = "omp"\nmodel = "hai/m"\nuse_for = "x"\n')
@@ -1351,8 +1355,30 @@ def test_a_rejected_attempt_is_undone_and_the_task_climbs(tmp_path: Path) -> Non
     assert len(retry_prompt_seen) == 2
 
 
+def test_a_judge_shown_a_cut_diff_is_told_every_file_the_cut_left_out(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 20 (2026-12-07): the task's diff ran to 57,000-68,000 characters; the judge saw the first
+    # 30,000 and was told only to "read the files for the rest", so stray test programs, two built
+    # binaries and a .pyc past the cut were never named in three rounds of rejects.
+    monkeypatch.setattr(coder, "DIFF_MAX_CHARS", 400)
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write the files"}]}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        (cwd / "a_main.txt").write_text("x\n" * 300)
+        (cwd / "z_scratch.txt").write_text("y\n")
+        return "done"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    judged = next(p for role, p in zip((r for r, _ in runner.calls), runner.prompts) if role == "judge")
+    left_out = judged.split("left out")[1].split(":\n")[0]
+    assert "z_scratch.txt" in left_out and "a_main.txt" not in left_out
+
+
 def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: Path) -> None:
-    # The sixth PBR lane run lost four hours of a building program to the reset (2026-12-03).
+    # The sixth lane run lost four hours of a building program to the reset (2026-12-03).
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write part1.txt and ok.txt"}]}
     seen: list[bool] = []
@@ -1377,6 +1403,561 @@ def test_an_attempt_stopped_by_its_time_limit_is_continued_not_undone(tmp_path: 
     assert "its work is still in the repository" in retry and "undone" not in retry
 
 
+def test_a_retry_after_a_limit_stop_whose_check_failed_is_given_the_check_and_a_diagnosis(tmp_path: Path) -> None:
+    # Lane runs 20 and 21 (2026-12-06, 2026-12-07): attempts ran out of time or calls on a program
+    # crashing inside a driver, and each retry was told only to carry on: no one outside the agent read
+    # the code, and the check's output never reached it.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write app.txt"}]}
+
+    def act(model, prompt, cwd):
+        if not (cwd / "app.txt").exists():
+            (cwd / "app.txt").write_text("crashes\n")
+            raise subprocess.TimeoutExpired("claude", 1)
+        (cwd / "app.txt").write_text("fixed\n")
+        return "fixed app.txt"
+
+    looked: list[str] = []
+
+    def judge(prompt, cwd):
+        if "stopped by its limit" in prompt:
+            looked.append(prompt)
+            return "app.txt creates its pipeline without a layout."
+        return "VERDICT: pass\nWHY: ok."
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    check = [sys.executable, "-c",
+             "import pathlib, sys; t = pathlib.Path('app.txt').read_text(); print('Segmentation fault' * (t != 'fixed\\n')); sys.exit(t != 'fixed\\n')"]
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner, check=check)
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert len(looked) == 1 and "Segmentation fault" in looked[0] and "write app.txt" in looked[0]
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p][1]
+    assert "Segmentation fault" in retry and "without a layout" in retry and "still in the repository" in retry
+
+
+def test_a_limit_stop_whose_check_passed_asks_no_diagnosis(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "big", "tier": "haiku", "instruction": "write app.txt"}]}
+
+    def act(model, prompt, cwd):
+        if not (cwd / "app.txt").exists():
+            (cwd / "app.txt").write_text("half\n")
+            raise subprocess.TimeoutExpired("claude", 1)
+        return "done"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                      runner=runner, check=[sys.executable, "-c", "pass"])
+    assert not [p for p in runner.prompts if "stopped by its limit before" in p]
+
+
+def test_a_judged_attempt_that_passed_its_check_is_fixed_by_its_same_tier_retry_not_redone(tmp_path: Path) -> None:
+    # Lane run 13 (2026-12-05): the Tiiny's first attempt built and ran, and was rejected for a timer
+    # that wraps each second; the reset threw 74 minutes away and the retry, writing everything
+    # again, made new mistakes.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append(app.read_text() if app.exists() else "")
+        app.write_text("app with the timer fixed\n" if seen[-1] else "app with a wrapping timer\n")
+        return "wrote app.txt"
+
+    judged: list[str] = []
+
+    def judge(prompt, cwd):
+        judged.append(prompt)
+        return ("VERDICT: fail\nWHY:\n- the timer wraps.\n- the README names no build step."
+                if "wrapping timer" in (cwd / "app.txt").read_text() else "VERDICT: pass\nWHY: ok.")
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    task = result.tasks[0]
+    assert [a.tier for a in task.attempts] == ["haiku", "haiku"] and task.status == "done", result.as_dict()
+    assert seen == ["", "app with a wrapping timer\n"], "the same-tier retry did not find the judged work"
+    assert task.attempts[0].kept, "the rejected attempt was not kept for grading"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p][-1]
+    assert "the timer wraps" in retry and "still in the repository" in retry and "undone" not in retry
+    # Lane run 18 (2026-12-06): a judge told to answer in one or two sentences named a few defects
+    # a round, so four attempts each fixed what it named and met new ones it had seen all along.
+    assert "every defect" in judged[0] and "one or two sentences" not in judged[0]
+    assert "names no build step" in retry, "the retry lost a defect the judge named"
+
+
+def test_only_a_blocking_defect_rejects_and_follow_ups_go_to_the_clean_up(tmp_path: Path) -> None:
+    # Lane run 22 (2026-12-08): an attempt that passed its check was rejected, and each retry met a
+    # new list of about twenty points, so the task never ended; most points did not stop it working.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    cleaned: list[str] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            cleaned.append(prompt)
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        app.write_text("app with the timer fixed\n" if app.exists() else "app with a wrapping timer\n")
+        return "wrote app.txt"
+
+    judged: list[str] = []
+
+    def judge(prompt, cwd):
+        judged.append(prompt)
+        if "wrapping timer" in (cwd / "app.txt").read_text():
+            # Its own verdict line says pass; the blocking list is what counts.
+            return "VERDICT: pass\nBLOCKING:\n- the timer wraps.\nFOLLOW-UP:\n- the README names no build step."
+        return "VERDICT: fail\nBLOCKING: none\nFOLLOW-UP:\n- the README names no build step."
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    task = result.tasks[0]
+    assert [a.verdict for a in task.attempts] == ["fail", "pass"] and task.status == "done", result.as_dict()
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p][-1]
+    assert "the timer wraps" in retry and "names no build step" not in retry
+    assert "BLOCKING" in judged[0] and "FOLLOW-UP" in judged[0]
+    assert cleaned and "the README names no build step" in cleaned[0]
+
+
+def test_tests_written_first_are_each_task_s_check_and_stay_as_written(tmp_path: Path) -> None:
+    # The bench (2026-11): a failing test a cloud model wrote first raised the local model's passes,
+    # 7 of 11 against 3; lane run 22's own tests missed the maths its judges then failed it for.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[tuple[str, bool]] = []
+    written = 'grep -q "timer fixed" app.txt || { echo "task 1: app.txt has no fixed timer"; exit 1; }\n'
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text(written)
+            (cwd / "app.txt").write_text("a stub the writer was not asked for\n")
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            return "the test is right: the timer wraps"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append((app.read_text() if app.exists() else "", (cwd / coder.WRITTEN_RUN).exists()))
+        if len(seen) == 1:
+            app.write_text("app with a wrapping timer\n")
+            (cwd / coder.WRITTEN_RUN).write_text("exit 0\n")
+        else:
+            app.write_text("app with the timer fixed\n")
+        return "wrote app.txt"
+
+    judged: list[str] = []
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: judged.append(prompt) or "VERDICT: pass\nWHY: ok.")
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=1), test_writer="opus"))
+    task = result.tasks[0]
+    assert task.status == "done" and [a.check_ok for a in task.attempts] == [False, True], result.as_dict()
+    assert seen == [("", True), ("app with a wrapping timer\n", True)], "the writer's stub was kept"
+    assert len(judged) == 1, "an attempt failing the written tests reached the judge"
+    assert "app.txt has no fixed timer" in task.attempts[0].why
+    first = next(p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+                 and not p.startswith("You write the tests"))
+    assert f"sh {coder.WRITTEN_RUN} 1" in first and "put back" in first
+    assert (root / coder.WRITTEN_RUN).read_text() == written
+    assert result.written["red"] is True
+
+
+def test_a_written_test_that_cannot_pass_is_corrected_by_its_writer_not_the_agent(tmp_path: Path) -> None:
+    # Lane run 23 (2026-12-08): Opus's locked test read CTest's "tests failed out of" line, printed only on
+    # a failure, so right work never passed it and four attempts chased it. The owner: the local model never
+    # questions a test; the model that wrote it updates it.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    wrong = 'grep -q "failed out of" app.txt || { echo "task 1: no result line"; exit 1; }\n'
+    right = 'grep -q "tests passed" app.txt || { echo "task 1: no result line"; exit 1; }\n'
+    revisions: list[str] = []
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text(wrong)
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            revisions.append(prompt)
+            assert (cwd / "app.txt").read_text() == "100% tests passed\n", "the writer did not see the work"
+            (cwd / coder.WRITTEN_RUN).write_text(right)
+            (cwd / "app.txt").write_text("the writer's own fix\n")
+            return "test 1 read a line printed only on failure"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append(prompt)
+        (cwd / "app.txt").write_text("100% tests passed\n")
+        return "wrote app.txt"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=2), test_writer="opus"))
+    task = result.tasks[0]
+    assert task.status == "done" and len(task.attempts) == 1, result.as_dict()
+    assert len(revisions) == 1 and "no result line" in revisions[0]
+    assert "believe a test is wrong" not in seen[0]
+    assert (root / "app.txt").read_text() == "100% tests passed\n", "the writer's change outside its tests was kept"
+    assert coder.git(root, "show", f"{task.commit}:{coder.WRITTEN_RUN}") == right
+    assert result.written["revisions"][0]["task"] == 1
+
+
+def test_a_written_test_the_work_fails_is_reviewed_once_and_kept_when_right(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    test = 'grep -q fixed app.txt || { echo "task 1: not fixed"; exit 1; }\n'
+    revisions: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text(test)
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            revisions.append(prompt)
+            return "the test is right; the work is wrong"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        (cwd / "app.txt").write_text("broken\n")
+        return "wrote app.txt"
+
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=fake_claude(plan, act=act),
+        check=[sys.executable, "-c", "pass"], catalogue=dataclasses.replace(catalogue(same_tier_retries=2), test_writer="opus"))
+    assert result.tasks[0].status == "failed" and len(result.tasks[0].attempts) > 1
+    assert len(revisions) == 1, "the writer was asked again about a test it had kept"
+    assert "revisions" not in result.written
+
+
+def test_a_blocking_defect_becomes_a_written_test_the_retry_must_pass(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    added = 'grep -q "timer fixed" app.txt || { echo "task 1: the timer wraps"; exit 1; }\n'
+    revisions: list[str] = []
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text("test -f app.txt\n")
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            revisions.append(prompt)
+            (cwd / coder.WRITTEN_RUN).write_text(added)
+            return "added a test for the wrapping timer"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append((cwd / coder.WRITTEN_RUN).read_text())
+        (cwd / "app.txt").write_text("timer wraps\n" if len(seen) == 1 else "timer fixed\n")
+        return "wrote app.txt"
+
+    verdicts = iter(["VERDICT: fail\nBLOCKING: the timer wraps after an hour\nFOLLOW-UP: none",
+                     "VERDICT: pass\nBLOCKING: none\nFOLLOW-UP: none"])
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: next(verdicts))
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=1), test_writer="opus"))
+    task = result.tasks[0]
+    assert task.status == "done" and len(task.attempts) == 2, result.as_dict()
+    assert len(revisions) == 1 and "the timer wraps after an hour" in revisions[0]
+    assert seen == ["test -f app.txt\n", added], "the retry did not meet the new test"
+    assert "rejected attempt" not in coder.git(root, "log", "--format=%s", f"{result.base}..HEAD")
+    assert coder.git(root, "diff", "--name-only", f"{task.commit}~1", task.commit).split() == ["app.txt"], \
+        "the revised test reached the judge as the agent's own change"
+
+
+def test_earlier_runs_blocking_defects_reach_the_writer_and_every_agent(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    coder.USAGE.mkdir(parents=True)
+    rows = [{"at": "2026-12-08T10:00:00+00:00", "goal": "g", "task": "t", "check": "pass", "verdict": "reject",
+             "reason": "the exponent is off by one in shade()", "control": False},
+            {"at": "2026-12-08T10:01:00+00:00", "goal": "another goal", "task": "t", "check": "pass",
+             "verdict": "reject", "reason": "a defect of another goal", "control": False},
+            {"at": "2026-12-08T10:02:00+00:00", "goal": "g", "task": "t", "check": "fail", "verdict": "reject",
+             "reason": "a check that failed, not a reviewer", "control": False}]
+    (coder.USAGE / "box.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text("test -f app.txt\n")
+            return "wrote the tests"
+        if "the clean-up" not in prompt:
+            (cwd / "app.txt").write_text("app\n")
+        return "done"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(), test_writer="opus"))
+    writer = next(p for p in runner.prompts if p.startswith("You write the tests"))
+    task = next(p for p in runner.prompts if "Your task, number 1" in p)
+    for prompt in (writer, task):
+        assert "the exponent is off by one in shade()" in prompt
+        assert "a defect of another goal" not in prompt and "a check that failed" not in prompt
+
+
+def test_python_bytecode_caches_stay_out_of_every_commit(tmp_path: Path) -> None:
+    # Lane run 23 (2026-12-08): the test writer ran its own Python tests, and "tests written first"
+    # committed tests/written/__pycache__; each later run of them rewrote those files.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        writer = prompt.startswith("You write the tests")
+        cache = cwd / (coder.WRITTEN_TESTS if writer else "pkg") / "__pycache__"
+        cache.mkdir(parents=True, exist_ok=True)
+        (cache / "util.cpython-313.pyc").write_bytes(b"bytecode")
+        (cwd / (coder.WRITTEN_RUN if writer else "app.txt")).write_text("test -f app.txt\n" if writer else "app\n")
+        return "done"
+
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: "VERDICT: pass\nWHY: ok.")
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(), test_writer="opus"))
+    assert result.written.get("commit"), result.as_dict()
+    committed = coder.git(root, "log", "--all", "--name-only", "--format=").split()
+    assert coder.WRITTEN_RUN in committed and "app.txt" in committed, committed
+    assert not [path for path in committed if "__pycache__" in path], committed
+
+
+def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 17 (2026-12-05): the third attempt, continuing two attempts' work, was stopped at
+    # five failed reads and undone to the task's empty start, so the fourth wrote it all again.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[tuple[str, bool]] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append((app.read_text() if app.exists() else "", (cwd / "junk.txt").exists()))
+        if len(seen) == 1:
+            app.write_text("app with a wrapping timer\n")
+        elif len(seen) == 2:
+            app.write_text("broken\n")
+            (cwd / "junk.txt").write_text("x\n")
+        else:
+            app.write_text("app with the timer fixed\n")
+        return "worked on app.txt"
+
+    def judge(prompt, cwd):
+        return ("VERDICT: fail\nWHY: the timer wraps." if "wrapping" in (cwd / "app.txt").read_text()
+                else "VERDICT: pass\nWHY: ok.")
+
+    run_tier = coder.run_tier
+
+    def crashed_second(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        # An agent that did not finish and was not stopped by a limit: its work is undone (a failed check
+        # alone keeps it, since lane run 20).
+        return dataclasses.replace(step, ok=False) if len(seen) == 2 and not kw.get("read_only") else step
+
+    monkeypatch.setattr(coder, "run_tier", crashed_second)
+    runner = fake_claude(plan, act=act, judge=judge)
+    check = [sys.executable, "-c", "import os, sys; sys.exit(os.path.exists('junk.txt'))"]
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
+                               runner=runner, check=check)
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert seen[2] == ("app with a wrapping timer\n", False), "the undone retry did not put the earlier work back"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+             and "the clean-up" not in p][-1]
+    assert "undone" in retry and "work from before it is back in the repository" in retry
+
+
+def test_a_retry_after_a_monitor_stop_keeps_its_work_and_the_judges_open_defects(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 19 (2026-12-06): the third attempt fixed what the judge named for 190 minutes and was
+    # stopped for repeating a call; the undo threw that work away, and the fourth attempt was told
+    # only why the third stopped, never the judge's list, so it left every named defect in place.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[tuple[str, bool]] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append((app.read_text() if app.exists() else "", (cwd / "part2.txt").exists()))
+        if len(seen) == 1:
+            app.write_text("app with a wrapping timer\n")
+        elif len(seen) == 2:
+            (cwd / "part2.txt").write_text("half of the fix\n")
+        else:
+            app.write_text("app with the timer fixed\n")
+        return "worked on app.txt"
+
+    def judge(prompt, cwd):
+        return ("VERDICT: fail\nWHY:\n- the timer wraps.\n- the README names no build step."
+                if "wrapping" in (cwd / "app.txt").read_text() else "VERDICT: pass\nWHY: ok.")
+
+    run_tier = coder.run_tier
+
+    def stopped_second(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        if len(seen) == 2 and not kw.get("read_only"):
+            step = dataclasses.replace(step, ok=False, trigger={"kind": "repeated_call", "detail": "bash x"})
+        return step
+
+    monkeypatch.setattr(coder, "run_tier", stopped_second)
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert seen[2] == ("app with a wrapping timer\n", True), "the monitor-stopped attempt's work was thrown away"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+             and "the clean-up" not in p][-1]
+    assert "repeated_call" in retry and "undone" not in retry
+    assert "names no build step" in retry, "the retry lost the judge's open defects"
+
+
+def test_an_attempt_whose_check_failed_keeps_its_work_on_a_same_tier_retry(tmp_path: Path) -> None:
+    # Lane run 20 (2026-12-07): a greenfield run had no check, and a check the planner names will fail on
+    # early attempts; undoing hours of a local model's work for a failing build throws away what the
+    # retry needs to fix.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        seen.append((cwd / "app.txt").exists())
+        (cwd / "app.txt").write_text(model)
+        return "wrote app.txt"
+
+    runner = fake_claude(plan, act=act)
+    check = [sys.executable, "-c", "import pathlib, sys; sys.exit(len(sys.argv) and 1)"]
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                      runner=runner, check=check)
+    assert seen[:2] == [False, True], "a retry did not start from the work whose check failed"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+             and "the clean-up" not in p][1]
+    assert "check failed" in retry and "still in the repository" in retry and "undone" not in retry
+
+
+def test_work_kept_after_a_failed_check_is_put_back_when_the_next_retry_is_undone(tmp_path: Path, monkeypatch) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        app = cwd / "app.txt"
+        seen.append(app.read_text() if app.exists() else "")
+        app.write_text(f"work {len(seen)}\n")
+        return "worked on app.txt"
+
+    run_tier = coder.run_tier
+
+    def crashed_second(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        return dataclasses.replace(step, ok=False) if len(seen) == 2 and not kw.get("read_only") else step
+
+    monkeypatch.setattr(coder, "run_tier", crashed_second)
+    check = [sys.executable, "-c", "import pathlib, sys; sys.exit(pathlib.Path('app.txt').read_text() != 'work 3\\n')"]
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
+                               runner=fake_claude(plan, act=act), check=check)
+    assert result.tasks[0].status == "done", result.as_dict()
+    assert seen[:3] == ["", "work 1\n", "work 1\n"], "the undone retry did not put the failed-check work back"
+
+
+def test_a_failed_check_retried_on_another_tier_still_resets(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        seen.append((cwd / "app.txt").exists())
+        (cwd / "app.txt").write_text(model)
+        return "wrote app.txt"
+
+    check = [sys.executable, "-c", "import sys; sys.exit(1)"]
+    coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                      runner=fake_claude(plan, act=act), check=check)
+    assert seen[:2] == [False, False], "a retry on another rung started from work whose check failed"
+
+
+def test_a_planner_names_the_check_of_a_run_that_has_none(tmp_path: Path) -> None:
+    # Lane run 20 (2026-12-07): a greenfield run had no --check, so nothing ran the build and the judge
+    # named requirements a round late. The planner's own command is the run's check from the first task.
+    root = repo(tmp_path)
+    plan = {"check": "test -f ok.txt",
+            "tasks": [{"title": "build", "tier": "haiku", "instruction": "write ok.txt"}]}
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append((cwd / "junk.txt").exists())
+        (cwd / ("ok.txt" if len(seen) > 1 else "junk.txt")).write_text(model)
+        return "worked"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner)
+    assert result.ok, result.as_dict()
+    assert seen == [False, True], "the failing attempt's work was not kept for the retry"
+    assert result.check == "test -f ok.txt" and result.as_dict()["check"] == "test -f ok.txt"
+    by_role: dict[str, list[str]] = {}
+    for (role, _), prompt in zip(runner.calls, runner.prompts):
+        by_role.setdefault(role, []).append(prompt)
+    planner = by_role["plan"][0]
+    assert '"check"' in planner and str(coder.CHECK_TIMEOUT_S) in planner and "must make it pass" in planner
+    assert len(by_role["task"]) == 2 and len(by_role["judge"]) == 1, "the failing attempt reached the judge"
+    assert all("`sh -c 'test -f ok.txt'`" in p or "`sh -c test -f ok.txt`" in p
+               for p in by_role["task"] + by_role["judge"])
+    assert "failed after it" in by_role["task"][1] and "test -f ok.txt" in by_role["task"][1]
+
+
+def test_the_owners_check_is_never_replaced_by_the_planners(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"check": "test -f never.txt",
+            "tasks": [{"title": "build", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
+                               check=[sys.executable, "-c", "pass"])
+    assert result.ok, result.as_dict()
+    assert result.check == ""
+    assert not any("never.txt" in p for p in runner.prompts)
+    assert "Name the run's check" not in runner.prompts[0]
+
+
+def test_a_plans_check_that_is_not_a_command_string_is_ignored(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"check": ["test", "-f", "x"], "tasks": [{"title": "t", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                               runner=fake_claude(plan, act=act))
+    assert result.ok and result.check == ""
+
+
+def test_the_lane_tier_with_any_locals_limits_has_its_reply_cap() -> None:
+    # Lane run 13 (2026-12-05) on tiiny-helped, whose limits are any-local's (D.182), lost whole-file
+    # writes cut at omp's 4096 tokens: any-local's cap had gone to 16384 and this tier's had not.
+    tier = coder.load_catalogue(coder.TIERS).tier("tiiny-helped")
+    entry = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text().split("- id: any-local\n")[1].split("- id:")[0]
+    cap = re.search(r"\n\s+maxTokens: (\d+)\n", entry)
+    assert cap and tier.omp_model.get("maxTokens") == int(cap.group(1)) == 16384
+
+
 def test_an_undone_attempt_is_kept_as_a_commit_off_the_branch(tmp_path: Path) -> None:
     # The bench graded rejected work as the untouched start state; it must be able to grade the work.
     root = repo(tmp_path)
@@ -1396,6 +1977,72 @@ def test_an_undone_attempt_is_kept_as_a_commit_off_the_branch(tmp_path: Path) ->
         assert coder.git(root, "show", f"{attempt.kept}:broken.txt") == attempt.tier
         assert attempt.kept not in coder.git(root, "log", "--format=%H")
     assert result.as_dict()["tasks"][0]["attempts"][0]["kept"] == task.attempts[0].kept
+
+
+def test_an_environment_an_agent_installed_stays_out_of_every_commit_and_outlives_an_undo(tmp_path: Path) -> None:
+    # Lane run 13 (2026-12-05) installed 2.8 GB of packages into /repo/tools: the judge's diff,
+    # the rejected attempt's commit and the branch would each have carried it. A conda prefix
+    # and a Python venv, each known by the file its installer leaves.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write a.txt"}]}
+    envs = {"tools": "conda-meta/history", "build/env": "pyvenv.cfg"}
+    found: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        found.append(all((cwd / env / "bin" / "tool").exists() for env in envs))
+        for env, marker in envs.items():
+            (cwd / env / marker).parent.mkdir(parents=True, exist_ok=True)
+            (cwd / env / marker).write_text("made by the installer\n")
+            (cwd / env / "bin").mkdir(exist_ok=True)
+            (cwd / env / "bin" / "tool").write_text("compiler\n")
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    diffs: list[str] = []
+
+    def judge(prompt, cwd):
+        diffs.append(prompt)
+        return "VERDICT: fail\nWHY: try again." if len(diffs) == 1 else "VERDICT: pass\nWHY: ok."
+
+    runner = fake_claude(plan, act=act, judge=judge)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    task = result.tasks[0]
+    assert task.status == "done" and len(task.attempts) == 2, result.as_dict()
+    assert found == [False, True], "the undo deleted the environment the first attempt installed"
+    assert len(diffs) == 2 and all("a.txt" in d and "bin/tool" not in d for d in diffs)
+    for commit in (task.attempts[0].kept, task.commit, "HEAD"):
+        assert commit
+        assert coder.git(root, "ls-tree", "-r", "--name-only", commit).split() == ["README", "a.txt"], commit
+    assert all((root / env / "bin" / "tool").exists() for env in envs)
+
+
+def test_an_environment_the_attempts_own_gitignore_hid_outlives_an_undo(tmp_path: Path) -> None:
+    # Lane run 17 (2026-12-05): the first attempt installed a validation layer into /repo/.env2
+    # and listed it in its own .gitignore. The undo reset that .gitignore away, then `git clean`
+    # deleted the environment, so the last attempt debugged crashes without the tool.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write a.txt"}]}
+    found: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        found.append((cwd / ".env2" / "bin" / "tool").exists())
+        (cwd / ".env2" / "conda-meta").mkdir(parents=True, exist_ok=True)
+        (cwd / ".env2" / "conda-meta" / "history").write_text("made by the installer\n")
+        (cwd / ".env2" / "bin").mkdir(exist_ok=True)
+        (cwd / ".env2" / "bin" / "tool").write_text("validation layer\n")
+        (cwd / ".gitignore").write_text(".env2/\n")
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    verdicts = iter(["VERDICT: fail\nWHY: try again.", "VERDICT: pass\nWHY: ok."])
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: next(verdicts))
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    assert result.tasks[0].status == "done" and len(result.tasks[0].attempts) == 2, result.as_dict()
+    assert found == [False, True], "the undo deleted the environment the attempt's .gitignore had hidden"
 
 
 def ledger() -> list[dict]:
@@ -1497,6 +2144,88 @@ def test_a_spent_subscription_stops_the_run_instead_of_climbing_the_ladder(tmp_p
     assert "session limit" in result.reason and not result.ok
 
 
+def judge_on_spent_subscription(spent: int, resets_in_s: int):
+    """A claude whose judge meets the subscription's 5-hour limit `spent` times (the
+    fifteenth lane run's words and rate_limit_event, 2026-12-05), then keeps the task."""
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "write a.txt"}]}
+    seen = {"judged": 0, "acted": 0}
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen["acted"] += 1
+        (cwd / "a.txt").write_text("built\n")
+        return "wrote a.txt"
+
+    fake = fake_claude(plan, act=act)
+
+    def runner(argv, **kwargs):
+        if "You are reviewing one task" in kwargs["input"]:
+            seen["judged"] += 1
+            if seen["judged"] <= spent:
+                event = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "unifiedWindows": {
+                    "five_hour": {"utilization": 1.03, "resetsAt": int(time.time()) + resets_in_s, "status": "rejected"},
+                    "seven_day": {"utilization": 0.15, "resetsAt": int(time.time()) + 400_000, "status": "allowed"}}}}
+                said = stream("You've hit your 5-hour limit · resets 3:10pm (Europe/Brussels)", is_error=True)
+                return subprocess.CompletedProcess(argv, 1, json.dumps(event) + "\n" + said, "")
+        return fake(argv, **kwargs)
+
+    return plan, seen, runner
+
+
+def test_a_judge_that_meets_the_subscription_limit_waits_for_the_reset_and_judges_the_same_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Lane run 15: the local agent finished its task in 166 minutes and its check passed, then
+    # the judge met the 5-hour limit; counted as a rejection, the run failed with the work done.
+    root = repo(tmp_path)
+    _, seen, runner = judge_on_spent_subscription(spent=2, resets_in_s=600)
+    slept: list[float] = []
+    monkeypatch.setattr(coder.time, "sleep", slept.append)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
+                               check=[sys.executable, "-c", "pass"])
+    assert result.tasks[0].status == "done" and seen == {"judged": 3, "acted": 1}
+    assert len(slept) == 2 and all(600 <= s <= 600 + 120 for s in slept)
+    assert (root / "a.txt").read_text() == "built\n"
+
+
+def test_a_judge_still_limited_after_the_longest_wait_blocks_the_task_and_keeps_its_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = repo(tmp_path)
+    _, seen, runner = judge_on_spent_subscription(spent=99, resets_in_s=4000)
+    slept: list[float] = []
+    monkeypatch.setattr(coder.time, "sleep", slept.append)
+    lane = dataclasses.replace(catalogue(same_tier_retries=1), quota_wait_s=6000)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=lane, runner=runner,
+                               check=[sys.executable, "-c", "pass"])
+    assert result.tasks[0].status == "blocked" and seen["acted"] == 1
+    assert sum(slept) <= 6000 and len(slept) == 2
+    assert "5-hour limit" in result.reason and not result.ok
+    assert (root / "a.txt").read_text() == "built\n"
+
+
+def test_how_long_a_run_waits_for_the_subscription_limit_is_a_setting(tmp_path: Path) -> None:
+    shipped = coder.load_catalogue()
+    assert shipped.quota_wait_s == 6 * 3600
+    toml = tmp_path / "tiers.toml"
+    toml.write_text(coder.TIERS.read_text().replace("quota_wait_s = 21600", "quota_wait_s = 0"))
+    assert coder.load_catalogue(toml).quota_wait_s == 0
+    toml.write_text(coder.TIERS.read_text().replace("quota_wait_s = 21600", "quota_wait_s = -1"))
+    with pytest.raises(coder.CoderError, match="quota_wait_s"):
+        coder.load_catalogue(toml)
+
+
+def test_how_often_a_pinned_run_retries_a_task_is_a_setting(tmp_path: Path) -> None:
+    assert coder.load_catalogue().pinned_retries == 3
+    toml = tmp_path / "tiers.toml"
+    toml.write_text(coder.TIERS.read_text().replace("pinned_retries = 3", "pinned_retries = 0"))
+    assert coder.load_catalogue(toml).pin(coder="haiku").attempts("haiku") == ["haiku"]
+    toml.write_text(coder.TIERS.read_text().replace("pinned_retries = 3", "pinned_retries = -1"))
+    with pytest.raises(coder.CoderError, match="pinned_retries"):
+        coder.load_catalogue(toml)
+
+
 def test_a_plan_naming_an_unknown_tier_is_sent_back_once_then_refused(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "t", "tier": "gpt-9", "instruction": "do it"}]}
@@ -1556,7 +2285,10 @@ def test_a_pinned_coding_tier_runs_every_task_and_never_climbs() -> None:
     assert [t.name for t in pinned.offered()] == ["haiku"]
     plan = coder.parse_plan('{"tasks": [{"title": "t", "tier": "opus", "instruction": "x"}]}', pinned)
     assert plan[0].tier == "haiku"
-    assert pinned.attempts("haiku") == ["haiku", "haiku"]
+    # With no rung above it, the pinned tier is retried `pinned_retries` times instead
+    # (lane run 16's task died at its second attempt, its retry fixing what the judge named).
+    assert pinned.attempts("haiku") == ["haiku"] * (1 + pinned.pinned_retries)
+    assert dataclasses.replace(pinned, pinned_retries=1).attempts("haiku") == ["haiku", "haiku"]
     # Nothing picked is today's run: the plan picks, the ladder climbs.
     assert catalogue().pin() == catalogue()
 
@@ -2058,6 +2790,9 @@ def test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_a
         tmp_path: Path) -> None:
     build, verify = coder.engineering("Build"), coder.engineering("Plan and verify")
     assert build.count("\n- ") >= 5 and verify.count("\n- ") >= 3
+    # Lane run 13's judge, grading a fork of another project, asked for this system's install.sh.
+    assert "`machine/install/install.sh` in " in build
+    assert "the README's setup steps in a project without" in build
     root = repo(tmp_path)
     # A run on this system's own repo: elsewhere its judge is not given them (test_the_judge_holds_a_task_to_pronis_s_rules_only_in_pronis).
     (root / "machine" / "alignment").mkdir(parents=True)
@@ -2382,16 +3117,40 @@ def test_the_planner_is_told_its_own_limits(tmp_path: Path, monkeypatch) -> None
 def test_the_planner_is_told_where_its_agents_run_and_how_long_a_task_gets(tmp_path: Path, monkeypatch) -> None:
     # Opus planned "install with sudo apt; if you lack sudo, stop and report blocked" for a local agent
     # with no sudo but micromamba on its PATH, and a first task the Tiiny's Qwen could not write in
-    # its 30 minutes (PBR goal run, 2026-12-03).
+    # its 30 minutes (lane run, 2026-12-03).
     web = coder.planner_context(None, 600, web=True)
     assert "sudo" in web and "micromamba create -y -p" in web and "conda-forge" in web
     assert "No agent has a display" in web
-    # The fourth PBR lane agent spent its second hour on a bare segfault the validation layer names.
-    assert "vulkan-validation-layers" in web and "VK_LAYER_PATH=<folder>/share/vulkan/explicit_layer.d" in web
+    # A lane agent spent its second hour on a bare segfault its library's validation layer names.
+    # The advice is about any library, never one domain's: the prompt goes to every run.
+    assert "validation layer or a sanitizer" in web
+    assert not re.search(r"vulkan|glslc|shaderc|VK_", web, re.IGNORECASE)
     offline = coder.planner_context(None, 600)
     assert "sudo" in offline and "micromamba" not in offline and "cannot download" in offline
+    # Lane run 12's planner told a Tiiny agent to run `git submodule update`; its sandbox holds no git
+    # directory, so the agent cloned library tags by guesswork for 80 calls.
+    for told in (web, offline):
+        assert "cannot run git" in told and "never plan a git step" in told
     _, _, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
     assert re.search(r"An agent on it has \d+ minutes for a task", asked[0][1])
+    assert coder.plan_size_lines(catalogue(), 1800)["kind_rule"] in asked[0][1]
+
+
+def test_a_planner_of_a_run_pinned_to_one_tier_sizes_each_task_to_what_that_tier_finishes() -> None:
+    # Lane run 14's planner was told an interface task "will not run below a stronger tier, so say so
+    # in the instruction instead of splitting it small" in a run pinned to the Tiiny: it wrote one
+    # 5000-character task ("Run it on a strong tier. Do not split it.") that the Tiiny's agent left
+    # unbuilt at its 400-call budget, and the run's other two tasks never ran (2026-12-05).
+    lane = catalogue()
+    free = coder.plan_size_lines(lane, 1800)
+    assert "stronger tier" in free["kind_rule"] and "Fewer, larger tasks" in free["size_rule"]
+    tier = dataclasses.replace(lane.tiers["haiku"], step_budget=400, max_time_s=14400)
+    pinned = dataclasses.replace(lane, tiers={**lane.tiers, "haiku": tier}).pin(coder="haiku")
+    told = coder.plan_size_lines(pinned, 1800)
+    assert "stronger tier" not in told["kind_rule"] and "`interface`" in told["kind_rule"]
+    assert "Fewer, larger tasks" not in told["size_rule"]
+    assert "haiku" in told["size_rule"] and "400 tool calls and 240 minutes" in told["size_rule"]
+    assert "build and pass on their own" in told["size_rule"]
 
 
 def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_its_reading(
@@ -2520,6 +3279,8 @@ def test_an_omp_agent_is_told_it_has_no_network_and_how_to_run_its_tests() -> No
     assert f"python3 {coder.SANDBOX_TESTS}" in said
     assert "only the failures" in said
     assert "installed the locked dependencies" in said
+    # The helper runs pytest and ruff only: a C++ repo's agent was told to run its tests with it (2026-12-06).
+    assert "pytest tests" in said and "the repository's own command" in said
 
 
 def test_an_agent_on_a_model_box_is_told_its_time_the_boxs_rest_and_what_stops_it() -> None:
@@ -2530,8 +3291,11 @@ def test_an_agent_on_a_model_box_is_told_its_time_the_boxs_rest_and_what_stops_i
     assert "30 minutes" in said and "rests" in said
     assert "150 tool calls" in said and "5 tool calls in a row that fail as tools" in said
     assert "exits nonzero does not count" in said
+    assert "same tool call 3 times in a row" in said
     claude = dataclasses.replace(tier, runner="claude", model="sonnet")
     assert "5 failed commands in a row" in coder.agent_budget(claude, coder.MonitorLimits(), 900)
+    assert "same tool call 3 times in a row" in coder.agent_budget(claude, coder.MonitorLimits(), 900)
+    assert "same tool call" not in coder.agent_budget(tier, coder.MonitorLimits(repeated_calls=0), 900)
     cloud = dataclasses.replace(tier, model="hai/deepseek/deepseek-v4.1-flash", max_time_s=0)
     said = coder.agent_budget(cloud, None, 900)
     assert "15 minutes" in said and "rests" not in said and "tool calls" not in said
@@ -2649,9 +3413,33 @@ def test_an_omp_agent_on_a_web_run_is_told_the_internet_is_open() -> None:
     assert "no network" in off and "internet" not in off
     assert "no network" not in on and "internet is open" in on
     assert "git" in on and "curl" in on and "pip" in on and "loopback" in on
+    # Lane run 20's agent judged the validation layer "not available" and spent its second hour on a
+    # bare segfault: the advice the planner had never reached the agent doing the debugging. It
+    # also guessed raw URLs with curl for twenty minutes of 404s, having no search tool.
+    assert "micromamba create -y -p" in on and coder.CRASH_ADVICE in on
+    assert "web_search" in on and "`read`" in on and "context7" in on
+    assert coder.CRASH_ADVICE in coder.planner_context(None, 600, web=True)
+    assert "micromamba" not in off and coder.CRASH_ADVICE not in off and "web_search" not in off
     # A claude agent's own tools say what it can reach; the line stays an omp one.
     assert coder.agent_context("claude", "during", None, "", web=True) == coder.agent_context(
         "claude", "during", None, "")
+
+
+def test_an_omp_agent_with_a_helper_is_told_when_to_ask_it() -> None:
+    # Lane run 21's local agent spent over an hour on a segfault inside a graphics driver with gdb and
+    # never once called the `task` tool, whose cloud model was the one help it had: nothing in its
+    # prompt said that model was there or what to ask it.
+    asked = coder.agent_context("omp", "during", None, "", helper="hai/some/model")
+    alone = coder.agent_context("omp", "during", None, "")
+    assert "`task`" in asked and "scout" in asked and "stronger model" in asked
+    assert "`task`" not in alone and "scout" not in alone
+    assert "`task`" not in coder.agent_context("claude", "during", None, "", helper="hai/some/model")
+
+
+def test_the_crash_advice_names_a_way_past_a_layer_conda_forge_lacks() -> None:
+    # conda-forge ships no validation layer for lane run 21's graphics library, so "install it from
+    # conda-forge" sent the agent to gdb instead.
+    assert "web_search" in coder.CRASH_ADVICE and "prebuilt" in coder.CRASH_ADVICE
 
 
 def test_the_planner_is_told_a_task_that_only_verifies_is_rejected(tmp_path: Path) -> None:

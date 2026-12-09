@@ -2,8 +2,8 @@
 
 Ported from hai-research's `RunMonitor`, with the same rule: the monitor counts what an
 agent did, it never judges whether the work is good. Three counts, each a setting in
-`tiers.toml [monitor]`: consecutive tool failures, an identical call made twice running,
-and a step budget. A count that trips stops the agent and hands the lane a `Trigger`.
+`tiers.toml [monitor]`: consecutive tool failures, identical calls made in a row, and a
+step budget. A count that trips stops the agent and hands the lane a `Trigger`.
 
 The module also holds what feeds the monitor live: the two event shapes (omp's session
 JSONL, claude's stream-json) and `run_watched`, which runs a process while following
@@ -46,8 +46,8 @@ class MonitorLimits:
     consecutive_failures: int = 5
     #: the call past this many tool calls stops the agent
     step_budget: int = 150
-    #: the same tool with the same arguments twice running stops the agent
-    repeated_call: bool = True
+    #: this many calls in a row of the same tool with the same arguments stop the agent; 0 never
+    repeated_calls: int = 3
     #: an omp planner's own step budget: past it, what it read is written into a plan
     planner_step_budget: int = 30
 
@@ -58,19 +58,20 @@ class RunMonitor:
         self._failures = 0
         self._steps = 0
         self._last: tuple[str, str] | None = None
+        self._repeats = 0
 
     def observe(self, tool: str, arguments: dict, *, ok: bool) -> Trigger | None:
         """Called once per finished tool call. Returns the trigger that fired, if any."""
         self._steps += 1
         call = (tool, json.dumps(arguments, sort_keys=True))
-        repeated = call == self._last
+        self._repeats = self._repeats + 1 if call == self._last else 1
         self._last = call
         self._failures = 0 if ok else self._failures + 1
         if self._steps > self.limits.step_budget:
             return Trigger("step_budget", f"{self._steps} > {self.limits.step_budget}")
         if self._failures >= self.limits.consecutive_failures:
             return Trigger("consecutive_failures", f"{self._failures} on {tool}")
-        if repeated and self.limits.repeated_call:
+        if self.limits.repeated_calls and self._repeats >= self.limits.repeated_calls:
             return Trigger("repeated_call", f"{tool} {call[1]}")
         return None
 
@@ -272,9 +273,11 @@ def parse_limits(raw: dict) -> MonitorLimits:
     limits = MonitorLimits(
         consecutive_failures=int(raw.get("consecutive_failures", default.consecutive_failures)),
         step_budget=int(raw.get("step_budget", default.step_budget)),
-        repeated_call=bool(raw.get("repeated_call", default.repeated_call)),
+        repeated_calls=int(raw.get("repeated_calls", default.repeated_calls)),
         planner_step_budget=int(raw.get("planner_step_budget", default.planner_step_budget)),
     )
     if min(limits.consecutive_failures, limits.step_budget, limits.planner_step_budget) < 1:
         raise ValueError("[monitor] consecutive_failures, step_budget and planner_step_budget are 1 or more")
+    if limits.repeated_calls == 1 or limits.repeated_calls < 0:
+        raise ValueError("[monitor] repeated_calls is 2 or more, or 0 for never: at 1 every call would stop the agent")
     return limits

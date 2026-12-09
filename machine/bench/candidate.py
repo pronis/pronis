@@ -611,8 +611,7 @@ def write_failing_test(coder, catalogue, tier: str, repo: Path, goal: str, **run
 def keep_written_tests(coder, repo: Path, written: str) -> str:
     """Put the written tests back as the writer left them, should the agent have changed them."""
     tests = coder.git(repo, "show", "--name-only", "--format=", written).split()
-    touched = coder.git(repo, "diff", "--name-only", written, "--", *tests).split()
-    coder.git(repo, "checkout", "-q", written, "--", *tests)
+    touched = coder.put_back(repo, written, *tests)
     return f"test-first: the agent changed {', '.join(touched)}; restored as written\n" if touched else ""
 
 

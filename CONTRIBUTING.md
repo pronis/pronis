@@ -14,6 +14,8 @@ Finally, search [`DECISIONS.md`](DECISIONS.md) for the subject. Many questions w
 
 The code is meant to stay clean and general: one copy of each mechanism, extended for a new case rather than copied beside the old one. So before writing anything that is not small, look for what already does part of the job, in this order: the memoryfield (the `hai-memory` search holds a page per skill, repository, tool and script), this codebase (the code graph, `codegraph_explore`, finds a symbol with its callers in one query), then other git repositories and existing projects on the web. What exists is used or forked, never rebuilt. The rules are in the Build section of [`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), and the claude-hai setup below runs these lookups for you.
 
+A choice or a number someone could reasonably set differently is a setting with a safe default, never a constant in the code: a size limit, a timeout, how many times a step is retried, a threshold, an hour of the day. It goes where its part's other settings already live (the coding lane's are in `background/tiers.toml`, for example), and a person's own value goes in their box's config, never in the default that reaches every box. Only mechanism stays in code, such as a value a protocol fixes. A number in code that someone questions is usually a setting that was missed.
+
 Two places in particular are where their kind of work goes:
 
 - **Every model call goes through hai-context**, the local proxy (`:18701`), never around it. That is where the spending caps, the ledger of every call and the redaction of what leaves the box are enforced; a call that skips it skips all three.
