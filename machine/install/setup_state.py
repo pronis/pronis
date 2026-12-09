@@ -374,8 +374,16 @@ def _new_addons(root: Path) -> dict:
     return step
 
 
+#: docs/models.md's switch for a box with no local model by choice; doctor.py's model endpoint
+#: reads the same file (doctor imports openjarvis, so the path is restated; the test holds them).
+MODEL_OFF_SWITCH = "~/.config/systemd/user/hai-llama-server.service.d/off.conf"
+
+
 def _model(root: Path) -> dict:
     """The seventh step, read out of the unit that serves it (`observe.model`)."""
+    switch = Path(MODEL_OFF_SWITCH).expanduser()
+    if switch.exists():
+        return _step("model", "model backend", [], f"turned off on this box: {switch} exists", blocking=False)
     unit = root / "machine/boot/units/pronis-llama-server.service"
     try:
         text = unit.read_text(encoding="utf-8")

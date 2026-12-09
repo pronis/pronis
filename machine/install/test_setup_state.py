@@ -111,6 +111,23 @@ def test_an_installed_box_is_done_without_a_model(box):
     assert all(s["ok"] for s in state["steps"] if s["blocking"])
 
 
+def test_a_model_turned_off_on_this_box_is_not_short(box):
+    """docs/models.md's off switch: the doctor already read it, the setup step still
+    said "no model behind the proxy" on a box whose owner removed the model (2026-12-09)."""
+    install_everything(box)
+    switch = Path(setup_state.MODEL_OFF_SWITCH).expanduser()
+    switch.parent.mkdir(parents=True)
+    switch.write_text("[Unit]\nConditionPathExists=/nonexistent/hai-local-model-off\n", encoding="utf-8")
+    model = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "model")
+    assert model["ok"] is True and model["fix"] is None
+    assert model["detail"] == f"turned off on this box: {switch} exists"
+
+
+def test_the_model_off_switch_is_the_one_the_doctor_reads():
+    doctor = (Path(__file__).resolve().parents[1] / "doctor/doctor.py").read_text(encoding="utf-8")
+    assert f'off_switch="{setup_state.MODEL_OFF_SWITCH}"' in doctor
+
+
 def test_a_config_missing_one_section_is_not_done(box):
     install_everything(box)
     config = Path(setup_state.os.environ["OPENJARVIS_HOME"]) / "config.toml"
