@@ -240,6 +240,11 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "POST /tokenize on the same local upstream — no prompt leaves, it is the"
             " local tokenizer",
         ),
+        ("context/tokens.py", "TokenCounter._asleep"): (
+            LOCAL,
+            "GET /props on the same local upstream, before a count, to skip a sleeping"
+            " model — reads is_sleeping, sends no body",
+        ),
         ("context/window.py", "WindowProbe._probe"): (
             LOCAL,
             "GET /props on the same local upstream — reads n_ctx, sends no body",
