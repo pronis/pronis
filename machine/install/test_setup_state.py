@@ -106,6 +106,8 @@ def test_an_installed_box_is_done_without_a_model(box):
     assert by_id["model"]["ok"] is False
     assert by_id["model"]["blocking"] is False
     assert by_id["model"]["fix"].endswith("machine/install/model-backend.sh")
+    # Optional, so listed but quiet: it never opens the card by itself (owner, 2026-12-09).
+    assert by_id["model"]["quiet"] is True
     assert by_id["memoryfield"]["blocking"] is False
     assert state["done"] is True
     assert all(s["ok"] for s in state["steps"] if s["blocking"])

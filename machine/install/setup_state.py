@@ -394,13 +394,15 @@ def _model(root: Path) -> dict:
     gguf, server = Path(field("Environment=LLAMA_MODEL")), Path(field("ConditionPathExists"))
     missing = ([] if server.is_file() else ["llama-server"]) + \
               ([] if gguf.is_file() else [gguf.name or "model"])
-    return _step(
+    step = _step(
         "model", "model backend", missing,
         f"{gguf.name} behind {server}" if not missing
         else "no model behind the proxy — hai-llama-server skips silently",
         blocking=False,
         fix=str(root / "machine/install/model-backend.sh") if missing else None,
     )
+    step["quiet"] = True  # a local model is optional: listed on the card, never a reason to open it
+    return step
 
 
 def _unit_field(text: str):
