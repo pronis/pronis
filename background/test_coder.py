@@ -1539,6 +1539,8 @@ def test_tests_written_first_are_each_task_s_check_and_stay_as_written(tmp_path:
             (cwd / coder.WRITTEN_RUN).write_text(written)
             (cwd / "app.txt").write_text("a stub the writer was not asked for\n")
             return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            return "the test is right: the timer wraps"
         if "the clean-up" in prompt:
             return "nothing to tidy"
         app = cwd / "app.txt"
@@ -1565,6 +1567,143 @@ def test_tests_written_first_are_each_task_s_check_and_stay_as_written(tmp_path:
     assert f"sh {coder.WRITTEN_RUN} 1" in first and "put back" in first
     assert (root / coder.WRITTEN_RUN).read_text() == written
     assert result.written["red"] is True
+
+
+def test_a_written_test_that_cannot_pass_is_corrected_by_its_writer_not_the_agent(tmp_path: Path) -> None:
+    # Lane run 23 (2026-12-08): Opus's locked test read CTest's "tests failed out of" line, printed only on
+    # a failure, so right work never passed it and four attempts chased it. The owner: the local model never
+    # questions a test; the model that wrote it updates it.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    wrong = 'grep -q "failed out of" app.txt || { echo "task 1: no result line"; exit 1; }\n'
+    right = 'grep -q "tests passed" app.txt || { echo "task 1: no result line"; exit 1; }\n'
+    revisions: list[str] = []
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text(wrong)
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            revisions.append(prompt)
+            assert (cwd / "app.txt").read_text() == "100% tests passed\n", "the writer did not see the work"
+            (cwd / coder.WRITTEN_RUN).write_text(right)
+            (cwd / "app.txt").write_text("the writer's own fix\n")
+            return "test 1 read a line printed only on failure"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append(prompt)
+        (cwd / "app.txt").write_text("100% tests passed\n")
+        return "wrote app.txt"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=2), test_writer="opus"))
+    task = result.tasks[0]
+    assert task.status == "done" and len(task.attempts) == 1, result.as_dict()
+    assert len(revisions) == 1 and "no result line" in revisions[0]
+    assert "believe a test is wrong" not in seen[0]
+    assert (root / "app.txt").read_text() == "100% tests passed\n", "the writer's change outside its tests was kept"
+    assert coder.git(root, "show", f"{task.commit}:{coder.WRITTEN_RUN}") == right
+    assert result.written["revisions"][0]["task"] == 1
+
+
+def test_a_written_test_the_work_fails_is_reviewed_once_and_kept_when_right(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    test = 'grep -q fixed app.txt || { echo "task 1: not fixed"; exit 1; }\n'
+    revisions: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text(test)
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            revisions.append(prompt)
+            return "the test is right; the work is wrong"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        (cwd / "app.txt").write_text("broken\n")
+        return "wrote app.txt"
+
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=fake_claude(plan, act=act),
+        check=[sys.executable, "-c", "pass"], catalogue=dataclasses.replace(catalogue(same_tier_retries=2), test_writer="opus"))
+    assert result.tasks[0].status == "failed" and len(result.tasks[0].attempts) > 1
+    assert len(revisions) == 1, "the writer was asked again about a test it had kept"
+    assert "revisions" not in result.written
+
+
+def test_a_blocking_defect_becomes_a_written_test_the_retry_must_pass(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    added = 'grep -q "timer fixed" app.txt || { echo "task 1: the timer wraps"; exit 1; }\n'
+    revisions: list[str] = []
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text("test -f app.txt\n")
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            revisions.append(prompt)
+            (cwd / coder.WRITTEN_RUN).write_text(added)
+            return "added a test for the wrapping timer"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append((cwd / coder.WRITTEN_RUN).read_text())
+        (cwd / "app.txt").write_text("timer wraps\n" if len(seen) == 1 else "timer fixed\n")
+        return "wrote app.txt"
+
+    verdicts = iter(["VERDICT: fail\nBLOCKING: the timer wraps after an hour\nFOLLOW-UP: none",
+                     "VERDICT: pass\nBLOCKING: none\nFOLLOW-UP: none"])
+    runner = fake_claude(plan, act=act, judge=lambda prompt, cwd: next(verdicts))
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=1), test_writer="opus"))
+    task = result.tasks[0]
+    assert task.status == "done" and len(task.attempts) == 2, result.as_dict()
+    assert len(revisions) == 1 and "the timer wraps after an hour" in revisions[0]
+    assert seen == ["test -f app.txt\n", added], "the retry did not meet the new test"
+    assert "rejected attempt" not in coder.git(root, "log", "--format=%s", f"{result.base}..HEAD")
+    assert coder.git(root, "diff", "--name-only", f"{task.commit}~1", task.commit).split() == ["app.txt"], \
+        "the revised test reached the judge as the agent's own change"
+
+
+def test_earlier_runs_blocking_defects_reach_the_writer_and_every_agent(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    coder.USAGE.mkdir(parents=True)
+    rows = [{"at": "2026-12-08T10:00:00+00:00", "goal": "g", "task": "t", "check": "pass", "verdict": "reject",
+             "reason": "the exponent is off by one in shade()", "control": False},
+            {"at": "2026-12-08T10:01:00+00:00", "goal": "another goal", "task": "t", "check": "pass",
+             "verdict": "reject", "reason": "a defect of another goal", "control": False},
+            {"at": "2026-12-08T10:02:00+00:00", "goal": "g", "task": "t", "check": "fail", "verdict": "reject",
+             "reason": "a check that failed, not a reviewer", "control": False}]
+    (coder.USAGE / "box.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text("test -f app.txt\n")
+            return "wrote the tests"
+        if "the clean-up" not in prompt:
+            (cwd / "app.txt").write_text("app\n")
+        return "done"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(), test_writer="opus"))
+    writer = next(p for p in runner.prompts if p.startswith("You write the tests"))
+    task = next(p for p in runner.prompts if "Your task, number 1" in p)
+    for prompt in (writer, task):
+        assert "the exponent is off by one in shade()" in prompt
+        assert "a defect of another goal" not in prompt and "a check that failed" not in prompt
 
 
 def test_python_bytecode_caches_stay_out_of_every_commit(tmp_path: Path) -> None:

@@ -2877,7 +2877,7 @@ Your task, number {index}: {title}
 Keep to these rules:
 {rules}
 
-{skill}{written}{check_stop}
+{skill}{written}{earlier}{check_stop}
 {previous}{retry}
 End with a short report for the agents after you: what you changed (files, functions)
 and anything they must know.
@@ -2914,7 +2914,7 @@ task's number and what failed, in a line an agent can act on.
 
 Run `sh {run}` before you stop and see the tests fail, as the code is not written yet. End with one
 line per task: its number and the tests that check it.
-
+{earlier}
 {context}
 
 The goal the whole run is working toward:
@@ -2923,8 +2923,8 @@ The goal the whole run is working toward:
 #: Told to each agent of a run whose tests were written first.
 WRITTEN_NOTE = (f"The tests for this task were written before any code, under `{WRITTEN_TESTS}/`, by a stronger "
                 "model: read them first, as they say what done means and the names your code must use. They are "
-                f"fixed: any change you make under `{WRITTEN_TESTS}/` is put back when you stop. If you believe a "
-                "test is wrong, say which and why in your report, and make the others pass.\n")
+                f"fixed: any change you make under `{WRITTEN_TESTS}/` is put back when you stop, and the model that "
+                "wrote them reviews one that fails on finished work. Make them pass.\n")
 
 
 def written_check(check: Sequence[str] | None, numbers: Sequence[int]) -> list[str]:
@@ -2941,6 +2941,99 @@ def put_back(cwd: Path, commit_id: str, *paths: str) -> list[str]:
     for path in added:
         (cwd / path).unlink(missing_ok=True)
     return touched + added
+
+
+REVISE_PROMPT = """You wrote the tests of an automated coding run, under `{folder}/`, before any code of it
+existed. An agent on a smaller model is doing task {index} against them and cannot change them; only you can.
+
+Task {index}, {title}: {instruction}
+
+{why}
+
+The agent's work is in the repository as it left it. Change only files under `{folder}/`: anything else
+you change is put back when you stop. A value a test expects comes from a source you read, named in a
+comment beside it, or from arithmetic you ran; never from memory. Run `sh {run} {index}` on the work as
+it stands before you stop. End with one line per test you changed or added, and why.
+
+{context}"""
+
+#: Code asks for a review when the tests fail on finished work the repository's own check passes.
+REVISE_FAILED = """Your tests for this task failed on the agent's finished work, while the repository's own check
+passed:
+{tail}
+
+Read the failing test and the work. If the test is wrong (it reads output the program never prints, expects
+a value no source supports, needs a name no task asked for), correct it. If the work is wrong, leave the
+test as it is and say why it is right."""
+
+#: And when a reviewer rejected work its check passed: the defects become tests the retry must pass.
+REVISE_BLOCKING = """A reviewer rejected the agent's work, which passed your tests, for these defects:
+{blocking}
+
+Add a test for each defect a command can check, so that no later attempt passes while it remains; each new
+test fails on the work as it stands. Leave the defects no command can check to the reviewer."""
+
+
+def earlier_defects(goal: str, *, max_chars: int = 6000) -> str:
+    """The blocking lists reviewers gave earlier runs toward this goal, newest kept when they run long.
+
+    shortcut: matched on the goal's first line, as the ledger keeps it; a reworded goal starts with none."""
+    first = goal.strip().splitlines()[0][:200] if goal.strip() else ""
+    seen: list[str] = []
+    for row in track_record.load_rows(USAGE):
+        reason = str(row.get("reason") or "").strip()
+        if (row.get("goal") == first and row.get("check") == "pass" and row.get("verdict") == "reject"
+                and not row.get("control") and reason and not reason.startswith(JUDGE_SILENT)
+                and reason not in seen):
+            seen.append(reason)
+    kept: list[str] = []
+    for reason in reversed(seen):
+        if sum(map(len, kept)) + len(reason) > max_chars:
+            break
+        kept.insert(0, reason)
+    return "".join(f"- {r}\n" for r in kept)
+
+
+def commit_written(cwd: Path, result: OrchestraResult) -> str:
+    """The written tests, as revised last, committed on the run's branch if they changed; returns HEAD.
+
+    Committed apart from any work in the tree, so a judge never reads a revised test as the agent's change."""
+    put_back(cwd, result.written["commit"], WRITTEN_TESTS)
+    git(cwd, "add", "-A", "--", WRITTEN_TESTS)
+    if git(cwd, "diff", "--cached", "--name-only", "HEAD", "--", WRITTEN_TESTS).strip():
+        git(cwd, "commit", "-q", "-m", "tests revised by their writer", "--", WRITTEN_TESTS)
+    return git(cwd, "rev-parse", "HEAD").strip()
+
+
+def revise_tests(result: OrchestraResult, index: int, why: str, *, cwd: Path, catalogue: Catalogue,
+                 run: Callable[..., StepResult], prepared: str, max_time_s: int, web: bool) -> bool:
+    """The test writer revises its own tests over the work in the tree, which is left exactly as it was.
+
+    Returns whether the tests changed; a change becomes the written commit later attempts are put back to.
+    The owner, 2026-12-09: the smaller model never questions a test, the model that wrote it updates it.
+
+    shortcut: two fanned-out tasks revising at once keep only the later revision; merge them if fan-out
+    ever runs with a test writer."""
+    task = result.tasks[index - 1]
+    head = git(cwd, "rev-parse", "HEAD").strip()
+    work = _keep(cwd, head) or head
+    writer = catalogue.tier(catalogue.test_writer)
+    step = run(catalogue.test_writer, REVISE_PROMPT.format(
+        folder=WRITTEN_TESTS, run=WRITTEN_RUN, index=index, title=task.title, instruction=task.instruction, why=why,
+        context=agent_context(writer.runner, catalogue.tests, None, prepared,
+                              budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
+                              helper=writer.helper)))
+    stage(cwd)
+    revised = git(cwd, "commit-tree", git(cwd, "write-tree").strip(), "-p", head, "-m", "tests revised").strip()
+    # Everything the writer changed outside its tests goes; the agent's work comes back as it was.
+    git(cwd, "read-tree", "-u", "--reset", work)
+    git(cwd, "reset", "-q", head)
+    changed = bool(git(cwd, "diff", "--name-only", result.written["commit"], revised, "--", WRITTEN_TESTS).strip())
+    if changed:
+        result.written["commit"] = revised
+        result.written.setdefault("revisions", []).append({"task": index, "commit": revised, "step": step_dict(step)})
+    put_back(cwd, result.written["commit"], WRITTEN_TESTS)
+    return changed
 
 
 TASK_JUDGE_PROMPT = """You are reviewing one task of an automated coding run. You did not do
@@ -3059,6 +3152,8 @@ class OrchestraResult:
     base: str = ""
     #: What the test writer left (`write_tests`): its commit, whether its tests failed before any code.
     written: dict = field(default_factory=dict)
+    #: The blocking defects reviewers found in earlier runs toward the goal (`earlier_defects`), shown to every agent.
+    earlier: str = ""
     planning: list[dict] = field(default_factory=list)
     tasks: list[TaskRecord] = field(default_factory=list)
     cleanup: dict = field(default_factory=dict)
@@ -3381,7 +3476,8 @@ def ledger_row(
         "runner": tier.runner,
         "check": "pass" if checked.ok else "fail",
         "verdict": "keep" if verdict == "pass" else "reject",
-        "reason": why[:500],
+        # Long enough for a judge's whole blocking list, which later runs toward the goal are shown.
+        "reason": why[:2000],
         "trigger": step.trigger,
         "cost_usd": step.cost_usd,
         "seconds": step.seconds,
@@ -3606,6 +3702,7 @@ def orchestrate(
         json.dumps([dataclasses.asdict(t) for t in result.tasks], indent=2), encoding="utf-8"
     )
 
+    result.earlier = earlier_defects(goal)
     if catalogue.test_writer:
         result.written = write_tests(goal, result, cwd=cwd, catalogue=catalogue, run=run, prepared=prepared,
                                      max_time_s=max_time_s, web=web)
@@ -3626,7 +3723,8 @@ def orchestrate(
 
     done = [t for t in result.tasks if t.status == "done"]
     if result.written.get("commit"):
-        # The clean-up and the final check keep every accepted task's written tests passing.
+        # The clean-up and the final check keep every accepted task's written tests passing, as last revised.
+        commit_written(cwd, result)
         check = written_check(check, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"])
     if done:
         head = git(cwd, "rev-parse", "HEAD").strip()
@@ -3782,6 +3880,8 @@ def write_tests(goal: str, result: OrchestraResult, *, cwd: Path, catalogue: Cat
     step = run(catalogue.test_writer, TEST_WRITER_PROMPT.format(
         tasks="\n".join(f"{n}. {t.title}: {t.instruction}" for n, t in enumerate(result.tasks, 1)),
         folder=WRITTEN_TESTS, run=WRITTEN_RUN, goal=goal,
+        earlier=(f"\nReviewers rejected work toward this same goal in earlier runs for the defects below; where one"
+                 f" could recur in these tasks, a test checks it:\n{result.earlier}") if result.earlier else "",
         context=agent_context(writer.runner, catalogue.tests, None, prepared,
                               budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
                               helper=writer.helper)))
@@ -3822,6 +3922,9 @@ def _run_task(
     web: bool = False,
 ) -> None:
     written = result.written.get("commit", "")
+    own_check = check
+    # The writer reviews a failing test of this task once: a test it kept is right, and asking again costs a session.
+    reviewed: list[int] = []
     if written:
         check = written_check(check, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"] + [index])
     check_text = shlex.join(check) if check else "(no check)"
@@ -3836,10 +3939,12 @@ def _run_task(
 
     def attempt(tier_name: str, skill_block: str, retry: str) -> tuple[str, StepResult, CheckResult, str, str]:
         """One run of the task on a tier, checked and judged; the tree is left as the agent left it."""
-        head = git(cwd, "rev-parse", "HEAD").strip()
+        head = commit_written(cwd, result) if written else git(cwd, "rev-parse", "HEAD").strip()
         prompt = TASK_PROMPT.format(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
             skill=skill_block, written=WRITTEN_NOTE if written else "",
+            earlier=(f"Reviewers rejected work toward this same goal in earlier runs for the defects below; do not"
+                     f" repeat them:\n{result.earlier}\n") if result.earlier else "",
             **{**check_lines(check),
                "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared,
                                            budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
@@ -3852,8 +3957,16 @@ def _run_task(
         )
         step = run(tier_name, prompt)
         if written:
-            put_back(cwd, written, WRITTEN_TESTS)
+            put_back(cwd, result.written["commit"], WRITTEN_TESTS)
         checked = run_check(check, cwd)
+        if (written and not checked.ok and step.ok and not step.trigger and not reviewed
+                and (own_check is None or run_check(own_check, cwd).ok)):
+            # Lane run 23: a locked test that could not pass sank four attempts; its writer looks first.
+            reviewed.append(index)
+            if revise_tests(result, index, REVISE_FAILED.format(tail=checked.tail), cwd=cwd, catalogue=catalogue,
+                            run=run, prepared=prepared, max_time_s=max_time_s, web=web):
+                head = commit_written(cwd, result)
+                checked = run_check(check, cwd)
         verdict = "fail"
         if step.trigger:
             why = f"the run monitor stopped the agent: {step.trigger['kind']}, {step.trigger['detail']}"
@@ -3942,6 +4055,11 @@ def _run_task(
             _undo(cwd, head)
             task.status = "blocked"
             return
+        if (written and verdict == "fail" and checked.ok and step.ok and not step.trigger
+                and not why.startswith(JUDGE_SILENT) and n < len(climb)):
+            # Each blocking defect becomes a test the next attempt must pass, written while the work shows it.
+            revise_tests(result, index, REVISE_BLOCKING.format(blocking=why), cwd=cwd, catalogue=catalogue,
+                         run=run, prepared=prepared, max_time_s=max_time_s, web=web)
         if why.startswith(JUDGE_SILENT) and QUOTA_EXHAUSTED.search(why):
             # The work was never judged: keep it in place and stop, as a spent coder does.
             task.status = "blocked"
