@@ -4,6 +4,7 @@ Guard 3 (core boots with zero addons, every artifact unchanged) is `test_seams.p
 `test_zero_addons_*` tests, which run the generators against an empty catalogue."""
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,12 @@ def imported_tops(core_dirs: list[Path], exclude: Path | None = None) -> dict[st
     return found
 
 
+@functools.cache
+def core_tops() -> dict[str, list[Path]]:
+    """The real core's imports, parsed once: every addon's case reads the same walk."""
+    return imported_tops([ROOT / d for d in CORE if (ROOT / d).is_dir()], ROOT / "machine/addons")
+
+
 NO_ADDONS = pytest.param(None, marks=pytest.mark.skip(reason="the catalogue lists no addon yet"))
 
 
@@ -45,7 +52,7 @@ def test_the_scanner_catches_an_import(tmp_path):
 
 
 def test_the_scanner_sees_the_real_core():
-    found = imported_tops([ROOT / d for d in CORE if (ROOT / d).is_dir()], ROOT / "machine/addons")
+    found = core_tops()
     assert "json" in found and any(f.parts[-2] == "background" for f in found["json"]), "scanner read nothing"
 
 
@@ -55,6 +62,6 @@ def test_core_imports_no_package_of_addon(aid):
     m = addons.load_manifest(aid, addons.addon_dir(cat[aid], addons.repos_root()))
     if m is None:
         pytest.skip(f"{aid} is not checked out here")
-    found = imported_tops([ROOT / d for d in CORE if (ROOT / d).is_dir()], ROOT / "machine/addons")
+    found = core_tops()
     for pkg in {p.split(".")[0] for p in m["engine"]["plugins"]}:
         assert pkg not in found, f"core imports {pkg} (addon {aid}): {found[pkg][0]}"

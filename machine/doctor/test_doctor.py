@@ -787,7 +787,7 @@ def test_reap_kills_a_process_that_ignores_term():
     )
     try:
         subprocess.run(
-            ["sh", "-c", f". '{reap_sh}' && reap '{proc.pid}' 2"],
+            ["sh", "-c", f". '{reap_sh}' && reap '{proc.pid}' 1"],
             check=True,
             timeout=10,
         )
