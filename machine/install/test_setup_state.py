@@ -146,10 +146,12 @@ def test_a_config_missing_one_section_is_not_done(box):
     assert state["done"] is False
 
 
-def test_the_script_runs_and_prints_one_json_object():
+def test_the_script_runs_and_prints_one_json_object(tmp_path):
+    # Its own HOME: on this box's state the setup step starts a real install.sh (2026-12-09).
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")} | {"HOME": str(tmp_path)}
     proc = subprocess.run(
         [sys.executable, str(Path(setup_state.__file__))],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, check=True, env=env,
     )
     assert setup_state.json.loads(proc.stdout)["steps"]
 

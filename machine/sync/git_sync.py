@@ -1426,6 +1426,9 @@ SETUP_UNIT = "pronis-setup"
 #: The root commit that unit was last started for: one start per commit, so a run that failed is
 #: not retried every tick; Run setup (or a newer commit) tries again.
 SETUP_ATTEMPT = Path("~/.local/state/hai/setup-attempt")
+#: The checkout this box runs (install.sh's ROOT_LINK): setup starts by itself only for it, never for a
+#: worktree whose own tests or doctor read its setup state.
+BOX_ROOT = Path("~/.local/share/hai/root")
 #: The cockpit's terminal tabs: each tmux socket its server may run on, newest first, with the session name
 #: of its `install` launcher's tabs there (surface terminals.toml), so a run started here reads as that
 #: launcher's tab. A surface older than the rename (plan F5, D.196) runs `hai` and lists only `hai-` names;
@@ -1513,6 +1516,10 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     head = git(root, "rev-parse", "HEAD")
     attempt = SETUP_ATTEMPT.expanduser()
     titles = "; ".join(pending)
+    box = BOX_ROOT.expanduser()
+    if box.exists() and box.resolve() != root.resolve():
+        return (f"{root.name}: this update changed setup ({titles}): this box runs {box.resolve()}, "
+                "so setup starts by itself only from there")
     # A run still going (this pass's earlier one, or a Run setup tab) is never joined by a second: the
     # stamp it writes at its end releases the restarts, and HEAD may have moved since it started.
     if setup_running():

@@ -45,6 +45,8 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     # Nor the real stamp install.sh writes: absent here, as on a box set up before it (`stamp` below).
     monkeypatch.setattr(git_sync, "SETUP_HEAD", tmp_path / "setup-head")
     monkeypatch.setattr(git_sync, "SETUP_ATTEMPT", tmp_path / "setup-attempt")
+    # Nor the checkout this box runs: absent, as on a box install.sh never linked, so any root may start setup.
+    monkeypatch.setattr(git_sync, "BOX_ROOT", tmp_path / "no-root-link")
     # Nor a real install.sh run in the background: a test that wants it stands in its own.
     monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
     # Nor the cockpit's tmux: a server of this name never runs.
@@ -361,6 +363,29 @@ def test_a_setup_run_still_going_is_never_joined_by_a_second(pair, stamp, monkey
     out = git_sync.setup_by_itself(clone, git_sync.setup_changed(clone))
     assert "setup is already running" in out
     assert not git_sync.SETUP_ATTEMPT.exists()
+
+
+def test_setup_starts_by_itself_only_for_the_checkout_this_box_runs(pair, stamp, tmp_path, monkeypatch):
+    """A worktree's test or doctor read its own setup state and opened a real install.sh tab with the
+    worktree as root, which install.sh refused (2026-12-09): only the box's root link starts setup."""
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    monkeypatch.setattr(git_sync, "setup_running", lambda: False)
+    (tmp_path / "live").mkdir()
+    link = tmp_path / "root-link"
+    link.symlink_to(tmp_path / "live")
+    monkeypatch.setattr(git_sync, "BOX_ROOT", link)
+    out = git_sync.setup_by_itself(clone, git_sync.setup_changed(clone))
+    assert f"this box runs {tmp_path / 'live'}" in out
+    assert not git_sync.SETUP_ATTEMPT.exists()
+    started = []
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: started.append(root))
+    link.unlink()
+    link.symlink_to(clone)
+    assert "setup runs by itself" in git_sync.setup_by_itself(clone, git_sync.setup_changed(clone))
+    assert started == [clone]
 
 
 def test_a_setup_run_that_could_not_start_is_tried_again(pair, stamp, monkeypatch):
