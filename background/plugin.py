@@ -289,6 +289,11 @@ class NotifyTool(BaseTool):
         title = str(params.get("title") or "").strip()
         if not title:
             return _fail(self.tool_id, "a notification with no title is not readable")
+        # A talk is set only for the cockpit's own Talk (`x-hai-talk`), where he reads the
+        # reply as it comes: a notification there repeats it on every surface he has open.
+        if talk_scope.current() and not talk_scope.asker():
+            return _fail(self.tool_id, "this turn is in the owner's Talk, where he reads your"
+                         " reply as it comes: say it in the reply, not in a notification")
         urgency = str(params.get("urgency") or "normal")
         if urgency not in URGENCIES:
             return _fail(self.tool_id, f"urgency must be one of {', '.join(URGENCIES)}")

@@ -23,6 +23,8 @@ Activity has no other line for the exchange: none for what you sent, none for th
 
 An answer to an @jarvis message in a chat room never puts its text in the notification, only "Answered in Talk", since the card can show on a screen others see. A stopped answer, or a turn that wrote no text, sends nothing.
 
+The assistant has a `notify` tool for something that cannot wait, such as a background run that died. It cannot use it during a turn of your own Talk: the answer itself is where it tells you, so the tool refuses there and the assistant writes it in the answer. A turn answering someone else (a trusted @jarvis caller) and the background jobs can still use it.
+
 Nothing is written under the orb: no line saying what the box is doing (the orb's own label says thinking, listening or speaking), no answer and no unseen notification. Only a failure you need to know about, such as speech that could not be transcribed or an approval that was not recorded, comes up as a popup card from Pronis.
 
 ## Which one stays on the orange line

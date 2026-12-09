@@ -90,6 +90,25 @@ def test_a_titleless_notification_is_refused() -> None:
     assert not plugin.NotifyTool(notify=Recorder()).execute(title="  ", body="y").success
 
 
+def test_a_notification_from_the_owners_own_talk_is_refused() -> None:
+    # A Talk turn notified the owner of the message he had just sent while he watched
+    # the reply (2026-12-09): the reply is where he reads it.
+    sent = Recorder()
+
+    def in_talk(asker: str = ""):
+        plugin.talk_scope.begin("talk-1")
+        plugin.talk_scope.ASKER.set(asker)
+        return plugin.NotifyTool(notify=sent).execute(title="x", body="y")
+
+    refused = contextvars.copy_context().run(in_talk)
+    assert not refused.success and "reply" in refused.content
+    assert sent.calls == []
+    # Someone else's turn (a trusted @jarvis caller) and a job outside any talk still notify.
+    assert contextvars.copy_context().run(in_talk, "a friend").success
+    assert plugin.NotifyTool(notify=sent).execute(title="x", body="y").success
+    assert len(sent.calls) == 2
+
+
 # --- system_status ----------------------------------------------------------
 
 
