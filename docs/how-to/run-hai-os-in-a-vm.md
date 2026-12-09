@@ -32,7 +32,7 @@ Nobody has run this on an Apple-silicon Mac yet. A stubbed script test checks th
 
 ## 1. Create the guest
 
-Ubuntu Server 24.04 or later, with 4 virtual CPUs, 60 GB of disk and as much memory as the host can spare. 8 GB or more is the comfortable size. The 19 November run had 4 GB of memory plus a 4 GB swap file: everything worked, but the model's first answer took three minutes while it swapped, and later ones about a minute and a half.
+Ubuntu Server 24.04 or later, with 4 virtual CPUs, 60 GB of disk and as much memory as the host can spare. 8 GB or more is the comfortable size. The 19 November and 8 December runs had 4 GB of memory plus a 4 GB swap file: everything worked, but on 4 CPUs the model reads about 18 prompt tokens a second, so the first answer took about nine minutes (it reads the engine's whole 9,800-token prompt and tool list). Later answers took about 7 seconds, because the model keeps that prompt and only reads what is new; the first answer after a restart or a new day reads it all again.
 
 That install filled about 17 GB of the disk and took 13 minutes, plus 9 for the 3 GB model at 6 MB/s. About 6 GB of it was the voice engines with CUDA libraries the guest never used. Voice is now an optional tick on the setup card (1.7 GB, CPU builds only), so an install without it should fill about 11 GB (estimated from that run, not measured again).
 
@@ -129,11 +129,13 @@ systemctl --user restart hai-surface.service
 
 The local model loads on its first request, so the first doctor run after a boot can time out on the model row. Run it again once a chat has answered.
 
-On a guest with no desktop, the board is not all green even when everything you can use works. The 19 November run ended at `19 parts: 17 up, 1 impaired, 1 absent`. These rows are expected there:
+On a guest with no desktop, the board is not all green even when everything you can use works. On the 8 December run the doctor's first red line was the vault. These rows are expected there:
 
-- `window` absent in the doctor (masked in step 3); `haictl status` shows it `off`, not a fault.
-- `agent launchers` until Claude Code and omp are installed. That run counted it `impaired`; it now reads `missing`, an amber note in the cockpit rather than a red chip, and no longer counts as a fault.
-- The vault absent until step 5.
+- `avatar window` `off` in the doctor and `window` `off` in `haictl status` (masked in step 3), not a fault.
+- `agent launchers` until Claude Code and omp are installed. The 19 November run counted it `impaired`; it now reads `missing`, an amber note in the cockpit rather than a red chip, and no longer counts as a fault.
+- The vault absent until step 5, the doctor's only red line.
+- `texting` absent: its repository is private, so a fresh box does not clone it.
+- `hands` absent until it is turned on, and it needs a desktop.
 - `activitywatch sync` `off` in `haictl status` (ActivityWatch is not installed on this box), since ActivityWatch has no desktop to watch.
 
 The installer's warnings about xvfb, xdotool, openbox, pasta, Docker and Tailscale are optional parts: the window checks, the coding lane's sandbox, web search and sharing, in that order.
@@ -156,6 +158,15 @@ When the server refuses this guest's pushes (a protected branch, a read-only tok
 
 ```sh
 git -C ~/Documents/GitHub/pronis/senses config hai.push false
+```
+
+## Re-prove this guide from a blank image
+
+`machine/scripts/vm-fresh-install.sh` boots a throwaway headless Ubuntu 24.04 guest under QEMU, follows steps 1 and 2 and the first-box tutorial literally, runs the status and doctor checks, and writes a log of every step's exit code and every place it had to step outside the guide. It checks the host first (QEMU, KVM access, 6 GB of free memory and swap, 25 GB of disk), caches the verified cloud image, and powers the guest off and deletes its overlay at the end. A full run takes about an hour, so start it when the host has the memory to spare.
+
+```sh
+machine/scripts/vm-fresh-install.sh --dry-run          # list the steps, boot nothing
+machine/scripts/vm-fresh-install.sh --probe --model    # the full run, with a cockpit chat check
 ```
 
 ## Not covered
