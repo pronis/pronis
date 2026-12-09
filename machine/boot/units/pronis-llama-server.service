@@ -66,6 +66,10 @@ Environment=LLAMA_RPC_ARGS=
 # Every caller but /health and /v1/models presents this key (machine/boot/llama-key.sh,
 # which mints it on a box that has none yet). hai-context sends it on each forward.
 Environment=HAI_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
+# A deleted GGUF (the picker's drop-in still naming it) skips the start like a missing
+# binary: a failed one restart-loops through the 180 s health wait below, and every
+# caller on the socket waits behind it.
+ExecCondition=/bin/sh -c 'test -f "$LLAMA_MODEL"'
 ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" --api-key-file "$${PRONIS_LLAMA_KEY_FILE:-$$HAI_LLAMA_KEY_FILE}" $LLAMA_SLEEP_ARGS $LLAMA_RPC_ARGS'
 # 180 s: loading the model took over 60 s on a busy box (2026-10-07). The

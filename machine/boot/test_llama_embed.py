@@ -30,7 +30,7 @@ def test_socket_owns_the_public_port_and_the_proxy_forwards_to_the_backend_port(
     assert public == "18706" and public != backend
     assert f"ListenStream=127.0.0.1:{public}" in read("hai-llama-embed-proxy.socket")
     assert f"systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:{backend}" in read("hai-llama-embed-proxy.service")
-    assert re.search(r"^Requires=hai-llama-embed\.service$", read("hai-llama-embed-proxy.service"), re.M)
+    assert re.search(r"^Wants=hai-llama-embed\.service$", read("hai-llama-embed-proxy.service"), re.M)
     assert '--port "$LLAMA_EMBED_BACKEND_PORT"' in LAUNCHER.read_text()
     assert "LLAMA_EMBED_PORT" not in LAUNCHER.read_text()
 

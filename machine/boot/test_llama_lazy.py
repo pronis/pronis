@@ -35,6 +35,26 @@ def test_the_server_stops_when_the_idle_proxy_exits():
     assert re.search(r"^StopWhenUnneeded=yes$", read("hai-llama-server.service"), re.M)
 
 
+def test_a_backend_that_cannot_start_refuses_callers_instead_of_hanging_them():
+    """With Requires=, a failed backend fails the proxy on "dependency" and the socket
+    holds every accepted connection unanswered: a box whose GGUF was deleted hung
+    hai-context, then the gateway's start gate, then the update (2026-12-09). Wants=
+    starts the proxy anyway, which closes each connection the backend refuses."""
+    for proxy, backend in (("hai-llama-proxy.service", "hai-llama-server.service"),
+                           ("hai-llama-embed-proxy.service", "hai-llama-embed.service")):
+        unit = read(proxy)
+        assert not re.search(r"^Requires=", unit, re.M), proxy
+        assert re.search(rf"^Wants={backend}$", unit, re.M), proxy
+        # A model picker's restart of the backend still restarts the proxy with it.
+        assert re.search(rf"^PartOf={backend}$", unit, re.M), proxy
+        assert re.search(rf"^After={backend}$", unit, re.M), proxy
+    # A failed start restart-loops through a start-post health wait (180 s for the chat
+    # model) that each new caller's proxy start queues behind; a skipped one does not.
+    for backend, model in (("hai-llama-server.service", "LLAMA_MODEL"),
+                           ("hai-llama-embed.service", "LLAMA_EMBED_MODEL")):
+        assert f"""ExecCondition=/bin/sh -c 'test -f "${model}"'""" in read(backend), backend
+
+
 def test_the_gateway_start_and_status_checks_never_reach_the_engine():
     """jarvis `/health` calls engine.health(), a GET through :18703 that loads the
     model, so every login and gateway restart cold-loaded it (2026-10-07). The

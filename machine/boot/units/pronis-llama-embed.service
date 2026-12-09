@@ -52,6 +52,8 @@ Environment=LLAMA_EMBED_BIN=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama
 Environment=LLAMA_SLEEP_ARGS=
 # The same key as hai-llama-server.service: memoryfield's llamacpp_embedder sends it.
 Environment=HAI_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
+# As hai-llama-server.service: a deleted GGUF skips the start rather than restart-looping.
+ExecCondition=/bin/sh -c 'test -f "$LLAMA_EMBED_MODEL"'
 ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh
 ExecStart=/bin/sh %h/.local/share/hai/root/machine/boot/llama-embed.sh
 ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_EMBED_BACKEND_PORT}/health 30 strict
