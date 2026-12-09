@@ -149,12 +149,6 @@ def _plan(bench_fixture, *, variants: str, repeats: int = 2, self_comparison: bo
     return load_plan(_write_plan(bench_fixture["tmp"], body, filename))
 
 
-@pytest.fixture(autouse=True)
-def _no_restart_check(monkeypatch):
-    """No test reads this box's real hai-context start time; the cut-cell test sets its own."""
-    monkeypatch.setattr(plan_mod, "service_starts", lambda: None)
-
-
 def _factory(stubs: dict[str, WriteStub]):
     return lambda variant: stubs[variant.name]
 

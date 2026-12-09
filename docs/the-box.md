@@ -9,7 +9,7 @@ The box is the computer Pronis runs on: the window and cockpit you see, the serv
 - [What the box records about itself](records.md): the tiles that only report, each reading something the box wrote down as it ran.
 - [Find out what is broken](how-to/find-out-what-is-broken.md): step by step, the status, the doctor and the failures worth knowing.
 - [Back up and restore](how-to/back-up-and-restore.md): step by step, what to save, how to prove it restores, and how to delete it.
-- [Share it over Tailscale](how-to/share-hai-os-over-tailscale.md): step by step, the repositories on a private git server another box can pull from.
+- [Share it over Tailscale](how-to/share-hai-os-over-tailscale.md): step by step, the access policy and guest steps that let friends reach the model-sharing door.
 - [Run Pronis in a virtual machine](how-to/run-hai-os-in-a-vm.md): step by step, the whole system inside a Linux virtual machine, used from a browser on the host, on a Mac too.
 - [Pronis and Windows](windows.md): what runs on Windows, and running the full system inside WSL2.
 - [Writing an addon](addons.md): for contributors, the manifest, the guards that keep core clean, and how a catalogue row is added.

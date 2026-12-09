@@ -16,6 +16,7 @@ as a quiet Activity notice.
 from __future__ import annotations
 
 import os
+from openjarvis.core.pronis import env as pronis_env
 import sys
 import tempfile
 from pathlib import Path
@@ -41,11 +42,11 @@ FRAME = (
 
 
 def main() -> int:
-    job = os.environ.get("HAI_RUNNER_JOB", "prompt-job")
-    prompt = os.environ.get("HAI_JOB_PROMPT", "").strip()
-    tier_name = os.environ.get("HAI_JOB_MODEL", "")
-    workdir = Path(os.environ.get("HAI_JOB_WORKDIR") or Path.home())
-    edits = os.environ.get("HAI_JOB_EDITS") == "1"
+    job = pronis_env("HAI_RUNNER_JOB", "prompt-job")
+    prompt = pronis_env("HAI_JOB_PROMPT", "").strip()
+    tier_name = pronis_env("HAI_JOB_MODEL", "")
+    workdir = Path(pronis_env("HAI_JOB_WORKDIR") or Path.home())
+    edits = pronis_env("HAI_JOB_EDITS") == "1"
     if not prompt or not tier_name:
         print(f"{job}: no prompt or no model in the environment", file=sys.stderr)
         return 2
@@ -76,7 +77,7 @@ def main() -> int:
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(text + "\n")
     os.replace(tmp, answer_path)
-    report = os.environ.get("HAI_JOB_REPORT")
+    report = pronis_env("HAI_JOB_REPORT")
     if report and text:
         short = text if len(text) <= NOTICE_CHARS else text[:NOTICE_CHARS].rstrip() + "…"
         Path(report).write_text(f"{short}\n\nWhole answer: {answer_path}", encoding="utf-8")

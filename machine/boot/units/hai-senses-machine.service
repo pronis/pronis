@@ -1,15 +1,1 @@
-[Unit]
-Description=HAI OS senses adapter: machine vitals (CPU temp and load, RAM, battery, power, GPU)
-After=hai-senses.service
-Requires=hai-senses.service
-PartOf=hai-senses.service hai.target
-
-[Service]
-Type=exec
-WorkingDirectory=%h/.local/share/hai/root/hai-senses
-ExecStart=%h/.local/share/hai/root/hai-senses/.venv/bin/python -m adapters.machine
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=hai.target
+pronis-senses-machine.service

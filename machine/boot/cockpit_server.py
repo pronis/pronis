@@ -32,7 +32,7 @@ NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"  # a plain script: mach
 QUERY = re.compile(r"\?\S*")
 
 
-# Same choice as the window (hai_window.default_token_file): the cockpit's own
+# Same choice as the window (window.default_token_file): the cockpit's own
 # token, else the pre-migration shared file on a box that has not re-run install.sh.
 TOKEN_DIR = Path("~/.config/hai/tokens/cockpit").expanduser()
 TOKEN_LEGACY = Path("~/.config/hai/token").expanduser()
@@ -87,8 +87,10 @@ class Handler(SimpleHTTPRequestHandler):
 
         The cockpit directory is `<hai-os root>/hai-surface/cockpit`, so the root is two up."""
         cockpit = Path(self.directory).resolve()
-        spec = importlib.util.spec_from_file_location(
-            "addon_routes", cockpit.parent / "src/hai_surface/addon_routes.py")
+        # Loaded by path, so hai-surface's alias package cannot help: a checkout before rename R2 has the old folder.
+        found = [p for p in (cockpit.parent / "src" / pkg / "addon_routes.py"
+                             for pkg in ("surface", "hai_surface")) if p.is_file()]
+        spec = importlib.util.spec_from_file_location("addon_routes", found[0]) if found else None
         if spec is None or spec.loader is None or not Path(spec.origin or "").is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
             return None

@@ -34,7 +34,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PY="${HAI_PYTHON:-python3}"
+PY="${PRONIS_PYTHON:-${HAI_PYTHON:-python3}}"
 DRY=0
 UPDATE=()
 ONLY=""
@@ -52,8 +52,8 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if [ "$DRY" = 0 ] && [ "${HAI_COMPANIONS_LOCK_HELD:-0}" != 1 ] && command -v flock >/dev/null; then
-  LOCK="${HAI_COMPANIONS_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/hai/companions.lock}"
+if [ "$DRY" = 0 ] && [ "${PRONIS_COMPANIONS_LOCK_HELD:-${HAI_COMPANIONS_LOCK_HELD:-0}}" != 1 ] && command -v flock >/dev/null; then
+  LOCK="${PRONIS_COMPANIONS_LOCK:-${HAI_COMPANIONS_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/hai/companions.lock}}"
   mkdir -p "$(dirname "$LOCK")"
   exec 8>"$LOCK"
   flock -x 8
@@ -90,9 +90,10 @@ auth() {
 
 # progress PHASE [FILE TOTAL]: rewrite the HAI_COMPANIONS_PROGRESS file for the app being installed.
 progress() {
-  [ -n "${HAI_COMPANIONS_PROGRESS:-}" ] || return 0
-  printf '%s\t%s\t%s\t%s\n' "$CUR" "$1" "${2:-}" "${3:-}" >"$HAI_COMPANIONS_PROGRESS.tmp"
-  mv "$HAI_COMPANIONS_PROGRESS.tmp" "$HAI_COMPANIONS_PROGRESS"
+  local file="${PRONIS_COMPANIONS_PROGRESS:-${HAI_COMPANIONS_PROGRESS:-}}"
+  [ -n "$file" ] || return 0
+  printf '%s\t%s\t%s\t%s\n' "$CUR" "$1" "${2:-}" "${3:-}" >"$file.tmp"
+  mv "$file.tmp" "$file"
 }
 
 size() {
@@ -120,7 +121,7 @@ post_activitywatch() {
   # Wayland: aw-awatcher replaces both stock watchers, which only see X11 windows.
   local conf="$HOME/.config/activitywatch/aw-qt/aw-qt.toml" line='autostart_modules = ["aw-server-rust", "aw-awatcher"]'
   # An update replaced the aw-sync binary under a running daemon: only a restart runs the new one.
-  if [ "${HAI_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user try-restart hai-aw-sync.service || true; fi
+  if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-${HAI_COMPANIONS_NO_SYSTEMD:-0}}" != 1 ]; then systemctl --user try-restart hai-aw-sync.service || true; fi
   mkdir -p "$(dirname "$conf")"
   if [ ! -f "$conf" ]; then
     printf '[aw-qt]\n%s\n' "$line" >"$conf"
@@ -157,7 +158,7 @@ NoNewPrivileges=true
 WantedBy=default.target
 EOF
   fi
-  if [ "${HAI_COMPANIONS_NO_SYSTEMD:-0}" = 1 ]; then
+  if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-${HAI_COMPANIONS_NO_SYSTEMD:-0}}" = 1 ]; then
     note "systemd skipped (HAI_COMPANIONS_NO_SYSTEMD)"
   else
     systemctl --user daemon-reload
@@ -225,10 +226,17 @@ post_zed() {
 }
 
 post_anneal() {
-  local whl
-  whl="$(ls "$HOME"/.local/share/hai/wheels/anneal_memory-*.whl | tail -1)"
+  # The wheel this run unpacked, named by the plan's asset line (field 5 is its dest), not guessed from the folder.
+  local dest
+  dest="$(awk -F'\t' '$1 == "asset" && $2 == "anneal" {print $5}' <<<"$PLAN")"
+  [ -n "$dest" ] || { bad "anneal: the plan names no wheel"; return 1; }
   command -v uv >/dev/null || { bad "anneal: uv is not on the PATH (install.sh needs it too)"; return 1; }
-  uv tool install --quiet "$whl"
+  # --force: levain's pipx link or an older uv install already owns ~/.local/bin/anneal-memory.
+  uv tool install --quiet --force "$HOME/$dest"
+  # levain's hooks run under its venv and fall back to its own anneal, which must not be older than the store.
+  local levain="$HOME/.local/share/pipx/venvs/levain/bin/python"
+  [ -e "$levain" ] || return 0
+  uv pip install --quiet --no-deps --python "$levain" "$HOME/$dest"
 }
 
 post_polybar() {
@@ -252,7 +260,7 @@ EOF
 
 post_cinny() {
   # The Messages addon installs Cinny itself (its pin, sha256 and bundle patch); this only asks it to.
-  local dir="${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}/hai-texting"
+  local dir="${PRONIS_REPOS:-${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}}/hai-texting"
   [ -x "$dir/.venv/bin/python" ] || { bad "cinny: comes with the Messages addon; switch it on in the Marketplace"; return 1; }
   (cd "$dir" && .venv/bin/python -m hai_texting.cli matrix install-cinny) || { bad "cinny: hai-texting's install-cinny failed"; return 1; }
 }
@@ -260,13 +268,13 @@ post_cinny() {
 post_voice() {
   # hai-voice's own environment, as install.sh's step 3 and git_sync's ENVIRONMENTS keep it;
   # 3.12 is install.sh's PYTHON_PIN (HAI_PYTHON here names an interpreter, not a version).
-  local dir="${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}/hai-voice"
+  local dir="${PRONIS_REPOS:-${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}}/hai-voice"
   command -v uv >/dev/null || { bad "voice: uv is not on the PATH (install.sh needs it too)"; return 1; }
   [ -f "$dir/pyproject.toml" ] || { bad "voice: no hai-voice checkout at $dir"; return 1; }
   (cd "$dir" && UV_PROJECT_ENVIRONMENT=.venv-live uv sync --locked --inexact --quiet --python 3.12 --group live --group stt) \
     || { bad "voice: uv sync of $dir/.venv-live failed"; return 1; }
   # hai-wake.service belongs to the Voice addon: with it off the unit is not linked and this start fails harmlessly.
-  if [ "${HAI_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user start hai-wake.service || true; fi
+  if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-${HAI_COMPANIONS_NO_SYSTEMD:-0}}" != 1 ]; then systemctl --user start hai-wake.service || true; fi
 }
 
 # True when app $1 ships a zip and this box has no unzip (a minimal Ubuntu VM lacks it).

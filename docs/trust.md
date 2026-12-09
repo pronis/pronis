@@ -73,7 +73,7 @@ Clicking the dial resets the bars to that position's values, including a bar you
 
 ## Answering a question
 
-A command above the bar parks as a card with **Approve** and **Deny**. It appears as a floating card under the cockpit's header on every page that does not show the **Approvals** panel, and beside the orb. The shipped layout places that panel on no page, so the floating cards are where you answer. A question from the coding terminal also raises a desktop notification.
+A command above the bar parks as a card with **Approve** and **Deny**. A card the engine raises waits 10 minutes for your answer, or as long as `approval_timeout_seconds` under `[security]` in `~/.openjarvis/config.toml` says (restart the engine after changing it); left unanswered, it counts as Deny and the model is told you did not approve it. It appears as a floating card under the cockpit's header on every page that does not show the **Approvals** panel, and beside the orb. The shipped layout places that panel on no page, so the floating cards are where you answer. A question from the coding terminal also raises a desktop notification.
 
 A card has four parts: the action in bold (for example the tool and what it does), a line `agent · risk: write` naming who asks and how dangerous the class is, a preview of the arguments, and the two buttons. When the command sends a chat message to a person (WhatsApp, Signal or Slack through the box's bridges), a framed block above the preview shows who receives it, the whole text, and any attached file with its size: the command itself only names the file the text sits in, so the block is what you are approving. A coding agent's shell command that sends nothing reads "<Category>: <the agent's one-line description>.", with "Runs outside the sandbox." added when it does; the category is the name of the add-on whose `commands` patterns the command matches, and a command no add-on claims shows the description alone. A send shows the same category, "Messages", above its block. A command that only reads or searches the send script, or quotes its name, counts as no send. In the cockpit the block shows the whole message; beside the orb it shows the first fourteen lines. Once you click one, both go grey until the answer is recorded; the number on the panel's heading counts the cards waiting, and the panel reads "Nothing waiting." when there are none. The answer then joins the question's line in Activity, which turns green.
 
@@ -124,7 +124,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 ## Technical details
 
-**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/hai_surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
+**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
 
 **Settings.** The positions' presets themselves are `TRUST_TABLE` in `background/trust.py`, and their default is the table above.
 
@@ -133,5 +133,5 @@ When you pick a model a friend lends you, the request goes to their box through 
 **What costs money.**
 
 - The coder lane's own runs are in `~/.local/state/hai/coder/runs.jsonl`.
-- Interactive Claude Code is priced from its transcripts by `hai-surface/src/hai_surface/agent_spend.py`.
+- Interactive Claude Code is priced from its transcripts by `hai-surface/src/surface/agent_spend.py`.
 - The split of the day's tokens is left out until `background/observe.py` has written a snapshot.

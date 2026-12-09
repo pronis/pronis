@@ -46,9 +46,9 @@ def test_login_runs_only_when_locked_with_a_stored_login(tmp_path: Path, status:
 
 
 def test_timer_is_started_with_the_composition() -> None:
-    target = (ROOT / "machine/boot/units/hai.target").read_text()
-    timer = (ROOT / "machine/boot/units/hai-tiiny-login.timer").read_text()
-    service = (ROOT / "machine/boot/units/hai-tiiny-login.service").read_text()
+    target = (ROOT / "machine/boot/units/pronis.target").read_text()
+    timer = (ROOT / "machine/boot/units/pronis-tiiny-login.timer").read_text()
+    service = (ROOT / "machine/boot/units/pronis-tiiny-login.service").read_text()
     assert "hai-tiiny-login.timer" in target
     assert "WantedBy=hai.target" in timer and "PartOf=hai.target" in timer
     assert "ConditionPathExists=%h/.local/tiiny/bin/tiiny" in service

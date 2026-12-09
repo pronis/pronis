@@ -15,7 +15,7 @@ printed (tiiny_probe.Box scrubs it).
 
 import argparse
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import subprocess
 import sys
@@ -29,8 +29,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tiiny_probe
 
-CONTEXT = os.environ.get("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
-TOKEN_FILE = Path(os.environ.get("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
+CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
+TOKEN_FILE = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
 LOAD_SECONDS = 900.0
 RELAUNCH_S = 120.0  # how long a model may stay off before put_back launches it again
 PROSE = "Explain in about 300 words how TCP congestion control works."

@@ -12,18 +12,18 @@ Nine processes had no owner: nothing started them, ordered them, restarted a cra
 
 ```sh
 machine/boot/install.sh              # symlinks units into ~/.config/systemd/user, daemon-reload
-machine/boot/haictl.py start         # enable --now hai.target (+ the sync timer, if wired), then status
+machine/boot/haictl.py start         # enable --now pronis.target (+ the sync timer, if wired), then status
 ```
 
 `machine/install/install.sh` (the top-level installer, step 5/6) also writes `~/.local/bin/pronis` (and `~/.local/bin/haictl`, its old name), a two-line wrapper to this file run under EvolveJarvis's venv, so `pronis up|down|restart|status` works from anywhere once `~/.local/bin` is on `PATH`.
 
-`install.sh` never enables or starts anything itself — that's the line where this stops being "commit as evidence" and starts touching the owner's running session. `haictl.py start` (alias `up`) is that line: it runs `systemctl --user enable --now hai.target`, and `hai-git-sync.timer` too when the composition root has a `forgejo` remote, or an `origin` after the move to GitHub (nothing to sync otherwise), prints each command before running it, and finishes by polling health and printing the same table `status` prints — bounded, so a dead service still returns control instead of hanging. `--dry-run` prints the commands and executes nothing (`start`, `stop` and `restart` all take it).
+`install.sh` never enables or starts anything itself — that's the line where this stops being "commit as evidence" and starts touching the owner's running session. `haictl.py start` (alias `up`) is that line: it runs `systemctl --user enable --now pronis.target`, and `pronis-git-sync.timer` too when the composition root has an `origin` remote (nothing to sync otherwise), prints each command before running it, and finishes by polling health and printing the same table `status` prints — bounded, so a dead service still returns control instead of hanging. `--dry-run` prints the commands and executes nothing (`start`, `stop` and `restart` all take it).
 
 `haictl.py stop` (alias `down`) is the reverse: it stops every unit in `STOP_ORDER`, the reverse of the `After=` chain above (senses adapters and the window first, `llama-server`/`llama-embed` last), and then kills the cockpit's tmux server (`-L hai`). The terminals are part of the composition, so `down` takes them down with it rather than leaving a tmux server running behind a stopped surface (owner, 2026-09-22). The kill comes _after_ `hai-surface.service` is already stopped: the surface rewrites `sessions-<hostname>.json` as sessions come and go, so a server killed while it is still watching would be recorded as legitimately empty and there would be nothing left to restore. The count of sessions being closed is printed first, because whatever an agent is mid-turn on is genuinely lost.
 
 What survives is the _list_: `.hai-shared/terminals/sessions-<hostname>.json` keeps every session name with its agent's own resume id, and `restore_sessions` brings them back when a page next opens the terminal socket. That is a connect-time restore, not a startup one — `pronis up` alone leaves tmux empty until something connects. Verified end to end on 2026-09-22: a `down` killed `hai-claude-1`, and after the next `up` the window's own connect brought it back under the same name running `claude --resume <its id>`. A page with no token has its socket closed before the restore runs, so a headless check of this proves nothing — the window is what exercises it.
 
-What `down` deliberately does _not_ stop is `hai-git-sync.timer`. That timer is not `PartOf=hai.target` and is not in `STOP_ORDER`: the checkouts should stay level with the git server (Forgejo, then GitHub after the move) whether or not the composition is running, and a box with the interface down is exactly the box that has been away and is furthest behind. Stopping the sync is its own command — `systemctl --user stop hai-git-sync.timer`.
+What `down` deliberately does _not_ stop is `hai-git-sync.timer`. That timer is not `PartOf=hai.target` and is not in `STOP_ORDER`: the checkouts should stay level with GitHub whether or not the composition is running, and a box with the interface down is exactly the box that has been away and is furthest behind. Stopping the sync is its own command — `systemctl --user stop hai-git-sync.timer`.
 
 This is deliberately _not_ `systemctl stop hai.target` — that would propagate to every `PartOf=` unit uniformly with no way to order the tmux kill after the surface. The 2026-09-17 incident (memory: `surface-restart-killed-the-terminals`) was a _restart_ silently killing six terminals nobody asked to close; an explicit `down` closing them, announced, is the opposite case.
 
@@ -59,7 +59,7 @@ Ordering: `hai-context` and `hai-gateway` both `Wants=`/`After=` `hai-llama-prox
 
 ## Services with no unit, or only part of one — a documented gap, not an oversight
 
-- **Voice.** `hai-voice`'s only daemon is the wake word (`hai-wake.service`, D.145), which belongs to the voice addon (`hai-voice/hai-addon.toml`, D.152), so `hai.target` and `pronis status` do not list it. The "live turn" is a one-shot CLI (`python -m hai_voice in.wav out.wav`) and the transcription job is idle-triggered through `background/jobs.toml`.
+- **Voice.** `hai-voice`'s only daemon is the wake word (`hai-wake.service`, D.145), which belongs to the voice addon (`voice/addon.toml`, D.152), so `hai.target` and `pronis status` do not list it. The "live turn" is a one-shot CLI (`python -m hai_voice in.wav out.wav`) and the transcription job is idle-triggered through `background/jobs.toml`.
 - **MCP servers.** Both `jarvis mcp serve` and `hai-hands` speak JSON-RPC over stdio, one process per connecting client — the client spawns them, so there is no shared listener for a systemd unit to keep up.
 
 `haictl.py status` lists both anyway, flagged `--` with the reason, rather than dropping them from the picture — the gap itself is the thing R12 says must stay visible.

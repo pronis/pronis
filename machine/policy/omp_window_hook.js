@@ -13,9 +13,9 @@ const FETCH_TIMEOUT_MS = 2_000;
 
 /** The window hai-context reports for `model`, or null when it cannot say. */
 async function windowFor(model) {
-  const token = process.env.HAI_TOKEN;
+  const token = process.env.PRONIS_TOKEN ?? process.env.HAI_TOKEN;
   if (!token) return null;
-  const base = model.baseUrl || `${process.env.HAI_CONTEXT_URL || "http://127.0.0.1:18701"}/v1`;
+  const base = model.baseUrl || `${(process.env.PRONIS_CONTEXT_URL ?? process.env.HAI_CONTEXT_URL) || "http://127.0.0.1:18701"}/v1`;
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/window?model=${encodeURIComponent(model.id)}`, {
       headers: { authorization: `Bearer ${token}` },

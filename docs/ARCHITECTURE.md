@@ -1,4 +1,4 @@
-# hai-os — ARCHITECTURE
+# pronis — ARCHITECTURE
 
 ## What it owns
 

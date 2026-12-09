@@ -1,5 +1,5 @@
 #!/bin/sh
-# hai-install — the one command that turns a fresh Ubuntu user account into a
+# install — the one command that turns a fresh Ubuntu user account into a
 # HAI OS box. No sudo: everything it writes is under $HOME.
 #
 #   machine/install/install.sh --dry-run                  # print, execute nothing
@@ -12,7 +12,7 @@
 # --trust chooses the autonomy preset once, the run that first writes the
 # engine config; change it later by hand, not by a different --trust.
 # --messages is stored in ~/.config/hai/messages and kept by a re-run without
-# the flag. Chat is the `messages` addon (hai-texting): own or friend also enables it, and its
+# the flag. Chat is the `messages` addon (hai-texting): --messages own or friend also enables it (a re-run never does: the Marketplace switch stands), and its
 # install hook then runs this box's Matrix server (own, D.76); off enables nothing.
 #
 # What it leaves behind, and nothing else the owner must learn:
@@ -25,58 +25,11 @@ set -eu
 unset DISPLAY WAYLAND_DISPLAY
 
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
-# Every run is in the journal too: journalctl --user -t hai-install
+# Every run is in the journal too (-t hai-install reads the runs made before the tag lost its prefix): journalctl --user -t install -t hai-install
 . "$HERE/../boot/journal-tee.sh"
-journal_tee hai-install
+journal_tee install
 ROOT="$(cd "$HERE/../.." && pwd)"
-# A box still on Forgejo moves onto GitHub first, once the GitHub copy says the move is due
-# (docs/plans/2026-12-01-github-cutover.md): git_sync bundles every repository before changing
-# it, then this script starts over from the moved checkout, whose remotes the steps below read.
-on_forgejo() {
-  for d in "$ROOT" "${HAI_REPOS:-$ROOT}"/*/; do
-    git -C "$d" remote 2>/dev/null | grep -qx forgejo && return 0
-  done
-  return 1
-}
-case " $* " in *" --dry-run "*) MOVE_DRY=1 ;; *) MOVE_DRY=0 ;; esac
-MOVE_PY="${HAI_REPOS:-$ROOT}/EvolveJarvis/.venv/bin/python"
-if [ "$MOVE_DRY" = 0 ] && [ -z "${HAI_MOVED:-}" ] && [ -x "$MOVE_PY" ] && on_forgejo; then
-  echo "== moving this box from Forgejo to GitHub; each folder then takes its GitHub name, the old name kept as a link"
-  # A private repository moves only with the person's GitHub login. Without it the box would
-  # half-move: public checkouts on GitHub, private ones left on a Forgejo about to stop. So ask
-  # for the login on a terminal, and with none (an agent running this) move nothing yet.
-  unreadable() {
-    for d in "$ROOT" "${HAI_REPOS:-$ROOT}"/*/; do
-      n="$(basename "$d")"
-      git -C "$d" remote 2>/dev/null | grep -qx forgejo || continue
-      [ "$(python3 "$ROOT/machine/install/companions.py" is-private "$n")" = 1 ] || continue
-      r="$(python3 "$ROOT/machine/install/companions.py" repo-name "$n" https://github.com/pronis)"
-      [ -n "$r" ] || continue  # not on GitHub before the cutover, and then nothing moves
-      url="https://github.com/pronis/$r.git"
-      GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git ls-remote "$url" HEAD >/dev/null 2>&1 || echo "$n"
-    done
-  }
-  locked="$(unreadable)"
-  if [ -n "$locked" ]; then
-    for n in $locked; do echo "   $n is private on GitHub and git has no GitHub login yet"; done
-    if command -v gh >/dev/null 2>&1 && [ -t 0 ]; then
-      gh auth status --hostname github.com >/dev/null 2>&1 || gh auth login --hostname github.com --git-protocol https || true
-      gh auth setup-git --hostname github.com || true
-      locked="$(unreadable)"
-    fi
-  fi
-  if [ -n "$locked" ]; then
-    # Its closing line ("runs without that part") is for a fresh install; here nothing runs yet.
-    python3 "$ROOT/machine/install/companions.py" login-help | grep -v '^Until then' | sed 's/^/     /'
-    echo "     Logged in already? Your GitHub account must be a member of the pronis organisation: ask whoever invited you."
-    echo "hai-install: FAIL — git cannot read $(echo $locked | sed 's/ /, /g') on GitHub yet, so nothing was moved; log in as above, then run the install again" >&2
-    exit 1
-  fi
-  "$MOVE_PY" "$ROOT/machine/sync/git_sync.py" --move --root "${HAI_REPOS:-$ROOT}" \
-    || { echo "hai-install: FAIL — the move to GitHub stopped; nothing after the backup changed" >&2; exit 1; }
-  HAI_MOVED=1 exec "$0" "$@"
-fi
-DREAM_TOML="${HAI_DREAM_TOML:-$ROOT/background/dream.toml}"
+DREAM_TOML="${PRONIS_DREAM_TOML:-${HAI_DREAM_TOML:-$ROOT/background/dream.toml}}"
 # The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and
 # the only file the dial is ever written to.
 DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
@@ -88,20 +41,18 @@ DREAM_LOCAL="${DREAM_TOML%.toml}.local.toml"
 # script is always run from inside the checkout the sidecars sit in. Hardcoding
 # ~/Documents/GitHub here would make step 3 `uv sync` the pre-relocation copies
 # still on disk as a rollback (DECISIONS.md B.15).
-REPOS="${HAI_REPOS:-$ROOT}"
+REPOS="${PRONIS_REPOS:-${HAI_REPOS:-$ROOT}}"
 NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for every rename
 # The server the checkout itself came from, so a box built from one server takes the rest from it too.
-GIT_BASE="${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}"
+GIT_BASE="${PRONIS_GIT_BASE:-${HAI_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}}"
 GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
-# The repository `$1` is called on $GIT_BASE ("" when that server does not carry it): companions.py repo_name.
+# The repository `$1` is called on $GIT_BASE: companions.py repo_name.
 repo_name() { python3 "$ROOT/machine/install/companions.py" repo-name "$1" "$GIT_BASE"; }
 repo_branch() { python3 "$ROOT/machine/install/companions.py" repo-branch "$1" "$GIT_BASE"; }
-# The remote a fresh clone gets: `forgejo` until machine/sync/remotes.toml says cutover, then `origin` (GitHub).
-SYNC_REMOTE="$(python3 "$ROOT/machine/install/companions.py" remote-name)"
-CUTOVER="$(python3 "$ROOT/machine/install/companions.py" cutover)"
+SYNC_REMOTE=origin
 # Repositories step 2 did not get (not on the server, or private and refused for want of a login): later steps skip them.
 ABSENT=""
-PYTHON_PIN="${HAI_PYTHON:-3.12}"
+PYTHON_PIN="${PRONIS_PYTHON:-${HAI_PYTHON:-3.12}}"
 
 # "<directory>:<branch>", the engine first — the sidecars are peers. hai-voice stays core: Talk's
 # speech in and out (hai-surface voice.py) and hai-whisper.socket run its engines; only the wake word
@@ -167,32 +118,32 @@ while [ $# -gt 0 ]; do
       shift
       case "${1:-}" in
         observer|assistant|partner|experimental) TRUST="$1" ;;
-        *) echo "hai-install: --trust needs observer, assistant, partner, or experimental" >&2; exit 2 ;;
+        *) echo "install: --trust needs observer, assistant, partner, or experimental" >&2; exit 2 ;;
       esac
       shift ;;
     --messages)
       shift
       case "${1:-}" in
         off|own|friend) MESSAGES_FLAG="$1" ;;
-        *) echo "hai-install: --messages needs off, own, or friend" >&2; exit 2 ;;
+        *) echo "install: --messages needs off, own, or friend" >&2; exit 2 ;;
       esac
       shift ;;
     --push)
       shift
       case "${1:-}" in
         on|off) PUSH_FLAG="$1" ;;
-        *) echo "hai-install: --push needs on or off" >&2; exit 2 ;;
+        *) echo "install: --push needs on or off" >&2; exit 2 ;;
       esac
       shift ;;
     --bridges)
       shift
       # Only the shape is checked here; the addon's install hook says which names it cannot enable.
       BRIDGES_FLAG="$(printf '%s' "${1:-}" | tr ',' ' ' | xargs)"
-      case "$BRIDGES_FLAG" in *[!a-z0-9_\ ]*) echo "hai-install: --bridges needs network names such as signal,whatsapp" >&2; exit 2 ;; esac
+      case "$BRIDGES_FLAG" in *[!a-z0-9_\ ]*) echo "install: --bridges needs network names such as signal,whatsapp" >&2; exit 2 ;; esac
       BRIDGES_SET=1
       shift ;;
     -h|--help) sed -n '2,20p' "$0" | cut -c3- ; exit 0 ;;
-    *) echo "hai-install: unknown option: $1 (try --help)" >&2; exit 2 ;;
+    *) echo "install: unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
 
@@ -200,15 +151,17 @@ step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
 # What did not finish but did not stop the install: named in the closing summary, tried again next run.
 INCOMPLETE=""
-fail() { echo "hai-install: FAIL — $*" >&2; exit 1; }
+fail() { echo "install: FAIL — $*" >&2; exit 1; }
 
 # Every mutating action goes through run(): one string, printed either way, and
 # executed only when this is not a dry run. Nothing else in this script writes.
 run() {
+  # The command without its `|| echo 'WARNING: ...'` fallback: printed, that read as the warning firing.
+  shown=${1%%" || echo"*}
   if [ "$DRY" = 1 ]; then
-    echo "   would: $1"
+    echo "   would: $shown"
   else
-    echo "   + $1"
+    echo "   + $shown"
     sh -c "$1" || fail "command failed: $1"
   fi
 }
@@ -220,11 +173,65 @@ BRIDGES_FILE="$HOME/.config/hai/bridges"
 MESSAGES="${MESSAGES_FLAG:-$(cat "$MESSAGES_FILE" 2>/dev/null || true)}"
 case "$MESSAGES" in off|own|friend) ;; *) MESSAGES=off ;; esac
 if [ "$BRIDGES_SET" = 1 ]; then BRIDGES="$BRIDGES_FLAG"; else BRIDGES="$(cat "$BRIDGES_FILE" 2>/dev/null || true)"; fi
+# F4d (D.195): a Docker container loses its `hai-` prefix. The new one is started on the old one's
+# mounts and port and the old one is removed only once the new one answers, so the data is never
+# left with no container and never lands in a new empty volume.
+have_container() { docker inspect "$1" >/dev/null 2>&1; }
+# answers CMD...: true once CMD succeeds, within PRONIS_ANSWER_TRIES tries a second apart.
+answers() {
+  _tries=0
+  while [ "$_tries" -lt "${PRONIS_ANSWER_TRIES:-10}" ]; do
+    "$@" >/dev/null 2>&1 && return 0
+    _tries=$((_tries + 1))
+    [ "$_tries" -lt "${PRONIS_ANSWER_TRIES:-10}" ] && sleep 1
+  done
+  return 1
+}
+# swap_container OLD NEW LABEL WANT DATA ANSWER RUN: make NEW run from the settings WANT (stored under
+# LABEL), replacing OLD when it exists. DATA is the host folder the container keeps its data in
+# ("" for none): it must hold something, or OLD would hand NEW an empty one. ANSWER is the shell
+# command that succeeds once NEW serves; RUN starts NEW. Returns 1 when OLD was kept.
+swap_container() {
+  _old=$1 _new=$2 _label=$3 _want=$4 _data=$5 _answer=$6 _start=$7
+  _had="$(docker inspect -f "{{index .Config.Labels \"$_label\"}}" "$_new" 2>/dev/null || true)"
+  if [ "$_had" = "$_want" ]; then
+    note "$_new already runs from these settings — unchanged"
+    # Left behind by a run that stopped between the new container's start and the old one's removal.
+    if have_container "$_old" && { [ "$DRY" = 1 ] || answers sh -c "$_answer"; }; then run "docker rm -f $_old"; fi
+    return 0
+  fi
+  _kept=""
+  if have_container "$_old"; then
+    _kept=1
+    note "$_old becomes $_new, on the same mounts and port"
+    run "docker stop $_old"
+    if [ "$DRY" != 1 ] && [ -n "$_data" ] && [ -z "$(ls -A "$_data" 2>/dev/null)" ]; then
+      note "WARNING: $_data is empty or missing, so $_new would start without the data $_old keeps; $_old is running again and keeps its name"
+      docker start "$_old" >/dev/null 2>&1
+      INCOMPLETE="$INCOMPLETE
+   $_old was not renamed to $_new: $_data is empty or missing (re-run when it holds the data)"
+      return 1
+    fi
+  fi
+  have_container "$_new" && run "docker rm -f $_new"
+  if [ -n "$_kept" ]; then run "$_start || echo 'WARNING: docker run $_new failed'"; else run "$_start"; fi
+  [ -n "$_kept" ] || return 0
+  if [ "$DRY" = 1 ] || answers sh -c "$_answer"; then
+    run "docker rm $_old"
+  else
+    note "WARNING: $_new did not answer, so it is removed and $_old is running again; the next run tries again"
+    docker rm -f "$_new" >/dev/null 2>&1
+    docker start "$_old" >/dev/null 2>&1
+    INCOMPLETE="$INCOMPLETE
+   $_old was not renamed to $_new: $_new did not answer (the next run tries again)"
+    return 1
+  fi
+}
 . "$HERE/push.sh"
 push_resolve
 
-[ "$DRY" = 1 ] && echo "hai-install: DRY RUN — nothing below is executed"
-echo "hai-install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST, messages: $MESSAGES"
+[ "$DRY" = 1 ] && echo "install: DRY RUN — nothing below is executed"
+echo "install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST, messages: $MESSAGES"
 
 # --------------------------------------------------------------------------
 step "1/6  tools"
@@ -342,14 +349,9 @@ if [ "$DRY" != 1 ] && [ -d "$REPOS/.git" ]; then
   flock -n 9 || { note "git sync is mid-pass — waiting for it (up to 5 minutes)"; flock -w 300 9; } \
     || fail "git sync still holds $REPOS/.git/hai-git-sync.lock after 5 minutes"
 fi
-# Until the cutover the remote is named `forgejo`, not `origin`: machine/sync/git_sync.py syncs a
-# repository only when it has a remote by that name, and skips anything else — so a box cloned as
-# `origin` looks healthy in the timer's log while never fetching or pushing anything. After the
-# cutover `origin` is the GitHub remote and nothing is renamed.
 for entry in $REPO_LIST; do
   name="${entry%%:*}"; branch="$(repo_branch "${entry#*:}")"; dir="$REPOS/$name"; remote_name="$(repo_name "$name")"
   if [ ! -d "$dir/.git" ]; then
-    if [ -z "$remote_name" ]; then note "$name is not published at $GIT_BASE — skipped"; ABSENT="$ABSENT $name"; continue; fi
     if [ "$(python3 "$ROOT/machine/install/companions.py" is-private "$name")" = 1 ]; then
       # A private repository needs a GitHub login: refused, the box goes on without it.
       run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE --branch $branch $GIT_BASE/$remote_name.git $dir || { echo '   $name is private and git has no GitHub login:'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; }"
@@ -359,26 +361,29 @@ for entry in $REPO_LIST; do
     fi
     continue
   fi
-  # A checkout cloned before 2026-09-18 calls that same remote `origin`. Rename
-  # it, but only when it points at $GIT_BASE — a checkout whose origin is GitHub
-  # is somebody else's remote and git_sync is right to leave it alone.
-  if [ "$CUTOVER" != 1 ] && ! git -C "$dir" remote get-url forgejo >/dev/null 2>&1 \
-     && [ "$(git -C "$dir" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$remote_name.git" ]; then
-    run "git -C $dir remote rename origin forgejo"
-  fi
-  if git -C "$dir" remote get-url forgejo >/dev/null 2>&1; then
-    remote=forgejo
-  else
-    remote=origin
-  fi
+  remote=origin
   if ! git -C "$dir" remote get-url "$remote" >/dev/null 2>&1; then
     # The checkouts on the owner's boxes are carried by Syncthing and have no
     # remote to fetch from — their content is already whatever the other box has.
     note "$name has no remote (Syncthing checkout) — left as is"
   else
-    # Only a remote of ours is probed for push access: forgejo, or origin once the box lives on GitHub.
-    if [ "$remote" = forgejo ] || [ "$CUTOVER" = 1 ]; then PUSH_PROBE="${PUSH_PROBE:-$dir}"; PROBE_REMOTE="${PROBE_REMOTE:-$remote}"; fi
-    run "git -C $dir fetch --quiet $remote $branch && git -C $dir checkout --quiet $branch && git -C $dir merge --ff-only --quiet $remote/$branch"
+    run "git -C $dir fetch --quiet $remote $branch"
+    # Setup never pulls a checkout it already has: the setup card's Update (`pronis update`,
+    # git_sync.py --update) takes code updates, and a pull that changed setup asks for this run (D.192).
+    ahead="$(git -C "$dir" rev-list --count "$remote/$branch..$branch" 2>/dev/null || echo 0)"
+    behind="$(git -C "$dir" rev-list --count "$branch..$remote/$branch" 2>/dev/null || echo 0)"
+    if [ "$ahead" != 0 ] && [ "$behind" != 0 ]; then
+      note "$name has $ahead commit(s) that are not on $remote/$branch, and $remote/$branch has $behind new one(s): left as it is until they are pushed or merged through a pull request"
+    elif [ "$behind" != 0 ] && [ -n "${PRONIS_INSTALL_UPDATED:-${HAI_INSTALL_UPDATED:-}}" ]; then
+      # A pre-D.192 install.sh pulled the root, set this and started us, promising step 2 pulls the rest:
+      # left behind, the new root's units start files the old addons lack (window.py, 2026-12-08).
+      run "git -C $dir merge --ff-only --quiet $remote/$branch"
+    elif [ "$behind" != 0 ]; then
+      note "$name has $behind update(s) waiting: the setup card's Update (or pronis update) takes them"
+    elif [ "$ahead" = 0 ]; then
+      # The push probe below needs a checkout level with its server: any other is refused as a non-fast-forward.
+      PUSH_PROBE="${PUSH_PROBE:-$dir}"; PROBE_REMOTE="${PROBE_REMOTE:-$remote}"
+    fi
   fi
 done
 
@@ -386,7 +391,7 @@ done
 # git_sync.config_private does the same for a box installed before.
 run "mkdir -p $HOME/.config/hai && chmod 700 $HOME/.config/hai"
 
-# Chat is the `messages` addon. The answer is recorded here; own or friend also switches the addon on
+# Chat is the `messages` addon. The answer is recorded here; own or friend given now also switches the addon on
 # (cloned and linked just below), off leaves the addon as it is.
 if [ "$(cat "$MESSAGES_FILE" 2>/dev/null || true)" != "$MESSAGES" ]; then
   run "mkdir -p $HOME/.config/hai && printf '%s\\n' $MESSAGES > $MESSAGES_FILE"
@@ -394,7 +399,9 @@ fi
 if [ "$BRIDGES_SET" = 1 ] && [ "$(cat "$BRIDGES_FILE" 2>/dev/null || true)" != "$BRIDGES" ]; then
   run "mkdir -p $HOME/.config/hai && printf '%s\\n' '$BRIDGES' > $BRIDGES_FILE"
 fi
-if [ "$MESSAGES" != off ] && [ "$DRY" != 1 ]; then
+# Only an answer given now (--messages): the stored one is no consent to undo the Marketplace switch, which
+# every re-run turned back on (2026-12-08). The card's own answer belongs to the addon, so it is on already.
+if [ -n "$MESSAGES_FLAG" ] && [ "$MESSAGES" != off ] && [ "$DRY" != 1 ]; then
   python3 "$ROOT/machine/addons/addons.py" enable messages >/dev/null || note "messages addon not enabled (see above); enable it in the Marketplace"
 fi
 
@@ -402,33 +409,27 @@ fi
 # function the marketplace's enable runs. An existing checkout is left as is, since each box
 # keeps its own pin; the catalogue's commit is what a fresh box takes.
 run "python3 $ROOT/machine/addons/addons.py clone"
-# Each checkout takes its GitHub name, a link left at the old one (D.180), in the run that moves the box to GitHub
-# or the one the setup card starts after naming the folders; the daily sync never renames anything.
+# Each checkout takes its GitHub name, a link left at the old one (D.180), in the run the setup card starts after
+# naming the folders; the daily sync never renames anything.
 run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
+# The box's own folders (~/.config/hai and the three beside it) take the pronis name, a link left at the old one;
+# the units that hold state stop for the move and start again. Here and nowhere else: the daily sync never runs
+# it, so nothing on a box changes name unless the person started this run (the setup card names it first).
+run "python3 $ROOT/machine/install/migrate_pronis.py"
 
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 
-# The composition root is cloned by hand before this script exists on the box
-# (docs/tutorials/first-box.md), so it is the one checkout the loop never sees —
-# and the one whose commits matter most. Same rename, same rule.
-if [ "$CUTOVER" != 1 ] && ! git -C "$ROOT" remote get-url forgejo >/dev/null 2>&1 \
-   && [ "$(git -C "$ROOT" remote get-url origin 2>/dev/null)" = "$GIT_BASE/$(repo_name hai-os).git" ]; then
-  run "git -C $ROOT remote rename origin forgejo"
-fi
-
 # The shared memoryfield (D.52): learned pages every instance on this git server
 # reads and writes. Not in REPO_LIST — it has no code to `uv sync`, and it is private,
-# so a base without it, or a clone refused for want of a login, is a note, not a failure;
+# so a clone refused for want of a login is a note, not a failure;
 # pages stay local until it is cloned.
-if [ ! -d "$REPOS/hai-memoryfield/.git" ] && [ -z "$(repo_name hai-memoryfield)" ]; then
-  note "no hai-memoryfield at $GIT_BASE — learned pages stay on this box"
-elif [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
-  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(repo_name hai-memoryfield).git $REPOS/hai-memoryfield 2>/dev/null || { echo '   no hai-memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; [ $CUTOVER = 1 ] && python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
+if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
+  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(repo_name hai-memoryfield).git $REPOS/hai-memoryfield 2>/dev/null || { echo '   no hai-memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
 fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
 if [ -f "$REPOS/hai-memoryfield/vault.py" ] || [ "$DRY" = 1 ]; then
-  run "python3 $REPOS/hai-memoryfield/vault.py --local-pages ${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}/pages"
+  run "python3 $REPOS/hai-memoryfield/vault.py --local-pages ${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}}/pages"
 fi
 # The person's own vault, named once in ~/.config/hai/vaults.toml when Obsidian knows exactly one
 # vault holding an AGENTS.md; unnamed, briefings and prospects land in ~/Documents/vault and the
@@ -450,7 +451,7 @@ for d in "$REPOS" "$REPOS"/*; do
   [ "$d" = "$REPOS" ] || [ -d "$HOME/.config/hai/publish" ] || continue
   hooks="$(git -C "$d" rev-parse --path-format=absolute --git-path hooks)" || continue
   if [ -e "$hooks/pre-push" ] && [ "$(readlink -f "$hooks/pre-push")" != "$(readlink -f "$check")" ]; then
-    echo "hai-install: $d has its own pre-push hook; the push checks are not installed there" >&2
+    echo "install: $d has its own pre-push hook; the push checks are not installed there" >&2
     continue
   fi
   [ -L "$hooks/pre-push" ] || run "mkdir -p '$hooks' && ln -sfn '$check' '$hooks/pre-push'"
@@ -458,11 +459,10 @@ done
 
 if [ "$DRY" = 0 ] && [ -n "${PUSH_PROBE:-}" ]; then
   probe_out="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git -C "$PUSH_PROBE" push --dry-run "$PROBE_REMOTE" HEAD 2>&1)" && probe=0 || probe=$?
-  # Only an http(s) remote has a web page to mint a token on; the userinfo (a stored token) never reaches the screen.
-  remote="$(git -C "$PUSH_PROBE" config --get "remote.$PROBE_REMOTE.url")"
+  # Only GitHub has a token page to name.
+  remote="$(git -C "$PUSH_PROBE" config --get "remote.$PROBE_REMOTE.url" | sed 's|//[^/@]*@|//|')"  # a token stored in the URL is never printed
   case "$remote" in
     https://github.com/*) dashboard="https://github.com/settings/personal-access-tokens" ;;
-    http://*|https://*) dashboard="$(echo "$remote" | sed 's|//[^/@]*@|//|; s|/[^/]*/[^/]*$||')/user/settings/applications" ;;
     *) dashboard="" ;;
   esac
   if [ "$probe" = 0 ]; then
@@ -496,7 +496,15 @@ for entry in $REPO_LIST; do
   # extension included (it vanished that way on 2026-09-27), and forced a
   # release rebuild on every run; --inexact keeps it, as git_sync's sync does.
   inexact=""; [ "$name" = EvolveJarvis ] && inexact="--inexact"
-  run "cd $dir && $UV sync --locked${inexact:+ $inexact} --python $PYTHON_PIN $(extras_for "$name")"
+  # An exact sync uninstalls a renamed package's old dist (git_sync's inexact syncs leave it beside the new
+  # one), and the old dist's RECORD takes the old-name script the new dist still declares; the unit that
+  # execs it then crash-loops (hai-surface, 2026-12-07). Reinstalling the project here writes it back.
+  reinstall=""
+  if [ -z "$inexact" ] && [ -f "$dir/pyproject.toml" ]; then
+    pkg="$(sed -n 's/^name *= *"\(.*\)"/\1/p' "$dir/pyproject.toml" | head -1)"
+    [ -n "$pkg" ] && reinstall="--reinstall-package $pkg"
+  fi
+  run "cd $dir && $UV sync --locked${inexact:+ $inexact} --python $PYTHON_PIN $(extras_for "$name")${reinstall:+ $reinstall}"
   # Built only when missing or older than the checked-out rust/ (the stamp git_sync
   # reads too). --no-sync: a plain `uv run` would re-sync without the extras above
   # and drop pytest.
@@ -528,7 +536,7 @@ if [ -d "$REPOS/hai-voice/.venv-live" ] || grep -qw voice "$HOME/.config/hai/com
   run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
   # Talk runs these engines with HF_HUB_OFFLINE=1 (hai-surface voice.py), so their
   # weights are fetched here or never; already cached, this is a load and nothing more.
-  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from hai_voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>&1 || echo '   WARNING: the voice models did not download; Talk cannot hear or speak until the next install run fetches them'"
+  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>.venv-live/load-error.log || echo '   WARNING: the voice models did not load (a first load downloads them); Talk cannot hear or speak until a later install run loads them. The error: $REPOS/hai-voice/.venv-live/load-error.log'"
 else
   note "voice not installed (optional, 1.7 GB): tick Voice on the cockpit's setup card, or: machine/install/companions.py add voice && machine/install/companions.sh"
 fi
@@ -621,9 +629,9 @@ run "python3 $ROOT/machine/addons/addons.py apply"
 # With no desktop session to log in to (a server VM, WSL), the avatar window never
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.
-if ! ls ${HAI_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessions} 2>/dev/null | grep -q '\.desktop$'; then
-  note "no desktop session on this box — the avatar window (hai-window.service) is masked"
-  run "systemctl --user mask --force hai-window.service"
+if ! ls ${PRONIS_DESKTOP_SESSIONS:-${HAI_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessions}} 2>/dev/null | grep -q '\.desktop$'; then
+  note "no desktop session on this box — the avatar window (pronis-window.service) is masked"
+  run "systemctl --user mask --force pronis-window.service"
 fi
 # hai-gateway.service runs anneal-memory and crash-loops without it, so it is
 # installed whether or not the setup card ticked it.
@@ -639,7 +647,7 @@ fi
 # The units are linked on every box and inert until enabled; the socket is enabled only
 # where the worker can run. Not --now: hai.target starts it, like the llama sockets.
 if [ "$HAS_GPU" = 1 ]; then
-  run "systemctl --user enable hai-whisper.socket"
+  run "systemctl --user enable pronis-whisper.socket"
 else
   note "no NVIDIA GPU listed by nvidia-smi -L: GPU transcription is skipped"
 fi
@@ -674,7 +682,7 @@ done
 # nothing else pulls up: hai-git-sync.service is deliberately not PartOf=
 # hai.target, so without this line it would sit installed and idle.
 if [ -n "${PUSH_PROBE:-}" ]; then
-  run "systemctl --user enable --now hai-git-sync.timer"
+  run "systemctl --user enable --now pronis-git-sync.timer"
 fi
 
 # --------------------------------------------------------------------------
@@ -752,7 +760,7 @@ ENGINE_CONFIG="$(engine_config)"
 note "engine config: $ENGINE_CONFIG"
 
 # matrix.plugin lives at hai-senses/matrix/, outside src/, so the gateway's
-# PYTHONPATH can't reach it yet. hai_context.memory.plugin is in: D.9 closed on
+# PYTHONPATH can't reach it yet. context.memory.plugin is in: D.9 closed on
 # 2026-09-08 with a store of its own under XDG state, which the gateway unit
 # creates and points the plugin at — never the owner's, which their editor's
 # own anneal server is holding open.
@@ -863,6 +871,9 @@ else
   # prints a block for each; the cockpit's setup card adds the ones he ticks.
   HAI_DREAM_TOML="$DREAM_TOML" python3 "$ROOT/machine/install/engine_config.py" \
       notes --config "$ENGINE_CONFIG" 2>&1 | while IFS= read -r line; do note "$line"; done
+  # The one edit made to an existing config: an old runtime name (the plugin modules, today) takes its plain
+  # spelling in place, every other line and comment kept. The setup card named it before this run (rename_runtime.py).
+  run "python3 $ROOT/machine/install/rename_runtime.py --config $ENGINE_CONFIG"
 fi
 
 if [ "$FRESH_CONFIG" = 1 ]; then
@@ -885,15 +896,16 @@ if [ "$FRESH_CONFIG" = 1 ]; then
     run "printf '[operator.gates]\\ndial = \"$TRUST\"\\n' >> $DREAM_LOCAL"
   fi
 fi
-if [ "$TRUST" = experimental ] && [ ! -e "${HAI_UNSAFE_UNLOCK_FILE:-$HOME/.config/hai/unsafe-unlocked}" ]; then
+if [ "$TRUST" = experimental ] && [ ! -e "${PRONIS_UNSAFE_UNLOCK_FILE:-${HAI_UNSAFE_UNLOCK_FILE:-$HOME/.config/hai/unsafe-unlocked}}" ]; then
   note "dial: unsafe stays locked and runs as partner until you run: pronis trust unlock-unsafe"
 fi
 
 # The coding lane's omp profile. `background/coder.py` and the cockpit's
-# "omp — through hai-context" terminal both spawn omp with `--profile hai
-# --model hai/hai-local`, and omp routes a turn by the model name its profile
+# "omp — through hai-context" terminal both spawn omp with `--profile door
+# --model hai/own-local`, and omp routes a turn by the model name its profile
 # carries: with no such profile on disk both fail inside omp on a fresh box.
-# `hai-local` is the alias hai-llama-server.service serves under, so nothing in
+# `own-local` is a name hai-context answers for the card (`hai-local`, the alias
+# hai-llama-server.service serves under, until R7), so nothing in
 # the template is box-specific. Each composition-owned profile file is a link to
 # its template, so a fix there reaches every box on its next pull (D.109); a copy
 # found in its place is kept as `.bak`, as it may carry a provider the owner added.
@@ -911,19 +923,22 @@ link_profile_file() {  # <template> <profile file>
   fi
 }
 echo
-note "omp coding profile — $HOME/.omp/profiles/hai/agent"
-link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/hai/agent/models.yml"
+# The folder an older run made as `hai` moves to `door` first (it keeps a link at the old name), or the links
+# below would create `door` beside it. The setup card named it before this run (rename_runtime.py).
+run "python3 $ROOT/machine/install/rename_runtime.py --profiles"
+note "omp coding profile — $HOME/.omp/profiles/door/agent"
+link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/door/agent/models.yml"
 # Appended to omp's system prompt: what a local model measured it cannot do (the lane writes the same file).
-link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/hai/agent/APPEND_SYSTEM.md"
+link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/door/agent/APPEND_SYSTEM.md"
 # context7 in every omp tab with nothing to set up: Claude Code's plugin URL carries
 # `?client=claude-code-plugin`, which makes context7 demand an OAuth login omp would need
 # once per profile; the plain URL answers without a key (2026-11-22). The template also
 # turns the plugin's copy off. omp's own default profile gets it only where it has no
 # mcp.json of the owner's yet.
-link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/hai/agent/mcp.json"
+link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/door/agent/mcp.json"
 link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/cloud/agent/mcp.json"
 # The theme omp-hai-config.yml and omp-cloud-config.yml name: the owner's messages on their own bubble.
-link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/hai/agent/themes/hai-titanium.json"
+link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/door/agent/themes/hai-titanium.json"
 link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/cloud/agent/themes/hai-titanium.json"
 if [ -e "$HOME/.omp/agent/mcp.json" ] && ! [ -L "$HOME/.omp/agent/mcp.json" ]; then
   note "$HOME/.omp/agent/mcp.json is your own — left as it is (context7 there is yours to add)"
@@ -945,7 +960,7 @@ fi
 # a forged one. Never `funnel`: that puts it on the internet with no identity.
 # Published whether or not sharing is on: the door itself answers 503 while off.
 # Not through run(): a box without operator rights still installs, it just cannot share.
-GUEST_PORT="${HAI_GUEST_PORT:-18710}"
+GUEST_PORT="${PRONIS_GUEST_PORT:-${HAI_GUEST_PORT:-18710}}"
 echo
 note "guest door — tailnet https :$GUEST_PORT"
 if ! command -v tailscale >/dev/null 2>&1; then
@@ -967,8 +982,8 @@ fi
 # stays removed. Never on the home box itself, which would list its own door as a friend.
 # The home door comes from HAI_HOME_DOOR, else the one line of ~/.config/hai/home-door; a box with neither
 # lists no one.
-HOME_DOOR="${HAI_HOME_DOOR-$(head -n 1 "$HOME/.config/hai/home-door" 2>/dev/null || true)}"
-REMOTES_FILE="${HAI_REMOTES_FILE:-$HOME/.config/hai/remotes.json}"
+HOME_DOOR="${PRONIS_HOME_DOOR-${HAI_HOME_DOOR-$(head -n 1 "$HOME/.config/hai/home-door" 2>/dev/null || true)}}"
+REMOTES_FILE="${PRONIS_REMOTES_FILE:-${HAI_REMOTES_FILE:-$HOME/.config/hai/remotes.json}}"
 if [ -n "$HOME_DOOR" ] && [ ! -e "$REMOTES_FILE" ]; then
   HOME_HOST="${HOME_DOOR#https://}"; HOME_HOST="${HOME_HOST%%:*}"
   SELF_HOST="$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
@@ -998,8 +1013,8 @@ fi
 # reaches `docker logs` or the journal. The secret key is generated here, once,
 # in a 0600 env file read by --env-file, never on a command line. A box without
 # Docker warns and goes on: search then stays on the engine's keyless fallback.
-SEARXNG_TAG="${HAI_SEARXNG_TAG:-2026.11.15-2d500cb6b}"
-SEARXNG_PORT="${HAI_SEARXNG_PORT:-18711}"
+SEARXNG_TAG="${PRONIS_SEARXNG_TAG:-${HAI_SEARXNG_TAG:-2026.11.15-2d500cb6b}}"
+SEARXNG_PORT="${PRONIS_SEARXNG_PORT:-${HAI_SEARXNG_PORT:-18711}}"
 SEARXNG_DIR="$HOME/.config/hai/searxng"
 SEARXNG_SETTINGS="$HERE/searxng/settings.yml"
 echo
@@ -1009,7 +1024,7 @@ if ! command -v docker >/dev/null 2>&1; then
   note "  sudo pacman -S docker && sudo systemctl enable --now docker && sudo usermod -aG docker \$USER"
   note "  sudo apt install docker.io && sudo usermod -aG docker \$USER   (then log in again)"
 elif [ "$DRY" = 1 ]; then
-  echo "   would: docker run searxng/searxng:$SEARXNG_TAG as hai-searxng on 127.0.0.1:$SEARXNG_PORT (when absent, or its tag or settings changed)"
+  echo "   would: docker run searxng/searxng:$SEARXNG_TAG as searxng (replacing a hai-searxng once the new one answers) on 127.0.0.1:$SEARXNG_PORT (when absent, or its tag or settings changed)"
 elif ! docker info >/dev/null 2>&1; then
   note "WARNING: the docker daemon is not reachable by this user; searxng was not started"
   note "  sudo systemctl enable --now docker && sudo usermod -aG docker \$USER   (then log in again)"
@@ -1019,7 +1034,7 @@ else
   # Wikimedia's User-Agent policy needs a contact, so SearXNG keeps Wikipedia,
   # Wikidata and OpenStreetMap off without one. It is the box owner's own (it
   # goes out in every Wikipedia request), so it lives in this box's env file.
-  CONTACT="${HAI_SEARXNG_CONTACT_URL:-}"
+  CONTACT="${PRONIS_SEARXNG_CONTACT_URL:-${HAI_SEARXNG_CONTACT_URL:-}}"
   if [ -n "$CONTACT" ] && ! grep -q '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env"; then
     case "$CONTACT" in
       *[[:space:]]*|*[\"\'\\]*) fail "HAI_SEARXNG_CONTACT_URL must be one https:// or mailto: address without spaces" ;;
@@ -1031,16 +1046,20 @@ else
   grep -q '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env" \
     || note "  no contact set: Wikipedia, Wikidata and maps stay off (HAI_SEARXNG_CONTACT_URL=https://… ./install.sh)"
   WANT="$({ cat "$SEARXNG_SETTINGS"; echo "$SEARXNG_TAG $SEARXNG_PORT"; grep '^SEARXNG_CONTACT_URL=' "$SEARXNG_DIR/env"; } | sha256sum | cut -d' ' -f1)"
-  HAVE="$(docker inspect -f '{{index .Config.Labels "hai.searxng"}}' hai-searxng 2>/dev/null || true)"
-  if [ "$HAVE" = "$WANT" ]; then
-    note "hai-searxng $SEARXNG_TAG already runs from these settings — unchanged"
-  else
-    docker inspect hai-searxng >/dev/null 2>&1 && run "docker rm -f hai-searxng"
-    run "docker run -d --name hai-searxng --restart unless-stopped --label hai.searxng=$WANT --log-driver none --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID --cap-add DAC_OVERRIDE --security-opt no-new-privileges --env-file $SEARXNG_DIR/env -v $SEARXNG_SETTINGS:/etc/searxng/settings.yml:ro -p 127.0.0.1:$SEARXNG_PORT:8080 searxng/searxng:$SEARXNG_TAG"
-  fi
+  # Answers on its health page, and is told apart from the old container by name, never by port.
+  swap_container hai-searxng searxng searxng.settings "$WANT" "" \
+    "curl -fsS -m 3 http://127.0.0.1:$SEARXNG_PORT/healthz" \
+    "docker run -d --name searxng --restart unless-stopped --label searxng.settings=$WANT --log-driver none --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID --cap-add DAC_OVERRIDE --security-opt no-new-privileges --env-file $SEARXNG_DIR/env -v $SEARXNG_SETTINGS:/etc/searxng/settings.yml:ro -p 127.0.0.1:$SEARXNG_PORT:8080 searxng/searxng:$SEARXNG_TAG" || true
 fi
 
 push_install
+
+# F4d: with no old-named container left on a box whose Docker answers, the setup card stops naming the
+# rename (rename_runtime.containers_pending). A kept old container leaves the card line for the next run.
+if [ "$DRY" != 1 ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 \
+   && ! have_container hai-searxng && ! have_container hai-ntfy; then
+  run "mkdir -p $HOME/.config/hai && touch $HOME/.config/hai/containers-renamed"
+fi
 
 # The constitution per reader and kind of work (D.84). Without it the judge and
 # the synthesiser call their model with none, and only a SOUL save in the
@@ -1051,6 +1070,9 @@ run "python3 $ROOT/machine/alignment/compose.py"
 # it started comes back on the new code, and a stopped one stays stopped — the
 # same step hai-git-sync.timer takes after each pull (machine/sync/README.md).
 if [ -x "$REPOS/EvolveJarvis/.venv/bin/python" ]; then
+  # It prints only once every restart is done, and the gateway alone can take two minutes:
+  # a tab closed in that silence leaves services on the old code (owner, 2026-12-08).
+  note "restarting the services whose code changed: this can take a few minutes with nothing printed; leave this tab open until it prints \"install: done\""
   run "$REPOS/EvolveJarvis/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
 fi
 
@@ -1058,7 +1080,7 @@ fi
 # lane has no skill suggestions and says nothing. `hai-memory seed` needs the embedder
 # (llama-server, :18706), which a first install has not started: then it is pending,
 # never a failure. HAI_CLAUDE_CONFIG_DIR (default ~/.claude) names where skills are read.
-SEED="HAI_MEMORYFIELD_ROOT=${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield} $REPOS/hai-context/.venv/bin/hai-memory seed"
+SEED="HAI_MEMORYFIELD_ROOT=${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}} $REPOS/hai-context/.venv/bin/hai-memory seed"
 if [ "$DRY" = 1 ]; then
   echo "   would: $SEED   (when the embedder answers on :18706)"
 elif [ -x "$REPOS/hai-context/.venv/bin/hai-memory" ] \
@@ -1078,7 +1100,7 @@ step "6/6  hai-doctor"
 if [ "$DRY" = 1 ]; then
   echo "   would: $ROOT/machine/doctor/hai-doctor"
   echo
-  echo "hai-install: dry run complete — nothing was written"
+  echo "install: dry run complete — nothing was written"
   exit 0
 fi
 # Red lines here are expected on a first install: nothing is started yet, and
@@ -1098,6 +1120,12 @@ if [ -n "$OUTDATED" ]; then
    a companion update failed (see above; the next install run and the sync tick try again)"
 fi
 
+# Claude Code's anneal-memory MCP entry runs the one pinned binary, never an unpinned uvx or levain's copy.
+if [ "$DRY" != 1 ]; then
+  python3 "$ROOT/machine/install/claude_mcp.py" || INCOMPLETE="$INCOMPLETE
+   the anneal-memory MCP entry could not be checked (claude_mcp.py failed)"
+fi
+
 # The cockpit's claude-hai tab enables the shared Claude Code plugins through --settings
 # (D.168), and Claude Code loads only installed ones. They are installed here, and the
 # person's own ~/.claude/settings.json is put back after, so their own Claude Code enables none.
@@ -1111,11 +1139,18 @@ fi
 
 if [ -n "$INCOMPLETE" ]; then
   echo
-  echo "hai-install: not everything finished:$INCOMPLETE"
+  echo "install: not everything finished:$INCOMPLETE"
+fi
+
+# The root commit this run set up: a later pull touching setup asks for Run setup again (git_sync.setup_changed).
+if [ -e "$ROOT/.git" ]; then
+  mkdir -p "$HOME/.local/state/hai"
+  git -C "$ROOT" rev-parse HEAD > "$HOME/.local/state/hai/setup-head.tmp" \
+    && mv "$HOME/.local/state/hai/setup-head.tmp" "$HOME/.local/state/hai/setup-head"
 fi
 
 echo
-echo "hai-install: done"
+echo "install: done"
 if PATH="$LOGIN_PATH" command -v pronis >/dev/null 2>&1; then
   echo "  up:      pronis up   (down/restart/status also work; haictl, the old name, still does)"
 else
@@ -1123,7 +1158,7 @@ else
 fi
 echo "  status:  $ROOT/machine/doctor/hai-doctor"
 if [ -n "${PUSH_PROBE:-}" ]; then
-  echo "  sync:    enabled — journalctl --user -u hai-git-sync.service -n 20"
+  echo "  sync:    enabled — journalctl --user -u pronis-git-sync.service -u hai-git-sync.service -n 20"
 fi
 # The model backend is not installed here on purpose — see model-backend.sh's
 # header. Without it hai-llama-server.service skips silently (its own

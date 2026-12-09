@@ -247,7 +247,7 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 
 ## Technical details
 
-**Introduction.** The cockpit side is `hai-surface/src/hai_surface/handlers/sharing.py` and `hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives in `hai-context` (`guests.py`); the plan and its reasons are in `docs/plans/2026-10-30-sharing-inference.md`.
+**Introduction.** The cockpit side is `hai-surface/src/surface/handlers/sharing.py` and `hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives in `hai-context` (`guests.py`); the plan and its reasons are in `docs/plans/2026-10-30-sharing-inference.md`.
 
 **What a friend can and cannot do.**
 
@@ -269,6 +269,6 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 
 **Using a friend's model.** The context window is `context_length`, kept in `~/.local/state/hai/door-windows.json`.
 
-**Web search.** SearXNG is the official Docker image as the container `hai-searxng` (D.100), started and kept current by `machine/install/install.sh` and brought up at each boot by `hai-gateway.service` (Docker's daemon may start only on demand), listening on `127.0.0.1:18711` and nowhere else. Friends reach it through the door's `GET /v1/search`. The contract test is `machine/contracts/test_searxng_keeps_no_query_log.py`. The version is pinned as `SEARXNG_TAG` in `install.sh`.
+**Web search.** SearXNG is the official Docker image as the container `searxng` (D.100; a box whose setup has not renamed it still has `hai-searxng`, and the setup step replaces it on the same settings, removing the old one only after the new one answers, D.195), started and kept current by `machine/install/install.sh` and brought up at each boot by `hai-gateway.service` (Docker's daemon may start only on demand), listening on `127.0.0.1:18711` and nowhere else. Friends reach it through the door's `GET /v1/search`. The contract test is `machine/contracts/test_searxng_keeps_no_query_log.py`. The version is pinned as `SEARXNG_TAG` in `install.sh`.
 
 **The phone app.** Each person's assistant keeps its files in `~/.local/state/hai/guest-engines/`. The Image chip's turn offers the model only `image_generate` and requires it, and if the model still answers in words the engine calls the tool with the friend's own words. The document tool is `document_write`. Before 1.0.20 the desktop app stopped at "Could not reach your custom inference server" after 15 seconds when the computer was off; its own engine now starts with `jarvis serve --allow-engine-down`, whose `/health` answers 503 until the door is back.

@@ -24,6 +24,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import shutil
 import subprocess
 import sys
@@ -619,7 +620,7 @@ LEDGER_URL = "http://127.0.0.1:18701/v1/cloud/ledger"
 
 def ledger_spent() -> float | None:
     """This month's spend in hai-context's ledger, or None when it does not answer."""
-    token = os.environ.get("HAI_TOKEN")
+    token = pronis_env("HAI_TOKEN")
     if not token:
         return None
     request = urllib.request.Request(LEDGER_URL, headers={"Authorization": f"Bearer {token}"})

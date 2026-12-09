@@ -1,14 +1,1 @@
-[Unit]
-Description=HAI OS model endpoint proxy (:18703 -> llama-server)
-# Requires pulls llama-server up when the socket's first connection starts this
-# unit, and a restart of llama-server (the cockpit's model picker does one)
-# restarts this with it. Nothing starts this unit but the socket.
-Requires=hai-llama-server.service
-After=hai-llama-server.service
-
-[Service]
-# Forwards the accepted connection to the backend port. Empty: never exits. The
-# cockpit's "load when needed" sets `--exit-idle-time=N` in a sleep.conf drop-in
-# (hai-surface/models.py), and the server, StopWhenUnneeded, stops with it (D.65).
-Environment=LLAMA_PROXY_ARGS=
-ExecStart=/usr/lib/systemd/systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:18713
+pronis-llama-proxy.service

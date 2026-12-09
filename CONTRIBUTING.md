@@ -6,7 +6,7 @@ The idea under all of it: Pronis is meant to work for as many people as possible
 
 ## Read before you propose
 
-Before proposing a change, read the handbook in full: the page that opens when you click **hai** at the top left of the cockpit (the same page is [`docs/HAI-OS.html`](docs/HAI-OS.html)). It says what Pronis is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
+Before proposing a change, read the handbook in full: the page that opens when you click **hai** at the top left of the cockpit (the same page is [`docs/pronis.html`](docs/pronis.html)). It says what Pronis is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
 
 Finally, search [`DECISIONS.md`](DECISIONS.md) for the subject. Many questions were settled already, with the options that were turned down and why, so you know whether your change settles an open question or overrules an answer. For example, someone who wants every box to run its own chat server would find D.76: that was the first plan, and it was turned down because a person who never wanted to chat would run and expose a server anyway.
 
@@ -52,7 +52,7 @@ A feature that touches privacy, acts on its own, or that not everyone would want
 
 ## Addons and the blueprint
 
-Core is what every box runs: the engine, the context proxy, the cockpit shell, the background runner and memory. Everything else is an addon: a feature a box can do without, usually its own repository with a `hai-addon.toml` manifest, switched on and off in the Marketplace. An addon never edits a core file and core never names an addon; the manifest declares what the addon brings (panels, jobs, engine tools, services, setup steps) and which blueprint slots it fills, and four tests fail if that separation slips. Changing core directly was turned down because such changes break on every core update and give no guarantee that they fit the blueprint (D.152).
+Core is what every box runs: the engine, the context proxy, the cockpit shell, the background runner and memory. Everything else is an addon: a feature a box can do without, usually its own repository with a `addon.toml` manifest, switched on and off in the Marketplace. An addon never edits a core file and core never names an addon; the manifest declares what the addon brings (panels, jobs, engine tools, services, setup steps) and which blueprint slots it fills, and four tests fail if that separation slips. Changing core directly was turned down because such changes break on every core update and give no guarantee that they fit the blueprint (D.152).
 
 So a new feature most likely starts as an addon. [Writing an addon](docs/addons.md) has a complete manifest you can copy (a weather panel with its job and health check) and the commands to try it on a throwaway home before it has a catalogue row. Events and news, money, voice and Messages all started inside core and moved out this way.
 
@@ -64,7 +64,7 @@ They also stay interchangeable, and we do not maintain them. We pin a version an
 
 ## How a change lands
 
-Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit.
+Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit. GitHub runs this repository's gate on every pull request too, without the tests that need a private repository (`.github/ci/skipped-tests.txt`), so a box that has those repositories still runs the whole gate.
 
 Never work around a gate: not the trust dial, not an approval card, not a failing check. If one blocks you, report that it blocked you and why; a gate that is wrong gets fixed in the open, never bypassed.
 
@@ -76,9 +76,15 @@ Because people run `main` every day, it takes changes in two ways only:
 Before you open a pull request or an issue:
 
 - **Look at what is already open.** Run `gh pr list` and `gh issue list --search "<a few words>"` (or look at the Pull requests and Issues tabs). If someone is already on it, comment there or link to it rather than opening a second one.
-- **One topic per pull request.** Two unrelated changes are two pull requests, so each can be reviewed, merged or reverted on its own.
+- **One topic per pull request, and one pull request per topic.** Two unrelated changes are two pull requests, so each can be reviewed, merged or reverted on its own. Changes in the same scope in one repository are one pull request: a follow-up, a fix it needs, or a step that has to merge with it is pushed onto it, never opened beside it.
 - **Title it as the commit it will become** (below): it is the line `main` will show.
-- **Say why, what and how you checked it.** The description says what problem the change solves, what it changes, and how you verified it (the tests you ran, what you looked at on a running box), and names any `DECISIONS.md` entry it adds or overrules. The template GitHub opens with has these headings.
+- **Say why, what and how you checked it, briefly.** The description says what problem the change solves, what it changes, and in a line how you verified it (the tests you ran, what you looked at on a running box, what you could not check), and names any `DECISIONS.md` entry it adds or overrules. Leave out what the diff already shows; most descriptions fit in under 120 words. The template GitHub opens with has these headings.
+- **The description holds the decided change.** Settle the choices that are yours to make before you open it, or soon after. A question that is truly for the reviewer goes in a comment on the pull request, where they read, since the description becomes the commit on `main`; anything you notice outside the change gets its own issue.
+
+Before it is marked ready, and again before it is merged:
+
+- **Check it was thought through.** Ask what else the change makes wrong or leaves behind: code, tests, settings, setup steps and pages elsewhere in the codebase (`git grep` the names it changes). Fix them in the same pull request, so it finishes what its title says.
+- **Keep the title and description true.** When the pull request changes, edit its title and description so they say what it now does and why; they become the commit on `main`, never a comment below it.
 
 ### The title and the squash commit
 

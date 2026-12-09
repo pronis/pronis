@@ -23,9 +23,9 @@ What a change is, by ``change["type"]``:
   the branch where it is, so nothing the lane produced is deleted on a click.
 
 A pending skill may also be *approved and shared*: installed here like any approve,
-and copied into the ``hai-learned`` package of the ``hai-kit`` marketplace
+and copied into the ``learned`` package of the ``kit`` marketplace
 (``hai-memoryfield/plugins/``), committed there, so git_sync publishes it to every
-box and to anyone who installs ``hai-learned@hai-kit``. On every other box, ``offer-shared``
+box and to anyone who installs ``learned@kit``. On every other box, ``offer-shared``
 (the ``offer-shared-skills`` job) turns each skill in that package which the box has neither
 installed nor been offered into a pending skill proposal: offered, never installed unasked.
 
@@ -58,29 +58,32 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from machine.name import NAME  # noqa: E402
+from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: context's contract test loads this file
 APPLIED, PENDING = "applied", "pending"
 APPROVED, REJECTED, CANCELLED, KEPT = "approved", "rejected", "cancelled", "kept"
 OPEN = (APPLIED, PENDING)
 KINDS = ("skill", "page", "repo", "code")
-#: The marketplace package a shared skill goes into, and how hai-kit describes it.
-SHARED_PACKAGE = "hai-learned"
+#: The marketplace package a shared skill goes into, and how kit describes it.
+SHARED_PACKAGE = "learned"
+#: shortcut: a box still on the old root may share into this folder, removed in chunk F7.
+OLD_SHARED_PACKAGE = "hai-learned"
 SHARED_DESCRIPTION = f"Skills the {NAME} learning chain drafted and an owner reviewed and chose to share."
 #: A diff past this is cut, with a line saying so: the review shows it, nobody reads more.
 MAX_DIFF = 200_000
 
 
 def proposals_dir() -> Path:
-    return Path(os.environ.get("HAI_PROPOSALS_DIR") or ROOT / ".hai-shared" / "proposals")
+    return Path(pronis_env("HAI_PROPOSALS_DIR") or ROOT / ".hai-shared" / "proposals")
 
 
 def memoryfield_repo() -> Path:
-    """The ``hai-memoryfield`` checkout the ``hai-kit`` marketplace lives in."""
-    return Path(os.environ.get("HAI_MEMORYFIELD_REPO") or ROOT / "hai-memoryfield")
+    """The ``hai-memoryfield`` checkout the ``kit`` marketplace lives in."""
+    return Path(pronis_env("HAI_MEMORYFIELD_REPO") or ROOT / "hai-memoryfield")
 
 
 def memory_cli() -> list[str]:
     """``hai-memory`` with the field it must open, read when called (never at import)."""
-    cli = os.environ.get("HAI_MEMORY_CLI") or str(ROOT / "hai-context" / ".venv" / "bin" / "hai-memory")
+    cli = pronis_env("HAI_MEMORY_CLI") or str(ROOT / "hai-context" / ".venv" / "bin" / "hai-memory")
     return [cli]
 
 
@@ -149,7 +152,7 @@ def _apply_files(files: list[dict], side: str) -> None:
 def memory_env() -> dict[str, str]:
     """hai-memory opens only the field it is named. The cockpit runs this file with none
     set, so the default is the one every unit names (as `coder.PAGES` defaults too)."""
-    root = os.environ.get("HAI_MEMORYFIELD_ROOT") or str(ROOT / ".hai-shared" / "memoryfield")
+    root = pronis_env("HAI_MEMORYFIELD_ROOT") or str(ROOT / ".hai-shared" / "memoryfield")
     return {**os.environ, "HAI_MEMORYFIELD_ROOT": root}
 
 
@@ -293,7 +296,7 @@ _GENERIC_NAMES = frozenset({
 def _private_words() -> list[tuple[str, str]]:
     """Mirrors hai-context `memoryfield._private_words` (this file may not import it): the
     hostname, the username and the owner's own list, read on every check."""
-    path = Path(os.environ.get("HAI_PRIVATE_WORDS")
+    path = Path(pronis_env("HAI_PRIVATE_WORDS")
                 or Path.home() / ".config" / "hai" / "private-words.txt")
     pairs = [(label, word) for label, word in (("the hostname", socket.gethostname()),
                                                ("the username", getpass.getuser()))
@@ -332,7 +335,7 @@ def _listed(market: Path) -> str:
 
 
 def approve_share(proposal_id: str) -> dict:
-    """Approve a pending skill and publish it in hai-kit's ``hai-learned`` package.
+    """Approve a pending skill and publish it in kit's ``learned`` package.
     Everything that could refuse is checked before anything is written; the share is
     committed before the install, and a commit that fails takes its files back out."""
     record = load(proposal_id)
@@ -340,7 +343,7 @@ def approve_share(proposal_id: str) -> dict:
     if record["state"] != PENDING or record["kind"] != "skill" or change["type"] != "files":
         raise ValueError(f"{proposal_id} is a {record['state']} {record['kind']}, and only a pending skill is shared")
     if record.get("offered"):
-        raise ValueError(f"{proposal_id} came from hai-kit: it is shared already")
+        raise ValueError(f"{proposal_id} came from kit: it is shared already")
     _local(record)
     skill_md = min((Path(f["path"]) for f in change["files"] if Path(f["path"]).name == "SKILL.md"),
                    key=lambda p: len(p.parts), default=None)
@@ -352,7 +355,7 @@ def approve_share(proposal_id: str) -> dict:
             raise ValueError(f"{Path(entry['path']).name} holds {found}: personal data is never shared")
     market = memoryfield_repo()
     if not (market / ".claude-plugin" / "marketplace.json").is_file():
-        raise RuntimeError(f"no hai-kit marketplace at {market}")
+        raise RuntimeError(f"no kit marketplace at {market}")
     if subprocess.run(["git", "-C", str(market), "config", "--bool", "--get", "hai.push"],
                       capture_output=True, text=True, check=False).stdout.strip() == "false":
         raise RuntimeError("this box may not publish to hai-memoryfield (hai.push is false)")
@@ -390,22 +393,25 @@ def approve_share(proposal_id: str) -> dict:
 
 def agent_skills() -> Path:
     """Where this box's agents read skills, the folder an approved drafted skill lands in."""
-    return Path(os.environ.get("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
+    return Path(pronis_env("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
 
 
 def offer_shared() -> list[dict]:
-    """Offer each skill in ``hai-learned`` that this box lacks as a pending skill proposal.
+    """Offer each skill in ``learned`` (or the old ``hai-learned``) that this box lacks as a pending skill proposal.
     A skill already installed, or offered or shared on this host before in any state, is
     left alone, so a rejected offer never comes back. Offering writes no skill file."""
-    package = memoryfield_repo() / "plugins" / SHARED_PACKAGE / "skills"
-    if not package.is_dir():
-        return []
     host = socket.gethostname()
-    seen = {r.get("offered") or r.get("shared") for r in listing(every=True) if r["host"] == host}
+    # An offer made from the old folder counts for the same skill in the new one.
+    seen = {(r.get("offered") or r.get("shared") or "").replace(f"/{OLD_SHARED_PACKAGE}/", f"/{SHARED_PACKAGE}/")
+            for r in listing(every=True) if r["host"] == host}
+    found: dict[str, tuple[str, Path]] = {}
+    for package in (SHARED_PACKAGE, OLD_SHARED_PACKAGE):
+        for skill_md in sorted((memoryfield_repo() / "plugins" / package / "skills").glob("*/SKILL.md")):
+            found.setdefault(skill_md.parent.name, (package, skill_md.parent))
     offered = []
-    for folder in sorted(p.parent for p in package.glob("*/SKILL.md")):
-        shared, installed = f"plugins/{SHARED_PACKAGE}/skills/{folder.name}", agent_skills() / folder.name
-        if shared in seen or installed.exists():
+    for name, (package, folder) in sorted(found.items()):
+        shared, installed = f"plugins/{package}/skills/{name}", agent_skills() / name
+        if shared.replace(f"/{OLD_SHARED_PACKAGE}/", f"/{SHARED_PACKAGE}/") in seen or installed.exists():
             continue
         try:
             files = [{"path": str(installed / p.relative_to(folder)), "before": None,
@@ -414,7 +420,7 @@ def offer_shared() -> list[dict]:
         except UnicodeDecodeError:
             print(f"{folder.name}: holds a file that is not text, not offered", file=sys.stderr)
             continue
-        record = add("skill", folder.name, "shared through hai-kit", "hai-kit",
+        record = add("skill", folder.name, "shared through kit", "kit",
                      {"type": "files", "files": files}, state=PENDING)
         record["offered"] = shared
         _write(record)
@@ -464,7 +470,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("show", "approve", "approve-share", "keep", "cancel", "reject"):
         sub.add_parser(name).add_argument("id")
     sub.add_parser("keep-applied", help="keep every applied proposal")
-    sub.add_parser("offer-shared", help="offer the hai-learned skills this box lacks")
+    sub.add_parser("offer-shared", help="offer the learned skills this box lacks")
     args = parser.parse_args(argv)
     try:
         if args.command == "list":

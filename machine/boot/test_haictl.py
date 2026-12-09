@@ -7,6 +7,8 @@ from __future__ import annotations
 import urllib.error
 from pathlib import Path
 
+import pytest
+
 import haictl
 
 
@@ -212,7 +214,7 @@ def test_every_registered_unit_check_covers_all_real_services():
 # start
 
 
-def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl_stderr: str = "", remotes: str = "forgejo\n"):
+def _fake_run_start(*, remote_ok: bool, systemctl_returncode: int = 0, systemctl_stderr: str = "", remotes: str = "origin\n"):
     """Records every command haictl hands to `run`, so a test can assert what
     ran (and what did not) without a real git or systemctl on the machine."""
     calls: list[list[str]] = []
@@ -242,14 +244,20 @@ def test_has_sync_remote_false_when_git_fails():
     assert haictl.has_sync_remote(Path("/fake/root"), run=run) is False
 
 
-def test_an_origin_alone_is_not_a_sync_remote_until_the_cutover(monkeypatch, tmp_path):
-    """git_sync.pick_remote decides: a GitHub `origin` is somebody else's checkout before `cutover = true`."""
-    run, _ = _fake_run_start(remote_ok=True, remotes="origin\n")
-    assert haictl.has_sync_remote(tmp_path, run=run) is False
-    flag = tmp_path / "remotes.toml"
-    flag.write_text("cutover = true\n")
-    monkeypatch.setenv("HAI_CUTOVER_FILE", str(flag))
-    assert haictl.has_sync_remote(tmp_path, run=run) is True
+@pytest.fixture(autouse=True)
+def _no_box_units(monkeypatch, tmp_path):
+    """Unit names follow the box's own links (`linked_name`): each test starts from a box with none."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+
+
+def test_start_commands_use_the_new_names_once_setup_linked_them(tmp_path):
+    units = tmp_path / "config/systemd/user"
+    units.mkdir(parents=True)
+    for name in ("pronis.target", "pronis-git-sync.timer"):
+        (units / name).symlink_to(f"/units/{name}")
+    run, _ = _fake_run_start(remote_ok=True)
+    assert [c[-1] for c in haictl.start_commands(Path("/fake/root"), run=run)] == [
+        "pronis.target", "pronis-git-sync.timer"]
 
 
 def test_start_commands_with_remote_names_both_units():
@@ -463,7 +471,7 @@ def test_every_activation_socket_is_stopped_and_never_probed():
     one, starts its backend again: `down`'s own status table did exactly that
     to the embedder (2026-10-07, 58 ms after the stop)."""
     units = Path(__file__).parent / "units"
-    sockets = sorted(units.glob("*.socket"))
+    sockets = sorted(units.glob("hai*.socket"))  # the old names haictl uses until R7
     assert sockets, "no socket units found to check"
     for socket in sockets:
         assert socket.name in haictl.STOP_ORDER, f"{socket.name} stays listening after down"
@@ -484,7 +492,7 @@ def test_every_unit_partof_the_target_is_stopped_or_explicitly_left():
     PartOf it but missing from STOP_ORDER keeps running after `down`."""
     units = Path(__file__).parent / "units"
     partof = sorted(
-        u.name for u in units.iterdir()
+        u.name for u in units.glob("hai*")  # the old names haictl uses until R7
         if u.is_file() and "PartOf=hai.target" in u.read_text().splitlines()
     )
     assert len(partof) >= 15, f"unit scan found only {partof}"
@@ -524,7 +532,7 @@ def test_stop_commands_takes_the_surface_down_with_the_rest():
 
 
 def test_stop_commands_leaves_the_git_sync_timer_running():
-    """`down` takes the interface down, not the checkouts' link to Forgejo:
+    """`down` takes the interface down, not the checkouts' link to the git server:
     hai-git-sync.timer is deliberately not PartOf=hai.target, and a box with
     the composition stopped is the one furthest behind (owner, 2026-09-22)."""
     for cmd in haictl.stop_commands():
@@ -739,3 +747,80 @@ def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monke
     assert not flag.exists()
     assert haictl.cmd_trust(None) == 2
     assert "usage: pronis trust" in capsys.readouterr().err
+
+
+def test_update_takes_the_code_updates_without_running_the_installer(monkeypatch):
+    """`pronis update` is the setup card's Update: git_sync's pull and restarts, never install.sh (D.192)."""
+    seen = []
+    monkeypatch.setattr(haictl.os, "execv", lambda path, argv: seen.append((path, argv)))
+    haictl.main(["update", "--dry-run"])
+    path, argv = seen[0]
+    assert path == haictl.sys.executable and argv[0] == path and argv[2:] == ["--update", "--dry-run"]
+    assert Path(argv[1]) == Path(haictl.__file__).resolve().parents[1] / "sync" / "git_sync.py"
+    assert Path(argv[1]).is_file()
+
+
+def test_setup_runs_the_installer_that_run_setup_runs(monkeypatch):
+    seen = []
+    monkeypatch.setattr(haictl.os, "execv", lambda path, argv: seen.append((path, argv)))
+    haictl.main(["setup", "--dry-run"])
+    path, argv = seen[0]
+    assert path == "/bin/sh" and argv[0] == "sh" and argv[2:] == ["--dry-run"]
+    assert Path(argv[1]) == Path(haictl.__file__).resolve().parents[1] / "install" / "install.sh"
+    assert Path(argv[1]).is_file()
+
+
+def test_run_by_its_shebang_it_reruns_itself_under_the_engine_venv(tmp_path: Path) -> None:
+    # A fresh VM (2026-12-08): the docs' `machine/boot/haictl.py status` ran the system python3,
+    # which has no openjarvis, and died with ModuleNotFoundError on every box.
+    import shutil
+    import subprocess
+
+    system = shutil.which("python3", path="/usr/bin:/bin")
+    assert system, "no system python3 to run the script the way its shebang does"
+    script = tmp_path / "machine" / "boot" / "haictl.py"
+    script.parent.mkdir(parents=True)
+    shutil.copy(Path(haictl.__file__), script)
+    engine = tmp_path / "EvolveJarvis" / ".venv" / "bin" / "python"
+    engine.parent.mkdir(parents=True)
+    engine.write_text('#!/bin/sh\necho "engine ran $*"\n')
+    engine.chmod(0o755)
+    done = subprocess.run([system, "-I", str(script), "status"], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == f"engine ran {script} status"
+
+
+def _fake_systemctl(units: dict[str, tuple[str, str]]):
+    """*units* maps a unit to (is-active output, `show` output), as a fresh box's systemd answers."""
+
+    def run(cmd, **kwargs):
+        active, show = units.get(cmd[-1], ("active", "UnitFileState=enabled\nExecMainStatus=0"))
+        return type("R", (), {"stdout": show if "show" in cmd else active, "returncode": 0})()
+
+    return run
+
+
+def test_a_headless_guest_is_not_degraded_by_a_window_turned_off_or_activitywatch_not_installed():
+    """A fresh server-image guest (VM run, 2026-12-08): the window unit masked by the
+    install, aw-sync exiting 127 for want of ActivityWatch. Both rows said `!!` and
+    `haictl status` exited 1 on a box with nothing wrong."""
+    run = _fake_systemctl({
+        "hai-window.service": ("inactive", "UnitFileState=masked\nExecMainStatus=0"),
+        "hai-aw-sync.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127"),
+    })
+    rows = {row["name"]: row for row in haictl.collect(run=run, urlopen=_fake_urlopen("ok"))}
+    assert rows["window"]["state"] == "off"
+    assert rows["window"]["detail"] == "turned off on this box"
+    assert rows["activitywatch sync"]["state"] == "off"
+    assert rows["activitywatch sync"]["detail"] == "ActivityWatch is not installed on this box"
+    assert "--  window" in haictl.render(list(rows.values()))
+    assert not haictl.degraded(list(rows.values()))
+
+
+def test_a_core_unit_whose_program_is_missing_still_degrades_the_box():
+    """Exit 127 on the gateway is a broken install (its venv gone), never a choice."""
+    run = _fake_systemctl({"hai-gateway.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127")})
+    rows = haictl.collect(run=run, urlopen=_fake_urlopen("ok"))
+    gateway = next(row for row in rows if row["name"] == "gateway")
+    assert gateway["state"] == "failed"
+    assert haictl.degraded(rows)

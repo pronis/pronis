@@ -1,0 +1,41 @@
+[Unit]
+Description=HAI OS context proxy (hai-context, :18701)
+# Config.from_env's read_token raises loud if this is missing (Spec 2 rule 5) —
+# skip cleanly rather than crash-loop before the shared token has been minted.
+ConditionPathExists=%h/.config/hai/token
+After=hai-llama-proxy.socket
+Wants=hai-llama-proxy.socket
+PartOf=hai.target
+
+[Service]
+Type=exec
+# The proxy's own default upstream is :8080; the backend unit moved off it.
+Environment=HAI_CONTEXT_UPSTREAM=http://127.0.0.1:18703
+# This computer's own model's window: must equal LLAMA_CTX_SIZE in hai-llama-server.service.
+Environment=HAI_CONTEXT_WINDOW=32768
+# The cloud escalation key, in the one shape cloud.py's read_api_key looks for:
+# $CREDENTIALS_DIRECTORY/openrouter (DEFAULT_CREDENTIAL). Never an Environment=
+# line — a unit file is world-readable and `systemctl show` prints it.
+# Deliberately NOT a ConditionPathExists: an absent key is "lane unconfigured",
+# not an error (cloud.py), and the local lane must still serve without one. The
+# installer therefore always leaves this file in place — empty when no key was
+# given, which loads fine and reads back as unconfigured — because systemd fails
+# a unit whose LoadCredential source is missing (exit 243, systemd 255).
+LoadCredential=openrouter:%h/.config/hai/credentials/openrouter
+# The guest door lends the pages `sharing.json` `pages` lists, read-only, at
+# POST /mcp (guest_pages.py): the same pages and checkout as hai-gateway's.
+Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
+Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/.local/share/hai/root/hai-memoryfield
+ExecStart=%h/.local/share/hai/root/hai-context/.venv/bin/hai-context
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18701/healthz 20 strict
+# The guest door (RULES.md ports) has no health route a guest could probe; it
+# answers 401 to a request with no Tailscale identity, which "any" accepts.
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18710/v1/models 20 any
+# A stop waits up to HAI_GUEST_DRAIN_S (60 s) for guest chats in flight (__main__.door_config).
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=2
+
+[Install]
+Alias=hai-context.service
+WantedBy=hai.target

@@ -47,6 +47,9 @@ max_coding_sessions = 2
 dial = "assistant"
 spec_search_every_k = 6
 wrap_timeout_s = 120.0
+# One wrap step rewrites one day of memory; a run lands at most this many, the
+# rest wait for the next run.
+wrap_max_steps = 7
 trigger = "cron"
 
 [operator.agent]

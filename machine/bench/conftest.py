@@ -1,7 +1,18 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+@pytest.fixture(autouse=True)
+def _no_restart_check(monkeypatch):
+    """No test reads this box's real hai-context start time; the cut-cell tests set their own.
+    Here rather than in test_plan.py: a module importing its helpers gets no autouse fixture."""
+    import plan
+
+    monkeypatch.setattr(plan, "service_starts", lambda: None)
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):

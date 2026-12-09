@@ -29,8 +29,8 @@ PORT, GUEST_PORT = 18799, 18798
 SPARE = f"http://127.0.0.1:{PORT}"
 UPSTREAM = "http://127.0.0.1:18703"
 HAI_CONTEXT = Path(__file__).resolve().parents[2] / "hai-context/.venv/bin/hai-context"
-ONE_TOKEN = {"model": "hai-local", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
-FORCED = {"model": "hai-local", "max_tokens": 700, "ignore_eos": True,
+ONE_TOKEN = {"model": "own-local", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
+FORCED = {"model": "own-local", "max_tokens": 700, "ignore_eos": True,
           "messages": [{"role": "user", "content": "Count upward forever."}]}
 CUT_AFTER_S = 8
 
@@ -61,7 +61,7 @@ def two_user_messages(evals: str) -> None:
             {"role": "user", "content": "Now name a fruit."}]
     for messages in (pair, [{"role": "system", "content": "Be brief."}, *pair]):
         code, raw, took = post(f"{LIVE}/v1/chat/completions",
-                               {"model": "hai-local", "max_tokens": 48, "messages": messages}, evals)
+                               {"model": "own-local", "max_tokens": 48, "messages": messages}, evals)
         print(f"{len(messages)} messages, {code} in {took:.1f}s: {raw[:160]!r}")
         assert code == 200
 

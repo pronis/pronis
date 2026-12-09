@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from machine.addons.addons import manifest_file
 from machine.name import NAME
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,10 +33,13 @@ INSTALL = ROOT / "machine" / "install" / "install.sh"
 
 @pytest.fixture(autouse=True)
 def this_checkout_keeps_its_remotes():
-    """install.sh acts on its own checkout whatever the box says; a test that let it rename this
-    checkout's origin left it looking unmoved, and a later test moved it onto GitHub again."""
+    """install.sh acts on its own checkout whatever the box says, so no test may let it rename this
+    checkout's remotes or folders. Beside the checkout only its own two names are compared: the
+    parent (~/.cache/worktrees for a worktree) gains and loses other sessions' folders mid-run."""
     remotes = lambda: subprocess.run(["git", "-C", str(ROOT), "remote", "-v"], capture_output=True, text=True).stdout
-    folders = lambda: sorted((p.name, p.is_symlink()) for p in [*ROOT.iterdir(), *ROOT.parent.iterdir()])
+    own = {ROOT.name, "hai-os", "pronis"}
+    folders = lambda: sorted((p.name, p.is_symlink()) for p in
+                             [*ROOT.iterdir(), *(q for q in ROOT.parent.iterdir() if q.name in own)])
     before, names = remotes(), folders()
     yield
     assert remotes() == before, "a test changed this checkout's own git remotes"
@@ -81,19 +85,44 @@ def box(tmp_path: Path) -> dict:
     # the real box; the stub answers `serve status` from serve.json when a test writes one.
     stub(bin_dir, "tailscale", f'echo "tailscale $*" >> {calls}\n'
                                f'[ "$1 $2" = "serve status" ] && cat {tmp_path}/serve.json 2>/dev/null\nexit 0')
-    # SearXNG runs in Docker (D.100). This stub is a daemon that is up and keeps one
-    # container's label in docker/label, so a test never starts a real container.
+    # SearXNG and ntfy run in Docker (D.100, D.128). This stub is a daemon that is up and keeps
+    # one file per container in docker/ (its label inside, `.stopped` beside it while stopped),
+    # so a test never starts a real container and reads the order of the calls from calls.log.
+    # `run` refuses a taken name as docker does. A container answers `exec ... user list` unless
+    # FAKE_NTFY_SILENT names it; `user add` makes the owner account a later `user list` shows.
     state = tmp_path / "docker"
     state.mkdir()
     stub(bin_dir, "docker", f"""echo "docker $*" >> {calls}
+S={state}
+last=; for a in "$@"; do last=$a; done
 case "$1" in
   info) exit "${{FAKE_DOCKER_INFO:-0}}" ;;
-  inspect) [ -f {state}/label ] || exit 1
-           case "$*" in *Labels*) cat {state}/label ;; esac ;;
-  run) for a in "$@"; do case "$a" in hai.searxng=*) echo "${{a#hai.searxng=}}" > {state}/label ;; esac; done ;;
-  rm) rm -f {state}/label ;;
+  inspect) [ -f "$S/c.$last" ] || exit 1
+           case "$*" in *Labels*) cat "$S/c.$last" ;; esac ;;
+  run) name=; label=; prev=
+       for a in "$@"; do
+         [ "$prev" = --name ] && name=$a
+         [ "$prev" = --label ] && label=${{a#*=}}
+         prev=$a
+       done
+       [ -f "$S/c.$name" ] && exit 125
+       echo "$label" > "$S/c.$name" ;;
+  stop) [ -f "$S/c.$2" ] && touch "$S/c.$2.stopped" ;;
+  start) [ -f "$S/c.$2" ] || exit 1; rm -f "$S/c.$2.stopped" ;;
+  rm) rm -f "$S/c.$last" "$S/c.$last.stopped" ;;
+  exec) n=$2; [ "$n" = --env-file ] && n=$4
+        [ -f "$S/c.$n" ] && [ ! -f "$S/c.$n.stopped" ] && [ "${{FAKE_NTFY_SILENT:-}}" != "$n" ] || exit 1
+        case "$*" in
+          *"user list"*) [ -f "$S/owner" ] && echo "user owner admin" ;;
+          *"user add"*) touch "$S/owner" ;;
+          *"token add"*) echo "token tk_abc123xyz created" ;;
+        esac ;;
 esac
 exit 0""")
+    # Whether the new container answers on its port: install.sh asks with curl.
+    # Any other curl (the companions' release lookups) reaches the real one, as before the stub.
+    real_curl = shutil.which("curl") or "/usr/bin/curl"
+    stub(bin_dir, "curl", f'case "$*" in\n*/healthz*) echo "curl $*" >> {calls}; exit "${{FAKE_CURL_EXIT:-0}}";; esac\nexec {real_curl} "$@"')
     env = dict(os.environ)
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", HAI_REPOS=str(tmp_path / "repos"),
@@ -102,7 +131,9 @@ exit 0""")
         # the home; without this it lands on the developer's own dream.toml.
         HAI_DREAM_TOML=str(dream_toml),
         # The server is otherwise read off this checkout's own remote, which a moved box has on GitHub.
-        HAI_GIT_BASE="http://forgejo.invalid/hai",
+        HAI_GIT_BASE="http://git.invalid/hai",
+        # One try, no second between tries: a container that does not answer is a test case, not a wait.
+        PRONIS_ANSWER_TRIES="1",
     )
     env.pop("HAI_TOKEN_FILE", None)
     # A fake box has to be fake in every variable that decides where a file
@@ -120,9 +151,6 @@ exit 0""")
     env.pop("XDG_CONFIG_HOME", None)
     for name in ("HAI_VAULT", "HAI_VAULTS_FILE", "HAI_OBSIDIAN_JSON"):  # the vault step writes under HOME only
         env.pop(name, None)
-    # The move to GitHub reads as not yet made unless a test says otherwise (`cutover`), never the checkout's own flag.
-    (tmp_path / "remotes-before.toml").write_text("cutover = false\n", encoding="utf-8")
-    env["HAI_CUTOVER_FILE"] = str(tmp_path / "remotes-before.toml")
     return {"home": home, "env": env, "repos": tmp_path / "repos", "calls": calls,
             "dream_toml": dream_toml}
 
@@ -156,13 +184,16 @@ def add_addon_checkout(box: dict, name: str) -> None:
     import tomllib
     repo = box["repos"] / name
     repo.mkdir(parents=True)
-    manifest = tomllib.loads((ROOT / name / "hai-addon.toml").read_text(encoding="utf-8"))
+    file = manifest_file(ROOT / name)
+    if file is None:  # an addon left off this box (money is off by default) is not cloned beside it
+        pytest.skip(f"{name} is not checked out beside this repo")
+    manifest = tomllib.loads(file.read_text(encoding="utf-8"))
     for rel in manifest.get("engine", {}).get("pythonpath", []):
         (repo / rel).mkdir(parents=True)
     hook = manifest["install"]["script"]
     (repo / hook).parent.mkdir(parents=True, exist_ok=True)
     pages = [page["file"] for page in manifest.get("pages", [])]
-    for rel in ("hai-addon.toml", hook, manifest.get("image"), manifest.get("docs"), *pages):
+    for rel in (file.name, hook, manifest.get("image"), manifest.get("docs"), *pages):
         if rel is None:
             continue
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -184,13 +215,24 @@ def make_checkouts(box: dict) -> None:
     subprocess.run(["git", "init", "--quiet", str(box["repos"] / "hai-memoryfield")], check=True)
 
 
+def test_a_command_is_printed_without_its_fallback_warning(box: dict) -> None:
+    """A step's `|| echo 'WARNING: ...'` fallback is not printed with the command: read in the
+    output, it looked like the warning had fired (the voice models, 2026-12-07)."""
+    (box["home"] / ".config/hai").mkdir(parents=True, exist_ok=True)
+    (box["home"] / ".config/hai/companions").write_text("voice\n", encoding="utf-8")
+    result = install(box, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert ".venv-live" in result.stdout
+    assert "did not load" not in result.stdout
+
+
 def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     result = install(box, "--dry-run")
     assert result.returncode == 0, result.stderr
     out = result.stdout
 
     for name in REPO_NAMES:
-        assert "would: git clone --origin forgejo --branch " in out
+        assert "would: git clone --origin origin --branch " in out
         assert f"{box['repos']}/{name}\n" in out or f"{box['repos']}/{name} " in out
         assert f"would: cd {box['repos']}/{name} && " in out
     # One sync per repo; hai-voice's .venv-live is optional and this box never ticked Voice.
@@ -225,33 +267,13 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
 def test_push_is_off_by_default_and_on_runs_ntfy_on_the_tailnet_only(box: dict) -> None:
     """--push on (D.128, 2026-11-14) runs ntfy on loopback behind `tailscale serve`;
     without the flag a box gets nothing, and a dry run still writes nothing."""
-    assert "hai-ntfy" not in install(box, "--dry-run").stdout
+    assert "binwiederhier/ntfy" not in install(box, "--dry-run").stdout
     out = install(box, "--dry-run", "--push", "on").stdout
     assert "-p 127.0.0.1:18712:8080 binwiederhier/ntfy:v2.33.1 serve" in out
     assert "would: tailscale serve --bg --https=18712 http://127.0.0.1:18712" in out
     assert "funnel" not in out
     assert list(box["home"].rglob("*")) == []
     assert install(box, "--push", "maybe").returncode == 2
-
-def test_a_forgejo_origin_is_renamed_and_a_foreign_one_is_not(box: dict) -> None:
-    """machine/sync/git_sync.py syncs only a remote named `forgejo`, so a checkout
-    cloned before that convention has to be renamed — but only when it points at
-    the Forgejo instance this installer was told about."""
-    base = "https://hai.example.ts.net/hai"
-    box["env"]["HAI_GIT_BASE"] = base
-    make_checkouts(box)
-    ours = box["repos"] / "hai-context"
-    theirs = box["repos"] / "EvolveJarvis"
-    for repo, url in ((ours, f"{base}/hai-context.git"),
-                      (theirs, "https://github.com/Hurleveur/EvolveJarvis.git")):
-        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
-
-    out = install(box, "--dry-run").stdout
-
-    assert f"would: git -C {ours} remote rename origin forgejo" in out
-    assert f"would: git -C {theirs} remote rename" not in out
-    assert f"would: git -C {theirs} fetch --quiet origin evolve" in out
-
 
 @pytest.fixture
 def github(box: dict, tmp_path: Path):
@@ -291,24 +313,15 @@ def github(box: dict, tmp_path: Path):
     server.shutdown()
 
 
-def cutover(box: dict, tmp_path: Path, on: bool = True) -> None:
-    flag = tmp_path / "remotes.toml"
-    flag.write_text(f"cutover = {str(on).lower()}\n", encoding="utf-8")
-    box["env"]["HAI_CUTOVER_FILE"] = str(flag)
-
-
-def test_after_the_cutover_a_fresh_box_clones_from_github_as_origin(box: dict, tmp_path: Path) -> None:
-    cutover(box, tmp_path)
+def test_a_fresh_box_clones_from_github_as_origin(box: dict) -> None:
     box["env"]["HAI_GIT_BASE"] = "https://github.com/pronis"
     out = install(box, "--dry-run").stdout
     assert f"would: git clone --origin origin --branch main https://github.com/pronis/context.git {box['repos']}/hai-context" in out
-    assert "--origin forgejo" not in out
     assert "git clone --quiet --origin origin --branch main https://github.com/pronis/texting.git" in out
     assert "pronis/hai-" not in out
 
 
-def test_after_the_cutover_an_origin_checkout_is_not_renamed_to_forgejo(box: dict, tmp_path: Path) -> None:
-    cutover(box, tmp_path)
+def test_an_origin_checkout_is_not_renamed(box: dict) -> None:
     base = "https://github.com/pronis"
     box["env"]["HAI_GIT_BASE"] = base
     make_checkouts(box)
@@ -322,9 +335,8 @@ def test_after_the_cutover_an_origin_checkout_is_not_renamed_to_forgejo(box: dic
 def test_a_fresh_box_installs_from_a_github_shaped_base_and_goes_on_without_a_refused_private_repo(
     box: dict, tmp_path: Path, github: Path
 ) -> None:
-    """The journey: a person with no GitHub login runs install.sh on a new account after the cutover. The public repo and
+    """The journey: a person with no GitHub login runs install.sh on a new account. The public repo and
     the memoryfield are cloned as `origin`, the private texting repo is refused with the steps to log in, and the install finishes."""
-    cutover(box, tmp_path)
     for name in ("EvolveJarvis", "hai-surface", "hai-senses", "hai-voice"):
         repo = box["repos"] / name
         repo.mkdir(parents=True)
@@ -359,13 +371,13 @@ def test_a_box_built_from_the_public_organisation_clones_the_public_names(box: d
     ones; the checkouts keep their local names."""
     box["env"]["HAI_GIT_BASE"] = "https://github.com/pronis"
     out = install(box, "--dry-run").stdout
-    assert f"would: git clone --origin forgejo --branch main https://github.com/pronis/engine.git {box['repos']}/EvolveJarvis" in out
+    assert f"would: git clone --origin origin --branch main https://github.com/pronis/engine.git {box['repos']}/EvolveJarvis" in out
     assert f"https://github.com/pronis/context.git {box['repos']}/hai-context" in out
-    assert "hai-texting is not published at https://github.com/pronis" in out
+    assert f"https://github.com/pronis/texting.git {box['repos']}/hai-texting" in out
     assert "pronis/hai-" not in out
 
 
-def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: Path) -> None:
+def test_the_installer_says_whether_the_git_server_accepts_a_push(box: dict, tmp_path: Path) -> None:
     """Write access is invisible until something pushes, and the first push is the
     sync timer's a quarter of an hour later — so install.sh asks while someone is
     still watching, and says where to mint a better token when the answer is no."""
@@ -375,41 +387,117 @@ def test_the_installer_says_whether_forgejo_accepts_a_push(box: dict, tmp_path: 
     repo = box["repos"] / "hai-context"
     git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True,
                                     capture_output=True, text=True)
-    git("remote", "add", "forgejo", str(bare))
+    git("remote", "add", "origin", str(bare))
     git("add", "pyproject.toml")
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first")
     git("branch", "--move", "main")
-    git("push", "--quiet", "forgejo", "main")
+    git("push", "--quiet", "origin", "main")
 
     out = install(box).stdout
-    assert "forgejo accepts a push from this box" in out
+    assert "origin accepts a push from this box" in out
     # And the sync timer is enabled: the one unit this installer starts, because
     # nothing else pulls it up and a box behind on commits is behind from day one.
-    assert "systemctl --user enable --now hai-git-sync.timer" in \
+    assert "systemctl --user enable --now pronis-git-sync.timer" in \
         box["calls"].read_text(encoding="utf-8")
 
     # A read-only token is a remote that fetches and refuses the push, so the
     # push URL alone is broken here — a broken fetch URL would stop step 2 first.
-    git("remote", "set-url", "--push", "forgejo", str(tmp_path / "gone.git"))
+    git("remote", "set-url", "--push", "origin", str(tmp_path / "gone.git"))
     out = install(box).stdout
-    assert "forgejo refuses a push from this box" in out
+    assert "origin refuses a push from this box" in out
     # A path (or git://, ssh) remote has no web page to mint a token on.
-    assert "user/settings/applications" not in out
+    assert "personal-access-tokens" not in out
     assert f"git -C {repo} config hai.push false" in out
 
-    # An https remote gets its server's token page, without the token stored in the URL.
-    forge = "https://someone:s3cret@forge.invalid/owner/hai-context.git"
-    git("remote", "set-url", "forgejo", forge)
-    git("remote", "set-url", "--push", "forgejo", str(tmp_path / "gone.git"))
+    # A GitHub remote gets GitHub's token page, without the token stored in the URL.
+    forge = "https://someone:s3cret@github.com/owner/hai-context.git"
+    git("remote", "set-url", "origin", forge)
+    git("remote", "set-url", "--push", "origin", str(tmp_path / "gone.git"))
     git("config", f"url.{bare}.insteadOf", forge)
     out = install(box).stdout
-    assert "forgejo refuses a push from this box" in out
-    assert "scope at https://forge.invalid/user/settings/applications," in out
+    assert "origin refuses a push from this box" in out
+    assert "scope at https://github.com/settings/personal-access-tokens," in out
     assert "s3cret" not in out
 
 
+def _behind_its_server(box: dict, tmp_path: Path, name: str, change: str) -> tuple[Path, Path]:
+    """A checkout pushed once to a bare server, which then takes a commit from another box changing `change`."""
+    bare, repo, other = tmp_path / f"{name}.git", box["repos"] / name, tmp_path / f"{name}-other"
+    _git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(bare))
+    _git(repo, "remote", "add", "origin", str(bare))
+    _git(repo, "add", "pyproject.toml")
+    _git(repo, "commit", "--quiet", "-m", "first")
+    _git(repo, "branch", "--move", "main")
+    _git(repo, "push", "--quiet", "origin", "main")
+    _git(tmp_path, "clone", "--quiet", str(bare), str(other))
+    (other / change).write_text("from elsewhere\n", encoding="utf-8")
+    _git(other, "add", change)
+    _git(other, "commit", "--quiet", "-m", "from elsewhere")
+    _git(other, "push", "--quiet", "origin", "main")
+    return repo, bare
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                          check=True, capture_output=True, text=True).stdout
+
+
+def test_setup_leaves_a_waiting_update_to_update_and_names_it(box: dict, tmp_path: Path) -> None:
+    """Run setup never pulls a checkout it already has: the setup card's Update takes code updates (D.192).
+    A checkout with commits of its own the server moved past is named and left too, and the install goes on."""
+    make_checkouts(box)
+    behind, server = _behind_its_server(box, tmp_path, "hai-senses", "NEWS")
+    diverged, _ = _behind_its_server(box, tmp_path, "hai-context", "NEWS")
+    _git(diverged, "commit", "--quiet", "--allow-empty", "-m", "never pushed")
+    level, _ = _behind_its_server(box, tmp_path, "hai-voice", "NEWS")
+    _git(level, "fetch", "--quiet", "origin")
+    _git(level, "merge", "--quiet", "--ff-only", "origin/main")
+    kept = {repo: _git(repo, "rev-parse", "HEAD") for repo in (behind, diverged)}
+
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "hai-senses has 1 update(s) waiting: the setup card's Update (or pronis update) takes them" in result.stdout
+    assert ("hai-context has 1 commit(s) that are not on origin/main, and origin/main has 1 new one(s): "
+            "left as it is until they are pushed or merged through a pull request") in result.stdout
+    assert {repo: _git(repo, "rev-parse", "HEAD") for repo in kept} == kept
+    assert _git(behind, "rev-parse", "origin/main") == _git(server, "rev-parse", "main")  # fetched, so the card counts it
+    assert "was not updated" not in result.stdout  # nothing to fix: Update takes it
+    # The push probe asks the level checkout: a behind or diverged one is refused as a non-fast-forward.
+    assert "origin accepts a push from this box" in result.stdout
+
+
+def test_setup_started_by_a_pre_d192_install_pulls_the_rest(box: dict, tmp_path: Path) -> None:
+    """A pre-D.192 install.sh pulls the root, then starts this one with HAI_INSTALL_UPDATED=1 and no pull of
+    its own: left behind, the new root's unit started the old surface's missing window.py (2026-12-08)."""
+    make_checkouts(box)
+    behind, server = _behind_its_server(box, tmp_path, "hai-senses", "NEWS")
+    diverged, _ = _behind_its_server(box, tmp_path, "hai-context", "NEWS")
+    _git(diverged, "commit", "--quiet", "--allow-empty", "-m", "never pushed")
+    kept = _git(diverged, "rev-parse", "HEAD")
+    box["env"]["HAI_INSTALL_UPDATED"] = "1"
+
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _git(behind, "rev-parse", "HEAD") == _git(server, "rev-parse", "main")
+    assert (behind / "NEWS").read_text(encoding="utf-8") == "from elsewhere\n"
+    assert "hai-senses has 1 update(s) waiting" not in result.stdout
+    assert _git(diverged, "rev-parse", "HEAD") == kept  # commits of its own: still named and left
+
+
+def test_a_finished_run_stamps_the_root_commit_it_set_up(box: dict) -> None:
+    """git_sync.setup_changed reads the stamp: a later pull touching setup asks for Run setup again."""
+    make_checkouts(box)
+    stamp = box["home"] / ".local/state/hai/setup-head"
+    assert install(box, "--dry-run").returncode == 0
+    assert not stamp.exists()
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+    assert stamp.read_text() == head.stdout
+
+
 def test_the_push_checks_guard_hai_os_on_every_box_and_every_checkout_on_the_owners(box: dict) -> None:
-    """hai-os's main takes only bug fixes on every box (D.183). After the move to GitHub a push lands on
+    """hai-os's main takes only bug fixes on every box (D.183). A push lands on
     the public history, so the owner's box also checks every checkout's (D.179); a friend's box has no
     rules to check against, so its sidecars get no hook."""
     make_checkouts(box)
@@ -488,6 +576,11 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert len(syncs) == len(REPO_NAMES) + 1
     assert syncs[0] == ("uv sync --locked --inexact --python 3.12 --extra server --extra dev"
                         " --extra documents --extra browser")
+    # An exact sync uninstalls a renamed package's old dist, and with it the old-name script the new
+    # dist still declares (hai-surface's unit lost its binary that way, 2026-12-07); reinstalling the
+    # project in the same sync writes it back.
+    exact = [c for c in syncs[:len(REPO_NAMES)] if "--inexact" not in c]  # step 3's, not the addon hook's
+    assert exact and all("--reinstall-package " in c for c in exact), exact
     assert "systemctl --user daemon-reload" in calls
     # No checkout had a remote, so nothing was fetched and nothing was cloned.
     assert "no remote" in first.stdout
@@ -564,7 +657,11 @@ def test_the_written_config_offers_the_composition_its_own_tools(box: dict) -> N
     # The engine's own default three are named again rather than inherited: the
     # list replaces them, so leaving them out would silently drop `think`.
     assert {"think", "calculator", "web_search"} <= enabled
-    assert {"hai_research.plugin", "background.plugin"} <= set(loaded["plugins"]["modules"])
+    sys.path.insert(0, str(ROOT / "machine/install"))
+    import rename_runtime
+
+    # research's pinned manifest may still list the old name: the written config carries the plain one once it imports.
+    assert {rename_runtime.plain_module("hai_research.plugin"), "background.plugin"} <= set(loaded["plugins"]["modules"])
     # Through sh -c and a quoted heredoc, intact: the model names itself after the system.
     assert f"you are {NAME}." in loaded["agent"]["default_system_prompt"]
 
@@ -669,7 +766,7 @@ def test_the_cloud_key_reaches_the_proxy_under_the_name_it_looks_for() -> None:
     sys.path.insert(0, str(ROOT / "hai-context" / "src"))
     from hai_context.cloud import DEFAULT_CREDENTIAL, read_api_key
 
-    creds = load_credential_ids(UNITS / "hai-context.service")
+    creds = load_credential_ids(UNITS / "pronis-context.service")
     assert creds, "hai-context.service loads no credential — the cloud lane is dead"
     ids = [cid for cid, _ in creds]
     assert DEFAULT_CREDENTIAL in ids, (ids, DEFAULT_CREDENTIAL)
@@ -690,9 +787,9 @@ def test_no_other_unit_loads_the_cloud_key() -> None:
     loaders = {
         unit.name
         for unit in UNITS.iterdir()
-        if unit.is_file() and any(cid == "openrouter" for cid, _ in load_credential_ids(unit))
+        if unit.is_file() and not unit.is_symlink() and any(cid == "openrouter" for cid, _ in load_credential_ids(unit))
     }
-    assert loaders == {"hai-context.service"}, loaders
+    assert loaders == {"pronis-context.service"}, loaders
 
 
 def test_the_installer_asks_for_the_cloud_key_and_never_prompts_twice(box: dict) -> None:
@@ -877,7 +974,7 @@ def test_the_omp_profile_is_a_link_to_the_template_and_a_stale_copy_is_kept(box:
     make_checkouts(box)
     template = box["repos"] / "hai-surface" / "omp-hai-models.yml"
     template.write_text("providers: {}\n", encoding="utf-8")
-    profile = box["home"] / ".omp" / "profiles" / "hai" / "agent" / "models.yml"
+    profile = box["home"] / ".omp" / "profiles" / "door" / "agent" / "models.yml"
 
     fresh = install(box)
     assert fresh.returncode == 0, fresh.stdout + fresh.stderr
@@ -1041,7 +1138,7 @@ def test_a_new_searxng_tag_recreates_the_container(box: dict):
     box["calls"].write_text("", encoding="utf-8")
     box["env"]["HAI_SEARXNG_TAG"] = "2099.01.01-abcdef123"
     assert install(box).returncode == 0
-    assert _docker_calls(box, "rm") == ["docker rm -f hai-searxng"]
+    assert _docker_calls(box, "rm") == ["docker rm -f searxng"]
     (run,) = _docker_calls(box, "run")
     assert run.endswith("searxng/searxng:2099.01.01-abcdef123")
 
@@ -1061,7 +1158,7 @@ def test_a_searxng_contact_is_stored_once_and_recreates_the_container(box: dict)
                if ln.startswith("SEARXNG_CONTACT_URL=")]
     assert contact == ["SEARXNG_CONTACT_URL=https://example.invalid/contact"]
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
-    assert _docker_calls(box, "rm") == ["docker rm -f hai-searxng"]
+    assert _docker_calls(box, "rm") == ["docker rm -f searxng"]
     assert len(_docker_calls(box, "run")) == 1
 
     # The env file is the box's record: a rerun without the variable keeps it and changes nothing.
@@ -1071,6 +1168,165 @@ def test_a_searxng_contact_is_stored_once_and_recreates_the_container(box: dict)
     assert third.returncode == 0, third.stdout + third.stderr
     assert "no contact set" not in third.stdout
     assert not _docker_calls(box, "run") and not _docker_calls(box, "rm")
+
+
+def _containers(box: dict) -> list[str]:
+    """The containers the fake daemon holds now, by name."""
+    return sorted(p.name[2:] for p in (box["calls"].parent / "docker").glob("c.*") if not p.name.endswith(".stopped"))
+
+
+def _seed_container(box: dict, name: str) -> None:
+    (box["calls"].parent / "docker" / f"c.{name}").write_text("an-older-label\n", encoding="utf-8")
+
+
+def _verbs(box: dict) -> list[str]:
+    """Every docker verb and curl probe the run made, with the container it named, in order."""
+    out = []
+    for line in box["calls"].read_text(encoding="utf-8").splitlines():
+        words = line.split()
+        if words[:1] == ["curl"] and "/healthz" in line:
+            out.append("curl")
+        elif words[:1] == ["docker"] and words[1] in ("stop", "start", "rm", "run", "exec"):
+            if words[1] == "exec" and words[2] == "--env-file":
+                words = words[:2] + words[4:]
+            name = words[words.index("--name") + 1] if words[1] == "run" else \
+                (words[2] if words[1] in ("exec", "stop", "start") else words[-1])
+            what = " ".join(words[3:6]) if words[1] == "exec" else ""
+            out.append(f"{words[1]} {name} {what}".strip())
+    return out
+
+
+def test_a_fresh_box_makes_searxng_under_its_plain_name_only(box: dict):
+    make_checkouts(box)
+    first = install(box)
+    assert first.returncode == 0, first.stdout + first.stderr
+    (run,) = _docker_calls(box, "run")
+    assert "--name searxng " in run and "--label searxng.settings=" in run
+    assert _containers(box) == ["searxng"]
+    assert _verbs(box) == ["run searxng"]
+
+
+def test_an_old_searxng_is_stopped_then_replaced_and_removed_only_after_the_new_one_answers(box: dict):
+    make_checkouts(box)
+    _seed_container(box, "hai-searxng")
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verbs(box) == ["stop hai-searxng", "run searxng", "curl", "rm hai-searxng"]
+    assert _containers(box) == ["searxng"]
+    # The new one is the old one's settings on the same port: the bind mounts and the port are the old line's.
+    (run,) = _docker_calls(box, "run")
+    assert "-p 127.0.0.1:18711:8080" in run and "settings.yml:/etc/searxng/settings.yml:ro" in run
+
+    box["calls"].write_text("", encoding="utf-8")
+    again = install(box)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert _verbs(box) == [] and _containers(box) == ["searxng"]
+
+
+def test_a_searxng_that_does_not_answer_is_removed_and_the_old_one_comes_back(box: dict):
+    make_checkouts(box)
+    _seed_container(box, "hai-searxng")
+    box["env"]["FAKE_CURL_EXIT"] = "7"
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verbs(box) == ["stop hai-searxng", "run searxng", "curl", "rm searxng", "start hai-searxng"]
+    assert _containers(box) == ["hai-searxng"]
+    assert "searxng did not answer" in result.stdout and "hai-searxng is running again" in result.stdout
+
+    # The next run tries again and, now that it answers, finishes the swap.
+    box["env"]["FAKE_CURL_EXIT"] = "0"
+    box["calls"].write_text("", encoding="utf-8")
+    assert install(box).returncode == 0
+    assert _verbs(box) == ["stop hai-searxng", "run searxng", "curl", "rm hai-searxng"]
+    assert _containers(box) == ["searxng"]
+
+
+def test_a_searxng_left_beside_its_replacement_is_removed_once_the_new_one_answers(box: dict):
+    make_checkouts(box)
+    assert install(box).returncode == 0
+    _seed_container(box, "hai-searxng")
+    box["calls"].write_text("", encoding="utf-8")
+    assert install(box).returncode == 0
+    assert _verbs(box) == ["curl", "rm hai-searxng"]
+    assert _containers(box) == ["searxng"]
+
+
+def _push_box(box: dict) -> Path:
+    """A box that has run push before: the account, a token, the topic and ntfy's data."""
+    make_checkouts(box)
+    conf = box["home"] / ".config" / "hai"
+    (conf / "ntfy" / "data").mkdir(parents=True)
+    (conf / "ntfy" / "data" / "auth.db").write_text("accounts", encoding="utf-8")
+    (conf / "ntfy" / "owner.env").write_text("NTFY_PASSWORD=x\n", encoding="utf-8")
+    (conf / "ntfy" / "topic").write_text("hai-0123456789ab\n", encoding="utf-8")
+    (conf / "push.env").write_text("NTFY_TOKEN=tk_before\nNTFY_URL=http://127.0.0.1:18712\nNTFY_TOPIC=hai-0123456789ab\n",
+                                   encoding="utf-8")
+    (box["calls"].parent / "docker" / "owner").touch()
+    return conf
+
+
+def test_a_fresh_push_makes_ntfy_under_its_plain_name_only(box: dict):
+    make_checkouts(box)
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ntfy" in _containers(box) and not [v for v in _verbs(box) if "hai-ntfy" in v]
+    (run,) = [c for c in _docker_calls(box, "run") if "binwiederhier/ntfy" in c]
+    assert "--name ntfy " in run and "--label ntfy.settings=" in run
+    assert "tk_abc123xyz" in (box["home"] / ".config" / "hai" / "push.env").read_text(encoding="utf-8")
+
+
+def test_an_old_ntfy_keeps_its_data_and_token_and_is_removed_after_the_new_one_answers(box: dict):
+    conf = _push_box(box)
+    _seed_container(box, "hai-ntfy")
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    ntfy_calls = [v for v in _verbs(box) if "ntfy" in v]
+    assert ntfy_calls[:4] == ["stop hai-ntfy", "run ntfy", "exec ntfy ntfy user list", "rm hai-ntfy"]
+    assert all("hai-ntfy" not in v for v in ntfy_calls[4:]), ntfy_calls
+    (run,) = [c for c in _docker_calls(box, "run") if "binwiederhier/ntfy" in c]
+    assert f"-v {conf}/ntfy/data:/var/lib/ntfy" in run  # the same bind mount, never a new empty one
+    assert "user add" not in box["calls"].read_text(encoding="utf-8")  # the account is in that data
+    assert "token add" not in box["calls"].read_text(encoding="utf-8")
+    assert (conf / "push.env").read_text(encoding="utf-8").startswith("NTFY_TOKEN=tk_before\n")
+    assert [c for c in _containers(box) if "ntfy" in c] == ["ntfy"]
+
+    box["calls"].write_text("", encoding="utf-8")
+    assert install(box, "--push", "on").returncode == 0
+    assert not [v for v in _verbs(box) if v.split()[0] in ("stop", "start", "rm", "run")]
+
+
+def test_an_old_ntfy_whose_data_is_missing_is_not_renamed(box: dict):
+    conf = _push_box(box)
+    (conf / "ntfy" / "data" / "auth.db").unlink()
+    _seed_container(box, "hai-ntfy")
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [v for v in _verbs(box) if "ntfy" in v][:2] == ["stop hai-ntfy", "start hai-ntfy"]
+    assert not [c for c in _docker_calls(box, "run") if "binwiederhier/ntfy" in c]
+    assert [c for c in _containers(box) if "ntfy" in c] == ["hai-ntfy"]
+    assert "ntfy/data is empty or missing" in result.stdout
+
+
+def test_a_ntfy_that_does_not_answer_is_removed_and_the_old_one_serves_the_rest_of_the_run(box: dict):
+    _push_box(box)
+    _seed_container(box, "hai-ntfy")
+    box["env"]["FAKE_NTFY_SILENT"] = "ntfy"
+    result = install(box, "--push", "on")
+    assert result.returncode == 0, result.stdout + result.stderr
+    ntfy_calls = [v for v in _verbs(box) if "ntfy" in v]
+    assert ntfy_calls[:4] == ["stop hai-ntfy", "run ntfy", "exec ntfy ntfy user list", "rm ntfy"]
+    assert ntfy_calls[4] == "start hai-ntfy"
+    assert all("exec ntfy " not in v for v in ntfy_calls[5:]) and any(v.startswith("exec hai-ntfy ntfy access") for v in ntfy_calls)
+    assert [c for c in _containers(box) if "ntfy" in c] == ["hai-ntfy"]
+    assert "ntfy did not answer" in result.stdout
+
+
+def test_push_off_removes_ntfy_under_either_name(box: dict):
+    make_checkouts(box)
+    for name in ("ntfy", "hai-ntfy"):
+        _seed_container(box, name)
+        assert install(box, "--push", "off").returncode == 0
+        assert [c for c in _containers(box) if "ntfy" in c] == []
 
 
 @pytest.mark.parametrize("bad", ["https://a b", "https://x' ; touch pwned '", "ftp://x", "https://"])
@@ -1100,7 +1356,7 @@ def test_a_box_without_a_reachable_docker_warns_and_installs_on(box: dict):
         pytest.skip("docker lives in /usr/bin here, so it cannot be left off PATH")
     box["env"]["PATH"] = bare
     (box["home"] / ".config").rename(box["home"] / "cfg-old")
-    (box["calls"].parent / "docker" / "label").unlink(missing_ok=True)
+    shutil.rmtree(box["calls"].parent / "docker")
     (box["calls"].parent / "bin" / "docker").unlink()
     missing = install(box)
     assert missing.returncode == 0, missing.stdout + missing.stderr
@@ -1125,6 +1381,29 @@ def test_hai_money_gets_npm_ci_and_nothing_else_runs(box: dict):
     assert f"npm ci --no-audit --no-fund in {box['repos'] / 'money'}" in calls
     # Installing never starts Actual or the classifier, and hai-money is no uv repo.
     assert not [l for l in calls.splitlines() if "/money" in l and not l.startswith("npm ci")]
+
+
+def test_a_rerun_keeps_messages_off_when_the_owner_switched_it_off(box: dict) -> None:
+    """The stored answer (own, since the box's first setup) is no consent to switch Messages back on: every
+    Run setup re-enabled it after the owner turned it off in the Marketplace (2026-12-08)."""
+    make_checkouts(box)
+    # Every python3 call logged: an enable that the test box refuses for its own reasons still shows here.
+    real = shutil.which("python3")
+    stub(Path(box["env"]["PATH"].split(":")[0]), "python3", f'echo "python3 $*" >> {box["calls"]}\nexec {real} "$@"')
+    hai = box["home"] / ".config" / "hai"
+    hai.mkdir(parents=True, exist_ok=True)
+    (hai / "messages").write_text("own\n", encoding="utf-8")
+    (hai / "addons").write_text("hands research\n", encoding="utf-8")
+    (hai / "addons-addressed").write_text("messages\n", encoding="utf-8")
+    catalogue = tomllib.loads((ROOT / "machine/addons/catalogue.toml").read_text(encoding="utf-8"))["addons"]
+    seen = box["home"] / ".local" / "state" / "hai" / "addons-seen"
+    seen.parent.mkdir(parents=True, exist_ok=True)
+    seen.write_text(" ".join(sorted(catalogue)) + "\n", encoding="utf-8")
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (hai / "addons").read_text(encoding="utf-8").split() == ["hands", "research"]
+    assert (hai / "messages").read_text(encoding="utf-8") == "own\n"
+    assert not [l for l in box["calls"].read_text(encoding="utf-8").splitlines() if "addons.py enable messages" in l]
 
 
 def test_a_fresh_install_runs_the_default_on_addons_only_and_the_card_offers_the_marketplace(box: dict) -> None:
@@ -1167,14 +1446,14 @@ def test_units_installed_through_the_root_link_point_the_link_at_the_checkout(bo
     link = box["home"] / ".local" / "share" / "hai" / "root"
     assert os.readlink(link) == str(ROOT)
     assert [p for p in link.parent.iterdir() if p.name.startswith("root.stale.")]
-    unit = box["home"] / ".config" / "systemd" / "user" / "hai-surface.service"
-    assert os.readlink(unit) == str(ROOT / "machine" / "boot" / "units" / "hai-surface.service")
+    unit = box["home"] / ".config" / "systemd" / "user" / "pronis-surface.service"
+    assert os.readlink(unit) == str(ROOT / "machine" / "boot" / "units" / "pronis-surface.service")
 
 
 def test_a_failing_addon_hook_is_named_at_the_end_and_runs_again_next_time(box: dict) -> None:
     make_checkouts(box)
     hook = box["repos"] / "hai-research" / tomllib.loads(
-        (ROOT / "hai-research" / "hai-addon.toml").read_text(encoding="utf-8"))["install"]["script"]
+        manifest_file(ROOT / "hai-research").read_text(encoding="utf-8"))["install"]["script"]
     marker = box["home"] / "hook-ok"
     anneal = box["home"] / ".local/bin/anneal-memory"
     anneal.parent.mkdir(parents=True)
@@ -1183,7 +1462,7 @@ def test_a_failing_addon_hook_is_named_at_the_end_and_runs_again_next_time(box: 
     hook.write_text(f'#!/bin/sh\n[ -f {marker} ] || {{ echo "hook broke" >&2; exit 1; }}\n', encoding="utf-8")
     first = install(box)
     assert first.returncode == 0, first.stdout + first.stderr
-    tail = first.stdout.split("hai-install: not everything finished:")[1]
+    tail = first.stdout.split("install: not everything finished:")[1]
     # install.sh renamed the checkout to its GitHub name (D.180) before running the hooks.
     assert f"addon hook {box['repos'] / 'research' / hook.relative_to(box['repos'] / 'hai-research')} failed" in tail
     assert "companion anneal-memory" not in tail
@@ -1211,114 +1490,7 @@ def test_an_outdated_companion_is_updated_without_asking_and_a_failed_update_is_
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Install these updates now?" not in result.stdout
     assert "Olda -> 2" in result.stdout
-    assert "a companion update failed" in result.stdout.split("hai-install: not everything finished:")[1]
-
-
-def _box_on_forgejo(box: dict, rc: int) -> Path:
-    """A box whose engine checkout still syncs with Forgejo; its interpreter is a stub that logs the move call."""
-    engine = box["repos"] / "EvolveJarvis"
-    subprocess.run(["git", "init", "--quiet", str(engine)], check=True)
-    subprocess.run(["git", "-C", str(engine), "remote", "add", "forgejo", "file:///nowhere"], check=True)
-    log = box["repos"] / "move.log"
-    (engine / ".venv" / "bin").mkdir(parents=True)
-    stub(engine / ".venv" / "bin", "python", f'echo "$*" >> {log}\nexit {rc}')
-    return log
-
-
-def test_a_box_still_on_forgejo_is_moved_first_and_the_install_starts_over(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    result = install(box, "--help")
-    assert result.returncode == 0, result.stderr
-    assert "moving this box from Forgejo to GitHub" in result.stdout
-    (call,) = log.read_text().splitlines()  # once: the restarted install does not move again
-    assert call.endswith(f"machine/sync/git_sync.py --move --root {box['repos']}")
-    assert "Usage" in result.stdout or "install" in result.stdout.lower()
-
-
-def test_a_move_that_fails_stops_the_install_before_anything_else(box: dict) -> None:
-    _box_on_forgejo(box, 1)
-    result = install(box)
-    assert result.returncode == 1
-    assert "the move to GitHub stopped" in result.stderr
-    assert not box["calls"].exists()  # no step after it ran
-
-
-def test_a_dry_run_never_moves(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    install(box, "--dry-run")
-    assert "--move" not in (log.read_text() if log.exists() else "")
-
-
-def _private_checkout_on_forgejo(box: dict) -> Path:
-    """hai-texting is private on GitHub; GitHub itself is an empty local folder, so no test reaches it.
-
-    Returns that folder: a bare texting.git created in it is what a GitHub login makes readable."""
-    texting = box["repos"] / "hai-texting"
-    subprocess.run(["git", "init", "--quiet", str(texting)], check=True)
-    subprocess.run(["git", "-C", str(texting), "remote", "add", "forgejo", "file:///nowhere"], check=True)
-    github = box["repos"] / "github"
-    github.mkdir()
-    flag = box["repos"].parent / "remotes-cutover.toml"  # a box only moves once the cutover is on
-    flag.write_text("cutover = true\n", encoding="utf-8")
-    box["env"]["HAI_CUTOVER_FILE"] = str(flag)
-    box["env"].update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.file://{github}/.insteadOf",
-                      GIT_CONFIG_VALUE_0="https://github.com/pronis/")
-    return github
-
-
-def test_without_a_github_login_for_a_private_checkout_nothing_moves(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    _private_checkout_on_forgejo(box)
-    stub(Path(box["env"]["PATH"].split(":")[0]), "gh", f'echo "gh $*" >> {log}\nexit 0')
-    result = install(box, "--help")  # run by an agent: no terminal to log in on
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert not log.exists() or "gh " not in log.read_text()  # never started without a terminal
-    assert "hai-texting is private on GitHub and git has no GitHub login yet" in result.stdout
-    assert "gh auth login, then gh auth setup-git" in result.stdout
-    assert "nothing was moved" in result.stderr
-    assert "runs without that part" not in result.stdout  # it does not run on: it stops
-    # A half-moved box (public checkouts on GitHub, private ones left on a Forgejo about to stop)
-    # is what an agent-run install made on a friend's box, 2026-12-02.
-    assert not log.exists() or "--move" not in log.read_text()
-
-
-def test_on_a_terminal_the_installer_asks_for_the_github_login_before_the_move(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    github = _private_checkout_on_forgejo(box)
-    bin_dir = Path(box["env"]["PATH"].split(":")[0])
-    # The login makes the private copy readable, as gh auth setup-git does on a real box.
-    stub(bin_dir, "gh", f'echo "gh $*" >> {log}\n[ "$2" = status ] && exit 1\n'
-                        f'[ "$2" = setup-git ] && git init --quiet --bare {github}/texting.git\nexit 0')
-    parent, child = pty.openpty()
-    proc = subprocess.Popen(["sh", str(INSTALL), "--help"], env=box["env"], stdin=child,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    os.close(child)
-    out = proc.stdout.read()
-    assert proc.wait(timeout=180) == 0, out
-    os.close(parent)
-    calls = log.read_text().splitlines()
-    assert calls[:3] == ["gh auth status --hostname github.com",
-                         "gh auth login --hostname github.com --git-protocol https",
-                         "gh auth setup-git --hostname github.com"]
-    assert calls[3].endswith("--move --root " + str(box["repos"]))
-
-
-def test_on_a_terminal_a_login_that_still_cannot_read_a_private_copy_moves_nothing(box: dict) -> None:
-    log = _box_on_forgejo(box, 0)
-    _private_checkout_on_forgejo(box)
-    bin_dir = Path(box["env"]["PATH"].split(":")[0])
-    # Logged in, but as an account the pronis organisation has not let in: still unreadable.
-    stub(bin_dir, "gh", f'echo "gh $*" >> {log}\n[ "$2" = status ] && exit 1\nexit 0')
-    parent, child = pty.openpty()
-    proc = subprocess.Popen(["sh", str(INSTALL), "--help"], env=box["env"], stdin=child,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    os.close(child)
-    out = proc.stdout.read()
-    assert proc.wait(timeout=180) == 1, out
-    os.close(parent)
-    assert "gh auth login --hostname github.com --git-protocol https" in log.read_text()
-    assert "--move" not in log.read_text()
-    assert "nothing was moved" in out
+    assert "a companion update failed" in result.stdout.split("install: not everything finished:")[1]
 
 
 def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -> None:
@@ -1334,3 +1506,34 @@ def test_the_install_names_the_one_obsidian_vault_holding_agents_md(box: dict) -
     assert (box["home"] / ".config/hai/vaults.toml").read_text() == f'private = "{notes}"\n'
     assert f"vault: {notes}, the Obsidian vault holding an AGENTS.md" in result.stdout
 
+
+
+def test_run_setup_never_pulls_its_own_checkout(tmp_path):
+    """Updating the code is the setup card's Update, apart from Run setup (D.192): the
+    installer runs the copy on disk and leaves a newer one on the server to Update."""
+    def git(cwd, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       cwd=cwd, check=True, capture_output=True)
+
+    seed = tmp_path / "seed"
+    for rel in ("machine/install/install.sh", "machine/boot/journal-tee.sh", "NAME"):
+        (seed / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, seed / rel)
+    git(seed, "init", "-q", "-b", "main")
+    git(seed, "add", ".")
+    git(seed, "commit", "-q", "-m", "old installer")
+    git(tmp_path, "clone", "-q", "--bare", str(seed), str(tmp_path / "server.git"))
+    box = tmp_path / "box"
+    git(tmp_path, "clone", "-q", str(tmp_path / "server.git"), str(box))
+    (seed / "machine/install/install.sh").write_text('#!/bin/sh\necho "new installer"\n')
+    git(seed, "commit", "-q", "-am", "new installer")
+    git(seed, "push", "-q", str(tmp_path / "server.git"), "main")
+
+    env = {k: v for k, v in os.environ.items() if k not in ("HAI_REPOS", "PRONIS_REPOS")}
+    env["HOME"] = str(tmp_path / "home")
+    done = subprocess.run(["sh", str(box / "machine/install/install.sh"), "--trust", "observer"],
+                          env=env, capture_output=True, text=True, timeout=60)
+    # This trimmed tree cannot finish a real install; what matters is that it never pulled.
+    assert "new installer" not in done.stdout + done.stderr
+    assert "old installer" in subprocess.run(["git", "log", "-1", "--format=%s"], cwd=box, capture_output=True,
+                                              text=True).stdout

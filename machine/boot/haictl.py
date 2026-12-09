@@ -37,6 +37,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+try:
+    from openjarvis.core.pronis import env as pronis_env
+except ModuleNotFoundError:
+    # Run by its shebang's system python3, as the docs' `machine/boot/haictl.py status` does: run
+    # again under the engine's venv, like the `pronis` wrapper install.sh writes. A venv lacking
+    # openjarvis raises rather than looping.
+    _ENGINE = Path(__file__).resolve().parents[2] / "EvolveJarvis" / ".venv"
+    if not (_ENGINE / "bin" / "python").is_file() or Path(sys.prefix).resolve() == _ENGINE.resolve():
+        raise
+    os.execv(_ENGINE / "bin" / "python", [str(_ENGINE / "bin" / "python"), __file__, *sys.argv[1:]])
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine.name import NAME  # noqa: E402
 
@@ -69,6 +80,9 @@ class ServiceCheck:
     # every minute while ActivityWatch is not up, so waiting on it only delays
     # the table and ends in "gave up".
     wait: bool = True
+    # The app the unit runs, when it is an optional companion: a box without it is not
+    # degraded (its unit exits 127, the shell finding no binary).
+    companion: str = ""
 
 
 SERVICES: tuple[ServiceCheck, ...] = (
@@ -84,7 +98,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck("cockpit page", "hai-cockpit.service", "http://127.0.0.1:18704/"),
     ServiceCheck("window", "hai-window.service"),
     ServiceCheck("senses: machine", "hai-senses-machine.service"),
-    ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False),
+    ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False, companion="ActivityWatch"),
     ServiceCheck("scheduler", "hai-scheduler.timer"),
     ServiceCheck(
         "mcp servers",
@@ -106,6 +120,23 @@ def systemctl_state(unit: str, *, run: Callable = DEFAULT_RUN) -> str:
     return result.stdout.strip() or "unknown"
 
 
+def turned_off(svc: ServiceCheck, *, run: Callable = DEFAULT_RUN) -> str | None:
+    """Why a stopped unit is this box's choice rather than a fault: masked on purpose
+    (as the doctor reads it), or its optional companion app not installed."""
+    result = run(
+        ["systemctl", "--user", "show", "-p", "UnitFileState", "-p", "ExecMainStatus", svc.unit],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    show = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    if show.get("UnitFileState", "").startswith("masked"):
+        return "turned off on this box"
+    if svc.companion and show.get("ExecMainStatus") == "127":
+        return f"{svc.companion} is not installed on this box"
+    return None
+
+
 def probe_health(url: str, *, urlopen: Callable = DEFAULT_URLOPEN, timeout: float = 2.0) -> str:
     """"ok" for any HTTP response at all — even a 401/403 proves the process answered,
     which is all a status probe needs (RULES.md: never handle a shared secret here).
@@ -125,6 +156,9 @@ def check_service(
     if svc.unit is None:
         return {"name": svc.name, "state": "n/a", "detail": svc.gap, "ok": False}
     state = systemctl_state(svc.unit, run=run)
+    why = None if state == "active" else turned_off(svc, run=run)
+    if why:
+        return {"name": svc.name, "state": "off", "detail": why, "ok": False}
     if svc.health_url is None:
         detail = "-"
     else:
@@ -137,10 +171,14 @@ def collect(*, run: Callable = DEFAULT_RUN, urlopen: Callable = DEFAULT_URLOPEN)
     return [check_service(svc, run=run, urlopen=urlopen) for svc in SERVICES]
 
 
+#: Row states that are no fault of the box: no unit exists yet, or the box goes without it.
+NOT_HERE = ("n/a", "off")
+
+
 def render(rows: list[dict]) -> str:
     lines = []
     for row in rows:
-        flag = "--" if row["state"] == "n/a" else ("OK" if row["ok"] else "!!")
+        flag = "--" if row["state"] in NOT_HERE else ("OK" if row["ok"] else "!!")
         lines.append(f"{flag:<3} {row['name']:<24} {row['state']:<10} {row['detail']}")
     return "\n".join(lines)
 
@@ -151,7 +189,7 @@ def scientist_suggestion(*, marker: Path = DEFAULT_SCIENTIST_MARKER) -> str | No
     (this status check or the interview itself, run any number of times by
     hand) sees it and stays quiet. Never gates `hai-scientist` on anything —
     it is always invocable, marker or not."""
-    marker = Path(os.environ.get("HAI_SCIENTIST_MARKER") or marker).expanduser()
+    marker = Path(pronis_env("HAI_SCIENTIST_MARKER") or marker).expanduser()
     if marker.exists():
         return None
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -167,11 +205,11 @@ def note(msg: str) -> str:
 
 
 def degraded(rows: list[dict]) -> bool:
-    return any(not row["ok"] and row["state"] != "n/a" for row in rows)
+    return any(not row["ok"] and row["state"] not in NOT_HERE for row in rows)
 
 
 def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
-    """No remote this box syncs (`forgejo`, or `origin` after the move to GitHub) means this composition
+    """No remote this box syncs (`origin`) means this composition
     root has nothing to sync against: git_sync.py would report "no sync remote, skipped" for every
     repository, quietly (machine/sync/README.md). The remote is picked by git_sync's own `pick_remote`.
     A read-only query, so it runs the same under --dry-run as install.sh's own remote checks do."""
@@ -181,16 +219,24 @@ def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
         text=True,
         check=False,
     )
-    return result.returncode == 0 and git_sync.pick_remote(result.stdout.split(), root) is not None
+    return result.returncode == 0 and git_sync.pick_remote(result.stdout.split()) is not None
 
 
 def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]]:
     """Every systemctl call `start` will make, decided up front so a
     `--dry-run` and the real run share one source of truth."""
-    commands = [["systemctl", "--user", "enable", "--now", "hai.target"]]
+    commands = [["systemctl", "--user", "enable", "--now", linked_name("hai.target")]]
     if has_sync_remote(root, run=run):
-        commands.append(["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"])
+        commands.append(["systemctl", "--user", "enable", "--now", linked_name("hai-git-sync.timer")])
     return commands
+
+
+def linked_name(unit: str) -> str:
+    """The name this box links `unit` under. Once setup has run, a root unit's old `hai` name is an alias
+    of its `pronis` file, and `systemctl enable` refuses an alias; a box that has not run setup has only
+    the old name (docs/plans/2026-12-04-pronis-rename.md, R3)."""
+    new = "pronis" + unit.removeprefix("hai")
+    return new if unit.startswith("hai") and (git_sync._user_units() / new).is_symlink() else unit
 
 
 #: Stderr fragments that mean "already in the state we asked for", not a
@@ -243,7 +289,7 @@ def wait_healthy(
     unwaited = {svc.name for svc in SERVICES if not svc.wait}
     for attempt in range(attempts):
         rows = collect(run=run, urlopen=urlopen)
-        if all(row["ok"] or row["state"] == "n/a" or row["name"] in unwaited for row in rows):
+        if all(row["ok"] or row["state"] in NOT_HERE or row["name"] in unwaited for row in rows):
             return True, rows
         if attempt < attempts - 1:
             sleep(interval)
@@ -319,7 +365,7 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-llama-embed.service",
 )
 
-#: hai-surface/src/hai_surface/terminal.py's own TMUX_SOCKET — hai-os python
+#: hai-surface/src/surface/terminal.py's own TMUX_SOCKET — hai-os python
 #: cannot import that sidecar's venv-only package (RULES.md), so this is
 #: restated, same as background/coder.py and hai-surface/terminals.toml
 #: already restate other cross-repo constants.
@@ -433,11 +479,27 @@ def cmd_trust(action: str | None) -> int:
     return 2
 
 
+def cmd_update(dry_run: bool) -> int:
+    """The setup card's Update, from a terminal: git_sync takes the code updates waiting and restarts
+    what changed, never running install.sh (D.192)."""
+    sync = Path(__file__).resolve().parents[1] / "sync" / "git_sync.py"
+    os.execv(sys.executable, [sys.executable, str(sync), "--update", *(["--dry-run"] if dry_run else [])])
+    return 1  # execv only returns by raising
+
+
+def cmd_setup(dry_run: bool) -> int:
+    """The setup card's Run setup, from a terminal: install.sh, the way out when an update left the
+    cockpit unable to show its card."""
+    install = Path(__file__).resolve().parents[1] / "install" / "install.sh"
+    os.execv("/bin/sh", ["sh", str(install), *(["--dry-run"] if dry_run else [])])
+    return 1  # execv only returns by raising
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"pronis — {NAME} composition control")
     parser.add_argument(
         "command",
-        choices=["status", "start", "stop", "restart", "up", "down", "trust"],
+        choices=["status", "start", "stop", "restart", "up", "down", "trust", "update", "setup"],
         nargs="?",
         default="status",
     )
@@ -446,13 +508,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="start/stop/restart: print what would run, execute nothing",
+        help="start/stop/restart/update/setup: print what would run, execute nothing",
     )
     args = parser.parse_args(argv)
     command = ALIASES.get(args.command, args.command)
 
     if command == "trust":
         return cmd_trust(args.action)
+    if command == "update":
+        return cmd_update(dry_run=args.dry_run)
+    if command == "setup":
+        return cmd_setup(dry_run=args.dry_run)
     if command == "start":
         return cmd_start(dry_run=args.dry_run)
     if command == "stop":

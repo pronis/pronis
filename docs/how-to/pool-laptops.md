@@ -42,7 +42,7 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
    Environment=HAI_RPC_HOST=100.x.y.z
    ```
 
-3. Start it now and at every login: `systemctl --user enable --now hai-rpc-worker.service`.
+3. Start it now and at every login: `systemctl --user enable --now pronis-rpc-worker.service`.
 4. Check it listens: `journalctl --user -u hai-rpc-worker -n 20` shows the address and the memory it offers.
 
 ## On the head laptop
@@ -66,11 +66,11 @@ By default llama.cpp divides the layers by free memory across this laptop's GPU 
 
 ## What everything else sees
 
-Nothing changes for the rest of Pronis. The pooled model is the head laptop's own model, answered under the usual `hai-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
+Nothing changes for the rest of Pronis. The pooled model is the head laptop's own model, answered under the usual `own-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
 
 ## Turning it off
 
-On the head: `systemctl --user revert hai-llama-server.service` (or remove the `LLAMA_RPC_ARGS` line) and restart it. On each worker: `systemctl --user disable --now hai-rpc-worker.service`.
+On the head: `systemctl --user revert pronis-llama-server.service` (or remove the `LLAMA_RPC_ARGS` line) and restart it. On each worker: `systemctl --user disable --now pronis-rpc-worker.service`.
 
 ## What has been checked
 

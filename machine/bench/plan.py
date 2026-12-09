@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import statistics
 import subprocess
 import sys
@@ -410,7 +411,7 @@ def boxes_used(plan: Plan, tiers: Path = TIERS) -> set[str]:
 
 def box_models(plan: Plan, tiers: Path = TIERS) -> dict[str, set[str]]:
     """Per model box this plan's variants call, the box's model ids its tiers name."""
-    table = tomllib.loads(Path(os.environ.get("HAI_TIERS_FILE") or tiers).read_text(encoding="utf-8")).get("tiers", {})
+    table = tomllib.loads(Path(pronis_env("HAI_TIERS_FILE") or tiers).read_text(encoding="utf-8")).get("tiers", {})
     named = set()
     for v in plan.variants:
         named |= {v.agent, v.test_by}
@@ -442,7 +443,7 @@ def declare_busy(plan: Plan, seconds: float | None) -> None:
     other boxes and his friends see `busy until HH:MM` on its models. A refusal is printed,
     never fatal: the bench runs the same without it. A runner that declared a longer end
     around this plan (`clearance_bench.run`, a chain of plans) sets `HAI_BUSY_DECLARED` to keep it."""
-    if os.environ.get(BUSY_OWNED):
+    if pronis_env(BUSY_OWNED):
         return
     import clearance_bench  # here: it imports this module
 
@@ -979,7 +980,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.checks_only:
         rows = run_plan(plan, checks_only=True)
     else:
-        if not os.environ.get("HAI_TOKEN"):
+        if not pronis_env("HAI_TOKEN"):
             # Without it hai-context answers 401 in seconds and every cell lands as a fail (2026-11-24).
             print("HAI_TOKEN is not set; launch the plan from a unit that reads it (README)", file=sys.stderr)
             return 2

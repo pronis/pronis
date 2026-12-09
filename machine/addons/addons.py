@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The addons (marketplace seam): catalogue, manifests, the owner's enabled set, contributions.
 
-An addon is a repo carrying `hai-addon.toml`; `catalogue.toml` lists the supported ones.
+An addon is a repo carrying `addon.toml` (`hai-addon.toml` before the rename); `catalogue.toml` lists the supported ones.
 The enabled ids live in `~/.config/hai/addons` (space separated). No file means a fresh
 box: the catalogue's `default = true` ids are on. A file, even an empty one, is exactly
 what it says. See README.md for the manifest schema.
@@ -39,6 +39,9 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+from machine.pronis_env import env as pronis_env  # noqa: E402
+
 ID = re.compile(r"[a-z][a-z-]*")
 MODULE = re.compile(r"[a-z_][a-z0-9_.]*")
 SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connectors", "hands", "surface",
@@ -71,11 +74,11 @@ class Refused(ValueError):
 # --- locations, read when called -------------------------------------------------------------
 
 def catalogue_path() -> Path:
-    return Path(os.environ.get("HAI_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
+    return Path(pronis_env("HAI_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
 
 
 def repos_root() -> Path:
-    return Path(os.environ.get("HAI_REPOS") or HERE.parents[1])
+    return Path(pronis_env("HAI_REPOS") or HERE.parents[1])
 
 
 def state_path() -> Path:
@@ -224,10 +227,20 @@ def _strs(value, where: str, key: str, pattern: re.Pattern | None = None) -> lis
     return value
 
 
+#: The manifest's file names, the new one first. The old name is read until every box has synced past
+#: the addons' renames (step R7 of docs/plans/2026-12-04-pronis-rename.md).
+MANIFEST_NAMES = ("addon.toml", "hai-addon.toml")
+
+
+def manifest_file(addon_dir: Path) -> Path | None:
+    """The manifest file in `addon_dir`, or None when the checkout has none."""
+    return next((f for name in MANIFEST_NAMES if (f := addon_dir / name).is_file()), None)
+
+
 def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
     """The validated manifest with every path made absolute, or None when the checkout has none."""
-    file = addon_dir / "hai-addon.toml"
-    if not file.is_file():
+    file = manifest_file(addon_dir)
+    if file is None:
         return None
     where = str(file)
     try:
@@ -486,10 +499,16 @@ def repo_url(repo: str, root: Path) -> str:
     base = _companions().git_base(root)
     if not base:
         raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no git remote on {root} to take the git server from")
-    name = _companions().repo_name(repo, base)
-    if not name:
-        raise CloneFailed(f"{repo} is not published at {base}")
-    return f"{base}/{name}.git"
+    return f"{base}/{_companions().repo_name(repo, base)}.git"
+
+
+def checkout(row: dict, root: Path) -> Path:
+    """The row's checkout: under its `dir`, else under the old `hai-` name a box that has not
+    renamed its folders still holds it by; the plain `dir` path when neither exists (where a clone goes)."""
+    for path in (root / row["dir"], root / f"hai-{row['dir']}"):
+        if path.exists():
+            return path
+    return root / row["dir"]
 
 
 def clone(aid: str, catalogue: dict, root: Path) -> bool:
@@ -500,11 +519,11 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
     what this call created, so a retry starts clean."""
     row = catalogue[aid]
     dest = root / row["dir"]
-    if dest.exists():
+    if checkout(row, root).exists():
         return False
     # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
-    remote = _git_sync().remote_of(root, root) or _git_sync().OLD_REMOTE
+    remote = _git_sync().remote_of(root) or "origin"
     steps = [("clone", ["git", "clone", "--quiet", "--origin", remote, repo_url(row["repo"], root), str(dest)])]
     if row["commit"]:
         steps.append(("checkout", ["git", "-C", str(dest), "checkout", "--quiet", row["commit"]]))
@@ -528,7 +547,8 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     A checkout on a branch is someone's working clone, or one made before the addon left core,
     and git_sync keeps that one level with its remote; it is never touched here. So a pin bump in
     the catalogue reaches every box that took the addon from it."""
-    row, dest = catalogue[aid], root / catalogue[aid]["dir"]
+    row = catalogue[aid]
+    dest = checkout(row, root)
     if not row["commit"] or not (dest / ".git").exists():
         return False
     git = ["git", "-C", str(dest)]
@@ -538,7 +558,7 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if head == row["commit"]:
         return False
-    for label, argv in (("fetch", [*git, "fetch", "--quiet", _git_sync().remote_of(dest, root) or "forgejo"]),
+    for label, argv in (("fetch", [*git, "fetch", "--quiet", _git_sync().remote_of(dest) or "origin"]),
                         ("checkout", [*git, "checkout", "--quiet", row["commit"]])):
         try:
             done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=100)
@@ -558,13 +578,15 @@ def _checked(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[st
         return _check(aid, on, catalogue, root, apps)
     except (Refused, ManifestError):
         if fresh:
+            # Only this call's own clone, always a real folder at the plain `dir`: never `checkout()`,
+            # which could name a link into a box's older checkout.
             shutil.rmtree(root / catalogue[aid]["dir"], ignore_errors=True)
         raise
 
 
 def addon_dir(row: dict, root: Path) -> Path:
     """Where the manifest sits: the checkout, or the subfolder of a core repo a row's `path` names."""
-    return root / row["dir"] / row.get("path", "")
+    return checkout(row, root) / row.get("path", "")
 
 
 def _manifest(catalogue: dict, root: Path, aid: str) -> dict | None:
@@ -579,7 +601,7 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
         raise Refused(f"unknown addon '{aid}'")
     new = _manifest(catalogue, root, aid)
     if new is None:
-        raise Refused(f"{aid}: no hai-addon.toml in {addon_dir(catalogue[aid], root)}")
+        raise Refused(f"{aid}: no addon.toml in {addon_dir(catalogue[aid], root)}")
     missing = [r for r in new["requires"]["addons"] if r not in on]
     if missing:
         raise Refused(f"{aid} requires addon(s) not enabled: {', '.join(missing)}")
@@ -750,11 +772,11 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
     base = comp.git_base(root)
 
     def unpublished(row: dict, m: dict | None, err: str | None) -> bool:
-        """On the public git server, an addon with no manifest on disk that a switch cannot fetch: its repo is not
-        published, or its repo is already here without it (a part dropped from the public copy, like Desktop senses)."""
+        """On the public git server, an addon with no manifest on disk whose repo is already here without it
+        (a part dropped from the public copy, like Desktop senses)."""
         if base != comp.PUBLIC_BASE or m or err:
             return False
-        return (root / row["dir"]).exists() or ("/" not in row["repo"] and not comp.repo_name(row["repo"], base))
+        return checkout(row, root).exists()
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
@@ -843,7 +865,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
 # --- generated files: the seams core reads at start ------------------------------------------
 
 #: The core's own gateway PYTHONPATH lives once, in the unit; the env file is core + addons.
-GATEWAY_UNIT = HERE.parent / "boot/units/hai-gateway.service"
+GATEWAY_UNIT = HERE.parent / "boot/units/pronis-gateway.service"
 TARGET = "hai.target"
 
 
@@ -935,7 +957,12 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
 
     shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
-    heads = [p for e in contrib["surface"] for p in _checkout_heads(root / catalogue[e["addon"]]["dir"])]
+    # An addon inside the surface checkout (morning) is left to git_sync's RUNS row for hai-surface, which
+    # reads that repo's commits by path, tests left out: its branch file moved on every surface commit, a
+    # test-only one included, and the card asked for a restart that changed nothing (2026-12-08).
+    own = (root / "surface").resolve()
+    heads = [p for e in contrib["surface"] for repo in [checkout(catalogue[e["addon"]], root)]
+             if repo.resolve() != own for p in _checkout_heads(repo)]
     out = {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
     # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
     # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.

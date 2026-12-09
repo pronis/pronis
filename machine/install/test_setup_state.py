@@ -9,6 +9,7 @@ list is read back out of the script it came from.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -18,11 +19,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import migrate_pronis  # noqa: E402
 import rename_folders  # noqa: E402
 import setup_state  # noqa: E402
 
 INSTALL_SH = Path(__file__).resolve().parent / "install.sh"
 UNITS = Path(__file__).resolve().parents[1] / "boot/units"
+PENDING = setup_state.rename_folders.pending
 
 
 @pytest.fixture
@@ -30,8 +33,13 @@ def box(tmp_path, monkeypatch):
     """A fake box with nothing installed: an empty root and an empty home."""
     root = tmp_path / "hai-os"
     (root / "machine/boot/units").mkdir(parents=True)
-    for unit in UNITS.glob("hai*"):
-        (root / "machine/boot/units" / unit.name).write_text(unit.read_text())
+    for unit in UNITS.iterdir():  # the files and the old-name links beside them, as the checkout has them
+        if unit.name.startswith("."):  # an untracked leftover (a sandbox's .claude/), never a unit
+            continue
+        if unit.is_symlink():
+            (root / "machine/boot/units" / unit.name).symlink_to(os.readlink(unit))
+        else:
+            (root / "machine/boot/units" / unit.name).write_text(unit.read_text())
     home = tmp_path / "home"
     (home / ".config").mkdir(parents=True)
     monkeypatch.setenv("HAI_TOKEN_DIR", str(home / ".config/hai/tokens"))
@@ -43,6 +51,13 @@ def box(tmp_path, monkeypatch):
     # box — the same leak `test_install.py`'s fixtures were once fixed for.
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
+    # The fake root is named hai-os, which the folder-names step would flag; its own test turns it back on.
+    monkeypatch.setattr(setup_state.rename_folders, "pending", lambda root: [])
+    # The restart dry run reads this box's live units; its own test feeds it lines.
+    monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [])
+    # Nor this box's tmux and units, nor a real install.sh: a test that wants a run stands in its own.
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
+    monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
     return root
 
 
@@ -55,10 +70,11 @@ def install_everything(root: Path) -> None:
     tokens.mkdir(parents=True)
     for principal in setup_state.PRINCIPALS:
         (tokens / principal).write_text("deadbeef")
+    migrate_pronis.run(Path.home(), systemctl=lambda *args: 3)  # an installed box has its folders under the pronis name
     units = Path(setup_state.os.environ["XDG_CONFIG_HOME"]) / "systemd/user"
     units.mkdir(parents=True)
-    for unit in (root / "machine/boot/units").glob("hai*"):
-        (units / unit.name).symlink_to(unit)
+    for unit in (root / "machine/boot/units").iterdir():  # as machine/boot/install.sh links them
+        (units / unit.name).symlink_to(os.readlink(unit) if unit.is_symlink() else unit)
     config = Path(setup_state.os.environ["OPENJARVIS_HOME"]) / "config.toml"
     config.parent.mkdir(parents=True)
     # Every key the setup card could add, added the way it adds them.
@@ -226,33 +242,220 @@ def _checkout(path: Path, remote: str) -> None:
     (path / ".git/config").write_text(f'[core]\n\tbare = false\n[remote "{remote}"]\n\turl = https://example.invalid/x.git\n')
 
 
-def test_a_box_still_on_forgejo_is_offered_the_move_once_it_is_due(box, monkeypatch):
+def test_a_folder_under_its_old_name_is_offered_the_rename_and_blocks_the_card(box, monkeypatch):
+    monkeypatch.setattr(setup_state.rename_folders, "pending", PENDING)
     install_everything(box)
-    _checkout(box, "forgejo")
-    _checkout(box / "hai-surface", "forgejo")
+    _checkout(box, "origin")
+    _checkout(box / "hai-surface", "origin")
     _checkout(box / "hai-context", "origin")
-    flag = box / "machine/sync/remotes.toml"
-    flag.parent.mkdir(parents=True)
-    monkeypatch.delenv("HAI_CUTOVER_FILE", raising=False)
-    flag.write_text("cutover = false\n")
-    # Before the cutover a Forgejo remote is the normal state: nothing is offered.
-    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["github"]["ok"] is True
-    flag.write_text("cutover = true\n")
     state = setup_state.read(str(box))
-    github = {s["id"]: s for s in state["steps"]}["github"]
-    # Both Forgejo checkouts, and hai-context: moved already, but under its old name.
-    assert github["missing"] == ["hai-context", "hai-os", "hai-surface"]
-    assert github["blocking"] is True and state["done"] is False
-    assert github["fix"] == "machine/install/install.sh"
-    assert "GitHub name" in github["detail"]
-    # Moved, the folders still under their old names: the same step names each before the rename.
-    _checkout(box / "moved", "origin")
-    for path in (box, box / "hai-surface"):
-        (path / ".git/config").write_text('[remote "origin"]\n\turl = https://github.com/pronis/x.git\n')
-    github = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["github"]
-    assert github["missing"] == ["hai-context", "hai-os", "hai-surface"] and github["blocking"] is True
-    assert "hai-context becomes context" in github["detail"]
+    names = {s["id"]: s for s in state["steps"]}["names"]
+    assert names["label"] == "folder names" and names["blocking"] is True and state["done"] is False
+    assert names["missing"] == ["hai-context", "hai-os", "hai-surface"]
+    assert names["fix"] == "machine/install/install.sh"
+    assert "hai-context becomes context" in names["detail"]
     # Renamed by the run the card starts: nothing left to offer.
     rename_folders.run(box)
     state = setup_state.read(str(box.parent / "pronis"))
-    assert {s["id"]: s for s in state["steps"]}["github"]["ok"] is True and state["done"] is True
+    names = {s["id"]: s for s in state["steps"]}["names"]
+    assert names["ok"] is True and state["done"] is True and "GitHub name" in names["detail"]
+
+
+def test_a_box_that_ran_the_searxng_step_is_offered_the_container_rename(box, monkeypatch):
+    monkeypatch.setattr(setup_state.rename_runtime.shutil, "which", lambda name: "/usr/bin/docker")
+    install_everything(box)
+    env = Path.home() / ".config/hai/searxng/env"
+    env.parent.mkdir(parents=True)
+    env.write_text("SEARXNG_SECRET=x\n")
+    names = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]
+    assert names["ok"] is False and "hai-searxng takes the name searxng" in names["missing"][0]
+    (env.parent.parent / "containers-renamed").write_text("")
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+
+
+def test_a_box_with_folders_under_the_hai_name_is_offered_their_rename(box):
+    install_everything(box)
+    home = Path.home()
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+    (home / ".cache/hai").unlink()  # the box as it was before the step: the old name is a real folder
+    (home / ".cache/pronis").rename(home / ".cache/hai")
+    (home / ".local/state/pronis/migrated-1").unlink()
+    state = setup_state.read(str(box))
+    names = {s["id"]: s for s in state["steps"]}["names"]
+    assert names["missing"] == ["~/.cache/hai"] and names["blocking"] is True and state["done"] is False
+    assert "~/.cache/hai" in names["detail"] and names["fix"] == "machine/install/install.sh"
+    migrate_pronis.run(home, systemctl=lambda *args: 3)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+
+
+def test_a_box_that_links_its_units_by_the_old_name_is_offered_the_new_one(box):
+    install_everything(box)
+    units = Path(setup_state.os.environ["XDG_CONFIG_HOME"]) / "systemd/user"
+    shipped = box / "machine/boot/units"
+    for link in shipped.iterdir():  # the box as the rename's pull left it: old names, into the checkout
+        (units / link.name).unlink()
+        if link.is_symlink():
+            (units / link.name).symlink_to(link)
+    steps = {s["id"]: s for s in setup_state.read(str(box))["steps"]}
+    assert steps["units"]["ok"] is True, steps["units"]
+    names = steps["names"]
+    old = sorted(p.name for p in shipped.iterdir() if p.is_symlink())
+    assert len(old) > 20 and names["missing"] == old and names["ok"] is False
+    assert "services still run under the old hai name" in names["detail"]
+    for link in shipped.iterdir():  # what boot/install.sh then does
+        if link.is_symlink():
+            (units / link.name).unlink()
+            (units / link.name).symlink_to(os.readlink(link))
+            (units / os.readlink(link)).symlink_to(shipped / os.readlink(link))
+    steps = {s["id"]: s for s in setup_state.read(str(box))["steps"]}
+    assert steps["names"]["ok"] is True and steps["units"]["ok"] is True
+
+
+def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box, tmp_path, monkeypatch):
+    """git_sync fetches code and leaves it for Update (D.192); the card says what waits.
+    A checkout with commits of its own is held back for a pull request, not counted here."""
+    monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "sync.toml")
+
+    def git(cwd, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+    server = tmp_path / "context.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(server))
+    for name in ("hai-context", "hai-surface"):
+        git(tmp_path, "clone", "-q", str(server), str(box / name))
+    git(box / "hai-context", "commit", "-q", "--allow-empty", "-m", "first")
+    git(box / "hai-context", "push", "-q", "origin", "main")
+    git(box / "hai-surface", "pull", "-q")
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["ok"] is True
+
+    git(box / "hai-context", "commit", "-q", "--allow-empty", "-m", "the card shows this title")
+    git(box / "hai-context", "push", "-q", "origin", "main")
+    git(box / "hai-surface", "fetch", "-q")
+    git(box / "hai-context", "reset", "-q", "--hard", "HEAD~1")
+    git(box / "hai-context", "commit", "-q", "--allow-empty", "-m", "a commit of this box's own")
+
+    state = setup_state.read(str(box))
+    step = {s["id"]: s for s in state["steps"]}["updates"]
+    assert step["ok"] is False and step["blocking"] is False
+    assert step["missing"] == ["surface"]
+    assert step["titles"] == ["surface: the card shows this title"]
+    assert step["detail"] == "1 update(s) waiting in surface; Update takes them"
+    assert state["auto_update"] is False
+    (tmp_path / "sync.toml").write_text("auto_update = true\n")
+    state = setup_state.read(str(box))
+    assert state["auto_update"] is True
+    assert ({s["id"]: s for s in state["steps"]}["updates"]["detail"]
+            == "1 update(s) waiting in surface; the next sync takes them by itself")
+
+
+def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
+    """A deferred restart was only in the journal: the card showed every step done while the cockpit
+    ran old code behind a coding run (2026-12-08). The lines are git_sync's dry run, as it prints them."""
+    monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [
+        "hai-surface: would restart — addons changed since it started; would cut off: a coding goal is running",
+        "hai-gateway: would restart — engine changed since it started",
+    ])
+    step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
+    assert step["ok"] is False and step["blocking"] is False
+    assert step["missing"] == ["hai-surface", "hai-gateway"]
+    assert step["detail"] == ("hai-surface waits: a coding goal is running; "
+                              "hai-gateway restarts on the next sync; the restart button restarts them now and cuts that work off")
+    monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [
+        "hai-gateway: would restart — engine changed since it started"])
+    step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
+    assert step["detail"] == "hai-gateway restarts on the next sync; the restart button restarts them now"
+
+
+def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box, monkeypatch):
+    """Update pulls code; a pull touching what install.sh runs needs Run setup before its restarts (D.192).
+    No stamp (a box set up before install.sh wrote one) counts as set up."""
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=box, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "set up")
+    step = lambda: {s["id"]: s for s in setup_state.read(str(box))["steps"]}["setup"]  # noqa: E731
+    assert step()["ok"] is True
+    stamp = Path.home() / ".local/state/hai/setup-head"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text(git("rev-parse", "HEAD") + "\n")
+    (box / "machine/install").mkdir(parents=True)
+    (box / "machine/install/install.sh").write_text("echo new step\n")
+    git("add", "machine/install/install.sh")
+    git("commit", "-q", "-m", "a new step")
+
+    state = setup_state.read(str(box))
+    assert step()["ok"] is False and step()["blocking"] is True and state["done"] is False
+    assert step()["missing"] == ["a new step"]
+    assert step()["detail"] == "this update changed setup (a new step): Run setup to finish it"
+    # The sync started install.sh by itself for this commit (D.193): the card says so while it runs,
+    # and asks for Run setup once it ended without finishing.
+    (stamp.parent / "setup-attempt").write_text(git("rev-parse", "HEAD") + "\n")
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: True)
+    assert step()["ok"] is False
+    assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
+    assert step()["detail"] == ("this update changed setup (a new step): the setup run it started by itself"
+                                " did not finish; Run setup to finish it")
+    stamp.write_text(git("rev-parse", "HEAD") + "\n")
+    assert step()["ok"] is True
+
+
+def test_a_box_that_takes_updates_starts_a_waiting_setup_change_when_the_card_reads_it(box, tmp_path, monkeypatch):
+    """With the tick on, setup started by itself only in the daily sync after a pull: a setup change already on
+    disk (a commit made on this box, the tick turned on while one waited) sat behind "Run setup" (2026-12-08)."""
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=box, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "set up")
+    stamp = Path.home() / ".local/state/hai/setup-head"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text(git("rev-parse", "HEAD") + "\n")
+    (box / "machine/install").mkdir(parents=True)
+    (box / "machine/install/install.sh").write_text("echo new step\n")
+    git("add", "machine/install/install.sh")
+    git("commit", "-q", "-m", "a new step")
+    monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "sync.toml")
+    started = []
+    monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: started.append(root))
+    step = lambda: {s["id"]: s for s in setup_state.read(str(box))["steps"]}["setup"]  # noqa: E731
+
+    assert step()["detail"] == "this update changed setup (a new step): Run setup to finish it"
+    assert started == []
+    (tmp_path / "sync.toml").write_text("auto_update = true\n")
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: bool(started))
+    assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    assert started == [box]  # once per root commit, however often the card reads
+
+
+def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "hai/sync.toml")
+    monkeypatch.setenv("HAI_REPOS", str(box))
+    assert setup_state.main(["auto-update", "on"]) == 0
+    assert setup_state.git_sync.auto_update() is True
+    assert '"auto_update": true' in capsys.readouterr().out
+    assert setup_state.main(["auto-update", "off"]) == 0
+    assert setup_state.git_sync.auto_update() is False
+    assert setup_state.main(["auto-update", "maybe"]) == 2
+
+
+def test_a_box_whose_engine_config_lists_the_old_plugin_names_is_offered_the_rename(box, monkeypatch):
+    import rename_runtime
+
+    install_everything(box)
+    (box / "senses/src/senses").mkdir(parents=True, exist_ok=True)  # senses past its package rename
+    monkeypatch.setattr(rename_runtime, "ROOT", box)
+    config = setup_state.engine_config_path()
+    text = config.read_text()
+    assert '"senses.plugin"' in text  # the card's own key lists the plain names
+    config.write_text(text.replace('"senses.plugin"', '"hai_senses.plugin"'))
+    names = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]
+    assert names["ok"] is False and "hai_senses.plugin" in names["missing"][0] and "plain names" in names["missing"][0]
+    assert "Run setup renames them in place" in names["detail"]
+    rename_runtime.run(config)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True

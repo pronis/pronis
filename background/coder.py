@@ -67,6 +67,7 @@ import dataclasses
 import functools
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shlex
 import shutil
@@ -143,12 +144,12 @@ WEB_EGRESS = ("*",)
 
 #: The profile whose only model provider is hai-context, so every token this
 #: lane spends is metered and logged (`hai-surface/omp-hai-models.yml`).
-PROFILE = "hai"
+PROFILE = "door"
 
 #: omp routes a turn by the model name its profile owns, never by a base URL
-#: (measured, `hai-surface/src/hai_surface/terminal.py:24-27`), so the name has
+#: (measured, `hai-surface/src/surface/terminal.py:24-27`), so the name has
 #: to be the one `models.yml` carries. `any-local` is whichever local model is loaded, the
-#: inference box's first: `hai-local` alone is this box's own model, which the owner can
+#: inference box's first: `own-local` alone is this box's own model, which the owner can
 #: switch off, and a run pointed at it then spun on refused calls (2026-11-12).
 MODEL = "hai/any-local"
 
@@ -187,7 +188,7 @@ REPO = Path(__file__).resolve().parent.parent
 #: `track_record.py` sums every box's file into each skill's record.
 USAGE = REPO / ".hai-shared" / "usage"
 #: The memoryfield's pages, where the fold writes one track-record page per skill.
-PAGES = Path(os.environ.get("HAI_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
+PAGES = Path(pronis_env("HAI_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
 #: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
 HAI_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
@@ -472,7 +473,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     text = models.read_text(encoding="utf-8")
-    marks = ([f"{PRIORITY_HEADER}: background"] if os.environ.get(RUNNER_JOB_ENV, "").strip() else []) + (
+    marks = ([f"{PRIORITY_HEADER}: background"] if pronis_env(RUNNER_JOB_ENV, "").strip() else []) + (
         [f"x-hai-kind: {kind}"] if kind else [])
     if marks:
         # A scheduled run waits behind the owner and his guests at the model's gate, as its
@@ -506,13 +507,13 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
 def _with_model(text: str, model: str, window: int, source: Path, extra: dict | None = None) -> str:
     """`text` with `model` (`hai/<id>`) listed first under the `hai` provider at `window`."""
     provider, _, model_id = model.partition("/")
-    if provider != PROFILE or not model_id:
-        raise CoderError(f"a tier window needs a `{PROFILE}/` model, not {model!r}")
+    if provider != LOCAL_PROVIDER or not model_id:
+        raise CoderError(f"a tier window needs a `{LOCAL_PROVIDER}/` model, not {model!r}")
     if f"      - id: {model_id}\n" in text:
         raise CoderError(f"{source} already lists {model_id}; set its contextWindow there, not a tier window")
     anchor = "    models:\n"
     if text.count(anchor) != 1:
-        raise CoderError(f"{source} has no single `{PROFILE}` model list to add {model_id} to")
+        raise CoderError(f"{source} has no single `{LOCAL_PROVIDER}` model list to add {model_id} to")
     # JSON is YAML's flow style, so each value is written as JSON and read back as written.
     fields = {"contextWindow": window, "maxTokens": 4096, **(extra or {})}
     entry = f"      - id: {model_id}\n        name: {model_id} through hai-context\n" + "".join(
@@ -526,7 +527,7 @@ def bridged_ports(profile_root: Path) -> tuple[int, ...]:
     models = loopback_ports(catalogue.read_text(encoding="utf-8"))
     if not models:
         raise CoderError(f"{catalogue} names no loopback baseUrl, and the sandbox reaches nothing else")
-    gate = urllib.parse.urlsplit(os.environ.get("HAI_POLICY_URL", "http://127.0.0.1:8000"))
+    gate = urllib.parse.urlsplit(pronis_env("HAI_POLICY_URL", "http://127.0.0.1:8000"))
     if gate.hostname not in ("127.0.0.1", "localhost") or gate.port is None:
         raise CoderError(f"HAI_POLICY_URL={gate.geturl()} is not a loopback port the sandbox can be bridged to")
     return tuple(sorted(models | {gate.port}))
@@ -579,7 +580,7 @@ def sandbox_argv(
                         else OMP_TOOLS + (",web_search" if web else "") + (",task" if helper else "")),
     )
     inner = [*head, *inner[1:]]
-    passed = {key: os.environ[key] for key in SANDBOX_ENV if os.environ.get(key)}
+    passed = {key: value for key in SANDBOX_ENV if (value := pronis_env(key))}
     passed["OMP_SKIP_SETUP"] = "1"
     passed.setdefault("HAI_POLICY_URL", "http://127.0.0.1:8000")
     # Confined, so the gate judges it against the engine's `sandboxed` bar: the
@@ -1075,7 +1076,7 @@ def _monitor_limits(raw: dict) -> MonitorLimits:
         raise CoderError(str(err)) from None
 
 
-#: The provider in omp's `hai` profile, and the only one an `omp` tier may name. It points
+#: The provider in omp's `door` profile (its id stays `hai` until R7), and the only one an `omp` tier may name. It points
 #: at hai-context, which prices, redacts, announces and records whatever leaves the box —
 #: for the cloud coding models as much as for the local one (DECISIONS D.43). omp would
 #: call a provider directly just as happily, and such a call carries none of it.
@@ -1163,13 +1164,14 @@ class Catalogue:
 def is_local_model(model: str) -> bool:
     """Whether an omp tier's `hai/<id>` runs on the owner's or a friend's own hardware."""
     provider, _, model_id = model.partition("/")
-    return provider == PROFILE and (model_id.startswith(BOX_PREFIX) or model_id in ("hai-local", "any-local", "any-shared"))
+    named = ("own-local", "hai-local", "any-local", "any-shared")
+    return provider == LOCAL_PROVIDER and (model_id.startswith(BOX_PREFIX) or model_id in named)
 
 
 def load_catalogue(path: Path | None = None) -> Catalogue:
     # `HAI_TIERS_FILE` lets one bench run add tiers for models the tracked catalogue lacks
     # (`machine/bench/clearance_bench.py`) without editing it; unset, the catalogue is `TIERS`.
-    path = path or Path(os.environ.get("HAI_TIERS_FILE") or TIERS)
+    path = path or Path(pronis_env("HAI_TIERS_FILE") or TIERS)
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as err:
@@ -1346,7 +1348,7 @@ LOADED_ANYWAY: set[str] = set()
 def _project_plugins(cwd: Path) -> list[str]:
     """The plugins a folder's own `.claude/settings*.json` (or a parent's) switches on, which
     `--setting-sources project` still loads and installed_plugins.json does not list: hai-os's
-    `hai-dev@hai-kit` failed every claude run there as "not isolated" (2026-11-15)."""
+    `hai-dev@hai-kit` (now `dev@kit`) failed every claude run there as "not isolated" (2026-11-15)."""
     found: list[str] = []
     for folder in (cwd, *cwd.parents):
         for name in ("settings.json", "settings.local.json"):
@@ -1595,7 +1597,7 @@ def run_claude(
 #: a model that answers with the whole text of a file it saw only the first half of
 #: deletes the second half, so the choice is show it whole or not at all.
 CTX_FILE_MAX_CHARS = 24_000
-#: What all the shown files may come to together. `hai-local` is a 4B model with a
+#: What all the shown files may come to together. `own-local` is a 4B model with a
 #: 32k-token window and the protocol asks for whole files back, so the answer needs
 #: at least as much room as the question.
 CTX_TOTAL_MAX_CHARS = 48_000
@@ -1857,7 +1859,7 @@ def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> Ste
         "at": datetime.now(UTC).isoformat(),
         "status": "done" if step.ok else "failed",
         # The background job that launched this run, if one did (`runner.run_job`).
-        "parent": os.environ.get("HAI_RUN_PARENT"),
+        "parent": pronis_env("HAI_RUN_PARENT"),
         "tier": tier.name,
         "runner": tier.runner,
         "fenced": tier.runner == "omp",
@@ -2318,7 +2320,7 @@ def skill_catalogue() -> dict[str, SkillRef]:
     the installed plugins' skills. The first root to carry a name wins it."""
     roots = list(SKILL_ROOTS)
     plugins_file = INSTALLED_PLUGINS
-    if profile := os.environ.get(CLAUDE_CONFIG_DIR_ENV):
+    if profile := pronis_env(CLAUDE_CONFIG_DIR_ENV):
         roots = [r for r in roots if r[0] != CLAUDE_SKILLS] + [(Path(profile).expanduser() / "skills", "curated")]
         plugins_file = Path(profile).expanduser() / "plugins" / "installed_plugins.json"
     try:
@@ -3992,7 +3994,7 @@ def _run_task(
                     diff=diff[:DIFF_MAX_CHARS] or "(no change at all)",
                     **check_lines(check),
                     handover=step.handover or "(it said nothing)",
-                    # Pronis's rules are its own house style; a judge of another project held its code
+                    # This system's rules are its own house style; a judge of another project held its code
                     # to them and failed work the task asked for (lane runs 20 and 22).
                     rules=("\nAnd does it keep to these rules?\n" + engineering("Build")
                            if (cwd / ENGINEERING.relative_to(ENGINEERING.parents[2])).is_file() else ""),
@@ -4206,7 +4208,7 @@ def run_goal(
     row = {
         "id": run_dir.name, "at": datetime.now(UTC).isoformat(), "status": "running",
         "goal": next((ln.strip() for ln in goal.splitlines() if ln.strip()), "")[:120],
-        "parent": os.environ.get("HAI_RUN_PARENT"), "pid": os.getpid(), "argv": sys.orig_argv,
+        "parent": pronis_env("HAI_RUN_PARENT"), "pid": os.getpid(), "argv": sys.orig_argv,
     }
     _record_goal(row)
     try:

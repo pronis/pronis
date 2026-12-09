@@ -17,7 +17,7 @@ import trust  # noqa: E402
 
 # Copied from HEAD before the seams existed, never recomputed; chunk 5 then took the
 # research entries out of core, so these are HEAD minus what the research addon brings.
-HEAD_PLUGIN_MODULES = '["hai_senses.plugin", "hai_context.memory.plugin", "background.plugin"]'
+HEAD_PLUGIN_MODULES = '["senses.plugin", "context.memory.plugin", "background.plugin"]'
 HEAD_ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "notify", "code", "learn", "remember",'
     ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync",'
@@ -101,10 +101,10 @@ def test_zero_addons_write_no_generated_file(box):
 
 
 def test_zero_addons_gateway_path_and_target_are_head(box):
-    unit = (ROOT / "machine/boot/units/hai-gateway.service").read_text()
+    unit = (ROOT / "machine/boot/units/pronis-gateway.service").read_text()
     assert f"Environment=PYTHONPATH={HEAD_GATEWAY_PYTHONPATH}\n" in unit
     assert "EnvironmentFile=-%h/.config/hai/addons.env\n" in unit
-    assert HEAD_TARGET_WANTS in (ROOT / "machine/boot/units/hai.target").read_text()
+    assert HEAD_TARGET_WANTS in (ROOT / "machine/boot/units/pronis.target").read_text()
 
 
 def test_zero_addons_jobs_table_is_the_tracked_file(box):
@@ -121,7 +121,7 @@ def test_zero_addons_clone_is_empty_and_repo_list_is_head(capsys):
 def test_install_sh_has_no_second_copy_of_the_engine_lists():
     text = (ROOT / "machine/install/install.sh").read_text()
     assert "engine_config.py\" plugins" in text and "engine_config.py\" tools" in text
-    assert "hai_senses.plugin" not in text and '"browser_type"' not in text
+    assert "senses.plugin" not in text and '"browser_type"' not in text
 
 
 # --- jobs ----------------------------------------------------------------------------------
@@ -155,7 +155,7 @@ def test_override_replaces_the_core_job_and_disable_restores_it(box):
 # --- engine lists, PYTHONPATH, drop-in, apply --------------------------------------------------
 
 def test_engine_lists_are_core_first_then_addons_without_duplicates(box):
-    add_addon(box, plugins=["hai_demo.plugin", "hai_senses.plugin"], tools=["demo_tool", "think"])
+    add_addon(box, plugins=["hai_demo.plugin", "senses.plugin"], tools=["demo_tool", "think"])
     enable(box, "demo")
     assert engine_config.plugin_modules() == HEAD_PLUGIN_MODULES[:-1] + ', "hai_demo.plugin"]'
     assert engine_config.enabled_tools() == HEAD_ENABLED_TOOLS[:-1] + ', "demo_tool"]'

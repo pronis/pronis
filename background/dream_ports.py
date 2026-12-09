@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import sys
 import time
@@ -51,6 +52,11 @@ WRAP_PURPOSE = "wrap"
 #: What `EngineAnneal.prepare_wrap` raises with when the store has no episodes;
 #: `dream_wrap.py` reads it as a clean run, not a failure.
 NOTHING_TO_WRAP = "nothing to wrap"
+#: Where the step's prompt starts in anneal's `prepare_wrap` package.
+PROMPT_START = "=== SYSTEM ==="
+#: anneal 4.x refusing an over-limit save keeps the step open and names the line
+#: to append to the prompt; it reaches here JSON-escaped inside the engine's 502.
+RETRY_LINE = re.compile(r"append this to the user message:(?:\s|\\n)*(\([^)]*\))")
 #: The proxy routes on this name, not on the GGUF the server loaded (plugin.py).
 MODEL = "local"
 #: A briefing is one completion on the local model, which can take minutes on
@@ -196,9 +202,10 @@ class EngineAnneal:
     """`anneal`: the wrap `land_wrap` drives, landed through the engine's anneal server.
 
     The engine opens the wrap and saves the result; hai-context's `wrap` cloud
-    purpose does the compressing. anneal refuses a continuity file without its sections, so a
-    wrap the tick cannot compress is cancelled rather than saved empty: the
-    episodes go back to wait for the next wrap and nothing is left open.
+    purpose does the compressing. A wrap opens one day's step with a fixed prompt
+    that is sent as it is; a reply that is empty cancels the step rather than
+    saving it, so its episodes go back to wait for the next wrap and nothing is
+    left open.
     """
 
     def __init__(
@@ -210,25 +217,28 @@ class EngineAnneal:
             lambda path, body, timeout: context_call(path, body, timeout=timeout, base=ENGINE)
         )
         self._ask = ask or ask_model
-        self._package = ""
+        self._prompt = ""
         self._token: str | None = None
 
     def prepare_wrap(self, *, timeout: float) -> str:
         wrap = self._call("/v1/memory/wrap/prepare", {}, timeout)
         if not wrap.get("ready"):
             raise RuntimeError(f"{NOTHING_TO_WRAP}: {wrap.get('package', '')}")
-        self._package, self._token = wrap["package"], wrap["wrap_token"]
+        # hai-context's `prompt` is the package from its banner on; an older
+        # one sends only the package, whose prompt starts at the same marker.
+        package = wrap["package"]
+        self._prompt = wrap.get("prompt") or package[max(package.find(PROMPT_START), 0):]
+        self._token = wrap["wrap_token"]
         return self._token
 
-    def compress(self, *, wrap_token: str, timeout: float) -> str:
+    def compress(self, *, wrap_token: str, timeout: float, retry: str = "") -> str:
         return self._ask(
-            f"{self._package}\n\nAnswer with only the complete continuity file,"
-            " nothing before or after it.",
+            f"{self._prompt}\n\n{retry}" if retry else self._prompt,
             timeout=timeout,
             escalate=WRAP_PURPOSE,
             # Its own scroll: hai-context sends the cloud every turn of the session
             # key, and a fresh key per wrap means that is this prompt and nothing else.
-            session=f"dream-wrap-{wrap_token}",
+            session=f"dream-wrap-{wrap_token}" + ("-retry" if retry else ""),
         )
 
     def save_continuity(self, *, summary: str, wrap_token: str | None, timeout: float) -> None:
@@ -236,7 +246,14 @@ class EngineAnneal:
             self._call("/v1/memory/wrap/cancel", {"wrap_token": self._token}, timeout)
             return
         try:
-            self._call("/v1/memory/wrap/save", {"text": summary, "wrap_token": wrap_token}, timeout)
+            try:
+                self._call("/v1/memory/wrap/save", {"text": summary, "wrap_token": wrap_token}, timeout)
+            except Exception as refused:
+                retry = RETRY_LINE.search(str(refused))
+                if retry is None:
+                    raise
+                shorter = self.compress(wrap_token=wrap_token, timeout=timeout, retry=retry.group(1))
+                self._call("/v1/memory/wrap/save", {"text": shorter, "wrap_token": wrap_token}, timeout)
         except Exception:
             self._call("/v1/memory/wrap/cancel", {"wrap_token": wrap_token}, timeout)
             raise
@@ -316,7 +333,7 @@ def job_model(default: str = MODEL) -> str:
     """The name hai-context routes on for a job's own model calls: the model of the
     completion tier picked in the Background panel, else `default`. An agent tier names
     an omp provider/slug, which hai-context cannot route, so it is refused, not sent."""
-    name = os.environ.get(JOB_MODEL_ENV, "").strip()
+    name = pronis_env(JOB_MODEL_ENV, "").strip()
     if not name:
         return default
     import coder  # coder imports this module, so not at the top
@@ -359,14 +376,14 @@ def ask_model(
         headers["x-hai-escalate"] = escalate
         headers["x-hai-escalate-reason"] = f"dream tick: {escalate}"
         headers["x-hai-task"] = f"dream-{escalate}"
-    elif job := os.environ.get(RUNNER_JOB_ENV, "").strip():
+    elif job := pronis_env(RUNNER_JOB_ENV, "").strip():
         # The scheduler job asking, so the bar's GPU label names it (hai-context records it).
         headers["x-hai-task"] = job
     if session:
         headers["x-hai-session"] = session
-    if os.environ.get(RUNNER_JOB_ENV, "").strip():
+    if pronis_env(RUNNER_JOB_ENV, "").strip():
         headers[PRIORITY_HEADER] = "background"
-    if kind := kind or os.environ.get(RUNNER_KIND_ENV, "").strip():
+    if kind := kind or pronis_env(RUNNER_KIND_ENV, "").strip():
         headers["x-hai-kind"] = kind
     seen: dict[str, str] = {}
     for attempt in range(1, CUT_TRIES + 1):
@@ -579,7 +596,7 @@ def known_files(*extra_dirs: Path) -> list[Path]:
 def embed(texts: Sequence[str], *, url: str | None = None, key_file: Path = EMBED_KEY_FILE,
           urlopen: Callable | None = None) -> list[list[float]]:
     """One vector per text from the box's llama-server `/v1/embeddings` (`HAI_LLAMACPP_EMBED_URL` moves it)."""
-    url = url or os.environ.get("HAI_LLAMACPP_EMBED_URL", EMBED_URL)
+    url = url or pronis_env("HAI_LLAMACPP_EMBED_URL", EMBED_URL)
     try:
         key = key_file.read_text(encoding="utf-8").strip()
     except FileNotFoundError:

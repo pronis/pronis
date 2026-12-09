@@ -1,6 +1,6 @@
 // Syncthing scope for the hai-os tree, 2026-09-18.
 //
-// The nine git repositories in this tree now travel over Forgejo, pulled and
+// The nine git repositories in this tree now travel over git, pulled and
 // pushed by machine/sync/git_sync.py. Syncthing therefore carries only what git
 // does not: the owner's own alignment files and the shared memoryfield. Every
 // .git directory is ignored — syncing two object stores over each other is what

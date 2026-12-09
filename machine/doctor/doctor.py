@@ -31,6 +31,7 @@ import importlib
 import importlib.util
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import sqlite3
@@ -50,6 +51,8 @@ import vault_paths  # noqa: E402
 
 # The vault row's target: its path is the box's config (`background/vault_paths.py`), never a literal.
 VAULT = "@vault"
+# An addon row's target: `@addon:<dir>/<path>`, found where the addons step put that checkout.
+ADDON = "@addon:"
 DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UNITS_DIR = REPO_ROOT / "machine" / "boot" / "units"
@@ -84,7 +87,7 @@ class Part:
     calls this part."""
 
     name: str
-    kind: str  # http | token | path | command | import | queue
+    kind: str  # http | token | path | command | import | queue | unit
     target: str
     wired: bool = True
     unit: str | None = None
@@ -95,6 +98,7 @@ class Part:
     args: tuple[str, ...] = ("--version",)  # command: invoked, exit status read
     timeout: float = 5.0  # command, http: seconds before it counts as hung
     missing_exit: int | None = None  # command: the exit status that means missing, not impaired
+    expect: str = ""  # command: text the output must carry (the pinned version), else impaired
     module: str = ""  # import: dotted module imported with target on sys.path
     call: Callable[[object], str] | None = None  # import: run against the module
     off_switch: str = ""  # a file whose presence means the owner turned this part off on this box
@@ -149,26 +153,30 @@ PARTS: tuple[Part, ...] = (
     Part("senses queue", "queue", "~/.local/state/hai-senses/queue.db",
          note="the reported condition is growth without a reader, never raw size: "
               "depth AND a head that has sat unread ($HAI_SENSES_QUEUE overrides)"),
+    # No port: a WebKit window. It crash-looped unseen on a box where every row here read up (2026-12-08).
+    Part("avatar window", "unit", "pronis-window.service",
+         note="masked on a box with no desktop session (install.sh), which reads as off"),
     Part("cockpit :18704", "http", "http://127.0.0.1:18704/", unit="hai-cockpit.service",
          note="stdlib static root for cockpit/ and avatar/ — no token of its own, the "
               "page carries one to the socket on :18700"),
     Part("voice", "import", "~/.local/share/hai/root/hai-voice/src", wired=False,
          module="hai_voice", call=_check_voice,
          note="per-call CLI and an idle-triggered batch job — no port, no daemon, no call site yet"),
-    Part("texting", "import", "~/.local/share/hai/root/hai-texting/src", wired=False,
+    Part("texting", "import", f"{ADDON}texting/src", wired=False,
          module="hai_texting", call=_check_texting,
          note="parsers only, no listener; first real-corpus run is the owner's, from the runbook"),
-    Part("research", "import", "~/.local/share/hai/root/hai-research/src", wired=False,
+    Part("research", "import", f"{ADDON}research/src", wired=False,
          module="hai_research.wiki", call=_check_research,
          note="library reaching the model through the context proxy (:18701) — no port of its own"),
-    Part("hands", "path", "~/.local/share/hai/root/hai-hands/src/hai_hands", wired=False,
+    Part("hands", "path", f"{ADDON}hands/src", wired=False,
          note="MCP server over stdio-per-client, no daemon"),
     Part("background", "path", str(REPO_ROOT / "background"), wired=False,
          note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
     Part("memory", "path", str(REPO_ROOT / "memory"), wired=False,
          note="in-process library consumed by background/dream_tick.py, no daemon"),
     Part("local tokens", "token", "~/.config/hai/token"),
-    Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False,
+    # `expect` is companions.py's anneal pin (test_doctor.py checks they agree).
+    Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False, expect="4.0.5",
          note="version only — RULES.md forbids touching the store, and no part of the "
               "composition calls it yet"),
     # The cockpit's agent tabs (Claude Code, omp and their variants), which Talk's `code`
@@ -188,6 +196,7 @@ PARTS: tuple[Part, ...] = (
 class Result:
     status: str
     output: str
+    off: bool = False  # turned off on this box on purpose (a masked unit): shown, never a red line
 
 
 def load_port_table(units_dir: Path = UNITS_DIR) -> dict[str, tuple[str, str]]:
@@ -285,7 +294,7 @@ def _body(response) -> str:
 def probe_token(target: str) -> Result:
     """The store as a whole: the per-principal directory if it exists, the single
     pre-migration file otherwise. Names, never secrets."""
-    token_dir = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR).expanduser()
+    token_dir = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR).expanduser()
     if token_dir.is_dir():
         tokens = read_tokens(token_dir, Path("/nonexistent"))
         loose = sorted(
@@ -298,7 +307,7 @@ def probe_token(target: str) -> Result:
         if loose:
             return Result(IMPAIRED, f"{detail} — readable by other users: {', '.join(loose)}")
         return Result(UP, detail)
-    path = Path(os.environ.get("HAI_TOKEN_FILE") or target).expanduser()
+    path = Path(pronis_env("HAI_TOKEN_FILE") or target).expanduser()
     try:
         info = path.stat()
     except OSError as exc:
@@ -340,7 +349,7 @@ def probe_queue(
     """The perception queue: how deep it is, and how long its head has waited.
 
     Depth is ``acked=0`` — an event the door committed that no consumer has
-    retired (``hai-senses/src/hai_senses/queue.py:118``). Read-only, over its
+    retired (``hai-senses/src/senses/queue.py:118``). Read-only, over its
     own connection: this must never block or disturb the door writing to it.
 
     Depth alone is not the fault. Depth plus a head nothing has read is: that is
@@ -348,7 +357,7 @@ def probe_queue(
     for a day before anyone noticed (T12).
     """
     now = time.time() if now is None else now
-    path = Path(os.environ.get("HAI_SENSES_QUEUE") or target).expanduser()
+    path = Path(pronis_env("HAI_SENSES_QUEUE") or target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: no such path")
     # The -wal is where growth shows first: 4.1 MB of this box's 4.4 MB is WAL.
@@ -376,7 +385,7 @@ def probe_queue(
 
 
 def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeout: float = 5.0,
-                  missing_exit: int | None = None) -> Result:
+                  missing_exit: int | None = None, expect: str = "") -> Result:
     path = Path(target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: not installed")
@@ -394,7 +403,27 @@ def probe_command(target: str, *, args: tuple[str, ...] = ("--version",), timeou
         return Result(MISSING, f"{cmd} -> {first_line}".rstrip())
     if proc.returncode != 0:
         return Result(IMPAIRED, f"{cmd} -> exit {proc.returncode} {first_line}".rstrip())
+    if expect and expect not in proc.stdout + proc.stderr:
+        return Result(IMPAIRED, f"{cmd} -> {first_line}: not the pinned {expect}".rstrip())
     return Result(UP, f"{cmd} -> exit 0 {first_line}".rstrip())
+
+
+def probe_unit(unit: str, *, systemctl: str = "systemctl", timeout: float = 5.0) -> Result:
+    """A user unit with no port to ask: its own state, a mask read as off rather than broken."""
+    try:
+        proc = subprocess.run([systemctl, "--user", "show", "-p", "ActiveState", "-p", "SubState",
+                               "-p", "UnitFileState", unit], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return Result(IMPAIRED, f"{unit}: systemctl failed — {type(exc).__name__}: {exc}")
+    state = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+    detail = f"{unit}: {state.get('ActiveState', '?')} ({state.get('SubState', '?')}), {state.get('UnitFileState') or 'not installed'}"
+    if state.get("UnitFileState", "").startswith("masked"):
+        return Result(ABSENT, f"{detail}: turned off on this box", off=True)
+    if not state.get("UnitFileState"):
+        return Result(ABSENT, detail)
+    if state.get("ActiveState") == "active" and state.get("SubState") == "running":
+        return Result(UP, detail)
+    return Result(IMPAIRED, detail)
 
 
 def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Result:
@@ -431,6 +460,7 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         # Probing would start what the owner turned off (a socket-activated model).
         return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
                 "output": f"turned off on this box: {switch} exists", "note": part.note}
+    part = replace(part, target=_target(part.target))
     if part.kind == "http":
         result = probe_http(
             part.target, strict=part.strict, token=token if part.auth else None, urlopen=urlopen,
@@ -442,15 +472,18 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         result = probe_queue(part.target)
     elif part.kind == "command":
         result = probe_command(part.target, args=part.args, timeout=part.timeout,
-                               missing_exit=part.missing_exit)
+                               missing_exit=part.missing_exit, expect=part.expect)
     elif part.kind == "import":
         result = probe_import(part.target, part.module, part.call)
+    elif part.kind == "unit":
+        result = probe_unit(part.target, timeout=part.timeout)
     else:
         result = probe_path(part.target, require=part.require)
     return {
         "name": part.name,
         "status": result.status,
-        "wired": part.wired,
+        "wired": part.wired and not result.off,
+        "off": result.off,
         "probe": part.target,
         "output": result.output,
         "note": part.note,
@@ -470,16 +503,35 @@ def resolve(parts: tuple[Part, ...] = PARTS, table: dict[str, tuple[str, str]] |
     return resolved
 
 
+def _addons(root: Path = REPO_ROOT):
+    """machine/addons/addons.py, loaded by path, or None where it is absent."""
+    spec = importlib.util.spec_from_file_location("hai_addons", root / "machine/addons/addons.py")
+    if not spec or not (root / "machine/addons/addons.py").is_file():
+        return None
+    addons = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(addons)
+    return addons
+
+
+def _target(target: str) -> str:
+    """An `@addon:` target as the path of that addon's checkout: plain name, else the old `hai-` one."""
+    if not target.startswith(ADDON):
+        return target
+    folder, _, rest = target.removeprefix(ADDON).partition("/")
+    addons = _addons()
+    if addons is None:
+        return str(REPO_ROOT / folder / rest)
+    return str(addons.checkout({"dir": folder}, addons.repos_root()) / rest)
+
+
 def addon_parts(root: Path = REPO_ROOT) -> list[Part]:
-    """The rows the enabled addons add (`[[doctor]]` in hai-addon.toml). A row with a `when_file` is expected
+    """The rows the enabled addons add (`[[doctor]]` in addon.toml). A row with a `when_file` is expected
     only while that file under ~/.config/hai reads one of its words: the owner's choice decides whether the
     thing runs, so a box that chose otherwise has no row, never a red one. A seam that cannot be read adds
     none; the addons step of the setup card says why."""
-    spec = importlib.util.spec_from_file_location("hai_addons", root / "machine/addons/addons.py")
-    if not spec or not (root / "machine/addons/addons.py").is_file():
+    addons = _addons(root)
+    if addons is None:
         return []
-    addons = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(addons)
     try:
         rows = addons.contributions(addons.load_catalogue(), addons.repos_root(), addons.state_path())["doctor"]
     except (addons.ManifestError, addons.StateError):
@@ -554,7 +606,7 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="hai-doctor — verbatim state of the composition")
-    default_json = Path(os.environ.get("HAI_DOCTOR_JSON") or DEFAULT_JSON)
+    default_json = Path(pronis_env("HAI_DOCTOR_JSON") or DEFAULT_JSON)
     parser.add_argument("--json", dest="json_path", default=str(default_json),
                         help=f"JSON twin path (default: {DEFAULT_JSON}; $HAI_DOCTOR_JSON overrides)")
     parser.add_argument("--no-json", action="store_true", help="print the table only")
@@ -562,8 +614,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="comma-separated part names that must be up (substring match)")
     args = parser.parse_args(argv)
 
-    token_file = Path(os.environ.get("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
-    token_dir = Path(os.environ.get("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+    token_file = Path(pronis_env("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+    token_dir = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
     rows = collect(token=token_for(read_tokens(token_dir, token_file), DOCTOR))
     color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     print(render(rows, color=color, width=shutil.get_terminal_size((100, 24)).columns))

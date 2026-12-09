@@ -66,7 +66,9 @@ def main(argv: list[str]) -> int:
     split = argv.index("--")
     listen, upstream_port, extra, background = int(argv[0]), int(argv[1]), json.loads(argv[2]), argv[3] == "1"
     env = dict(os.environ)
-    token = env.pop("HAI_TOKEN", "")
+    # Both spellings leave the harness's environment; PRONIS_TOKEN wins when set.
+    new_token, old_token = env.pop("PRONIS_TOKEN", None), env.pop("HAI_TOKEN", "")
+    token = old_token if new_token is None else new_token
     server = ThreadingHTTPServer(("127.0.0.1", listen), handler(
         f"http://127.0.0.1:{upstream_port}", token, background, extra))
     threading.Thread(target=server.serve_forever, daemon=True).start()

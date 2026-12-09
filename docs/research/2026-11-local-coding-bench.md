@@ -35,7 +35,7 @@ Suggested by Claude. Opus writing the test with the sandbox text ran as run O, t
 
 ## The question
 
-HAI OS has a background coding lane: an agent takes a goal, edits a copy of the repository in a sandbox, and the result is graded by the repository's own tests before anyone sees it. On a cloud model that works. The question here is how far the same lane gets on a model that runs at home, and which levers move it: the agent harness, the model's thinking mode, more time, telling the agent its limits, letting it ask a cloud model for help, and how the task is written.
+Pronis has a background coding lane: an agent takes a goal, edits a copy of the repository in a sandbox, and the result is graded by the repository's own tests before anyone sees it. On a cloud model that works. The question here is how far the same lane gets on a model that runs at home, and which levers move it: the agent harness, the model's thinking mode, more time, telling the agent its limits, letting it ask a cloud model for help, and how the task is written.
 
 ## Setup
 

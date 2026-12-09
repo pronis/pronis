@@ -1,0 +1,28 @@
+[Unit]
+Description=HAI OS GPU transcription worker (faster-whisper on CUDA)
+PartOf=hai.target
+# The proxy is the only unit that requires this one. The worker also exits by itself
+# after HAI_WHISPER_IDLE_S; either way the model leaves the card and the card can suspend.
+StopWhenUnneeded=yes
+
+[Service]
+Type=exec
+Environment=HAI_WHISPER_PORT=18715
+# Longer than --exit-idle-time in hai-whisper-proxy.service: the proxy goes first and takes the
+# worker with it (StopWhenUnneeded). A worker that left first would strand a live proxy with
+# no backend; this own timer is only the backstop for a hand-started worker.
+Environment=HAI_WHISPER_IDLE_S=360
+# The default model fits beside the chat model on a 6 GB card (measured 1.5 GB); large-v3
+# does not, a request for it asks for a swap (docs/plans/2026-10-30-sharing-inference.md).
+Environment=HAI_WHISPER_MODEL=large-v3-turbo
+# The console script, not `python -m`: /proc/<pid>/cmdline carries `hai-whisper`, which is how
+# hai-context knows this process on the card is ours and not a foreign program.
+ExecStart=%h/.local/share/hai/root/hai-voice/.venv/bin/hai-whisper serve-transcribe
+# The first request loads the model (seconds); the worker itself answers /health at once.
+TimeoutStartSec=60
+ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18715/health 30 strict
+
+# No [Install]: hai-whisper.socket starts this.
+
+[Install]
+Alias=hai-whisper.service

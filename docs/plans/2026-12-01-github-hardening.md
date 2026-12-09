@@ -1,6 +1,6 @@
 # Protecting the public repos after the cutover
 
-Status: proposed 2026-12-01, waiting for the owner's sign-off. It starts once `2026-12-01-github-cutover.md` has run, because until then `publish_public.py` pushes straight to `main` and every rule below that needs a pull request would stop it.
+Status: started 2026-12-06, the cutover having run. Step 1 is built for this repository (`.github/workflows/gate.yml`, D.187); the sidecars follow. Of step 2, `main` already takes pull requests with one approval, admins able to bypass; the gate becomes a required check once it has run green for a while.
 
 ## Already in place
 

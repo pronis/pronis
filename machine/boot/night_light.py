@@ -19,10 +19,14 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 
 from gi.repository import Gio, GLib
 
-CONFIG = os.path.expanduser(os.environ.get("HAI_NIGHT_LIGHT_FILE") or "~/.config/hai/night-light.json")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine.pronis_env import env as pronis_env  # noqa: E402
+
+CONFIG = os.path.expanduser(pronis_env("HAI_NIGHT_LIGHT_FILE") or "~/.config/hai/night-light.json")
 ACTIVITIES = ("org.kde.ActivityManager", "/ActivityManager/Activities", "org.kde.ActivityManager.Activities")
 NIGHT_LIGHT = ("org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight")
 

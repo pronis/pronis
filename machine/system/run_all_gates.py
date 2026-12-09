@@ -54,7 +54,8 @@ def gate_repos() -> list[str]:
         if component.root not in seen:
             seen.append(component.root)
     for row in load_catalogue().values():
-        if row["dir"] not in seen:
+        # SYSTEM.md may still name the checkout by its old `hai-` name: one repo, one gate.
+        if row["dir"] not in seen and f"hai-{row['dir']}" not in seen:
             seen.append(row["dir"])
     return seen
 

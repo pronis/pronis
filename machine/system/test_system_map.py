@@ -277,7 +277,7 @@ def test_html_outside_a_docs_dir_is_not_a_doc(tmp_path):
 def test_real_html_docs_include_the_handbook_and_no_app_shell():
     rels = {p.relative_to(sm.GITHUB).as_posix() for p in sm.doc_paths() if p.suffix == ".html"}
     assert rels, "no html doc found"
-    assert "docs/HAI-OS.html" in rels
+    assert "docs/pronis.html" in rels
     shells = {"hai-surface/cockpit/index.html", "hai-surface/avatar/index.html",
-              "hai-surface/avatar/rive/index.html", "hai-texting/src/hai_texting/cinny_start.html"}
+              "hai-surface/avatar/rive/index.html", "hai-texting/src/texting/cinny_start.html"}
     assert not rels & shells and not any(r.startswith("hai-memoryfield") for r in rels)

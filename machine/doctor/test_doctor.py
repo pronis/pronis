@@ -254,6 +254,24 @@ def test_command_success_reads_the_exit_status_and_output(tmp_path):
     assert "fake-tool 1.0" in result.output
 
 
+def test_command_expect_warns_when_the_version_is_not_the_pin(tmp_path):
+    tool = tmp_path / "tool"
+    tool.write_text("#!/bin/sh\necho anneal-memory 1.0.1\n")
+    tool.chmod(0o700)
+    result = doctor.probe_command(str(tool), expect="4.0.5")
+    assert result.status == doctor.IMPAIRED and "not the pinned 4.0.5" in result.output
+    assert doctor.probe_command(str(tool), expect="1.0.1").status == doctor.UP
+
+
+def test_the_anneal_row_expects_the_companion_pin():
+    import sys
+    sys.path.insert(0, str(doctor.REPO_ROOT / "machine" / "install"))
+    import companions
+    row = next(r for r in companions.TABLE if r["id"] == "anneal")
+    part = next(p for p in doctor.PARTS if p.name == "anneal mcp")
+    assert part.expect == row["version"] == row["current"]["has"]
+
+
 # --- import probe: real code executing, not a directory listing -----------
 
 
@@ -560,7 +578,8 @@ def test_vault_row_flips_to_impaired_when_agents_md_is_missing(tmp_path):
 def test_anneal_mcp_row_flips_to_impaired_on_a_broken_binary(tmp_path):
     part = _real_part("anneal mcp")
     _skip_unless_present(part.target)
-    assert doctor.check(part)["status"] == doctor.UP
+    # up on the pinned version, impaired on any other: the box's own copy may lag the pin until install.sh runs
+    assert doctor.check(replace(part, expect=""))["status"] == doctor.UP
     broken = tmp_path / "anneal-memory"
     broken.write_text("#!/bin/sh\necho boom >&2\nexit 1\n")
     broken.chmod(0o700)
@@ -768,7 +787,7 @@ def test_reap_kills_a_process_that_ignores_term():
     )
     try:
         subprocess.run(
-            ["sh", "-c", f". '{reap_sh}' && reap '{proc.pid}' 2"],
+            ["sh", "-c", f". '{reap_sh}' && reap '{proc.pid}' 1"],
             check=True,
             timeout=10,
         )
@@ -911,9 +930,60 @@ def test_a_box_with_no_addon_rows_has_none_and_core_lists_no_messages_row():
     assert not [p for p in doctor.PARTS if "messages" in p.name or p.kind == "messages"]
 
 
+def test_addon_rows_find_the_checkout_by_its_plain_name_and_by_the_old_one(tmp_path, monkeypatch):
+    # A fresh VM (2026-12-08) clones the addons as research/ and hands/; the rows looked only under
+    # hai-research/ and hai-hands/ and reported them absent. A box not yet renamed holds the old names.
+    monkeypatch.setenv("HAI_REPOS", str(tmp_path))
+    hands = _real_part("hands")
+    assert doctor.check(hands)["status"] == doctor.ABSENT
+    (tmp_path / "hands/src").mkdir(parents=True)
+    assert doctor.check(hands)["status"] == doctor.UP
+    (tmp_path / "hands/src").rmdir()
+    (tmp_path / "hands").rmdir()
+    (tmp_path / "hai-hands/src").mkdir(parents=True)
+    assert doctor.check(hands)["status"] == doctor.UP
+    assert {_real_part(name).target for name in ("texting", "research")} == {"@addon:texting/src", "@addon:research/src"}
+
+
 def test_vault_row_probes_the_vault_the_box_configures(tmp_path, monkeypatch):
     (tmp_path / "AGENTS.md").write_text("x")
     monkeypatch.setenv("HAI_VAULT", str(tmp_path))
     assert doctor.check(_real_part("vault"))["status"] == doctor.UP
     monkeypatch.setenv("HAI_VAULT", str(tmp_path / "moved"))
     assert doctor.check(_real_part("vault"))["status"] == doctor.ABSENT
+
+
+def test_the_avatar_window_row_reads_its_unit_and_a_mask_as_off(tmp_path):
+    """The window has no port, so it crash-looped while every row read up (2026-12-08); install.sh masks it on a
+    box with no desktop session, which is off, not broken."""
+    fake = tmp_path / "systemctl"
+
+    def state(active: str, sub: str, file: str) -> str:
+        fake.write_text(f"#!/bin/sh\nprintf 'ActiveState={active}\\nSubState={sub}\\nUnitFileState={file}\\n'\n")
+        fake.chmod(0o755)
+        return doctor.probe_unit("pronis-window.service", systemctl=str(fake)).status
+
+    assert state("active", "running", "enabled") == doctor.UP
+    assert state("activating", "auto-restart", "enabled") == doctor.IMPAIRED
+    assert state("failed", "failed", "enabled") == doctor.IMPAIRED
+    assert state("inactive", "dead", "masked") == doctor.ABSENT
+    assert state("inactive", "dead", "") == doctor.ABSENT
+    assert [p.target for p in doctor.PARTS if p.kind == "unit"] == ["pronis-window.service"]
+
+
+def test_a_unit_masked_on_this_box_is_off_and_never_the_first_red_line(tmp_path, monkeypatch):
+    """A guest with no desktop masks the window; the doctor still exited 1 on it, "first red line: avatar
+    window absent" (VM run, 2026-12-08). A unit that stops without the mask stays red."""
+    fake = tmp_path / "systemctl"
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    window = next(p for p in doctor.PARTS if p.kind == "unit")
+
+    fake.write_text("#!/bin/sh\nprintf 'ActiveState=inactive\\nSubState=dead\\nUnitFileState=masked\\n'\n")
+    fake.chmod(0o755)
+    row = doctor.check(window)
+    assert (row["status"], row["off"], row["wired"]) == (doctor.ABSENT, True, False)
+    assert doctor.failures([row]) == []
+
+    fake.write_text("#!/bin/sh\nprintf 'ActiveState=failed\\nSubState=failed\\nUnitFileState=enabled\\n'\n")
+    row = doctor.check(window)
+    assert doctor.failures([row]) == [row]

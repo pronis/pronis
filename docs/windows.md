@@ -58,7 +58,7 @@ and run `wsl --shutdown` once for it to take effect. The same settings are also 
 
 Follow [Your first Pronis box](tutorials/first-box.md) from an Ubuntu terminal, with two differences:
 
-- **Clone into the Linux home** (for example `~/Documents/GitHub/hai-os`), never under `/mnt/c/`. Windows drives are mounted over a slow bridge without Linux permissions, and the installer's chmod-protected token files would not hold.
+- **Clone into the Linux home** (for example `~/Documents/GitHub/pronis`), never under `/mnt/c/`. Windows drives are mounted over a slow bridge without Linux permissions, and the installer's chmod-protected token files would not hold.
 - **Install the packages a fresh Ubuntu lacks** first: the two `apt install` lines, linger and the git author in [step 1 of the VM guide](how-to/run-hai-os-in-a-vm.md#1-create-the-guest). Linger keeps the user services running when the last Ubuntu terminal closes; `instanceIdleTimeout` above keeps the distribution itself up.
 - **Install Tailscale inside Ubuntu** (its Linux install script), not only on Windows, if the repositories or the door are reached over a tailnet. The Windows Git Credential Manager note in the tutorial does not apply inside WSL; `credential.helper store` works as written.
 
@@ -94,7 +94,7 @@ Whether every voice engine (sherpa-onnx, Kokoro, Whisper) ships a Windows wheel;
 
 ### What a native port would need
 
-No code in hai-os or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
+No code in pronis or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
 
 | Area | What is Linux-only | Windows route | Size |
 | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ No code in hai-os or its sidecars checks for Windows (no `sys.platform` or `os.n
 | hai-context, hai-research, hai-texting corpus | Mostly plain HTTP and Python | as is, after the import fixes; tuwunel (Matrix) has no Windows build, so WSL or Docker | small |
 | Installer | 2,158 lines of POSIX shell in 18 scripts (`machine/install/install.sh` is 826), apt and pacman hints, chmod-protected token files, symlinked units | PowerShell or Python installer, winget, ACLs | weeks |
 | Supervision | 32 systemd units under `hai.target`, three socket-activated proxies that load a model on demand and unload it when idle, timers, `pronis` (the control command) and `git_sync` reading systemctl and cgroup state | a supervisor of our own, or NSSM or WinSW plus custom ordering, health checks and idle unload | weeks |
-| Cockpit window and terminals | GTK3 and WebKit2 window (`hai-surface/window/hai_window.py`), KWin and Hyprland placement, terminals as tmux over a pty (`terminals/serve.py`) | WebView2 (pywebview or Tauri), Win32 placement, ConPTY through pywinpty, losing terminals that survive a restart | weeks |
+| Cockpit window and terminals | GTK3 and WebKit2 window (`hai-surface/window/window.py`), KWin and Hyprland placement, terminals as tmux over a pty (`terminals/serve.py`) | WebView2 (pywebview or Tauri), Win32 placement, ConPTY through pywinpty, losing terminals that survive a restart | weeks |
 | hai-hands | Every backend: xdotool, uinput, KWin scripting, spectacle, AT-SPI | a new backend on SendInput, UI Automation and screenshots; the blocklist keyed on executable names | weeks |
 | Notification capture | D-Bus (`hai-surface dbus_notify.py`, `hai-senses-sources adapters/dbus_notify.py`) | UserNotificationListener needs packaged app identity: effectively lost | lost |
 | Coding-lane sandbox | bwrap and pasta (`machine/bench/sandbox.py`): namespaces, a tmpfs home, a loopback fence and an egress allowlist; `background/coder.py` and `scout.py` refuse to run without it | no unprivileged Windows equivalent; the lane would run under WSL2 or be switched off | hardest |

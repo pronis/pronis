@@ -55,7 +55,7 @@ def test_an_excerpt_counts_a_bullet_s_sub_bullets_for_its_head():
 
 def test_a_name_reads_only_a_page():
     pages = docs.pages()
-    assert "docs/terminal.md" in pages and "docs/HAI-OS.html" in pages
+    assert "docs/terminal.md" in pages and "docs/pronis.html" in pages
     assert not any(p.startswith(("docs/plans/", "docs/superpowers/")) for p in pages)
     assert docs.resolve("terminal") == docs.resolve("docs/terminal.md") is not None
     for name in ("../CLAUDE.md", "plans/" + next((docs.DOCS / "plans").glob("*.md")).name,

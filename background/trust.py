@@ -37,6 +37,9 @@ from enum import Enum
 from pathlib import Path
 from typing import TypeVar
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from machine.pronis_env import env as pronis_env  # noqa: E402
+
 T = TypeVar("T")
 
 #: Crossing this fraction of the daily token budget switches the tick to
@@ -192,7 +195,7 @@ def unsafe_flag() -> Path:
     Off on every box until its owner runs `pronis trust unlock-unsafe` there;
     `hai-surface/sources.py` restates this path (its venv has no hai-os package).
     """
-    return Path(os.environ.get("HAI_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()
+    return Path(pronis_env("HAI_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()
 
 
 def unsafe_unlocked() -> bool:

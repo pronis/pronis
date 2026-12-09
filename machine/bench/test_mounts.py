@@ -45,8 +45,8 @@ def world(tmp_path: Path) -> tuple[Path, Path]:
     _commit(root, {"docs/coding.md": "describes the fix\n", "docs/new.md": "new\n"}, AFTER)
     _commit(root / "hai-x", {"CLAUDE.md": "rules\n", "src/a.py": "code\n"}, BEFORE)
     _commit(root / "hai-x", {"README.md": "written later\n"}, AFTER)
-    _commit(root / "hai-memoryfield", {"pages/old.md": "a fact\n", "claude/skill.md": "s\n"}, BEFORE)
-    _commit(root / "hai-memoryfield", {"pages/fix.md": "the fix\n"}, AFTER)
+    _commit(root / "memoryfield", {"pages/old.md": "a fact\n", "claude/skill.md": "s\n"}, BEFORE)
+    _commit(root / "memoryfield", {"pages/fix.md": "the fix\n"}, AFTER)
     task = tmp_path / "cell" / "repo"
     _commit(task, {"src.py": "x = 1\n"}, START)
     return root, task
@@ -54,6 +54,22 @@ def world(tmp_path: Path) -> tuple[Path, Path]:
 
 def _files(folder: Path) -> dict[str, str]:
     return {str(p.relative_to(folder)): p.read_text() for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def test_sidecars_are_listed_once_by_their_real_folder_even_with_a_link_at_the_old_name(world):
+    root, _ = world
+    _commit(root / "surface", {"CLAUDE.md": "s\n"}, BEFORE)
+    (root / "hai-surface").symlink_to("surface")
+    assert [p.name for p in mounts.sidecars(root)] == ["hai-x", "memoryfield", "surface"]
+
+
+def test_with_an_origin_only_the_projects_own_checkouts_are_sidecars(world):
+    root, _ = world
+    for repo, url in ((root, "https://git.example/pronis/pronis.git"), (root / "memoryfield", "https://git.example/pronis/memoryfield.git"),
+                      (root / "hai-x", "https://git.example/someone/x.git")):
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+    _commit(root / "photos", {"a.txt": "mine\n"}, BEFORE)  # a person's own repo, no remote
+    assert [p.name for p in mounts.sidecars(root)] == ["memoryfield"]
 
 
 def test_each_mount_holds_its_pages_as_they_stood_before_the_task_started(world):
@@ -162,8 +178,8 @@ def test_the_leak_check_finds_a_new_identifier_only_in_pages_from_before_the_cut
     import leak_check
 
     root, task = world
-    _commit(root / "hai-memoryfield", {"pages/plan.md": "add early_name\n"}, BEFORE)
-    _commit(root / "hai-memoryfield", {"pages/later.md": "it was late_name\n"}, AFTER)
+    _commit(root / "memoryfield", {"pages/plan.md": "add early_name\n"}, BEFORE)
+    _commit(root / "memoryfield", {"pages/later.md": "it was late_name\n"}, AFTER)
     start = subprocess.run(["git", "-C", str(task), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     _commit(task, {"src.py": "x = 1\nearly_name = late_name = x_existing = 2\nplain = 3\n"}, AFTER)
     golden = subprocess.run(["git", "-C", str(task), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout

@@ -174,7 +174,7 @@ Every task runs in a new process on its tier. The three runners, from lightest t
 - OpenRouter, as tier `openrouter-selfhost`. Same weights, metered by hai-context.
 - The owner's Tiiny Pocket Lab (80 GB unified memory), once the model is installed on it. The tier could then name the model's `box/<box>/<model>` id: a change of model name, not of design.
 
-Qwen3.8 reasons at its highest effort by default and keeps its reasoning across turns, which can cost ten times the tokens of Qwen3.6 on the same task. An `omp` tier therefore carries a `thinking` field, which the runner passes to omp as `--thinking=<level>`; `openrouter-selfhost` sets `medium` (see "Measured"). Left unset, omp sends its own default, `high`, which Qwen3.8's chat template refuses on llama-server. A tier on a local model (`hai/any-local`, `hai/hai-local`, `hai/any-shared`, `hai/box/…`) left unset gets `off` instead: `any-local`'s catalogue entry sends omp's level to the model box in `chat_template_kwargs.enable_thinking`, the one field llama.cpp reads, and on the Tiiny thinking was slower and no better (see "Measured"). The same entry is what makes the thinking selector work in the omp-hai Talk tab, which starts with `--thinking=off`; `tiiny-think` names `high`.
+Qwen3.8 reasons at its highest effort by default and keeps its reasoning across turns, which can cost ten times the tokens of Qwen3.6 on the same task. An `omp` tier therefore carries a `thinking` field, which the runner passes to omp as `--thinking=<level>`; `openrouter-selfhost` sets `medium` (see "Measured"). Left unset, omp sends its own default, `high`, which Qwen3.8's chat template refuses on llama-server. A tier on a local model (`hai/any-local`, `hai/own-local`, `hai/any-shared`, `hai/box/…`) left unset gets `off` instead: `any-local`'s catalogue entry sends omp's level to the model box in `chat_template_kwargs.enable_thinking`, the one field llama.cpp reads, and on the Tiiny thinking was slower and no better (see "Measured"). The same entry is what makes the thinking selector work in the omp-hai Talk tab, which starts with `--thinking=off`; `tiiny-think` names `high`.
 
 An `omp` tier can also carry an `edit` field, omp's edit tool (`replace`, `patch`, `apply_patch`, `hashline` or `sloppy`), which the runner writes into the run's omp settings. omp picks the tool by model name, and a name it does not recognise, such as `any-local`, gets its `hashline` patch syntax, so `any-local` sets `replace`: the plain old text and new text form, which omp itself picks for Qwen3.8.
 
@@ -364,7 +364,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 
 - Any tier can plan, with the omp planner on read-only tools (D.91), and `--list-tiers` has marked every tier as planning since D.91.
 - While it lives, the run keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps. That file is separate from `runs.jsonl`, which holds one spend row per agent step.
-- The coder button is implemented in `hai-surface`, `src/hai_surface/coding.py` and `cockpit/coder.js`. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/hai/coder/runs/<run>/result.json`.
+- The coder button is implemented in `hai-surface`, `src/surface/coding.py` and `cockpit/coder.js`. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/hai/coder/runs/<run>/result.json`.
 
 **1. Plan.**
 
@@ -393,7 +393,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 - On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
 - Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
 - The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.
-- The addendum is `hai-surface/omp-hai-APPEND_SYSTEM.md`: the lane writes it into each run's throwaway profile, and `install.sh` links it into `~/.omp/profiles/hai/agent/`.
+- The addendum is `hai-surface/omp-hai-APPEND_SYSTEM.md`: the lane writes it into each run's throwaway profile, and `install.sh` links it into `~/.omp/profiles/door/agent/`.
 - The helper's Qwen was told to name the cloud model on its task call and never did (0 of 3 live calls on 2026-11-17).
 - The unexpected-stop check is omp's `unexpectedStopDetection`; its classifier is the profile's `smol` role, set to the run's own model.
 

@@ -1267,7 +1267,7 @@ def _pid_alive(pid: int) -> bool:
         return False
     try:
         return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
-    except FileNotFoundError:  # reaped between the signal and the read
+    except (FileNotFoundError, ProcessLookupError):  # reaped between the signal and the read, or mid-read
         return False
 
 
@@ -1364,7 +1364,8 @@ def test_every_shipped_timer_is_a_job_in_the_manifest():
     """A systemd timer HAI OS installs runs a job; the Background panel lists only what
     jobs.toml names, so a timer missing here runs where nobody sees it (git sync, 2026-11-15)."""
     units = Path(runner.__file__).resolve().parent.parent / "machine" / "boot" / "units"
-    shipped = {p.name for p in units.glob("*.timer")} - {"hai-scheduler.timer"}
+    # jobs.toml names the old timer names until R7
+    shipped = {p.name for p in units.glob("hai*.timer")} - {"hai-scheduler.timer"}
     assert "hai-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
     import tomllib
     manifest = tomllib.loads(Path(runner.__file__).with_name("jobs.toml").read_text())

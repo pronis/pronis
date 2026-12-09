@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep this box's checkouts level with the git server, both ways.
+"""Keep this box's checkouts level with the git server.
 
 Syncthing used to carry the `.git` directories between the two boxes, which is
 how a ref could arrive before its objects and how an index could be swapped out
@@ -8,21 +8,26 @@ replaces it. Syncthing keeps the per-box state that has no history.
 
 What it will do, per repository, on the branch that is already checked out:
 
-* fetch from the box's remote (`forgejo`, or `origin` once the box has moved to GitHub, see `remote_of`);
+* fetch from the box's remote (`origin`, see `remote_of`);
 * fast-forward the branch to the remote, unless an operation is in progress
   or an incoming commit touches a file with an uncommitted edit here;
-* when both sides committed, merge the remote in and push, but only when
-  `git merge-tree` shows the merge applies cleanly;
-* push commits that exist here and not there, never forced — unless the checkout
-  says `git config hai.push false`, for a repository this box may read but not
-  write (a Forgejo branch its account is not allowed to push): it is then still
-  fetched and merged, and its own commits stay here without a notice;
+* code goes one way, from the server down: a box never pushes a code repository.
+  Its own commits reach `main` through a pull request, or a push its person makes
+  (a `fix:`); until then the checkout is left as it is and says so, and once the server has everything the
+  box committed, the branch moves onto the server's (`held_back`);
+* the memoryfield (`PUSHED`) still goes both ways, so the pages agents write reach
+  every box: when both sides committed, merge the remote in and push, but only when
+  `git merge-tree` shows the merge applies cleanly, and push commits that exist here
+  and not there, never forced — unless the checkout says `git config hai.push false`.
+  Only its `pages/` leave a box by themselves: a change beside them (a rule, hook or
+  skill, which every box runs) waits for a pull request, and the pages go up alone;
 * restart each running systemd unit whose code changed after it started
   (`restart_stale`, see machine/sync/README.md), even when the server is asleep.
 
 What it will never do, because an unattended process doing any of it is how
-work disappears: resolve a conflict, rebase, reset, checkout a different
-branch, stash, or force a push. A conflict — an incoming change to a file
+work disappears: resolve a conflict, rebase, reset (save `held_back`'s
+`--keep` onto a server that already holds every local change), checkout a
+different branch, stash, or force a push. A conflict — an incoming change to a file
 edited here, or a merge that would not apply cleanly — is the one case that
 needs a person: it is left untouched and notified at once. Every other skip is
 routine or clears by itself, and is heard about only if it keeps repeating
@@ -34,10 +39,6 @@ knows his boxes had diverged.
 `EvolveJarvis` is why this only ever touches the current branch: `main` there
 tracks the OpenJarvis upstream and the box works on `evolve`. A sync that
 assumed `main` would fight the upstream fast-forward described in RULES.md.
-
-Moving a box from Forgejo to GitHub is `move_all` (`--move`, run by install.sh): it acts
-only once the GitHub copy of hai-os says `cutover = true` in `machine/sync/remotes.toml`,
-and a timer pass only says the move is ready, never makes it.
 
 Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
 
@@ -73,42 +74,20 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
+from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
-
-#: The remote every checkout is expected to share until the box moves. A repository
-#: without a remote this box syncs is skipped rather than guessed at — a checkout
-#: with only a GitHub `origin` is somebody else's repository that happens to live here.
-OLD_REMOTE = "forgejo"
-NEW_REMOTE = "origin"
-#: Tracked switch for the move to GitHub; the GitHub copy of hai-os must say so too.
-REMOTES_FILE = companions.REMOTES_FILE
+from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
 
 
-def cutover(root: Path | None = None) -> bool:
-    """Whether this checkout's `remotes.toml` says boxes move to GitHub now."""
-    try:
-        return companions.cutover(root or ROOT)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
-        raise GitError(f"{REMOTES_FILE} unreadable: {exc}") from exc
+
+def remote_of(repo: Path) -> str | None:
+    """The remote this box syncs `repo` with, or None."""
+    return pick_remote(git(repo, "remote", check=False).split())
 
 
-def remote_of(repo: Path, root: Path | None = None) -> str | None:
-    """The remote this box syncs `repo` with, or None.
-
-    `forgejo` while the checkout has one — so while `cutover` is false nothing about a
-    box's remotes changes — else `origin`, but only once this box's `remotes.toml` says
-    cutover (a moved box has no `forgejo`; a checkout with only a GitHub `origin` before
-    that is somebody else's repository and is left alone)."""
-    return pick_remote(git(repo, "remote", check=False).split(), root)
-
-
-def pick_remote(names: list[str], root: Path | None = None) -> str | None:
+def pick_remote(names: list[str]) -> str | None:
     """`remote_of` for a checkout whose remote names are already known (haictl reads them through its own runner)."""
-    if OLD_REMOTE in names:
-        return OLD_REMOTE
-    if NEW_REMOTE in names and cutover(root):
-        return NEW_REMOTE
-    return None
+    return "origin" if "origin" in names else None
 
 
 def root_link() -> Path:
@@ -149,7 +128,8 @@ def heal_link_failures() -> list[str]:
         made = root_link().lstat().st_mtime
     except FileNotFoundError:
         return []
-    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*")
+    # A box that ran setup since the rename lists its units by the pronis name.
+    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*", "pronis-*")
     failed = [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
     healed = []
     for unit in failed:
@@ -174,9 +154,54 @@ LOCK = "hai-git-sync.lock"
 RESTART_LOCK = "restart.lock"
 
 
+#: The only repositories a box pushes: the shared pages. Code leaves a box by hand (D.185).
+PUSHED = ("hai-memoryfield", "memoryfield")
+#: Within those, the only folder that leaves a box by itself: rules, hooks and skills beside it run on
+#: every box, so they reach the server through a pull request, like code (D.185).
+PAGES = "pages/"
+
+
+def pages_alone(repo: Path, upstream: str, tip: str) -> str:
+    """The tree of `upstream` with `tip`'s pages folder in place of its own."""
+    folder = PAGES.rstrip("/")
+    entries = [line for line in git(repo, "ls-tree", upstream).splitlines() if line.split("\t", 1)[1] != folder]
+    if mine := git(repo, "ls-tree", tip, folder):
+        entries.append(mine)
+    done = subprocess.run(
+        ["git", "-C", str(repo), "mktree"], input="".join(f"{e}\n" for e in entries),
+        capture_output=True, text=True, timeout=TIMEOUT, check=True,
+    )
+    return done.stdout.strip()
+
+
 def pushes(repo: Path) -> bool:
     """False when the checkout opted out of publishing (`git config hai.push false`)."""
     return git(repo, "config", "--bool", "--get", "hai.push", check=False) != "false"
+
+
+def held_back(repo: Path, rname: str, branch: str, behind: str, ahead: str, dry_run: bool) -> str:
+    """A code checkout with commits of its own: never merged into, never pushed. Once the
+    server holds everything they changed (the pull request was merged, under other hashes),
+    the branch moves onto the server's with `reset --keep`, which refuses to touch an
+    uncommitted edit; until then it waits for that pull request."""
+    name, upstream = repo.name, f"{rname}/{branch}"
+    trial = subprocess.run(
+        ["git", "-C", str(repo), "merge-tree", "--write-tree", "--no-messages", branch, upstream],
+        capture_output=True, text=True, timeout=TIMEOUT, check=False,
+    )
+    tree = trial.stdout.split("\n", 1)[0].strip()
+    if trial.returncode != 0 or tree != git(repo, "rev-parse", f"{upstream}^{{tree}}"):
+        return (f"{name}: {ahead} local commit(s) not on {rname}: push a fix yourself, or open a pull request "
+                f"from a branch; {behind} incoming commit(s) wait until they are there")
+    if reason := busy(repo):
+        return f"{name}: {behind} behind but {reason}, skipped"
+    if dry_run:
+        return f"{name}: would move onto {upstream}, which holds the {ahead} local commit(s)"
+    try:
+        git(repo, "reset", "--keep", upstream)
+    except GitError as exc:
+        return f"{name}: {upstream} holds the local commits, but moving onto it stopped ({exc}) — needs a person, skipped"
+    return f"{name}: {ahead} local commit(s) are on {rname} now, moved onto it at {git(repo, 'rev-parse', '--short', 'HEAD')}"
 
 
 #: Substrings of a `sync()` report line that name a condition the owner must
@@ -198,16 +223,13 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
     ("waiting on local changes", "busy"),
     ("fetch failed", "fetch-failed"),
     ("push failed", "push-failed"),
+    ("open a pull request", "pull-request"),
     ("detached HEAD", "detached"),
     (": git clone failed", "addon-not-installed"),
     (": git checkout failed", "addon-not-installed"),
     ("restart failed", "restart-failed"),
     ("dependencies not synced", "deps-failed"),
     ("restart deferred", "held"),
-    ("local changes block the move", "move-blocked"),
-    ("could not be carried over", "move-blocked"),
-    ("local commits not carried over", "move-blocked"),
-    ("the move to GitHub is ready", "move-due"),
 )
 
 
@@ -270,17 +292,17 @@ def repos(root: Path = ROOT) -> list[Path]:
 #: would need a hand-run clone or a reinstall to ever see it. It also carries the
 #: owner's skills (D.56): `~/.claude/skills` links into it, and Syncthing brings
 #: those links to a box before any clone would.
-CLONED = ("hai-memoryfield",)
+CLONED = ("memoryfield",)
 
 
 def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """Clone each `CLONED` repository that has no directory yet; one line per clone.
 
     Only an absent path is cloned into, so nothing on disk is ever replaced. A
-    server without the repository (a collaborator's Forgejo, a GitHub base) is
+    server without the repository (a collaborator's own git server) is
     a quiet report line, never a notice: pages simply stay on that box.
     """
-    remote = remote_of(root, root)
+    remote = remote_of(root)
     url = git(root, "remote", "get-url", remote, check=False) if remote else ""
     server = url.removesuffix("/hai-os.git").removesuffix("/pronis.git")
     if server == url:
@@ -288,11 +310,10 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     reports = []
     for name in CLONED:
         target = root / name
-        # The checkout may already sit under its new name (the rename drops the prefix).
-        if target.exists() or (root / name.removeprefix("hai-")).exists():
+        # A box that has not renamed its folders still holds the checkout under the old name.
+        if target.exists() or (root / f"hai-{name}").exists():
             continue
-        # GitHub drops the `hai-` prefix, and keeps the private addons under the same organisation.
-        source = f"{server}/{companions.public_name(name) if server == companions.PUBLIC_BASE else name}.git"
+        source = f"{server}/{companions.repo_name(name, server)}.git"
         if dry_run:
             reports.append(f"{name}: would clone {source}")
             continue
@@ -310,27 +331,29 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
 #: sync, the scheduler) and the static cockpit read from disk on every start, and
 #: the memoryfield's pages are caught up per search, so none of those is listed.
 RUNS: dict[str, tuple[tuple[str, str], ...]] = {
-    "hai-gateway": (("EvolveJarvis", "src/"), ("EvolveJarvis", "uv.lock"),
-                    ("hai-context", "src/"), ("hai-research", "src/"),
-                    ("hai-senses", "src/"), (".", "background/")),
-    "hai-context": (("hai-context", "src/"), ("hai-context", "uv.lock")),
-    "hai-senses": (("hai-senses", "src/"), ("hai-senses", "uv.lock")),
-    "hai-senses-activitywatch": (("hai-senses-sources", "adapters/"), ("hai-senses", "uv.lock")),
-    "hai-senses-dbus-notify": (("hai-senses-sources", "adapters/"), ("hai-senses", "uv.lock")),
-    "hai-senses-watchdog": (("hai-senses-sources", "adapters/"), ("hai-senses", "uv.lock")),
-    "hai-senses-machine": (("hai-senses", "adapters/"), ("hai-senses", "src/")),
-    "hai-surface": (("hai-surface", "src/"), ("hai-surface", "uv.lock"),
-                    ("hai-surface", "terminal.tmux.conf")),
+    "hai-gateway": (("engine", "src/"), ("engine", "uv.lock"),
+                    ("context", "src/"), ("research", "src/"),
+                    ("senses", "src/"), (".", "background/")),
+    "hai-context": (("context", "src/"), ("context", "uv.lock")),
+    "hai-senses": (("senses", "src/"), ("senses", "uv.lock")),
+    "hai-senses-activitywatch": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
+    "hai-senses-dbus-notify": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
+    "hai-senses-watchdog": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
+    "hai-senses-machine": (("senses", "adapters/"), ("senses", "src/")),
+    "hai-surface": (("surface", "src/"), ("surface", "uv.lock"),
+                    ("surface", "terminal.tmux.conf"),
+                    # The morning addon's handlers, which addons.py unit_inputs leaves to this row.
+                    ("surface", "addons/")),
     # Only the files the window process loads: window/ also holds its checks
-    # (test_git_sync.py walks hai_window.py's imports against this list).
+    # (test_git_sync.py walks window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
-    "hai-window": tuple(("hai-surface", f"window/{m}.py") for m in (
-        "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
-        "shared", "tray")) + (("hai-surface", "cockpit/snapshot.js"),),
+    "hai-window": tuple(("surface", f"window/{m}.py") for m in (
+        "window", "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
+        "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.
-    "hai-wake": (("hai-voice", "src/"), ("hai-voice", "uv.lock")),
+    "hai-wake": (("voice", "src/"), ("voice", "uv.lock")),
     # The server process, not the files it serves: those are read per request.
     "hai-cockpit": ((".", "machine/boot/cockpit_server.py"),),
     # Their own unit file is always added below; these are the scripts it runs. A
@@ -341,12 +364,12 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
-EXTRAS = {"EvolveJarvis": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
+EXTRAS = {"engine": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
 
 #: hai-voice's engines live in their own environment, restated from install.sh's
 #: step 3: `uv sync` prunes what the groups it is given do not name (hai-voice
 #: README, "Run a live session").
-ENVIRONMENTS = {"hai-voice": (".venv-live", ("--group", "live", "--group", "stt"))}
+ENVIRONMENTS = {"voice": (".venv-live", ("--group", "live", "--group", "stt"))}
 
 #: The Playwright version whose headless Chromium the engine's browser tools last got,
 #: restated from install.sh's step 3. Neither a missing extra nor a new browser build
@@ -522,7 +545,7 @@ def unit_sounding(unit: str) -> bool:
 def model_queue() -> dict:
     """hai-context's owner-only `/v1/guests/queue`: each model lane (`card`, `boxes`) and the
     cloud calls in flight; empty when it cannot be read (hai-context down, no surface token)."""
-    token_dir = Path(os.environ.get("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    token_dir = Path(pronis_env("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
     try:
         request = urllib.request.Request(
             GUEST_QUEUE_URL,
@@ -587,7 +610,7 @@ def guest_chatting() -> bool:
     cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
     if any(lane.get("running") or lane.get("waiting") for lane in model_lanes(model_queue())):
         return True
-    path = Path(os.environ.get("HAI_CONTEXT_DB",
+    path = Path(pronis_env("HAI_CONTEXT_DB",
                                "~/.local/share/hai/context/transcripts.sqlite3")).expanduser()
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
@@ -736,15 +759,17 @@ def unit_aliases(unit: Path) -> list[str]:
 
 def _enable_new_unit(root: Path, name: str) -> bool:
     """Link one unit a pull brought and enable it; boot/install.sh is not run by a sync."""
-    unit, dest = root / "machine/boot/units" / name, _user_units()
+    # `name` may be the old name, a link in units/ to the renamed file: the unit is linked by its own.
+    unit, dest = (root / "machine/boot/units" / name).resolve(), _user_units()
     if not unit.is_file():
         return False
     dest.mkdir(parents=True, exist_ok=True)
     (dest / unit.name).unlink(missing_ok=True)
     (dest / unit.name).symlink_to(unit)
     for alias in unit_aliases(unit):
+        # Relative, as boot/install.sh writes it: only that makes systemd load one unit, not two.
         (dest / alias).unlink(missing_ok=True)
-        (dest / alias).symlink_to(unit)
+        (dest / alias).symlink_to(unit.name)
     systemctl("daemon-reload")
     return systemctl("enable", "--now", unit.name).returncode == 0
 
@@ -819,7 +844,7 @@ def _state_dir() -> Path:
 def companions_lock_path() -> Path:
     """companions.sh's lock (`HAI_COMPANIONS_LOCK`, else `companions.lock` in the state dir): held by a
     heal worker, by the gateway's Marketplace run and by every hand-run companions.sh while it works."""
-    return Path(os.environ.get("HAI_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
+    return Path(pronis_env("HAI_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
 
 
 def heal_state_path() -> Path:
@@ -875,7 +900,7 @@ def _needs_heal(row: dict) -> bool:
 
 def _spawn_heal(root: Path, ids: list[str]) -> None:
     """Start the worker in a transient user unit, so it survives this tick."""
-    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "HAI_COMPANIONS_LOCK", "HAI_GIT_BASE") if k in os.environ]
+    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "HAI_COMPANIONS_LOCK", "HAI_GIT_BASE", "PRONIS_COMPANIONS_LOCK", "PRONIS_GIT_BASE") if k in os.environ]
     done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={HEAL_UNIT}", *env, "--",
                            sys.executable, str(root / "machine/sync/git_sync.py"), "--root", str(root),
                            "--heal-companions", *ids], capture_output=True, text=True, timeout=TIMEOUT)
@@ -1025,7 +1050,8 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     # Once linked it is hai.target's to start; a box without aw-sync is not asked again.
     for unit, why in (("hai-aw-sync", "ActivityWatch shared between boxes"),
                       ("hai-senses-machine", "the box's vitals reach the senses")):
-        if (not (_user_units() / f"{unit}.service").is_symlink()
+        linked = (_user_units() / f"{name}.service" for name in (unit, "pronis" + unit.removeprefix("hai")))
+        if (not any(link.is_symlink() for link in linked)
                 and _enable_new_unit(root, f"{unit}.service")):
             reports.append(f"{unit}: enabled — {why}")
     return reports
@@ -1066,7 +1092,8 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
 
 
 def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> list[str]:
-    return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
+    return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + scripts_stale(root, dry_run)
+            + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
 
@@ -1103,16 +1130,51 @@ def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     No restart: the tools import Playwright on each call. A failed download leaves
     them erroring and is tried again next tick.
     """
-    engine = root / "EvolveJarvis"
+    engine = root / "engine"
     if not _browser_stale(engine):
         return []
     if dry_run:
-        return ["EvolveJarvis: would install the browser tools' Playwright and Chromium"]
-    if _browser_version(engine) is None and not _uv_sync(engine, EXTRAS["EvolveJarvis"]):
-        return ["EvolveJarvis: the browser tools' Playwright did not install, retried next tick"]
+        return ["engine: would install the browser tools' Playwright and Chromium"]
+    if _browser_version(engine) is None and not _uv_sync(engine, EXTRAS["engine"]):
+        return ["engine: the browser tools' Playwright did not install, retried next tick"]
     if not _browser_install(engine):
-        return ["EvolveJarvis: the browser tools' Chromium did not download, retried next tick"]
-    return ["EvolveJarvis: the browser tools' Playwright and Chromium installed"]
+        return ["engine: the browser tools' Chromium did not download, retried next tick"]
+    return ["engine: the browser tools' Playwright and Chromium installed"]
+
+
+def scripts_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Put back the console scripts a unit's checkout declares and its venv lacks; one line each.
+
+    An exact `uv sync` of a renamed package (install.sh before 59300991) deleted the old-name
+    scripts the units exec, so they crash-looped; the inexact sync a pull runs never writes them
+    back, and the cockpit that would say "run setup" is one of those units. A unit that gave up
+    meanwhile is started again; one still retrying picks the script up on its own.
+    """
+    reports = []
+    for name in dict.fromkeys(n for pairs in RUNS.values() for n, _ in pairs if n != "."):
+        environment, groups = ENVIRONMENTS.get(name, (None, EXTRAS.get(name, ())))
+        bin_dir = root / name / (environment or ".venv") / "bin"
+        try:
+            project = tomllib.loads((root / name / "pyproject.toml").read_text())["project"]
+        except (OSError, KeyError):
+            continue
+        if not bin_dir.is_dir():  # never installed here: install.sh's step, not a heal
+            continue
+        missing = sorted(s for s in project.get("scripts", {}) if not (bin_dir / s).exists())
+        if not missing:
+            continue
+        if dry_run:
+            reports.append(f"{name}: would put back {', '.join(missing)}")
+            continue
+        if not _uv_sync(root / name, groups, environment, reinstall=project["name"]):
+            reports.append(f"{name}: {', '.join(missing)} missing, reinstall failed, retried next tick")
+            continue
+        for unit, pairs in RUNS.items():
+            if any(n == name for n, _ in pairs) and systemctl("is-failed", "--quiet", f"{unit}.service").returncode == 0:
+                systemctl("reset-failed", f"{unit}.service")
+                systemctl("start", f"{unit}.service")
+        reports.append(f"{name}: put back {', '.join(missing)}")
+    return reports
 
 
 def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
@@ -1131,7 +1193,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     stale: dict[str, dict[str, list[str]]] = {}
     inputs = addon_inputs(root)
     for unit, pairs in RUNS.items():
-        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"))
+        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"),
+                 (".", f"machine/boot/units/pronis{unit.removeprefix('hai')}.service"))
         present = [(name, prefix) for name, prefix in pairs if (root / name / ".git").exists()]
         started = unit_started(unit)
         if started is None:
@@ -1141,8 +1204,8 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
             prefixes = [prefix for n, prefix in present if n == name]
             if changed := changed_since(root / name, started, prefixes):
                 by_repo[name] = changed
-        if unit == "hai-gateway" and _rust_stale(root / "EvolveJarvis"):
-            by_repo.setdefault("EvolveJarvis", []).append("rust/ (build out of date)")
+        if unit == "hai-gateway" and _rust_stale(root / "engine"):
+            by_repo.setdefault("engine", []).append("rust/ (build out of date)")
         if newer := _newer(inputs.get(unit, []), started):
             by_repo["addons"] = newer
         if settings := _newer([p for p in env_files(root, unit) if p not in inputs.get(unit, [])], started):
@@ -1197,11 +1260,13 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     return reports
 
 
-def _uv_sync(repo: Path, extras: tuple[str, ...], environment: str | None = None) -> bool:
+def _uv_sync(repo: Path, extras: tuple[str, ...], environment: str | None = None,
+             reinstall: str | None = None) -> bool:
     uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
     env = {**os.environ, "UV_PROJECT_ENVIRONMENT": environment} if environment else None
+    again = ("--reinstall-package", reinstall) if reinstall else ()
     try:
-        done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras],
+        done = subprocess.run([uv, "sync", "--locked", "--inexact", "--quiet", *extras, *again],
                               cwd=repo, capture_output=True, timeout=600, env=env)
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -1303,236 +1368,183 @@ def changed(repo: Path, *span: str) -> set[str]:
     return set(out.splitlines())
 
 
-#: What a pass says while this box still syncs with Forgejo after the GitHub copy says the
-#: move is due; the person starts the move, never the timer.
-MOVE_DUE = ("the move to GitHub is ready: run machine/install/install.sh "
-            "(or machine/sync/git_sync.py --move) to move this box")
-#: Throwaway refs the move fetches the GitHub history into; deleted before the call returns.
-_TEMP_REF = "refs/hai/cutover"
-#: Where the move keeps each repository's backup before it changes anything.
-BACKUP_REFS = "refs/hai/before-github"
-
-
-def github_url(repo: Path) -> str:
-    return f"{companions.PUBLIC_BASE}/{companions.public_name(repo.name)}.git"
-
-
-def _check_dir() -> Path:
-    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "hai" / "cutover-check.git"
-
-
-def github_ready(root: Path) -> bool:
-    """Whether the GitHub copy of hai-os says `cutover = true`, so a box never moves onto
-    a GitHub history that predates the cutover. False when it cannot be fetched or read.
-
-    Read through a shallow throwaway repository, so the box's own hai-os never gains the
-    unrelated GitHub history before it moves."""
-    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
-    check = _check_dir()
-    try:
-        if not (check / "HEAD").exists():
-            check.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["git", "init", "--quiet", "--bare", str(check)], check=True,
-                           capture_output=True, timeout=TIMEOUT)
-        git(check, "fetch", "--quiet", "--depth=1", github_url(root), f"+refs/heads/{branch}:refs/check")
-        text = git(check, "show", f"refs/check:{REMOTES_FILE.as_posix()}")
-        return tomllib.loads(text).get("cutover") is True
-    except (GitError, OSError, subprocess.SubprocessError, tomllib.TOMLDecodeError):
-        return False
-
-
-def state_dir() -> Path:
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "hai"
-
-
-def backup(repo: Path) -> Path:
-    """Keep everything `repo` holds before the move: every ref and the uncommitted and
-    untracked files, in one bundle a person can clone or fetch from.
-
-    The files go in as a snapshot commit built in a throwaway index, so the worktree and
-    the real index are never touched; it and the old HEAD sit under `BACKUP_REFS` too."""
-    head = git(repo, "rev-parse", "HEAD")
-    env = {**os.environ, "GIT_INDEX_FILE": str(repo / ".git" / "hai-before-github.index")}
-    try:
-        subprocess.run(["git", "-C", str(repo), "read-tree", "HEAD"], env=env, check=True,
-                       capture_output=True, timeout=TIMEOUT)
-        subprocess.run(["git", "-C", str(repo), "add", "-A"], env=env, check=True,
-                       capture_output=True, timeout=TIMEOUT)
-        tree = subprocess.run(["git", "-C", str(repo), "write-tree"], env=env, check=True,
-                              capture_output=True, text=True, timeout=TIMEOUT).stdout.strip()
-    except subprocess.CalledProcessError as exc:
-        raise GitError(f"{repo.name}: backup snapshot failed: {exc.stderr.strip()}") from exc
-    finally:
-        Path(env["GIT_INDEX_FILE"]).unlink(missing_ok=True)
-    snap = git(repo, "-c", f"user.name={companions.NAME}", "-c", "user.email=move@example.invalid",
-               "commit-tree", tree, "-p", head, "-m", "uncommitted and untracked files before the move to GitHub")
-    git(repo, "update-ref", f"{BACKUP_REFS}/head", head)
-    git(repo, "update-ref", f"{BACKUP_REFS}/worktree", snap)
-    out = state_dir() / "before-github" / f"{repo.name}-{snap[:12]}.bundle"
-    if not out.exists():
-        out.parent.mkdir(parents=True, exist_ok=True)
-        part = out.with_suffix(".part")
-        git(repo, "bundle", "create", "--quiet", str(part), "--all")
-        git(repo, "bundle", "verify", "--quiet", str(part))
-        part.rename(out)
-    return out
-
-
-def move_to_github(repo: Path, root: Path, dry_run: bool = False, due: bool | None = None,
-                   ) -> tuple[bool, str] | None:
-    """Move `repo` from its `forgejo` remote onto GitHub; None when it does not apply.
-
-    Applies when the checkout has `forgejo` and no `origin`, and the GitHub copy of hai-os
-    says `cutover = true` (`due`, read once per pass by the caller). Everything the repo
-    holds is bundled first (`backup`). The branch moves with `git reset --keep` onto the
-    GitHub history; the commits the box never got onto Forgejo (past its last-fetched
-    `forgejo/<branch>`) are carried over by cherry-pick, and when that cannot be done cleanly
-    they stay on branch `before-github/<branch>`. Never `--hard`, never a stash, never a fetch
-    from Forgejo, which may already be gone. A checkout at an addon pin (detached) only
-    changes remote: `addons.py` moves it to the pin. Returns (moved, report)."""
-    names = git(repo, "remote").split()
-    if OLD_REMOTE not in names:
-        return None
-    if not (github_ready(root) if due is None else due):
-        return None
-    # An `origin` naming the same server as `forgejo` (a clone made before the rename) is
-    # not a move already done: it goes, so the move does not skip this checkout.
-    if NEW_REMOTE in names:
-        if git(repo, "remote", "get-url", NEW_REMOTE) != git(repo, "remote", "get-url", OLD_REMOTE):
-            return None
-        if not dry_run:
-            git(repo, "remote", "remove", NEW_REMOTE)
-    if reason := busy(repo):
-        return False, f"{repo.name}: {reason}, the move to GitHub waits"
-    name, url = repo.name, github_url(repo)
-    branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
-    pub = companions.repo_branch(branch, companions.PUBLIC_BASE)  # the engine's `evolve` is `main` there
-    if dry_run:
-        return False, f"{name}: would move to GitHub ({url})"
-    saved = backup(repo)
-    if branch == "HEAD":
-        # Renamed onto a GitHub copy git cannot read (a private addon, no GitHub login), the
-        # checkout could never fetch its next pin there.
-        try:
-            git(repo, "ls-remote", "--quiet", url, "HEAD")
-        except (GitError, subprocess.TimeoutExpired) as exc:
-            return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
-        git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
-        git(repo, "remote", "set-url", NEW_REMOTE, url)
-        return True, f"{name}: moved to GitHub at its pin (backup {saved})"
-    old = git(repo, "rev-parse", "HEAD")
-    base = git(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/{OLD_REMOTE}/{branch}", check=False)
-    carry = git(repo, "rev-list", "--reverse", f"{base}..{old}").split() if base else []
-    merges = git(repo, "rev-list", "--merges", f"{base}..{old}") if base else ""
-    ref = f"{_TEMP_REF}/{branch}"
-    try:
-        git(repo, "fetch", "--quiet", url, f"+refs/heads/{pub}:{ref}")
-        try:
-            git(repo, "reset", "--keep", ref)
-        except GitError as exc:
-            return False, (f"{name}: local changes block the move to GitHub; commit or set them "
-                           f"aside and move again (backup {saved}) ({exc})")
-        git(repo, "remote", "rename", OLD_REMOTE, NEW_REMOTE)
-        git(repo, "remote", "set-url", NEW_REMOTE, url)
-        git(repo, "fetch", "--quiet", NEW_REMOTE, pub)
-        if pub == branch:  # the engine's is set below, once its branch is renamed
-            track(repo, NEW_REMOTE, branch)
-    except (GitError, subprocess.TimeoutExpired) as exc:
-        return False, f"{name}: fetch failed ({exc}), the move to GitHub waits"
-    finally:
-        git(repo, "update-ref", "-d", ref, check=False)
-    report = f"{name}: moved to GitHub, now at {{head}} (backup {saved})"
-    if not base:
-        git(repo, "branch", "--force", f"before-github/{branch}", old)
-        report += (f"; no record of what reached Forgejo, so the old {branch} is kept as "
-                   f"branch before-github/{branch} — local commits not carried over")
-    elif carry:
-        git(repo, "branch", "--force", f"before-github/{branch}", old)
-        try:
-            if merges:
-                raise GitError("a merge among them")
-            # A commit whose change GitHub already has comes out empty and is dropped; one at a
-            # time with --skip, as `--empty=drop` needs git 2.45 and Ubuntu 24.04 ships 2.43.
-            for commit in carry:
-                try:
-                    git(repo, "-c", "core.hooksPath=/dev/null", "cherry-pick", commit)
-                except GitError:
-                    if git(repo, "status", "--porcelain", "--untracked-files=no"):
-                        raise
-                    git(repo, "cherry-pick", "--skip")
-            report += f"; carried over {len(carry)} local commit(s) that never reached Forgejo"
-        except GitError:
-            git(repo, "cherry-pick", "--abort", check=False)
-            report += (f"; {len(carry)} local commit(s) that never reached Forgejo could not be carried "
-                       f"over cleanly: local commits kept on branch before-github/{branch}, carry them by hand")
-    report = report.format(head=git(repo, "rev-parse", "--short", "HEAD"))
-    if pub != branch:  # after the format: a git error's text may hold braces
-        report += _take_public_branch(repo, branch, pub)
-    return True, report
-
-
-def _take_public_branch(repo: Path, branch: str, pub: str) -> str:
-    """Work on `pub`, as a fresh clone from GitHub does, since git_sync syncs the branch of the
-    same name on the remote. The local `pub` already there (the engine's copy of the OpenJarvis
-    upstream) is kept as `before-github/<pub>`, never deleted."""
-    try:
-        if git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{pub}", check=False):
-            git(repo, "branch", "--move", "--force", pub, f"before-github/{pub}")
-        git(repo, "branch", "--move", branch, pub)
-        git(repo, "branch", "--set-upstream-to", f"{NEW_REMOTE}/{pub}", pub)
-    except GitError as exc:
-        return f"; still on branch {branch}, rename it to {pub} by hand ({exc})"
-    return f"; now on branch {pub} (the old local {pub} is kept as before-github/{pub})"
-
-
 def track(repo: Path, remote: str, branch: str) -> None:
     """Give the branch its upstream when it has none: a plain `git push` refuses without one and
-    `git status` shows no ahead/behind. The move to GitHub left some checkouts without it."""
+    `git status` shows no ahead/behind."""
     if not git(repo, "config", f"branch.{branch}.merge", check=False):
         git(repo, "branch", "--set-upstream-to", f"{remote}/{branch}", branch, check=False)
 
 
-def move_all(root: Path, dry_run: bool = False, say=None) -> list[str]:
-    """Move every checkout still on Forgejo, hai-os first: its `remotes.toml` on the GitHub
-    history is what makes `remote_of` pick `origin` for all the others afterwards. `say` gets
-    a line as each checkout starts: a large history takes minutes to fetch, and the person
-    watching the terminal must see it working."""
-    found = repos(root)
-    waiting = [r for r in found if OLD_REMOTE in git(r, "remote", check=False).split()]
-    if not waiting:
+#: This box's own sync settings (`auto_update = true` takes code updates on every pass).
+SETTINGS = Path("~/.config/hai/sync.toml")
+
+
+def auto_update() -> bool:
+    """Whether this box takes code updates without being asked; read on every call, false when unset
+    or unreadable: an update waits for Run setup unless the person ticked "Update automatically"."""
+    try:
+        return tomllib.loads(SETTINGS.expanduser().read_text()).get("auto_update") is True
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+
+def set_auto_update(on: bool) -> None:
+    """The setup card's "Update automatically" tick: this box's one sync setting, written whole
+    and renamed into place, so a pass reading it never sees half a file."""
+    path = SETTINGS.expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(f"auto_update = {'true' if on else 'false'}\n")
+    tmp.replace(path)
+
+
+#: Where install.sh records the root commit it last finished on (`setup_changed`).
+SETUP_HEAD = Path("~/.local/state/hai/setup-head")
+#: What install.sh runs, as pathspecs: a root commit touching these changed setup. Its tests and notes do not,
+#: nor the tools beside it that the cockpit runs live (the setup card's reader, the model panel's writer).
+SETUP_PATHS = ("machine/install/", "machine/boot/install.sh",
+               ":(exclude,glob)**/test_*", ":(exclude,glob)**/*.md",
+               ":(exclude)machine/install/setup_state.py", ":(exclude)machine/install/capabilities.py")
+
+
+def setup_changed(root: Path = ROOT, paths: tuple[str, ...] = SETUP_PATHS) -> list[str]:
+    """Titles of the root commits that changed setup since install.sh last finished, newest first;
+    with `paths=()`, of every root commit since then. Empty with no stamp (a box set up before
+    install.sh wrote one) or one this checkout lacks."""
+    try:
+        stamp = SETUP_HEAD.expanduser().read_text().strip()
+    except OSError:
         return []
-    if not github_ready(root):
-        return ["the GitHub copy does not say the move is due yet; nothing moved"]
-    reports = []
-    ordered = sorted(waiting, key=lambda r: r != root)
-    for i, repo in enumerate(ordered, 1):
-        if say:
-            say(f"   {repo.name} ({i}/{len(ordered)}): backing up, then fetching its GitHub history")
-        try:
-            done = move_to_github(repo, root, dry_run, due=True)
-        except (GitError, subprocess.TimeoutExpired) as exc:
-            done = False, f"{repo.name}: {exc}"
-        if done:
-            reports.append(done[1])
-    return reports
+    if not stamp:
+        return []
+    out = git(root, "log", "--format=%s", f"{stamp}..HEAD", "--", *paths, check=False)
+    return out.splitlines()
 
 
-def sync(repo: Path, dry_run: bool = False, root: Path | None = None) -> str:
+#: The transient unit install.sh runs in when an update changed setup on a box that takes updates.
+SETUP_UNIT = "pronis-setup"
+#: The root commit that unit was last started for: one start per commit, so a run that failed is
+#: not retried every tick; Run setup (or a newer commit) tries again.
+SETUP_ATTEMPT = Path("~/.local/state/hai/setup-attempt")
+#: The cockpit's terminal tabs: its tmux server, and the session name of its `install` launcher's tabs
+#: (hai-surface terminals.toml), so a run started here reads as that launcher's tab.
+TAB_SOCKET = "hai"
+SETUP_TAB = "hai-install"
+SETUP_WHERE = f"in an install.sh tab in the cockpit, or journalctl --user -u {SETUP_UNIT} with the cockpit down"
+
+
+def _tab_sessions() -> list[tuple[str, bool]]:
+    """`(name, still running)` of each of the cockpit's terminal tabs; none when its tmux is down."""
+    try:
+        done = subprocess.run(["tmux", "-L", TAB_SOCKET, "list-panes", "-a", "-F", "#{session_name}\t#{pane_dead}"],
+                              capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if done.returncode:
+        return []
+    return [(name, dead != "1") for name, _, dead in (line.partition("\t") for line in done.stdout.splitlines())]
+
+
+#: How many of an update's titles its started notice names; the rest are counted.
+SHOWN = 5
+
+
+def updating(titles: list[str]) -> str:
+    """What an update brings, for its started notice: the first few commit titles by name, the rest
+    counted, so the line (a command-line argument) stays short however old the stamp is."""
+    if not titles:
+        return ""
+    more = len(titles) - SHOWN
+    return "Updating: " + "; ".join(t[:100] for t in titles[:SHOWN]) + (f"; and {more} more" if more > 0 else "") + ". "
+
+
+def _spawn_setup(root: Path, line: str) -> None:
+    """Start install.sh, through `setup_run.py` (its start and end notices), so it outlives this pass and
+    waits for its lock: in a cockpit terminal tab the cockpit lists without switching to it, else, with
+    the cockpit's tmux down, in a transient user unit. The tab joins the running tmux server, which
+    lives in its own scope, so this oneshot unit ending never takes it down. `line`, what the update
+    brings (`updating`), opens its started notice."""
+    argv = [sys.executable, str(root / "machine/sync/setup_run.py"), line]
+    tabs = _tab_sessions()
+    if tabs:
+        used = {name for name, _ in tabs}
+        n = next(n for n in range(1, len(used) + 2) if f"{SETUP_TAB}-{n}" not in used)
+        cmd = ["tmux", "-L", TAB_SOCKET, "new-session", "-d", "-s", f"{SETUP_TAB}-{n}", "-c", str(root), "--", *argv]
+    else:
+        cmd = ["systemd-run", "--user", "--quiet", "--collect", f"--unit={SETUP_UNIT}",
+               "-p", "StandardInput=null", "--", *argv]
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip() or f"{cmd[0]} exit {done.returncode}")
+
+
+def setup_started_for(root: Path) -> bool:
+    """Whether `setup_by_itself` already started install.sh for the root's current commit."""
+    try:
+        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
+    except OSError:
+        return False
+
+
+def setup_running() -> bool:
+    """Whether an install.sh run is still going: in a cockpit tab, or in the unit `setup_by_itself` starts."""
+    if any(running and name.startswith(f"{SETUP_TAB}-") for name, running in _tab_sessions()):
+        return True
+    try:
+        return subprocess.run(["systemctl", "--user", "is-active", "--quiet", f"{SETUP_UNIT}.service"],
+                              timeout=10, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> str:
+    """Run install.sh in the background for an update that changed setup, once per root commit (D.193).
+    Its last step (`--restart-only`) restarts only the units with nothing running in them; the rest
+    wait for a later tick or the cockpit's restart button."""
+    head = git(root, "rev-parse", "HEAD")
+    attempt = SETUP_ATTEMPT.expanduser()
+    titles = "; ".join(pending)
+    # A run still going (this pass's earlier one, or a Run setup tab) is never joined by a second: the
+    # stamp it writes at its end releases the restarts, and HEAD may have moved since it started.
+    if setup_running():
+        return (f"{root.name}: this update changed setup ({titles}): setup is already running "
+                f"({SETUP_WHERE}); the restarts wait for it to finish")
+    if setup_started_for(root):
+        return (f"{root.name}: setup for this update already started by itself ({SETUP_WHERE}); "
+                "the restarts wait for it to finish; Run setup if it did not")
+    if dry_run:
+        return f"{root.name}: this update changed setup ({titles}): would run setup by itself"
+    # Recorded before the start, so a write that fails never lets the next tick start a second run.
+    attempt.parent.mkdir(parents=True, exist_ok=True)
+    tmp = attempt.with_suffix(".tmp")
+    tmp.write_text(head + "\n")
+    os.replace(tmp, attempt)
+    try:
+        _spawn_setup(root, updating(setup_changed(root, paths=())))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        attempt.unlink(missing_ok=True)  # never started: the next tick tries again
+        return f"{root.name}: this update changed setup ({titles}): setup could not start by itself ({exc}): Run setup to finish it"
+    return (f"{root.name}: this update changed setup ({titles}): setup runs by itself "
+            f"({SETUP_WHERE}), then restarts what is idle")
+
+
+def sync(repo: Path, dry_run: bool = False, update: bool = False) -> str:
     """Bring one repository level with its remote. Returns a one-line report.
 
-    The move to GitHub is never made here: a person starts it (`--move`, install.sh)."""
-    return _sync(repo, dry_run, root or ROOT)
+    A code checkout is fast-forwarded only when `update` (the setup card's Update, `pronis update`)
+    or `auto_update()`; otherwise its incoming commits wait (D.192)."""
+    return _sync(repo, dry_run, update)
 
 
-def _sync(repo: Path, dry_run: bool, root: Path) -> str:
+def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     name = repo.name
-    rname = remote_of(repo, root)
+    rname = remote_of(repo)
     if rname is None:
-        return f"{name}: no {OLD_REMOTE} remote, skipped"
+        return f"{name}: no sync remote, skipped"
 
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if branch == "HEAD":
-        if (repo / "hai-addon.toml").is_file():
+        if manifest_file(repo):
             # An addon cloned from the catalogue sits on its pin; `addons.py sync` moves it, not a pull.
             return f"{name}: at its addons catalogue pin"
         return f"{name}: detached HEAD, skipped"
@@ -1551,7 +1563,12 @@ def _sync(repo: Path, dry_run: bool, root: Path) -> str:
     behind = git(repo, "rev-list", "--count", f"{branch}..{rname}/{branch}")
     ahead = git(repo, "rev-list", "--count", f"{rname}/{branch}..{branch}")
 
-    merged = ""
+    if ahead != "0" and name not in PUSHED:
+        return held_back(repo, rname, branch, behind, ahead, dry_run)
+
+    merged, tip = "", branch
+    if behind != "0" and ahead == "0" and name not in PUSHED and not (update or auto_update()):
+        return f"{name}: {behind} update(s) waiting for Update"
     if behind != "0":
         reason = busy(repo)
         if reason:
@@ -1583,32 +1600,63 @@ def _sync(repo: Path, dry_run: bool, root: Path) -> str:
         if trial.returncode != 0:
             raise GitError(f"git merge-tree: {trial.stderr.strip() or trial.returncode}")
         if dry_run:
-            return f"{name}: would merge {behind} commit(s) and push {ahead}"
-        # A merge, not a rebase: the local commits keep their hashes, which
-        # commit messages and notes on this box may already cite.
-        try:
-            git(repo, "merge", "--no-edit", "--quiet", f"{rname}/{branch}")
-        except (GitError, subprocess.TimeoutExpired) as exc:
-            # A hook or an untracked file stopped what merge-tree called clean;
-            # never leave a half-merge behind for the next tick to trip on.
-            git(repo, "merge", "--abort", check=False)
-            if "Your local changes to the following files" in str(exc):
-                # A peer session staged or edited a file the incoming commits touch,
-                # after the clash check above: it clears when they commit or revert.
-                return (f"{name}: diverged, but the merge is waiting on local changes "
-                        f"a peer left in files the incoming commits touch, skipped")
-            return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
-        merged = f"merged {behind} commit(s) from {rname} under {ahead} local, then "
+            # The tree the merge would make stands in for it below.
+            tip, merged = trial.stdout.split("\n", 1)[0].strip(), f"merge {behind} commit(s) and "
+        else:
+            # A merge, not a rebase: the local commits keep their hashes, which
+            # commit messages and notes on this box may already cite.
+            try:
+                git(repo, "merge", "--no-edit", "--quiet", f"{rname}/{branch}")
+            except (GitError, subprocess.TimeoutExpired) as exc:
+                # A hook or an untracked file stopped what merge-tree called clean;
+                # never leave a half-merge behind for the next tick to trip on.
+                git(repo, "merge", "--abort", check=False)
+                if "Your local changes to the following files" in str(exc):
+                    # A peer session staged or edited a file the incoming commits touch,
+                    # after the clash check above: it clears when they commit or revert.
+                    return (f"{name}: diverged, but the merge is waiting on local changes "
+                            f"a peer left in files the incoming commits touch, skipped")
+                return f"{name}: diverged and the merge stopped ({exc}) — needs a person, skipped"
+            merged = f"merged {behind} commit(s) from {rname} under {ahead} local, then "
 
     if not pushes(repo):
         return f"{name}: {merged}{ahead} local commit(s) kept here (hai.push is false)"
+    upstream = f"{rname}/{branch}"
+    mine = git(repo, "diff", "--name-only", upstream, tip).splitlines()
+    if not mine:  # a pull request carried the rest: nothing here the server lacks
+        if dry_run:
+            return f"{name}: would {merged}move onto {upstream}, which holds the local commits"
+        try:
+            git(repo, "reset", "--keep", upstream)
+        except GitError as exc:
+            return f"{name}: {upstream} holds the local commits, but moving onto it stopped ({exc}) — needs a person, skipped"
+        return f"{name}: {merged}moved onto {upstream}, which holds the local commits"
+    rest = [f for f in mine if not f.startswith(PAGES)]
+    if not rest:
+        if dry_run:
+            return f"{name}: would {merged}push {ahead} commit(s)"
+        try:
+            git(repo, "push", rname, branch)
+        except (GitError, subprocess.TimeoutExpired) as exc:
+            return f"{name}: {merged}push failed ({exc}), skipped"
+        return f"{name}: {merged}pushed {ahead} commit(s)"
+    # Rules, hooks and skills wait for a pull request; the pages beside them go up alone, in a
+    # commit of their own on the server's tip. The local branch keeps its commits until the
+    # pull request lands and the branch moves onto the server's (above).
+    held = (f"{len(rest)} changed file(s) outside {PAGES} ({', '.join(rest[:3])}) stay here: "
+            f"open a pull request with them")
+    pages = len(mine) - len(rest)
     if dry_run:
-        return f"{name}: would push {ahead} commit(s)"
+        return f"{name}: would {merged}push {pages} page change(s) alone; {held}"
+    if not pages:
+        return f"{name}: {merged}pushed nothing; {held}"
+    commit = git(repo, "commit-tree", pages_alone(repo, upstream, tip), "-p", upstream,
+                 "-m", f"pages: {pages} change(s) from a box whose other changes wait for a pull request")
     try:
-        git(repo, "push", rname, branch)
+        git(repo, "push", rname, f"{commit}:refs/heads/{branch}")
     except (GitError, subprocess.TimeoutExpired) as exc:
         return f"{name}: {merged}push failed ({exc}), skipped"
-    return f"{name}: {merged}pushed {ahead} commit(s)"
+    return f"{name}: {merged}pushed {pages} page change(s) alone; {held}"
 
 
 def server_answers(repo: Path, timeout: float = 5.0) -> bool:
@@ -1643,8 +1691,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="leave the units a chat runs through for the next tick (the engine's git_sync tool)")
     parser.add_argument("--force", action="store_true",
                         help="restart even units with work in flight (the owner's restart button)")
-    parser.add_argument("--move", action="store_true",
-                        help="only move every checkout still on Forgejo onto GitHub (install.sh runs this)")
+    parser.add_argument("--update", action="store_true",
+                        help="take the code updates waiting, as the setup card's Update and `pronis update` do")
     parser.add_argument("--heal-companions", nargs="+", metavar="ID",
                         help="the detached worker `companions_heal` starts: install or update these apps")
     args = parser.parse_args(argv)
@@ -1657,12 +1705,13 @@ def main(argv: list[str] | None = None) -> int:
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            if not args.move:
+            if not args.update:
                 print("another sync or an install is updating the checkouts; this pass is skipped",
                       flush=True)
                 return 0
-            # install.sh carries on as if moved once this returns, so the move waits its turn.
-            print("   a sync pass is updating the checkouts; waiting for it to finish", flush=True)
+            # A person pressed Update: they wait for the other pass rather than get nothing.
+            print("another sync or an install is updating the checkouts; waiting for it to finish",
+                  flush=True)
             fcntl.flock(held, fcntl.LOCK_EX)
 
     reports: list[str] = []
@@ -1675,18 +1724,8 @@ def main(argv: list[str] | None = None) -> int:
         for report in heal_link_failures():
             print(report, flush=True)
     synced = False
-    if args.move:
-        # Only the move: install.sh, which runs this, then syncs and builds from the moved checkouts.
-        for report in move_all(args.root, dry_run=args.dry_run, say=lambda line: print(line, flush=True)):
-            print(report, flush=True)
-        return 0
     found = repos(args.root)
-    if (not args.move and not args.restart_only
-            and any(OLD_REMOTE in git(r, "remote", check=False).split() for r in found)
-            and github_ready(args.root)):
-        reports.append(f"{found[0].name}: {MOVE_DUE}")
-        print(reports[-1], flush=True)
-    probe = next((r for r in found if remote_of(r, args.root)), None)
+    probe = next((r for r in found if remote_of(r)), None)
     if args.restart_only:
         pass  # install.sh has just cloned and synced; only the restarts are left
     elif probe is not None and not server_answers(probe):
@@ -1701,17 +1740,26 @@ def main(argv: list[str] | None = None) -> int:
             print(report, flush=True)
         for repo in found:
             try:
-                reports.append(sync(repo, dry_run=args.dry_run, root=args.root))
+                reports.append(sync(repo, dry_run=args.dry_run, update=args.update))
             except (GitError, subprocess.TimeoutExpired) as exc:
                 reports.append(f"{repo.name}: {exc}")
             print(reports[-1], flush=True)
 
     # After the pulls, and even when the server is asleep: a local commit makes
-    # a running unit just as stale as a fast-forward does.
-    for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat,
-                                force=args.force):
-        reports.append(report)
-        print(report, flush=True)
+    # a running unit just as stale as a fast-forward does. Code whose setup has not run yet is
+    # not restarted onto (units crash-looped so, 2026-12-07): install.sh's last step does it.
+    pending = [] if args.restart_only else setup_changed(args.root)
+    if pending and (args.update or auto_update()):
+        # The box takes updates, so it takes their setup too (owner, 2026-12-08).
+        print(setup_by_itself(args.root, pending, dry_run=args.dry_run), flush=True)
+    elif pending:
+        print(f"{args.root.name}: this update changed setup ({'; '.join(pending)}): Run setup to finish it; "
+              "the restarts wait for it", flush=True)
+    else:
+        for report in restart_stale(args.root, dry_run=args.dry_run, from_chat=args.from_chat,
+                                    force=args.force):
+            reports.append(report)
+            print(report, flush=True)
     for report in config_private(dry_run=args.dry_run):
         print(report, flush=True)  # done, nothing to escalate
 
@@ -1750,6 +1798,12 @@ def main(argv: list[str] | None = None) -> int:
     # Only a full pass has seen every condition, so only it may call the rest resolved.
     if synced:
         notify.clear_resolved(active_keys, prefix="git_sync:")
+    if args.update:
+        if not args.dry_run:
+            # The setup card re-checks when the stamp's mtime moves; the commit inside stays install.sh's.
+            with contextlib.suppress(OSError):
+                os.utime(SETUP_HEAD.expanduser())
+        print("pronis update: done", flush=True)  # the line the person waits for in the Update tab
     return 0
 
 

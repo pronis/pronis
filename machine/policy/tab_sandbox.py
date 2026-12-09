@@ -1,6 +1,6 @@
 """Runs a cockpit tab's agent inside the bench sandbox, with the paths it has outside.
 
-    python3 tab_sandbox.py -- omp --profile hai ...
+    python3 tab_sandbox.py -- omp --profile door ...
 
 The cockpit puts this in front of a launcher marked `sandbox = true` in
 `terminals.toml` (`omp-hai`). Inside, the agent sees:
@@ -45,9 +45,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "bench"))
 
 from bridge import loopback_ports, port_bridge
+from machine.pronis_env import env as pronis_env
 from sandbox import bwrap_argv, pasta_problem
 
 PANE_STATE = ROOT / "machine" / "policy" / "pane_state.sh"
@@ -57,7 +59,7 @@ RELAYED = {"working", "waiting", "done", "compact-start", "compact-end", "sessio
 RELAY_INSIDE = "/run/hai-pane"
 #: Passed through to the agent, by name: a tab's environment also holds whatever the
 #: tmux server started with, keys included (`HAI_SURFACE_UPSTREAM_KEY`, measured).
-PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|HAI_(TOKEN|POLICY_URL"
+PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|(?:HAI|PRONIS)_(TOKEN|POLICY_URL"
                     r"|POLICY_AGENT|POLICY_CONTEXT|CONTEXT_URL|MEMORY_TOOLS|PREFILL))$")
 #: hai-context, the gate, and the embedder the hai-memory MCP server searches with.
 DEFAULT_PORTS = {"HAI_CONTEXT_URL": 18701, "HAI_POLICY_URL": 8000, "HAI_LLAMACPP_EMBED_URL": 18706}
@@ -81,7 +83,7 @@ def ports(profile: Path, env: dict[str, str]) -> list[int]:
     for models in profile.rglob("models.yml"):
         found |= loopback_ports(models.read_text(encoding="utf-8"))
     for key, default in DEFAULT_PORTS.items():
-        match = re.match(r"http://(?:127\.0\.0\.1|localhost):(\d+)", env.get(key, ""))
+        match = re.match(r"http://(?:127\.0\.0\.1|localhost):(\d+)", env.get("PRONIS_" + key[len("HAI_"):]) or env.get(key, ""))
         found.add(int(match.group(1)) if match else default)
     return sorted(found)
 
@@ -131,7 +133,7 @@ def embed_proxy(sockets: Path, port: int = EMBED_PORT) -> Iterator[None]:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             headers = {"Content-Type": "application/json"}
             try:
-                key = Path(os.environ.get("HAI_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()
+                key = Path(pronis_env("HAI_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()
                 headers["Authorization"] = f"Bearer {key}"
             except FileNotFoundError:
                 pass  # a box that mints no key runs its embedder without one
@@ -192,7 +194,7 @@ def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]]
     # A profile's models.yml or config.yml is often a link into a checkout, by a path
     # that exists nowhere inside: each such target goes in, read-only, at that path.
     for link in [*profile.glob("*"), *profile.glob("agent/*")]:
-        if link.is_symlink() and link.exists() and not link.resolve().is_relative_to(profile):
+        if link.is_symlink() and link.exists() and not link.resolve().is_relative_to(profile.resolve()):
             target = os.readlink(link)
             ro.append((link.resolve(), target if os.path.isabs(target) else str(link.parent / target)))
     return ro, rw
@@ -203,7 +205,7 @@ def main(argv: list[str]) -> int:
         print("usage: tab_sandbox.py -- <command> [args...]", file=sys.stderr)
         return 2
     cmd = argv[argv.index("--") + 1:]
-    if os.environ.get("HAI_TAB_SANDBOX") == "0":
+    if pronis_env("HAI_TAB_SANDBOX") == "0":
         os.execvp(cmd[0], cmd)
     home, cwd = Path.home(), Path.cwd().resolve()
     problem = pasta_problem()

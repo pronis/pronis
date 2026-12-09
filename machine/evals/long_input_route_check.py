@@ -46,7 +46,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base-url", default="http://127.0.0.1:18703")
-    parser.add_argument("--model", default="hai-local")
+    parser.add_argument("--model", default="own-local")
     parser.add_argument("--case", default="fr-over-window")
     args = parser.parse_args()
     case = next(c for c in CASES if c.name == args.case)

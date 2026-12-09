@@ -1,27 +1,18 @@
-"""Publish scrubbed copies of the private repos to their public remotes, history kept.
+"""The pre-push leak check and the main-takes-only-fixes check, run by pre-push-check.sh.
 
-The private repos are never rewritten: each publish clones one fresh, rewrites every
-commit with git-filter-repo (text, messages, authors, dropped paths), refuses if any
-rule's pattern still matches anywhere in the rewritten history, then pushes without
-force. filter-repo is deterministic, so a later publish of the same history yields
-the same commits and the push fast-forwards; a rejected push means a rule changed.
-
-The rules hold the very strings they remove, so they live in the owner's config,
+The leak rules hold the very strings they refuse, so they live in the owner's config,
 never in a tracked file: ~/.config/hai/publish/ (base-rules.txt applied everywhere,
-name-rules.txt where repos.toml says names=true, binary-rules.txt for paths compiled into binaries, rename-<repo>.txt for file names, mailmap, drop-<repo>.txt, repos.toml).
+name-rules.txt where repos.toml says names=true, rename-<repo>.txt for file names, mailmap, drop-<repo>.txt, repos.toml).
 
-    EvolveJarvis/.venv/bin/python machine/scripts/publish_public.py [--push] [repo ...]
-    git hook (pre-push-check.sh):  publish_public.py --check-push < pre-push lines
-                                   publish_public.py --check-main < pre-push lines   (hai-os only)
+    publish_public.py --check-push < pre-push lines
+    publish_public.py --check-main < pre-push lines   (hai-os only)
 """
 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import fnmatch
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -29,8 +20,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CONF = Path.home() / ".config/hai/publish"
-WORK = Path.home() / ".cache/hai/publish"
-FILTER_REPO = ["uvx", "git-filter-repo"]
 
 
 Rule = tuple[re.Pattern[bytes], bytes, bool]  # pattern, its replacement (a placeholder may match it), is regex
@@ -87,7 +76,8 @@ def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> li
     for n, rule in enumerate(pats, 1):
         if found(rule, joined):
             hits += [("path", sha.decode()[:10], "", n) for sha, path in names.items() if found(rule, path)]
-    shas = b"\n".join(o.split(b" ", 1)[0] for o in objs if o) + b"\n"
+    # One line per object: a push with no new objects sends none, where an empty line would read back as ` missing`.
+    shas = b"".join(o.split(b" ", 1)[0] + b"\n" for o in objs if o)
     batch = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], input=shas,
                            capture_output=True, check=True).stdout
     i = 0
@@ -105,12 +95,6 @@ def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> li
     return hits
 
 
-def leftovers(repo: Path, pats: list[Rule], revs: list[str]) -> list[str]:
-    label = {"commit": "commit metadata", "path": "a file path", "blob": "blob"}
-    return [f"{label[k]}{' ' + sha[:10] if k == 'blob' else ''}: {pats[n - 1][0].pattern!r}"
-            for k, sha, _, n in scan(repo, pats, revs)]
-
-
 def dropped(path: str, entries: list[str]) -> bool:
     """Is `path` one of the drop list's entries (literal file or directory, glob:, regex:) as filter-repo reads it."""
     for e in entries:
@@ -125,9 +109,11 @@ def dropped(path: str, entries: list[str]) -> bool:
     return False
 
 
-def outgoing(repo: Path, lines: list[str]) -> list[list[str]]:
+def outgoing(repo: Path, lines: list[str], published: str | None = None) -> list[list[str]]:
     """The rev arguments for each pre-push line `<local ref> <local sha> <remote ref> <remote sha>`:
-    `local ^remote`, or `local --not --remotes` for a new branch (or a remote sha we do not have)."""
+    `local ^remote`, or `local --not --remotes` for a new branch (or a remote sha we do not have).
+    With `published` (the destination remote's name), commits on any of its branches are left out
+    too: a branch rebased onto main carries main's commits, which that remote already holds."""
     out = []
     for line in lines:
         parts = line.split()
@@ -136,11 +122,12 @@ def outgoing(repo: Path, lines: list[str]) -> list[list[str]]:
         local, remote = parts[1], parts[3]
         have = set(remote) != {"0"} and subprocess.run(
             ["git", "-C", repo, "cat-file", "-e", remote + "^{commit}"], capture_output=True).returncode == 0
-        out.append([local, f"^{remote}"] if have else [local, "--not", "--remotes"])
+        revs = [local, f"^{remote}"] if have else [local, "--not", "--remotes"]
+        out.append(revs + (["--not", f"--remotes={published}"] if published and have else []))
     return out
 
 
-def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF) -> list[str]:
+def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF, remote: str | None = None) -> list[str]:
     """One line per refusal for the outgoing commits; none of them holds a matched value."""
     if not conf.is_dir():
         return []
@@ -154,7 +141,7 @@ def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF) -> l
     drop = conf / f"drop-{name}.txt"
     entries = [l.strip() for l in drop.read_text().splitlines() if l.strip() and not l.startswith("#")] if drop.exists() else []
     msgs = set()
-    for revs in outgoing(repo, lines):
+    for revs in outgoing(repo, lines, remote):
         hits = scan(repo, pats, revs, conf)
         path_rules = {sha: n for k, sha, _, n in hits if k == "path"}
         for kind, sha, path, n in hits:
@@ -194,84 +181,11 @@ def _commit_of(repo: Path, revs: list[str], blob: str) -> str:
     return f"commit {out}" if out else "an outgoing commit"
 
 
-# --replace-text leaves binary blobs alone, so a build path compiled into a .wasm survives it.
-# binary-rules.txt holds `old==>new` literals of equal length (offsets inside the file stay put).
-BINARY_CALLBACK = """
-import pathlib
-pairs = [l.split(b"==>", 1) for l in pathlib.Path(%r).read_bytes().splitlines() if b"==>" in l]
-if b"\\0" in blob.data[:8000]:
-    for old, new in pairs:
-        assert len(old) == len(new), "binary-rules.txt: a replacement must keep the length"
-        blob.data = blob.data.replace(old, new)
-"""
-
-
-def pin_rules(name: str) -> bytes:
-    """hai-os's addon catalogue pins commits by their private ids, which a public clone cannot check out:
-    each pin its catalogue ever held becomes the rewritten id, from the addon's own commit-map in WORK.
-    So the addons are published before hai-os, and a pin of a repo kept private stays as it was."""
-    if name != "hai-os":
-        return b""
-    new = {}
-    for cmap in WORK.glob("*/.git/filter-repo/commit-map"):
-        for line in cmap.read_bytes().splitlines()[1:]:
-            old, _, rewritten = line.partition(b" ")
-            new[old] = rewritten
-    log = subprocess.run(["git", "-C", ROOT, "log", "--format=", "-p", "--", "machine/addons/catalogue.toml"],
-                         capture_output=True, check=True).stdout
-    pins = set(re.findall(rb"\b[0-9a-f]{40}\b", log))
-    print(f"hai-os: {sum(p in new for p in pins)} of {len(pins)} catalogue pins mapped to public commits")
-    return b"".join(p + b"==>" + new[p] + b"\n" for p in sorted(pins) if p in new and new[p] != p)
-
-
-def publish(name: str, spec: dict, push: bool) -> bool:
-    src = ROOT if name == "hai-os" else ROOT / name
-    dest = WORK / name
-    shutil.rmtree(dest, ignore_errors=True)
-    branch = spec.get("branch", "main")
-    subprocess.run(["git", "clone", "--quiet", "--no-local", "--single-branch", "--branch", branch,
-                    str(src), str(dest)], check=True)
-    rules = WORK / f"{name}.rules"
-    text = (CONF / "base-rules.txt").read_bytes()
-    if spec.get("names", True):
-        text += b"\n" + (CONF / "name-rules.txt").read_bytes()
-    rules.write_bytes(text + b"\n" + pin_rules(name))
-    cmd = [*FILTER_REPO, "--force", "--replace-text", str(rules), "--replace-message", str(rules),
-           "--mailmap", str(CONF / "mailmap")]
-    if (CONF / "binary-rules.txt").exists():
-        cmd += ["--blob-callback", BINARY_CALLBACK % str(CONF / "binary-rules.txt")]
-    rename = CONF / f"rename-{name}.txt"  # `old==>new` paths: replace-text never touches a file's name
-    if rename.exists():
-        for line in rename.read_text().splitlines():
-            if "==>" in line:
-                cmd += ["--path-rename", line.replace("==>", ":", 1)]
-    drop = CONF / f"drop-{name}.txt"
-    if drop.exists():
-        cmd += ["--invert-paths", "--paths-from-file", str(drop)]
-    revs = [branch]
-    if spec.get("keep"):  # an upstream's commits stay byte for byte: rewriting drops their signatures and every id after them
-        subprocess.run(["git", "-C", dest, "fetch", "--quiet", str(src), f"{spec['keep']}:refs/keep/upstream"], check=True)
-        revs.append("^refs/keep/upstream")
-        cmd += ["--refs", *revs]
-    subprocess.run(cmd, cwd=dest, check=True)
-    hits = leftovers(dest, patterns(rules), revs)
-    print(f"{name}: {len(hits)} leftover matches")
-    for h in hits[:20]:
-        print("  ", h)
-    if hits:
-        return False
-    if push:
-        subprocess.run(["git", "-C", dest, "push", spec["remote"], f"{branch}:{spec.get('public_branch', 'main')}"],
-                       check=True)
-    return True
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("repos", nargs="*")
-    ap.add_argument("--push", action="store_true")
     ap.add_argument("--check-push", action="store_true", help="refuse the pre-push lines on stdin if a rule matches")
     ap.add_argument("--check-main", action="store_true", help="refuse the pre-push lines on stdin if main gets a non-fix commit")
+    ap.add_argument("--remote", help="the remote pushed to, whose branches already hold their commits (the hook's $1)")
     args = ap.parse_args()
     if args.check_main:
         held = check_main(sys.stdin.read().splitlines())
@@ -280,21 +194,10 @@ def main() -> int:
                   " and a pull request (CONTRIBUTING.md). Not a fix:", *held, sep="\n  ", file=sys.stderr)
         return 1 if held else 0
     if args.check_push:
-        refusals = check_push(sys.stdin.read().splitlines())
+        refusals = check_push(sys.stdin.read().splitlines(), remote=args.remote)
         print("\n".join(refusals))
         return 1 if refusals else 0
-    # Each run wipes and re-clones WORK/<name>: a second run at once replaces the first's rewritten copy under it.
-    WORK.mkdir(parents=True, exist_ok=True)
-    lock = (WORK / ".lock").open("w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        print(f"another publish_public run holds {WORK / '.lock'}; wait for it to end", file=sys.stderr)
-        return 1
-    repos = tomllib.loads((CONF / "repos.toml").read_text())
-    names = sorted(args.repos or repos, key=lambda n: n == "hai-os")  # hai-os last: pin_rules reads the others' maps
-    ok = all([publish(n, repos[n], args.push) for n in names])
-    return 0 if ok else 1
+    ap.error("give --check-push or --check-main")
 
 
 if __name__ == "__main__":

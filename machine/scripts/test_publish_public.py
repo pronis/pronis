@@ -130,9 +130,8 @@ def test_output_never_holds_the_value(box):
     assert out and SECRET not in "".join(out)
 
 
-def test_the_hook_checks_a_push_to_github_and_lets_one_to_forgejo_through(box, tmp_path):
-    """Until the move to GitHub, Forgejo takes the private history the publish rewrites; only a push
-    onto GitHub, where nothing is rewritten any more, must pass the rules."""
+def test_the_hook_checks_a_push_to_github_and_lets_one_to_another_server_through(box, tmp_path):
+    """Only a push onto GitHub, where the history is public, must pass the rules."""
     repo, conf = box
     base = git(repo, "rev-parse", "HEAD")
     commit(repo, body=f"{SECRET}\n")
@@ -145,7 +144,7 @@ def test_the_hook_checks_a_push_to_github_and_lets_one_to_forgejo_through(box, t
         return subprocess.run(["sh", str(hook), name, url], cwd=repo, input="\n".join(push_lines(repo, base)) + "\n",
                               capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
 
-    assert push("forgejo", "https://forge.invalid/hai/myrepo.git").returncode == 0
+    assert push("mirror", "https://git.invalid/hai/myrepo.git").returncode == 0
     refused = push("origin", "https://github.com/pronis/myrepo.git")
     assert refused.returncode == 1 and SECRET not in refused.stdout + refused.stderr
 
@@ -212,3 +211,29 @@ def test_the_hook_holds_main_in_hai_os_only(tmp_path):
         assert refused.returncode == 1, refused.stderr
         assert "feat: a feature" in refused.stderr and "CONTRIBUTING.md" in refused.stderr
     assert push(side, ZEROS).returncode == 0
+
+
+def test_a_push_with_no_new_commits_passes(box):
+    """A new branch at a commit the remote already has sends no objects; the scan has nothing to read."""
+    repo, conf = box
+    git(repo, "update-ref", "refs/remotes/origin/main", git(repo, "rev-parse", "HEAD"))
+    assert pp.check_push(push_lines(repo), repo, conf, remote="origin") == []
+
+def test_a_rebased_branch_is_not_held_for_commits_already_on_the_destination(box):
+    """A branch rebased onto main carries main's newer commits, which `^<old branch tip>` does not
+    exclude. Those are already public on the destination remote; only this push's own commits are
+    checked. A commit known only from another remote is still checked."""
+    repo, conf = box
+    git(repo, "checkout", "-qb", "topic")
+    old_tip = commit(repo, "t.txt", msg="feat: on a branch")
+    git(repo, "checkout", "-q", "main")
+    public = commit(repo, "c.txt", msg="ci: someone else's", GIT_AUTHOR_NAME="Bobby")
+    git(repo, "update-ref", "refs/remotes/origin/main", public)
+    git(repo, "checkout", "-q", "topic")
+    git(repo, "rebase", "-q", "main")
+    lines = [f"refs/heads/topic {git(repo, 'rev-parse', 'HEAD')} refs/heads/topic {old_tip}"]
+    assert pp.check_push(lines, repo, conf), "the bare range still sees the public commit"
+    assert pp.check_push(lines, repo, conf, remote="origin") == []
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    git(repo, "update-ref", "refs/remotes/private/main", public)
+    assert pp.check_push(lines, repo, conf, remote="origin") == [f"commit {public[:10]}: message or author matches rule 3"]

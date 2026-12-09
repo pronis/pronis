@@ -22,6 +22,7 @@ MODELS = "providers:\n  hai:\n    baseUrl: http://127.0.0.1:18701/v1\n  far:\n  
 
 def test_the_profile_is_the_one_the_command_names():
     home = Path("/h")
+    assert tab_sandbox.profile_dir(["omp", "--profile", "door", "-p", "x"], home) == home / ".omp/profiles/door"
     assert tab_sandbox.profile_dir(["omp", "--profile", "hai", "-p", "x"], home) == home / ".omp/profiles/hai"
     assert tab_sandbox.profile_dir(["omp", "--profile=cloud"], home) == home / ".omp/profiles/cloud"
     assert tab_sandbox.profile_dir(["omp"], home) == home / ".omp/agent"
@@ -53,6 +54,23 @@ def test_a_profile_file_linked_into_a_checkout_is_mounted_at_the_links_path(tmp_
     ro, rw = tab_sandbox.binds(["omp", "--profile", "hai"], home, home)
     assert rw == [(profile.parent, str(profile.parent))]
     assert ((checkout / "models.yml").resolve(), str(tmp_path / "old-name" / "models.yml")) in ro
+
+
+def test_a_launcher_still_naming_the_old_profile_reaches_the_moved_folder_through_its_link(tmp_path):
+    home, checkout = tmp_path / "home", tmp_path / "checkout"
+    door = home / ".omp" / "profiles" / "door" / "agent"
+    door.mkdir(parents=True)
+    checkout.mkdir()
+    (checkout / "models.yml").write_text(MODELS)
+    (door / "models.yml").symlink_to(checkout / "models.yml")
+    (door / "config.yml").write_text("x: 1\n")
+    (door.parent.parent / "hai").symlink_to("door")
+    for name in ("hai", "door"):
+        ro, rw = tab_sandbox.binds(["omp", "--profile", name], home, home)
+        profile = home / ".omp" / "profiles" / name
+        assert rw == [(profile, str(profile))]
+        assert ((checkout / "models.yml").resolve(), str(checkout / "models.yml")) in ro
+        assert tab_sandbox.ports(tab_sandbox.profile_dir(["omp", "--profile", name], home), {}) == [8000, 18701, 18706]
 
 
 def test_the_root_is_also_mounted_at_its_old_name(tmp_path, monkeypatch):

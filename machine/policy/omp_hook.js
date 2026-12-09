@@ -67,7 +67,7 @@ const NAME = (() => {
 })();
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
-const agentName = (env) => env.HAI_POLICY_AGENT || "omp-hai";
+const agentName = (env) => (env.PRONIS_POLICY_AGENT ?? env.HAI_POLICY_AGENT) || "omp-hai";
 
 /** One HTTP call to the gate. Past this the gate counts as unreachable. */
 export const GATE_TIMEOUT_MS = 5_000;
@@ -191,12 +191,12 @@ export function toSurface(env, message, timeoutMs = GATE_TIMEOUT_MS) {
     };
     const timer = setTimeout(() => done(false), timeoutMs);
     try {
-      ws = new WebSocket(String(env.HAI_SURFACE_URL ?? "ws://127.0.0.1:18700"));
+      ws = new WebSocket(String(env.PRONIS_SURFACE_URL ?? env.HAI_SURFACE_URL ?? "ws://127.0.0.1:18700"));
     } catch {
       done(false);
       return;
     }
-    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: String(env.HAI_TOKEN ?? "") }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: String(env.PRONIS_TOKEN ?? env.HAI_TOKEN ?? "") }));
     ws.onmessage = () => {
       ws.send(JSON.stringify(message));
       done(true);
@@ -262,8 +262,8 @@ export async function decide(event, opts = {}) {
   const waitMs = opts.waitMs ?? APPROVAL_WAIT_MS;
   const pollMs = opts.pollMs ?? APPROVAL_POLL_MS;
   const end = Date.now() + (opts.budgetMs ?? HANDLER_BUDGET_MS);
-  const base = String(env.HAI_POLICY_URL ?? "").replace(/\/+$/, "");
-  const token = String(env.HAI_TOKEN ?? "");
+  const base = String(env.PRONIS_POLICY_URL ?? env.HAI_POLICY_URL ?? "").replace(/\/+$/, "");
+  const token = String(env.PRONIS_TOKEN ?? env.HAI_TOKEN ?? "");
   if (!base) return block("HAI_POLICY_URL is unset, so there is no gate to ask.");
   if (!token) return block("HAI_TOKEN is unset, so the gate cannot be authenticated to.");
 
@@ -313,7 +313,7 @@ export async function decide(event, opts = {}) {
         method: "POST",
         body: JSON.stringify({
           tool: event.toolName, input: event.input ?? {}, agent: agentName(env),
-          context: env.HAI_POLICY_CONTEXT || undefined, terminal: paneName(env) || undefined,
+          context: (env.PRONIS_POLICY_CONTEXT ?? env.HAI_POLICY_CONTEXT) || undefined, terminal: paneName(env) || undefined,
         }),
       });
       break;

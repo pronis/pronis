@@ -21,6 +21,18 @@ import sys
 import tomllib
 from pathlib import Path
 
+
+# A copy of `env()` from the engine's openjarvis/core/pronis.py: this script ships in a plugin and runs on the system python.
+def env(name: str, default: str | None = None) -> str | None:
+    """`PRONIS_X` if set, else `HAI_X`, else `default`; "" counts as set."""
+    prefix = "PRONIS_" if name.startswith("PRONIS_") else "HAI_"
+    suffix = name.removeprefix(prefix)
+    for key in (f"PRONIS_{suffix}", f"HAI_{suffix}"):
+        if key in os.environ:
+            return os.environ[key]
+    return default
+
+
 CONDUCTOR_PY = Path("~/Documents/GitHub/conductor/conductor.py").expanduser()
 
 
@@ -29,11 +41,11 @@ def vault() -> Path:
     ~/.config/hai/vaults.toml, else ~/Documents/vault. A copy of background/vault_paths.py's
     `private()`, because this skill is copied where nothing of the repo is on the path."""
     try:
-        cfg = tomllib.loads(Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml")
+        cfg = tomllib.loads(Path(env("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml")
                             .expanduser().read_text(encoding="utf-8"))
     except FileNotFoundError:
         cfg = {}
-    return Path(os.environ.get("HAI_VAULT") or cfg.get("private") or "~/Documents/vault").expanduser()
+    return Path(env("HAI_VAULT") or cfg.get("private") or "~/Documents/vault").expanduser()
 
 
 GATE = "./.conductor-check"
@@ -187,7 +199,7 @@ def propose(
 SELF_CHECK_CASE = dict(
     repo="~/.local/share/hai/root/hai-context",
     title="Cache the embedding call",
-    files=["src/hai_context/memory/plugin.py", "tests/test_plugin.py"],
+    files=["src/context/memory/plugin.py", "tests/test_plugin.py"],
     change="memoise the embedding call so a repeated query does not re-embed",
     observable="pytest tests/test_plugin.py prints one more passing test than it does now",
 )

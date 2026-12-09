@@ -22,7 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env
 import sqlite3
 import time
 from pathlib import Path
@@ -36,7 +36,7 @@ JOIN_S = 5.0
 
 
 def _store() -> Path:
-    return Path(os.environ.get("HAI_SURFACE_SESSION_LOG", STORE)).expanduser()
+    return Path(pronis_env("HAI_SURFACE_SESSION_LOG", STORE)).expanduser()
 
 
 def session_names(folder: Path) -> dict[str, str]:

@@ -63,7 +63,7 @@ LIVE_CONFIG = Path.home() / ".openjarvis/config.toml"
 #: Read-only lookups that run for real; every other tool is stubbed.
 REAL = ("knowledge_search", "docs", "system_status", "mail")
 #: The plugin checkouts `hai-gateway.service` puts on PYTHONPATH.
-PLUGIN_PATHS = ("hai-senses/src", "hai-context/src", "hai-research/src", ".")
+PLUGIN_PATHS = ("senses/src", "context/src", "research/src", "hai-senses/src", "hai-context/src", "hai-research/src", ".")
 
 
 @dataclass(frozen=True)
@@ -287,7 +287,7 @@ def live_tools(extra: list[str]) -> list:
 
     # Only the modules that register tools; the channel and memory backends
     # would open live stores.
-    warnings = load_plugins(["hai_research.plugin", "background.plugin"])
+    warnings = load_plugins(["research.plugin", "background.plugin"])
     assert not warnings, warnings
     names = list(live["tools"]["enabled"]) + [n for n in extra if n not in live["tools"]["enabled"]]
     tools = build_tools(names)
@@ -415,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-url", default="http://127.0.0.1:18701")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--case", action="append", help="run only this case (repeatable)")
-    parser.add_argument("--model", default="hai-local",
+    parser.add_argument("--model", default="own-local",
                         help="the model name hai-context routes (any-local when the box loads none)")
     parser.add_argument("--soul", help="SOUL file instead of the live [memory_files]")
     parser.add_argument("--user", help="USER file instead of the live [memory_files]")

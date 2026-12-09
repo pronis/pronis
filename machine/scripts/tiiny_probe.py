@@ -3,7 +3,7 @@
 Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_probe.py [--box tiiny] [--load MODEL]
        [--out FILE]   (run unsandboxed, on the box the Tiiny is plugged into)
 
-hai-context's box lane (`hai-context/src/hai_context/boxes.py`, D.105) was built against a
+hai-context's box lane (`hai-context/src/context/boxes.py`, D.105) was built against a
 contract read from third-party clients' source; every line marked `tiiny:` there is a guess
 until a unit answers. Run this once the Tiiny is plugged in, unlocked in the TiinyOS app and its
 key saved in the cockpit's setup card (machine/TIINY.md). It reads the box's address from
@@ -19,7 +19,7 @@ time; it can stop nothing, so a model that does not fit beside what runs fails t
 import argparse
 import ipaddress
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env
 import threading
 import time
 import urllib.error
@@ -45,11 +45,11 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedire
 
 
 def boxes_path() -> Path:
-    return Path(os.environ.get("HAI_BOXES_FILE", "~/.config/hai/boxes.json")).expanduser()
+    return Path(pronis_env("HAI_BOXES_FILE", "~/.config/hai/boxes.json")).expanduser()
 
 
 def key_path(name: str) -> Path:
-    base = Path(os.environ.get("HAI_BOX_KEY_DIR", "~/.config/hai/credentials")).expanduser()
+    base = Path(pronis_env("HAI_BOX_KEY_DIR", "~/.config/hai/credentials")).expanduser()
     return base / f"box-{name}"
 
 

@@ -259,8 +259,12 @@ def _surface(name: str, monkeypatch):
     """One hai-surface module, imported as part of its package: the modules
     import their siblings (`dreamfile`), so a file loaded alone cannot run."""
     import importlib
+    import sys
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "hai-surface/src"))
+    # The root's `surface/` checkout folder, imported earlier as a namespace package, hides the real one.
+    if getattr(sys.modules.get("surface"), "__file__", True) is None:
+        monkeypatch.delitem(sys.modules, "surface")
     return importlib.import_module(f"hai_surface.{name}")
 
 

@@ -21,15 +21,18 @@ hai-surface and `propose-change.py` cannot import this and carry a copy of `priv
 from __future__ import annotations
 
 import json
-import os
+import sys
 import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from machine.pronis_env import env as pronis_env  # noqa: E402
 
 DEFAULT = "~/Documents/vault"
 
 
 def _path() -> Path:
-    return Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
+    return Path(pronis_env("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
 
 
 def _file() -> dict:
@@ -49,7 +52,7 @@ OBSIDIAN_JSON = (
 
 def _obsidian() -> list[str]:
     found = []
-    for name in [os.environ["HAI_OBSIDIAN_JSON"]] if os.environ.get("HAI_OBSIDIAN_JSON") else OBSIDIAN_JSON:
+    for name in [pronis_env("HAI_OBSIDIAN_JSON")] if pronis_env("HAI_OBSIDIAN_JSON") else OBSIDIAN_JSON:
         try:
             vaults = json.loads(Path(name).expanduser().read_text(encoding="utf-8")).get("vaults") or {}
         except (FileNotFoundError, json.JSONDecodeError, AttributeError):
@@ -59,7 +62,7 @@ def _obsidian() -> list[str]:
 
 
 def private() -> Path:
-    named = os.environ.get("HAI_VAULT") or _file().get("private") or DEFAULT
+    named = pronis_env("HAI_VAULT") or _file().get("private") or DEFAULT
     return Path(named).expanduser()
 
 
@@ -75,7 +78,7 @@ def detect() -> str:
     The pick is the one vault Obsidian has registered that holds an `AGENTS.md`, the file the
     doctor requires; with none or several it writes nothing and says how to name it by hand.
     Returns the line to print, "" when there is nothing to say."""
-    if os.environ.get("HAI_VAULT") or _file().get("private"):
+    if pronis_env("HAI_VAULT") or _file().get("private"):
         return ""
     if (Path(DEFAULT).expanduser() / "AGENTS.md").is_file():
         return ""

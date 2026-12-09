@@ -30,6 +30,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import re
 import subprocess
 import sys
@@ -708,7 +709,7 @@ class WrapResult:
 
 
 def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
-    """`prepare_wrap → compress → save_continuity`, always closing what it opened.
+    """One step: `prepare_wrap → compress → save_continuity`, always closing what it opened.
 
     A wrap left open is global state: every later session errors on it and its
     episodes pile up invisibly behind it. So *any* failure past `prepare_wrap`
@@ -728,7 +729,9 @@ def land_wrap(anneal: Any, timeout_s: float) -> WrapResult:
     detail = "wrap landed"
     try:
         summary = anneal.compress(wrap_token=token, timeout=timeout_s)
-        degraded = False
+        degraded = not summary.strip()
+        if degraded:
+            detail = "compress returned nothing — wrap closed uncompressed"
     except TimeoutError as exc:
         detail = f"compress timed out — wrap closed uncompressed: {exc}"
     except Exception as exc:
@@ -1303,7 +1306,7 @@ def main(argv: list[str] | None = None) -> int:
         # change gate's yes was spent on that asking: asking it again here read
         # "nothing changed" on every run the runner let through. By hand, with
         # no runner in front of it, the tick gates itself.
-        if os.environ.get(GATED_ENV):
+        if pronis_env(GATED_ENV):
             gates = dict.fromkeys(
                 ("change_gate", "afk_gate", "battery_gate", "signed_in_gate"), _default_true
             )

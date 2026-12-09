@@ -8,7 +8,7 @@ Allow forty minutes, most of it downloads. You need a Linux account with `git` a
 
 On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep Pronis apart from your own desktop in a virtual machine and use it from your usual browser: [Run Pronis in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
 
-One prerequisite needs an administrator, once. `hai-hands` depends on pygobject, which publishes no wheel, so the installer builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them, and without them step 3 fails with `ERROR: Dependency "cairo" not found (tried pkg-config)`:
+One prerequisite needs an administrator, once. The hands addon (desktop control, on by default) depends on pygobject, which publishes no wheel, so its install step builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them: without them that step stops before building, names the line below, and the rest of the install goes on without hands until you run it and install again:
 
 ```sh
 sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
@@ -52,10 +52,6 @@ gh auth setup-git
 
 A fine-grained token works too (resource owner `pronis`, Contents: read), stored with `git config --global credential.helper store`. Without a login the installer prints these steps, skips those repositories and finishes the rest; run it again after logging in. The installer is idempotent, and re-running is the intended way to pick up a fixed credential.
 
-### If your box was set up from the old Forgejo server
-
-A box cloned before the move to GitHub still has a `forgejo` remote. The cockpit's setup card shows a **move to GitHub** step for it: its **Run setup** button runs the installer, which backs every repository up first, moves each checkout onto GitHub, carries over the commits that never reached Forgejo, and gives each folder its GitHub name with a link left at the old one. Nothing of this happens until you press the button.
-
 ## 2. See what the installer will do
 
 ```sh
@@ -65,7 +61,7 @@ machine/install/install.sh --dry-run
 It prints six numbered steps and executes none of them. The last line is:
 
 ```
-hai-install: dry run complete — nothing was written
+install: dry run complete — nothing was written
 ```
 
 Read the six steps. Everything the next command does is on that list.
@@ -89,8 +85,8 @@ The same six steps, for real. The installer:
 **The doctor's red lines here are correct.** Nothing is started yet. The last lines tell you what to run next:
 
 ```
-hai-install: done
-  start:   systemctl --user enable --now hai.target
+install: done
+  start:   systemctl --user enable --now pronis.target
   status:  …/machine/doctor/hai-doctor
 ```
 
@@ -125,7 +121,7 @@ Voice is optional too, and this page does not install it. Voice means Talk's mic
 ## 5. Start it
 
 ```sh
-systemctl --user enable --now hai.target
+systemctl --user enable --now pronis.target
 ```
 
 Nothing prints. That one target pulls up the whole composition: the model server, the context proxy, the engine, the surface gateway, the ingest door, the cockpit page, the machine sense adapter, and the background timer.
@@ -136,7 +132,7 @@ The installer's closing lines suggest `pronis up` instead: it runs this same com
 
 One more thing is already running: a timer that keeps the checkouts level with GitHub. Step 3 enabled it, and it is the only unit the installer starts by itself. `hai.target` deliberately does not pull it up, because the checkouts should stay level whether or not the composition itself is running.
 
-Once a day the timer fetches each repository, fast-forwards the ones that have nothing of yours in the way, and pushes the commits you made here. On a public repository `main` takes only pull requests, so a push there from a box whose account may not push to `main` is refused and the commit stays on this box: push it on a branch and open a pull request instead. It never commits, never merges anything that is not a fast-forward, and skips whatever it cannot do safely. To read what it did:
+The timer fetches each repository once a day, or as often as you set it in the cockpit's Background panel. It pulls the memoryfield's pages, but code updates wait for you: the setup card says how many are waiting and lists their titles when you hover it, and its **Update** button takes them: it pulls the new code into each repository and restarts the services whose code changed, in a terminal tab, without running the whole setup again (`pronis update` does the same from a terminal). A repository it cannot fast-forward is left as it is and its line says why: one holding a commit of yours the server does not have, or an uncommitted edit to a file the update changes (an edit to any other file is kept, and the update goes through). The restarts can stay quiet for a few minutes: the card says the run is still going until its tab prints `pronis update: done`, and if the tab is closed before then, the card says so and asks you to press Update again, because some services may still be on the old code. When an update changes setup itself, the services are not restarted onto it until setup has run. An update you take (Update, or the tick below) runs setup by itself, and with the tick on so does a setup change already on this box (one you committed here, or one waiting when you tick it), as soon as the card checks the box: `install.sh` opens as an `install.sh` tab in the cockpit's tab row, without switching you to it, and the Activity panel says when the update started, with the titles of what it brings, and when it is done. It then restarts the services with nothing running in them; one in use (a model answering, a Talk turn, a coding run) restarts at a later sync, or from the cockpit's restart button. While any service waits for its restart, the card shows a `restarts` step naming it and what it waits for. When that is all that is left, the update is finished and the card says so in green: nothing needs doing, the services switch to the new code by themselves at the next sync, and you can press **Later** to close the card or **Restart now** to switch them at once (when that would cut off work in progress, the first press says what and a second press restarts). If that run does not finish, the card shows a `setup` step: press **Run setup** (`install.sh`) to finish it. Whenever `install.sh` finishes, whether from a cockpit tab, a terminal or the box's own run, the card checks the box again by itself within a few seconds, and a note that an earlier tab was closed too soon goes away. Run setup never pulls code itself; it names any repository with updates waiting and leaves them to Update. If you would rather not press Update, tick "Update automatically from now on" on the same card; from then on the timer fast-forwards the code that has nothing of yours in the way (between a fetch and the next pass, the `updates` step says the next sync takes them), and unticking it brings the button back. It never pushes code: a commit you made here stays on this box, and the sync says so until you push it on a branch and open a pull request. Once that pull request is merged, the next pass moves the checkout onto `main` again. The memoryfield is the exception: the pages your agents write there are pushed, so every box gets them. Its rules, hooks and skills are not: every box runs them, so a change to them goes through a pull request like code. It never commits, never merges code, and skips whatever it cannot do safely. To read what it did:
 
 ```sh
 journalctl --user -u hai-git-sync.service -n 20
