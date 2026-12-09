@@ -4072,7 +4072,10 @@ def _run_task(
             return
         still = f" The judge's last verdict on this work still stands; fix what it names: {judged}" if judged else ""
         if n < len(climb) and (_ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s)
-                               or (step.trigger and climb[n] == tier_name)):
+                               or ((step.trigger or (not step.ok and checked.ok)) and climb[n] == tier_name)):
+            # Lane run 24: an agent cut off before it finished (its model stream reset by a proxy
+            # restart) left work that passed the check, and its 165 minutes were undone. A crash on
+            # work that fails the check is still undone.
             # The owner, 2026-12-03: a limit is a checkpoint, and the retry keeps going from the
             # work; the sixth lane run lost four hours of a building program to the reset. A stop by
             # the run monitor is one too: lane run 19 lost 190 minutes of fixes to a repeated call.
@@ -4085,7 +4088,7 @@ def _run_task(
                 diagnosis = (f" The repository check fails on this work:\n{checked.tail}\n"
                              + (f"A reviewer who read the code, and cannot run it, says why: {looked.text.strip()}\n"
                                 if looked.ok and looked.text.strip() else ""))
-            retry = ("\nAn earlier attempt at this task was stopped by its limit, not judged wrong;"
+            retry = ("\nAn earlier attempt at this task was stopped before it finished, not judged wrong;"
                      f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}{still}{diagnosis}\n")
             carried = task.attempts[-1].kept or carried
             continue

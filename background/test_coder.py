@@ -1822,6 +1822,44 @@ def test_a_retry_after_a_monitor_stop_keeps_its_work_and_the_judges_open_defects
     assert "names no build step" in retry, "the retry lost the judge's open defects"
 
 
+def test_an_attempt_cut_off_before_it_finished_keeps_its_work_on_a_same_tier_retry(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 24 (2026-12-09): the second attempt passed the written tests after 165 minutes, then a
+    # restart of the model proxy closed its stream (ECONNRESET) and omp exited 1, well inside its time
+    # limit and with no monitor stop; the lane undid that work and the third attempt started over.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    seen: list[str] = []
+
+    def act(model, prompt, cwd):
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        app = cwd / "app.txt"
+        seen.append(app.read_text() if app.exists() else "")
+        if len(seen) == 1:
+            app.write_text("app that passes the check\n")
+        return "worked on app.txt"
+
+    run_tier = coder.run_tier
+
+    def cut_first(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        if len(seen) == 1 and not kw.get("read_only"):
+            step = dataclasses.replace(step, ok=False, exit_code=1, trigger=None,
+                                       text="ECONNRESET: The socket connection was closed unexpectedly.")
+        return step
+
+    monkeypatch.setattr(coder, "run_tier", cut_first)
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
+                               runner=runner, check=[sys.executable, "-c", "pass"])
+    assert len(seen) == 2, result.as_dict()
+    assert seen[1] == "app that passes the check\n", "the cut-off attempt's work was thrown away"
+    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+             and "the clean-up" not in p][1]
+    assert "ECONNRESET" in retry and "still in the repository" in retry and "undone" not in retry
+    assert result.tasks[0].status == "done", result.as_dict()
+
+
 def test_an_attempt_whose_check_failed_keeps_its_work_on_a_same_tier_retry(tmp_path: Path) -> None:
     # Lane run 20 (2026-12-07): a greenfield run had no check, and a check the planner names will fail on
     # early attempts; undoing hours of a local model's work for a failing build throws away what the
