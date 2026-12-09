@@ -43,3 +43,6 @@ Each chunk is its own branch in its own worktree (`git worktree add ~/.cache/wor
 ## Progress
 
 - 2026-12-09: plan written; chunks handed to one Opus agent, in order.
+- 2026-12-09, chunk 1: pronis/engine#13 (draft). Two causes fixed, each with a test that fails before: a background agent's failed run drawn as Talk's error, and a late watch tick after a freeze read as door silence. The owner's exact error was not reproduced: headless (150 s freeze) and the emulator (330 s in the background) recover on the baseline too.
+- 2026-12-09, chunk 2: pronis/engine#12 (draft). The owner build moves `/` to `/talk` once at start; the guest bundle has no Talk marker. `frontend/check.sh` fails on origin/main too ("no api-offline notification"), unrelated.
+- 2026-12-09, chunk 4: pronis/engine#11 and pronis/context#12 (drafts; the door change merges first). Talk edits the last question through hai-surface's `chat.regenerate`; the engine's own chat already edits any message. Which messages may be edited is asked in the pull request.
