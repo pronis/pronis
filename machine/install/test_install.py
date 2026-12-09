@@ -561,8 +561,9 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert is_analytics_enabled(load_config(config).analytics) is False
 
     units = box["home"] / ".config" / "systemd" / "user"
+    # Plus the cockpit tabs' OOM drop-in (install.sh's OOM_DROPIN), the one folder it writes beside the links.
     assert sorted(p.name for p in units.iterdir()) == sorted(
-        p.name for p in UNITS.iterdir() if not p.name.startswith(".")
+        [p.name for p in UNITS.iterdir() if not p.name.startswith(".")] + ["tmux-spawn-.scope.d"]
     )
 
     calls = box["calls"].read_text(encoding="utf-8").splitlines()
