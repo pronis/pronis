@@ -734,6 +734,21 @@ run "systemctl --user set-environment OPENJARVIS_HOME=$OPENJARVIS_HOME"
 [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis" ] && [ "${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis" != "$OPENJARVIS_HOME" ] \
   && note "a second engine home exists at ${XDG_DATA_HOME:-$HOME/.local/share}/openjarvis — merge it with scripts/merge_engine_home.py while the gateway is stopped"
 
+# tmux puts each cockpit tab in a tmux-spawn-*.scope, and systemd's default
+# OOMPolicy=stop ends a whole scope when the kernel OOM-kills one process in it:
+# an emulator an agent started took the agent down with it (SIGTERM, 2026-12-09).
+OOM_DROPIN="$HOME/.config/systemd/user/tmux-spawn-.scope.d/oom-policy.conf"
+if [ "$(cat "$OOM_DROPIN" 2>/dev/null)" = "$(printf '[Scope]\nOOMPolicy=continue')" ]; then
+  note "$OOM_DROPIN keeps a tab alive when one of its processes is OOM-killed — unchanged"
+elif [ "$DRY" = 1 ]; then
+  echo "   would: write $OOM_DROPIN (OOMPolicy=continue)"
+else
+  mkdir -p "$(dirname "$OOM_DROPIN")"
+  printf '[Scope]\nOOMPolicy=continue\n' > "$OOM_DROPIN"
+  echo "   + wrote $OOM_DROPIN"
+  run "systemctl --user daemon-reload"
+fi
+
 # Where OpenJarvis reads its config is NOT a fixed path: get_config_dir()
 # takes $OPENJARVIS_HOME, then $XDG_DATA_HOME/openjarvis, then ~/.openjarvis.
 # A box that exports XDG_DATA_HOME (Arch/Omarchy does, and so does its systemd

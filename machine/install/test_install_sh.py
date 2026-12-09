@@ -190,6 +190,12 @@ def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path)
     assert result.stdout.count("GPU transcription is skipped") == 1
 
 
+def test_an_oom_kill_in_a_tab_no_longer_ends_the_whole_tab(tmp_path: Path) -> None:
+    result = _dry_run(tmp_path, os.environ["PATH"])
+    assert result.returncode == 0, result.stderr
+    assert "would: write " + str(tmp_path / "home/.config/systemd/user/tmux-spawn-.scope.d/oom-policy.conf") in result.stdout
+
+
 def test_voice_engines_sync_only_when_ticked_or_already_there(tmp_path: Path) -> None:
     """Voice is an optional companion (1.7 GB): a fresh box gets a note, not the download."""
     path = _with_nvidia_smi(tmp_path, "echo 'No devices were found'")
