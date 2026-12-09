@@ -529,7 +529,17 @@ def test_stop_commands_is_every_unit_in_reverse_order():
     commands = haictl.stop_commands()
     units = [c[-1] for c in commands if c[0] == "systemctl"]
     assert units, "stop issues no systemctl calls at all"
-    assert units == list(haictl.STOP_ORDER)
+    assert units == [*haictl.STOP_ORDER, "hai.target"]
+
+
+def test_stop_commands_stops_the_target_after_every_ordered_unit():
+    """A box's own unit, made PartOf the target by a drop-in (pod-meetings on the
+    owner's box), is in no STOP_ORDER: only stopping the target itself reaches it, and
+    only once the ordered units are already down, so their order still holds."""
+    commands = haictl.stop_commands()
+    target = commands.index(["systemctl", "--user", "stop", "hai.target"])
+    last_ordered = commands.index(["systemctl", "--user", "stop", haictl.STOP_ORDER[-1]])
+    assert last_ordered < target < len(commands) - 2
 
 
 def test_stop_commands_takes_the_surface_down_with_the_rest():
@@ -605,7 +615,7 @@ def test_stop_stops_units_in_reverse_order(monkeypatch):
     code = haictl.cmd_stop(dry_run=False, run=run)
     assert code == 0
     stop_calls = [c[-1] for c in calls if c[:3] == ["systemctl", "--user", "stop"]]
-    assert stop_calls == list(haictl.STOP_ORDER)
+    assert stop_calls == [*haictl.STOP_ORDER, "hai.target"]
 
 
 def test_stop_failing_systemctl_exits_nonzero_and_prints_stderr(monkeypatch, capsys):

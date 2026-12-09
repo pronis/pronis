@@ -410,6 +410,9 @@ def stop_commands() -> list[list[str]]:
     be nothing left to restore.
     """
     commands = [["systemctl", "--user", "stop", unit] for unit in STOP_ORDER]
+    # Then the target itself: by now it reaches only a box's own units, made PartOf it by a
+    # drop-in and absent from STOP_ORDER (README.md, "A unit of your own").
+    commands.append(["systemctl", "--user", "stop", "hai.target"])
     commands += [["tmux", "-L", socket, "kill-server"] for socket in SURFACE_TMUX_SOCKETS]
     return commands
 

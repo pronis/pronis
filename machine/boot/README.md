@@ -27,9 +27,25 @@ What `down` deliberately does _not_ stop is `hai-git-sync.timer`. That timer is 
 
 This is deliberately _not_ `systemctl stop hai.target` — that would propagate to every `PartOf=` unit uniformly with no way to order the tmux kill after the surface. The 2026-09-17 incident (memory: `surface-restart-killed-the-terminals`) was a _restart_ silently killing six terminals nobody asked to close; an explicit `down` closing them, announced, is the opposite case.
 
+Only once every unit in `STOP_ORDER` and the terminals' surface are down does `stop` run `systemctl --user stop hai.target` itself. By then the target reaches nothing the order covers, only the units a box added to it on its own (next section).
+
 `haictl.py restart` (no alias) is `stop` then `start` — never `systemctl restart hai-surface.service` directly, which is the exact command the 2026-09-17 incident ran.
 
 The first `haictl.py status` after install also prints a one-line suggestion to run `hai-scientist` (the interview, built in hai-research), gated on `~/.config/hai/scientist-suggested` so it shows exactly once; the interview stays invocable by hand any time after, marker or not, and is never auto-run or gated on here.
+
+## A unit of your own
+
+To make a user service on your box start with `pronis up` and stop with `pronis down`, tie it to the target with two drop-ins. Both live in your `~/.config/systemd/user`, so no other box gets them. This example ties `pod-meetings.service`:
+
+```sh
+mkdir -p ~/.config/systemd/user/pod-meetings.service.d ~/.config/systemd/user/hai.target.d
+printf '[Unit]\nPartOf=hai.target\n' > ~/.config/systemd/user/pod-meetings.service.d/pronis.conf
+printf '[Unit]\nWants=pod-meetings.service\n' > ~/.config/systemd/user/hai.target.d/local.conf
+systemctl --user disable pod-meetings.service   # only if it was enabled to start at login on its own
+systemctl --user daemon-reload
+```
+
+`PartOf=` makes `down` stop it, because `down` stops the target last. `Wants=` makes `up` start it. Add more units to the same `Wants=` line, separated by spaces. Keep them in `local.conf`, not `addons.conf`: the addons command rewrites `addons.conf` every time it runs. To untie a unit, delete its `pronis.conf`, take it off the `Wants=` line, and run `daemon-reload`.
 
 ## The services, real entrypoints only
 
