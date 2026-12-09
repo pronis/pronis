@@ -17,10 +17,10 @@ The fourth is the Docker containers `hai-searxng` and `hai-ntfy` (F4d), which in
 `ntfy` on the same mounts; `containers_pending` only names them on the card, from files, never from Docker.
 
 The fifth is the cockpit's tmux server (F5, D.196): socket `hai` becomes `cockpit`, a tab `hai-claude-1` becomes
-`claude-1`. `terminals_run` saves the list of open tabs, stops the surface, ends the old server, puts the record of
-tabs back as saved and starts the surface again; the next page that connects restores every tab on the new socket
-under its plain name (surface's `restore_sessions`). install.sh starts it a few seconds after its own end, in a unit
-of its own, since its tab is one of the terminals that close.
+`claude-1`. `terminals_run` waits until every terminal and the surface are idle, saves the list of open tabs,
+stops the surface, ends the old server, puts the record of tabs back as saved and starts the surface again; the next
+page that connects restores every tab on the new socket under its plain name (surface's `restore_sessions`).
+install.sh starts it after its own end, in a unit of its own, since its tab is one of the terminals that close.
 
 A row is a text edit, never a TOML round trip: the file carries the owner's own edits and comments, and every
 byte outside the renamed entries stays. The write is atomic, the result must still parse, a second run changes
@@ -34,6 +34,7 @@ Usage: rename_runtime.py [--dry-run] [--config PATH | --profiles | --terminals]
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -347,9 +348,9 @@ def terminals_pending(root: Path | None = None, tmux_dir: Path | None = None) ->
     checkout in the repos root reads the new one. A file check only, as setup_state asks."""
     if not os.path.lexists((tmux_dir or _tmux_dir()) / TMUX_OLD) or not _surface_reads_new_socket(root or ROOT):
         return []
-    return ["the cockpit's open terminals close once, a few seconds after setup ends, and come back by themselves "
-            "when the cockpit reconnects, each resumed where it was: the tmux socket hai becomes cockpit and a tab "
-            "hai-claude-1 becomes claude-1"]
+    return ["the cockpit's open terminals close once, after setup ends and once every terminal is idle, and come "
+            "back by themselves when the cockpit reconnects, each resumed where it was: the tmux socket hai becomes "
+            "cockpit and a tab hai-claude-1 becomes claude-1"]
 
 
 def _records_file(state: Path) -> Path:
@@ -364,12 +365,58 @@ def _write_json(path: Path, value: object) -> None:
     os.replace(tmp, path)
 
 
-def terminals_run(root: Path | None = None, tmux_dir: Path | None = None, dry_run: bool = False,
-                  run: Callable[..., subprocess.CompletedProcess] = subprocess.run, wait_s: float = 10.0) -> list[str]:
-    """End the old tmux server once its tabs are saved, so the surface restores them on `cockpit`.
+#: How often the switch looks again while something would be cut off, and when it gives up until the next
+#: setup run schedules it again.
+IDLE_POLL_S, IDLE_DEADLINE_S = 60.0, 6 * 3600.0
 
-    Idempotent: with no old socket left it does nothing. A file with no server behind it is removed. Nothing is
-    ended unless the save was written; the surface is started again whatever happens after it was stopped."""
+
+def _cut_off() -> list[str]:
+    """What ending the old server and restarting the surface would cut off now: the surface's restart
+    holders (`git_sync.holders`: a Talk turn, a coding goal or run, a research run, ...), a setup run
+    still going, and every tab at work (`tabs_at_work`, from `pane_state.sh`'s state); tmux that does
+    not say which tabs are at work counts as one at work. Empty when everything is idle."""
+    code = Path(__file__).resolve().parents[2]  # this checkout's code, whichever repos root it serves
+    for path in (code, code / "machine" / "sync"):
+        if str(path) not in sys.path:
+            sys.path.insert(0, str(path))
+    import git_sync  # noqa: PLC0415 — only the switch needs it
+    from machine.policy import tabs_at_work  # noqa: PLC0415
+
+    held = git_sync.holders("hai-surface")
+    if git_sync.setup_running():
+        held.append("setup is still running")
+    panes = tabs_at_work.at_work(every_tab=True)
+    if panes is None:
+        held.append("tmux did not say which terminals are at work")
+    elif panes:
+        held.append(f"{len(panes)} terminal{'s' if len(panes) > 1 else ''} at work")
+    return held
+
+
+def _note(line: str) -> None:
+    """The give-up line on the Activity panel; a surface that cannot be reached leaves it to the journal."""
+    code = Path(__file__).resolve().parents[2]
+    if str(code) not in sys.path:
+        sys.path.insert(0, str(code))
+    from machine import notify  # noqa: PLC0415
+
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        notify.send("Terminals", line)
+
+
+def terminals_run(root: Path | None = None, tmux_dir: Path | None = None, dry_run: bool = False,
+                  run: Callable[..., subprocess.CompletedProcess] = subprocess.run, wait_s: float = 10.0,
+                  cut_off: Callable[[], list[str]] = _cut_off, note: Callable[[str], None] = _note,
+                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+                  poll_s: float = IDLE_POLL_S, deadline_s: float = IDLE_DEADLINE_S) -> list[str]:
+    """End the old tmux server once every terminal is idle and its tabs are saved, so the surface restores
+    them on `cockpit`.
+
+    Nothing is stopped while `cut_off` names anything: it looks again every `poll_s` and switches at the
+    first idle moment, looking once more after the surface stopped; past `deadline_s` it gives up with a
+    `note`, and the next setup run schedules it again. Idempotent: with no old socket left it does nothing.
+    A file with no server behind it is removed. Nothing is ended unless the save was written; the surface
+    is started again whatever happens after it was stopped."""
     root, folder = root or ROOT, tmux_dir or _tmux_dir()
     old, state = folder / TMUX_OLD, root / ".hai-shared" / "terminals"
     if not os.path.lexists(old):
@@ -384,36 +431,48 @@ def terminals_run(root: Path | None = None, tmux_dir: Path | None = None, dry_ru
         old.unlink()
         return [f"removed {old}, left by a tmux server that has ended"]
     if dry_run:
-        return [f"would save the open terminals, end the tmux server {TMUX_OLD} and restart the surface"]
-    tmux = ["tmux", "-L", TMUX_OLD]
-    listed = run([*tmux, "list-sessions", "-F", "#{session_name}"], capture_output=True, text=True, timeout=10)
-    if listed.returncode:
-        return [f"tmux did not list the sessions on {TMUX_OLD}, nothing ended: {(listed.stderr or '').strip()}"]
-    live = [name for name in listed.stdout.splitlines() if name]
+        return [f"would wait until every terminal is idle, save them, end the tmux server {TMUX_OLD} and restart the surface"]
     records_file = _records_file(state)
+    _read_records(records_file)  # one that does not read stops the switch before anything waits or stops
+    deadline = clock() + deadline_s
+    active: list[str] = []
     try:
-        records = json.loads(records_file.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        records = {}
-    # A record file that does not read is the surface's to set aside; ending the server now could lose every tab.
-    if not isinstance(records, dict):
-        raise ValueError(f"{records_file} is not a JSON object")
-    state.mkdir(parents=True, exist_ok=True)
-    saved = state / f"{records_file.stem}.before-{TMUX_NEW}.json"
-    _write_json(saved, {"live": live, "records": records})
-    active = [unit for unit in SURFACE_UNITS
-              if run(["systemctl", "--user", "is-active", "--quiet", unit], timeout=10).returncode == 0]
-    for unit in active:
-        run(["systemctl", "--user", "stop", unit], timeout=120)
-    try:
+        while True:
+            held = cut_off()
+            if not held:
+                active = [unit for unit in SURFACE_UNITS
+                          if run(["systemctl", "--user", "is-active", "--quiet", unit], timeout=10).returncode == 0]
+                for unit in active:
+                    run(["systemctl", "--user", "stop", unit], timeout=120)
+                held = cut_off()  # work that started while the surface was stopping
+                if not held:
+                    break
+                for unit in active:
+                    run(["systemctl", "--user", "start", unit], timeout=120)
+                active = []
+            if clock() >= deadline:
+                line = (f"the cockpit's terminals stay on the tmux server {TMUX_OLD}: not idle for "
+                        f"{deadline_s / 3600:g} hours ({'; '.join(held)}); the next setup run tries again")
+                note(line)
+                return [line]
+            sleep(poll_s)
+        tmux = ["tmux", "-L", TMUX_OLD]
+        listed = run([*tmux, "list-sessions", "-F", "#{session_name}"], capture_output=True, text=True, timeout=10)
+        if listed.returncode:
+            return [f"tmux did not list the sessions on {TMUX_OLD}, nothing ended: {(listed.stderr or '').strip()}"]
+        live = [name for name in listed.stdout.splitlines() if name]
+        records = _read_records(records_file)  # read again: the surface wrote it until it stopped
+        state.mkdir(parents=True, exist_ok=True)
+        saved = state / f"{records_file.stem}.before-{TMUX_NEW}.json"
+        _write_json(saved, {"live": live, "records": records})
         run([*tmux, "kill-server"], capture_output=True, text=True, timeout=10)
-        deadline = time.monotonic() + wait_s
-        while _listens(old) and time.monotonic() < deadline:
+        ends = time.monotonic() + wait_s
+        while _listens(old) and time.monotonic() < ends:
             time.sleep(0.1)
         if _listens(old):
             return [f"the tmux server {TMUX_OLD} did not end; the tabs stay on it (saved in {saved})"]
         old.unlink(missing_ok=True)
-        # The surface was stopped, so nothing wrote the record since the save; the setup launchers' tabs are dropped.
+        # The surface is stopped, so nothing wrote the record since the save; the setup launchers' tabs are dropped.
         kept = {name: record for name, record in records.items()
                 if not (isinstance(record, dict) and record.get("key") in SETUP_KEYS)}
         _write_json(records_file, kept)
@@ -422,6 +481,18 @@ def terminals_run(root: Path | None = None, tmux_dir: Path | None = None, dry_ru
             run(["systemctl", "--user", "start", unit], timeout=120)
     return [f"ended the tmux server {TMUX_OLD} after saving its {len(live)} terminals in {saved}; "
             f"the cockpit restores {len(kept)} on {TMUX_NEW} when it reconnects"]
+
+
+def _read_records(path: Path) -> dict:
+    """The surface's record of open tabs; a file that does not read is the surface's to set aside, and
+    ending the server then could lose every tab, so it raises."""
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(records, dict):
+        raise ValueError(f"{path} is not a JSON object")
+    return records
 
 
 def run(path: Path | None = None, dry_run: bool = False) -> list[str]:

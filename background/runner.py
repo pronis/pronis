@@ -32,7 +32,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -63,6 +62,7 @@ from machine.doctor.doctor import (  # noqa: E402
     read_tokens,
     token_for,
 )
+from machine.policy import tabs_at_work  # noqa: E402
 from trust import (  # noqa: E402
     Dial,
     JobManifestError,
@@ -307,63 +307,17 @@ def _own_job(job_id: str, entry: dict, repos_base: Path) -> dict:
 _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
 
 
-#: surface's tmux server for the cockpit's tabs (`terminal.TMUX_SOCKET`), and `hai`, the socket an
-#: older surface used until setup's switch (`OLD_SOCKETS`, plan F5, D.196; read until R7).
-CODING_SOCKETS = ("cockpit", "hai")
-#: `terminal.STALE_WORKING_S`: a pane the hooks call `working` that drew nothing
-#: for this long is a hook that never ran, not an agent at work.
-CODING_FRESH_S = 20.0
-#: `terminal.SUBAGENT_DIR` / `SUBAGENT_MAX_S`, written by `pane_state.sh`.
-CODING_SUBAGENT_MAX_S = 4 * 3600.0
-
-
 def coding_sessions(
     *,
     now: float | None = None,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     subagents: Path | None = None,
 ) -> int | None:
-    """How many cockpit coding sessions are at work: an agent mid-turn, or one
-    whose subagents are still running after its turn ended. hai-surface's
-    `terminal.effective_state` and `has_subagents` read the same, restated here
-    because this environment does not carry that package.
+    """How many cockpit coding sessions are at work (`tabs_at_work.at_work`); None when tmux did not
+    answer, which the caller reads as "cannot tell"."""
+    panes = tabs_at_work.at_work(now=now, run=run, subagents=subagents)
+    return None if panes is None else len(panes)
 
-    No tmux, or no server running, is no session; a tmux that does not answer
-    is None, which the caller reads as "cannot tell".
-    """
-    lines: list[str] = []
-    for socket in CODING_SOCKETS:
-        try:
-            result = run(
-                ["tmux", "-L", socket, "list-panes", "-a", "-F",
-                 "#{pane_id}\t#{pane_dead}\t#{window_activity}\t#{@hai_state}"],
-                capture_output=True, text=True, timeout=5,
-            )
-        except FileNotFoundError:
-            return 0
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        if result.returncode == 0:  # else "no server running": nothing is open there
-            lines += result.stdout.splitlines()
-    clock = time.time() if now is None else now
-    root = subagents or Path.home() / ".local" / "state" / "hai" / "subagents"
-    count = 0
-    for line in lines:
-        pane, dead, activity, state = (line.split("\t") + [""] * 4)[:4]
-        if dead == "1" or not state:
-            continue
-        try:
-            fresh = clock - float(activity) <= CODING_FRESH_S
-        except ValueError:
-            fresh = False
-        try:
-            helpers = any(clock - f.stat().st_mtime <= CODING_SUBAGENT_MAX_S
-                          for f in (root / pane).iterdir())
-        except OSError:
-            helpers = False
-        if (state == "working" and fresh) or helpers:
-            count += 1
-    return count
 
 #: hai-context's own token meter (README: "The token meter"), env-overridable
 #: the way `machine/doctor` overrides its own endpoints and token file.

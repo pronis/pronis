@@ -522,7 +522,7 @@ def test_a_box_whose_cockpit_tmux_is_on_the_old_socket_gets_the_switch_after_the
                     (box["repos"] / surface / "src/surface/terminals/tmux.py").write_text('OLD_SOCKETS = {"cockpit": "hai"}\n')
             result = install(box)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "terminals close in a few seconds" in result.stdout
+        assert "terminals close once every terminal is idle" in result.stdout
         assert f"systemd-run --user --collect --quiet --on-active=10 {switch}" in box["calls"].read_text()
     finally:
         shutil.rmtree(tmux, ignore_errors=True)

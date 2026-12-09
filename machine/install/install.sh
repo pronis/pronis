@@ -1175,12 +1175,13 @@ fi
 
 # F5 (D.196): the cockpit's tmux server moves from socket `hai` to `cockpit`. Its tabs close once and the cockpit
 # restores them under their plain names; the setup card named it before this run (rename_runtime.terminals_pending).
-# A unit of its own, ten seconds after this run ends: this run's own tab is one of the terminals that close.
+# A unit of its own, starting ten seconds after this run ends (this run's own tab is one of the terminals that
+# close), which waits until no terminal, Talk turn or coding run would be cut off (rename_runtime._cut_off).
 TERMINALS="$(python3 "$ROOT/machine/install/rename_runtime.py" --terminals --repos "$REPOS" --dry-run 2>&1)" || true
 case "$TERMINALS" in
   would*)
-    note "the cockpit's terminals close in a few seconds and come back by themselves under their new names (cockpit, claude-1)"
-    run "systemd-run --user --collect --quiet --on-active=10 --unit=pronis-terminals-switch -- python3 $ROOT/machine/install/rename_runtime.py --terminals --repos $REPOS || echo 'WARNING: the terminal switch was not scheduled; the next setup run tries again'" ;;
+    note "the cockpit's terminals close once every terminal is idle and come back by themselves under their new names (cockpit, claude-1)"
+    run "systemd-run --user --collect --quiet --on-active=10 --unit=pronis-terminals-switch -- python3 $ROOT/machine/install/rename_runtime.py --terminals --repos $REPOS || echo 'WARNING: the terminal switch was not scheduled (one may already be waiting: journalctl --user -u pronis-terminals-switch); the next setup run tries again'" ;;
   ?*) note "$TERMINALS" ;;
 esac
 
