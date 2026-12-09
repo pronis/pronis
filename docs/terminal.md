@@ -63,7 +63,7 @@ The folder the next launcher starts in is also written in the panel's heading, l
 
 In the directory row, the folders recent agent sessions ran in are blue and come first, the most used first. Such a folder, drawn in the accent colour, is one your recent coding-agent sessions (the newest 200 Claude Code and oh-my-pi conversations) ran in or below. Its border is tinted as well, and hovering it says how many sessions. The counts refresh every five minutes.
 
-In the pronis folder itself the row opens with folders from anywhere in your home, named by their last part (hover one for its whole path): first your favourite places, then the six folders agents ran in most. Your places are the `"places"` list in `~/.config/hai/favorites.json`, on this computer only, for example `{"places": ["~/Documents/vault", "~"]}`; without it the row shows only the most used. A folder already one click away is not repeated. Anywhere else the row has no pinned folders.
+In the pronis folder itself the row opens with folders from anywhere in your home, named by their last part (hover one for its whole path): first your favourite places, then the six folders agents ran in most. Your places are the `"places"` list in `~/.config/hai/favorites.json`, on this computer only, for example `{"places": ["~/Documents/vault", "~"]}`; without it the row shows only the most used. A folder already one click away is not repeated, and a most-used folder inside a hidden one (such as `~/.local/state/pronis`, where Pronis's own background agents run) is never pinned. Anywhere else the row has no pinned folders.
 
 The grey chip beside the panel's heading speaks for the tab on screen. Each tab keeps its own line, and switching tabs shows that tab's:
 
