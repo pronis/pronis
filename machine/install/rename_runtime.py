@@ -16,23 +16,34 @@ folders it changes nothing and says so. The provider id `hai` inside `models.yml
 The fourth is the Docker containers `hai-searxng` and `hai-ntfy` (F4d), which install.sh replaces by `searxng` and
 `ntfy` on the same mounts; `containers_pending` only names them on the card, from files, never from Docker.
 
+The fifth is the cockpit's tmux server (F5, D.196): socket `hai` becomes `cockpit`, a tab `hai-claude-1` becomes
+`claude-1`. `terminals_run` waits until every terminal and the surface are idle, saves the list of open tabs,
+stops the surface, ends the old server, puts the record of tabs back as saved and starts the surface again; the next
+page that connects restores every tab on the new socket under its plain name (surface's `restore_sessions`).
+install.sh starts it after its own end, in a unit of its own, since its tab is one of the terminals that close.
+
 A row is a text edit, never a TOML round trip: the file carries the owner's own edits and comments, and every
 byte outside the renamed entries stays. The write is atomic, the result must still parse, a second run changes
 nothing, and a name that ends up listed twice keeps its first entry. A missing file is reported, never created.
 Only install.sh runs it, in the run the person started after the setup card named the change (`pending`); the
 daily sync never does. Stdlib only: it runs on the system python3 before the engine exists.
 
-Usage: rename_runtime.py [--dry-run] [--config PATH | --profiles]
+Usage: rename_runtime.py [--dry-run] [--config PATH | --profiles | --terminals]
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
 import shutil
+import socket
+import stat
+import subprocess
 import sys
+import time
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -296,6 +307,194 @@ def containers_pending(config: Path | None = None) -> list[str]:
     return [f"Docker: {'; '.join(held)}, started on the same mounts and port, the old container removed only after the new one answers"]
 
 
+#: The cockpit's tmux socket before and after F5; surface keeps its records of what was open in the repos root's
+#: `.hai-shared/terminals` (`terminals/records.py`).
+TMUX_OLD, TMUX_NEW = "hai", "cockpit"
+#: The surface's unit under its two names; only the active ones are stopped and started again.
+SURFACE_UNITS = ("pronis-surface.service", "hai-surface.service")
+#: Launchers whose tab is a setup run: never restored, or the switch would run setup a second time.
+SETUP_KEYS = ("install", "update")
+
+
+def _tmux_dir() -> Path:
+    return Path(os.environ.get("TMUX_TMPDIR") or "/tmp") / f"tmux-{os.getuid()}"
+
+
+def _surface_reads_new_socket(root: Path) -> bool:
+    """The surface checkout finds the old server while it lives and restores old names under plain ones: without
+    that, ending the old server would bring the tabs back under a surface that cannot list their new names."""
+    for folder in ("surface", "hai-surface"):
+        try:
+            if "OLD_SOCKETS" in (root / folder / "src/surface/terminals/tmux.py").read_text(encoding="utf-8"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _listens(path: Path) -> bool:
+    """A server answers at `path`; tmux leaves the file behind when it exits."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+        probe.settimeout(2.0)
+        try:
+            probe.connect(str(path))
+        except OSError:
+            return False
+    return True
+
+
+def terminals_pending(root: Path | None = None, tmux_dir: Path | None = None) -> list[str]:
+    """The card line while the old tmux socket is there (its server, or the file one left) and the surface
+    checkout in the repos root reads the new one. A file check only, as setup_state asks."""
+    if not os.path.lexists((tmux_dir or _tmux_dir()) / TMUX_OLD) or not _surface_reads_new_socket(root or ROOT):
+        return []
+    return ["the cockpit's open terminals close once, after setup ends and once every terminal is idle, and come "
+            "back by themselves when the cockpit reconnects, each resumed where it was: the tmux socket hai becomes "
+            "cockpit and a tab hai-claude-1 becomes claude-1"]
+
+
+def _records_file(state: Path) -> Path:
+    """This box's record file, named as surface names it (`records._host_records_file`)."""
+    host = re.sub(r"[^A-Za-z0-9._-]", "_", socket.gethostname()) or "host"
+    return state / f"sessions-{host}.json"
+
+
+def _write_json(path: Path, value: object) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(value, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+#: How often the switch looks again while something would be cut off, and when it gives up until the next
+#: setup run schedules it again.
+IDLE_POLL_S, IDLE_DEADLINE_S = 60.0, 6 * 3600.0
+
+
+def _cut_off() -> list[str]:
+    """What ending the old server and restarting the surface would cut off now: the surface's restart
+    holders (`git_sync.holders`: a Talk turn, a coding goal or run, a research run, ...), a setup run
+    still going, and every tab at work (`tabs_at_work`, from `pane_state.sh`'s state); tmux that does
+    not say which tabs are at work counts as one at work. Empty when everything is idle."""
+    code = Path(__file__).resolve().parents[2]  # this checkout's code, whichever repos root it serves
+    for path in (code, code / "machine" / "sync"):
+        if str(path) not in sys.path:
+            sys.path.insert(0, str(path))
+    import git_sync  # noqa: PLC0415 — only the switch needs it
+    from machine.policy import tabs_at_work  # noqa: PLC0415
+
+    held = git_sync.holders("hai-surface")
+    if git_sync.setup_running():
+        held.append("setup is still running")
+    panes = tabs_at_work.at_work(every_tab=True)
+    if panes is None:
+        held.append("tmux did not say which terminals are at work")
+    elif panes:
+        held.append(f"{len(panes)} terminal{'s' if len(panes) > 1 else ''} at work")
+    return held
+
+
+def _note(line: str) -> None:
+    """The give-up line on the Activity panel; a surface that cannot be reached leaves it to the journal."""
+    code = Path(__file__).resolve().parents[2]
+    if str(code) not in sys.path:
+        sys.path.insert(0, str(code))
+    from machine import notify  # noqa: PLC0415
+
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        notify.send("Terminals", line)
+
+
+def terminals_run(root: Path | None = None, tmux_dir: Path | None = None, dry_run: bool = False,
+                  run: Callable[..., subprocess.CompletedProcess] = subprocess.run, wait_s: float = 10.0,
+                  cut_off: Callable[[], list[str]] = _cut_off, note: Callable[[str], None] = _note,
+                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+                  poll_s: float = IDLE_POLL_S, deadline_s: float = IDLE_DEADLINE_S) -> list[str]:
+    """End the old tmux server once every terminal is idle and its tabs are saved, so the surface restores
+    them on `cockpit`.
+
+    Nothing is stopped while `cut_off` names anything: it looks again every `poll_s` and switches at the
+    first idle moment, looking once more after the surface stopped; past `deadline_s` it gives up with a
+    `note`, and the next setup run schedules it again. Idempotent: with no old socket left it does nothing.
+    A file with no server behind it is removed. Nothing is ended unless the save was written; the surface
+    is started again whatever happens after it was stopped."""
+    root, folder = root or ROOT, tmux_dir or _tmux_dir()
+    old, state = folder / TMUX_OLD, root / ".hai-shared" / "terminals"
+    if not os.path.lexists(old):
+        return []
+    if not _surface_reads_new_socket(root):
+        return [f"the cockpit's tmux stays on socket {TMUX_OLD}: the surface checkout does not read {TMUX_NEW} yet"]
+    if not _listens(old):
+        if not stat.S_ISSOCK(old.lstat().st_mode):
+            return [f"{old} is not a socket, left as it is; needs a look"]
+        if dry_run:
+            return [f"would remove {old}, left by a tmux server that has ended"]
+        old.unlink()
+        return [f"removed {old}, left by a tmux server that has ended"]
+    if dry_run:
+        return [f"would wait until every terminal is idle, save them, end the tmux server {TMUX_OLD} and restart the surface"]
+    records_file = _records_file(state)
+    _read_records(records_file)  # one that does not read stops the switch before anything waits or stops
+    deadline = clock() + deadline_s
+    active: list[str] = []
+    try:
+        while True:
+            held = cut_off()
+            if not held:
+                active = [unit for unit in SURFACE_UNITS
+                          if run(["systemctl", "--user", "is-active", "--quiet", unit], timeout=10).returncode == 0]
+                for unit in active:
+                    run(["systemctl", "--user", "stop", unit], timeout=120)
+                held = cut_off()  # work that started while the surface was stopping
+                if not held:
+                    break
+                for unit in active:
+                    run(["systemctl", "--user", "start", unit], timeout=120)
+                active = []
+            if clock() >= deadline:
+                line = (f"the cockpit's terminals stay on the tmux server {TMUX_OLD}: not idle for "
+                        f"{deadline_s / 3600:g} hours ({'; '.join(held)}); the next setup run tries again")
+                note(line)
+                return [line]
+            sleep(poll_s)
+        tmux = ["tmux", "-L", TMUX_OLD]
+        listed = run([*tmux, "list-sessions", "-F", "#{session_name}"], capture_output=True, text=True, timeout=10)
+        if listed.returncode:
+            return [f"tmux did not list the sessions on {TMUX_OLD}, nothing ended: {(listed.stderr or '').strip()}"]
+        live = [name for name in listed.stdout.splitlines() if name]
+        records = _read_records(records_file)  # read again: the surface wrote it until it stopped
+        state.mkdir(parents=True, exist_ok=True)
+        saved = state / f"{records_file.stem}.before-{TMUX_NEW}.json"
+        _write_json(saved, {"live": live, "records": records})
+        run([*tmux, "kill-server"], capture_output=True, text=True, timeout=10)
+        ends = time.monotonic() + wait_s
+        while _listens(old) and time.monotonic() < ends:
+            time.sleep(0.1)
+        if _listens(old):
+            return [f"the tmux server {TMUX_OLD} did not end; the tabs stay on it (saved in {saved})"]
+        old.unlink(missing_ok=True)
+        # The surface is stopped, so nothing wrote the record since the save; the setup launchers' tabs are dropped.
+        kept = {name: record for name, record in records.items()
+                if not (isinstance(record, dict) and record.get("key") in SETUP_KEYS)}
+        _write_json(records_file, kept)
+    finally:
+        for unit in active:
+            run(["systemctl", "--user", "start", unit], timeout=120)
+    return [f"ended the tmux server {TMUX_OLD} after saving its {len(live)} terminals in {saved}; "
+            f"the cockpit restores {len(kept)} on {TMUX_NEW} when it reconnects"]
+
+
+def _read_records(path: Path) -> dict:
+    """The surface's record of open tabs; a file that does not read is the surface's to set aside, and
+    ending the server then could lose every tab, so it raises."""
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(records, dict):
+        raise ValueError(f"{path} is not a JSON object")
+    return records
+
+
 def run(path: Path | None = None, dry_run: bool = False) -> list[str]:
     """Rewrite the config's old names; one line per row changed, none when it holds none."""
     path = path or config_path()
@@ -322,11 +521,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--config", type=Path, help="the engine config; default: where the engine reads it")
     ap.add_argument("--profiles", action="store_true", help="move the omp profile folder instead of editing the config")
+    ap.add_argument("--terminals", action="store_true", help="move the cockpit's tmux server to its new socket")
+    ap.add_argument("--repos", type=Path, help="with --terminals: the repos root holding surface; default: this checkout's")
     args = ap.parse_args(argv)
     try:
-        for line in (profile_run(dry_run=args.dry_run) if args.profiles else run(args.config, args.dry_run)):
+        lines = (profile_run(dry_run=args.dry_run) if args.profiles
+                 else terminals_run(args.repos, dry_run=args.dry_run) if args.terminals else run(args.config, args.dry_run))
+        for line in lines:
             print(line)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"rename_runtime: {exc}", file=sys.stderr)
         return 1
     return 0

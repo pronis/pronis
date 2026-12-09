@@ -59,6 +59,8 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
     monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
     monkeypatch.setattr(setup_state.git_sync, "systemctl", lambda *args: subprocess.CompletedProcess(args, 1))
+    # Nor this box's cockpit tmux socket, which the terminals step looks for (plan F5).
+    monkeypatch.setenv("TMUX_TMPDIR", str(tmp_path / "tmux"))
     return root
 
 
@@ -290,6 +292,22 @@ def test_a_box_that_ran_the_searxng_step_is_offered_the_container_rename(box, mo
     names = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]
     assert names["ok"] is False and "hai-searxng takes the name searxng" in names["missing"][0]
     (env.parent.parent / "containers-renamed").write_text("")
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+
+
+def test_a_box_whose_cockpit_tmux_is_on_the_old_socket_is_told_its_terminals_close_once(box, monkeypatch):
+    """Plan F5: named on the card before the run that ends the old server, and only once the surface
+    checkout restores the tabs under their new names."""
+    install_everything(box)
+    folder = Path(os.environ["TMUX_TMPDIR"]) / f"tmux-{os.getuid()}"
+    folder.mkdir(parents=True)
+    (folder / "hai").write_text("")  # a file check only: the card never asks tmux
+    monkeypatch.setattr(setup_state.rename_runtime, "_surface_reads_new_socket", lambda root: False)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+    monkeypatch.setattr(setup_state.rename_runtime, "_surface_reads_new_socket", lambda root: root == box)
+    names = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]
+    assert names["ok"] is False and "terminals close once" in names["missing"][0]
+    (folder / "hai").unlink()
     assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
 
 

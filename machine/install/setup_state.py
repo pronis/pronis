@@ -210,7 +210,7 @@ def _names(root: Path) -> dict:
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())
     units = migrate_pronis.units_pending(root, _user_units())
-    runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending()
+    runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending() + rename_runtime.terminals_pending(root)
     missing = sorted({*old_names, *folders, *units, *runtime})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "

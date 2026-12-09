@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import stat
 import pty
 import subprocess
@@ -77,6 +78,8 @@ def box(tmp_path: Path) -> dict:
     stub(bin_dir, "uv", f'echo "uv $*" >> {calls}\n'
                         '[ "${1:-}" = "--version" ] && echo "uv 0.0.0-stub"\nexit 0')
     stub(bin_dir, "systemctl", f'echo "systemctl $*" >> {calls}\nexit 0')
+    # The terminal switch (plan F5) is scheduled as a transient unit: never one on the real user manager.
+    stub(bin_dir, "systemd-run", f'echo "systemd-run $*" >> {calls}\nexit 0')
     # install.sh refuses a box without cargo (step 3 builds the engine's Rust
     # extension); the fake box must not depend on the real one's toolchain, which
     # rustup leaves off PATH under ~/.cargo/bin, where the fake HOME cannot see it.
@@ -149,6 +152,8 @@ exit 0""")
     # XDG_CONFIG_HOME symlinks this test's units into the owner's live systemd
     # instead of the fake box.
     env.pop("XDG_CONFIG_HOME", None)
+    # Nor this box's cockpit tmux socket, which the terminal switch looks for (plan F5).
+    env["TMUX_TMPDIR"] = str(tmp_path / "tmux")
     for name in ("HAI_VAULT", "HAI_VAULTS_FILE", "HAI_OBSIDIAN_JSON"):  # the vault step writes under HOME only
         env.pop(name, None)
     return {"home": home, "env": env, "repos": tmp_path / "repos", "calls": calls,
@@ -494,6 +499,33 @@ def test_a_finished_run_stamps_the_root_commit_it_set_up(box: dict) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
     assert stamp.read_text() == head.stdout
+
+
+def test_a_box_whose_cockpit_tmux_is_on_the_old_socket_gets_the_switch_after_the_run(box: dict) -> None:
+    """Plan F5: with a server on socket `hai` and a surface checkout that restores old names under new ones,
+    the run ends by scheduling the switch in a unit of its own, since its own tab closes with the server."""
+    make_checkouts(box)
+    tmux = Path(tempfile.mkdtemp(prefix="it-", dir="/tmp"))  # short: a unix socket path is capped near 108 bytes
+    box["env"]["TMUX_TMPDIR"] = str(tmux)
+    (tmux / f"tmux-{os.getuid()}").mkdir(mode=0o700)
+    switch = f"--unit=pronis-terminals-switch -- python3 {ROOT}/machine/install/rename_runtime.py --terminals --repos {box['repos']}"
+    try:
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(tmux / f"tmux-{os.getuid()}" / "hai"))
+            server.listen()
+            result = install(box)  # the surface checkout here does not read the new socket yet
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert "stays on socket hai" in result.stdout and switch not in box["calls"].read_text()
+            for surface in ("hai-surface", "surface"):
+                if (box["repos"] / surface).is_dir():
+                    (box["repos"] / surface / "src/surface/terminals").mkdir(parents=True, exist_ok=True)
+                    (box["repos"] / surface / "src/surface/terminals/tmux.py").write_text('OLD_SOCKETS = {"cockpit": "hai"}\n')
+            result = install(box)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "terminals close once every terminal is idle" in result.stdout
+        assert f"systemd-run --user --collect --quiet --on-active=10 {switch}" in box["calls"].read_text()
+    finally:
+        shutil.rmtree(tmux, ignore_errors=True)
 
 
 def test_the_push_checks_guard_hai_os_on_every_box_and_every_checkout_on_the_owners(box: dict) -> None:

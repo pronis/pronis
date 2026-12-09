@@ -447,15 +447,17 @@ def test_the_omp_hai_gate_shows_a_parked_ask_as_waiting(pane: Pane) -> None:
 
 def test_name_is_the_cockpit_tab_only_on_the_cockpits_own_server(pane: Pane) -> None:
     """An approval names the tab it was asked from: the session on the
-    cockpit's `hai` socket, and nothing from any other tmux server."""
+    cockpit's `cockpit` socket, or `hai`, the one an older surface used until
+    setup's switch (plan F5), and nothing from any other tmux server."""
     def name(env: dict) -> str:
         return subprocess.run(["sh", str(SCRIPT), "name"], env=env, capture_output=True,
                               text=True, timeout=5).stdout.strip()
 
-    cockpit = Pane(socket="hai")
-    try:
-        assert name(cockpit.env) == "t"
-    finally:
-        cockpit.close()
+    for socket in ("cockpit", "hai"):
+        cockpit = Pane(socket=socket)
+        try:
+            assert name(cockpit.env) == "t", socket
+        finally:
+            cockpit.close()
     assert name(pane.env) == ""
     assert name({k: v for k, v in pane.env.items() if k != "TMUX_PANE"}) == ""
