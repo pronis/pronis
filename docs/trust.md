@@ -85,6 +85,8 @@ If you answer the question in the terminal itself before answering the card, the
 
 A card only appears for a call that could run. When the avatar asks for something its own arguments rule out (a folder that does not exist, a runner nobody installed), the call is refused before any card, and the model is told why; the code tool's refusal also lists the repositories on this box. If the model asks for the exact same call twice in one reply, only the first can raise a card. When you press **Deny**, the model is told not to ask for that tool again in this turn and to ask you what to change instead.
 
+On your own phone, a card that waits while the app is in the background arrives as a notification with the same **Approve** and **Deny**, and with what the call would do written out; pressing one answers that one call only, like the card in the app (see Talk, "Being told when an approval waits").
+
 A search of your private notes is a question only the cockpit may answer: the engine refuses that approval from any other connection, so an agent in a terminal cannot grant it to itself.
 
 **A held message from another session.** When Claude Code in a cockpit terminal holds a message that another Claude session sent it, a card titled "Held message from another session" asks "Deliver it to that session's Claude?". Approve delivers the message; Deny drops it. The cockpit answers by typing the choice into that terminal. If the question there is already gone (you answered it in the terminal, or a newer one replaced it), the cockpit opens that terminal and says so in Activity.
