@@ -2274,6 +2274,8 @@ Seen on omarchy, 2026-10-26, through the gateway as `evals`: the local model cal
 
 **Who:** the owner, 2026-11-12 and 2026-11-13; forced local suggested by Claude.
 
+**Amended 2026-12-09.** Every `shared/` pick counted as leaving, so a secret talk picked on the owner's own other box (`shared/hai/local`, its Tiiny) fell back to this box's small local model mid-talk. A box setting `HAI_SURFACE_OWN_BOXES_HOME` (hai-surface `surface.env`) now lets the owner's own boxes, as hai-context's `own.py` marks them (`hai_shared.own`), count as this computer; a friend's model still leaves, and a listing hai-context cannot give counts as leaving. Off by default on every box: another box of someone's may be shared or less safe, so they opt in. The owner, 2026-12-09: "for myself this is my own hai, for others this should be a setting they have".
+
 ## D.130 — The owner's calendar is a secret source, and trusted @jarvis callers no longer get it
 
 **Decision.** `today` (the Morning page's day: calendar events, tasks due, the morning's direction) labels its output secret whole, like `vault_read` (`BaseTool.output_taint`, `background/plugin.py`), and the cockpit counts it among the tools that mark a talk secret (`hai_surface.gateway.SECRET_TOOLS`). A talk that called it therefore gets everything D.129 gives a talk that read a note: a web search or web research asks first, naming the taint, and a later turn whose pick would leave the box runs on the local model. `today` is out of `TRUSTED_TOOLS`, so a trusted `@jarvis` caller never gets it, and a `jarvis.toml` that lists it for them turns the feature off, as for any tool past the vetted set. It still needs no card in the owner's own talks.
