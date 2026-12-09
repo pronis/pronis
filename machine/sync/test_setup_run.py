@@ -13,10 +13,8 @@ import setup_run
 @pytest.mark.parametrize(("exit_code", "last"), [(0, "update done"), (3, "update did not finish")])
 def test_the_run_says_it_started_then_how_it_ended(tmp_path: Path, monkeypatch, exit_code, last):
     said: list[tuple[str, str, str]] = []
-    marked: list[str] = []
     monkeypatch.setattr(setup_run.notify, "send", lambda title, body, urgency="normal", **kw:
                         said.append((title, body, kw.get("ref", ""))))
-    monkeypatch.setattr(setup_run.notify, "done", marked.append)
     install = tmp_path / "install.sh"
     stdin = tmp_path / "stdin"
     install.write_text(f"readlink /proc/self/fd/0 > {stdin}\nexit {exit_code}\n")
@@ -34,7 +32,8 @@ def test_the_run_says_it_started_then_how_it_ended(tmp_path: Path, monkeypatch, 
     assert stdin.read_text().strip() == "/dev/null"  # unattended: no question waits on a tty
     assert [t.split(" ", 1)[1] for t, _, _ in said] == ["update started", last]
     assert said[0][1].startswith("Updating: a new step. ")
-    assert said[0][2] == setup_run.REF and marked == [setup_run.REF]
+    # One Activity row per update: the ending notice replaces the started one by sharing its ref.
+    assert said[0][2] == said[1][2] == setup_run.REF
     assert (f"exit code {exit_code}" in said[1][1]) == bool(exit_code)
 
 
@@ -42,7 +41,6 @@ def test_a_notice_that_cannot_be_shown_never_stops_the_run(tmp_path: Path, monke
     def down(*a, **kw):
         raise OSError("no surface, no notify-send")
     monkeypatch.setattr(setup_run.notify, "send", down)
-    monkeypatch.setattr(setup_run.notify, "done", down)
     ran = tmp_path / "ran"
     install = tmp_path / "install.sh"
     install.write_text(f"touch {ran}\n")

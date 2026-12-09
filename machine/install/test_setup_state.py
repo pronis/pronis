@@ -58,6 +58,7 @@ def box(tmp_path, monkeypatch):
     # Nor this box's tmux and units, nor a real install.sh: a test that wants a run stands in its own.
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
     monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
+    monkeypatch.setattr(setup_state.git_sync, "systemctl", lambda *args: subprocess.CompletedProcess(args, 1))
     return root
 
 
@@ -341,12 +342,21 @@ def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box
     assert step["missing"] == ["surface"]
     assert step["titles"] == ["surface: the card shows this title"]
     assert step["detail"] == "1 update(s) waiting in surface; Update takes them"
+    assert step["quiet"] is False
     assert state["auto_update"] is False
     (tmp_path / "sync.toml").write_text("auto_update = true\n")
     state = setup_state.read(str(box))
     assert state["auto_update"] is True
     assert ({s["id"]: s for s in state["steps"]}["updates"]["detail"]
             == "1 update(s) waiting in surface; the next sync takes them by itself")
+    # Update automatically means no card for updates: the step is listed, quiet (owner, 2026-12-09).
+    assert {s["id"]: s for s in state["steps"]}["updates"]["quiet"] is True
+    # A failing tick never takes them: the card says so instead of promising it (2026-12-09).
+    monkeypatch.setattr(setup_state.git_sync, "systemctl", lambda *args: subprocess.CompletedProcess(args, 0))
+    assert ({s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["detail"]
+            == "1 update(s) waiting in surface; the sync failed on its last run "
+               "(journalctl --user -u pronis-git-sync); Update takes them")
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["quiet"] is False
 
 
 def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
@@ -365,6 +375,10 @@ def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
         "hai-gateway: would restart — engine changed since it started"])
     step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
     assert step["detail"] == "hai-gateway restarts on the next sync; the restart button restarts them now"
+    assert step["quiet"] is False
+    # A box that updates itself gets no card for a restart the sync does by itself (owner, 2026-12-09).
+    monkeypatch.setattr(setup_state.git_sync, "auto_update", lambda: True)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]["quiet"] is True
 
 
 def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box, monkeypatch):
@@ -396,6 +410,7 @@ def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: True)
     assert step()["ok"] is False
     assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    assert step()["quiet"] is False  # Update automatically is off here: the card still opens
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
     assert step()["detail"] == ("this update changed setup (a new step): the setup run it started by itself"
                                 " did not finish; Run setup to finish it")
@@ -429,6 +444,8 @@ def test_a_box_that_takes_updates_starts_a_waiting_setup_change_when_the_card_re
     (tmp_path / "sync.toml").write_text("auto_update = true\n")
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: bool(started))
     assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    # Running by itself on a box that updates itself: listed, no card (owner, 2026-12-09).
+    assert step()["quiet"] is True
     assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
     assert started == [box]  # once per root commit, however often the card reads
 

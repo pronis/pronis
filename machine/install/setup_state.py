@@ -135,7 +135,10 @@ def _setup(root: Path) -> dict:
         detail = head + "setup is running by itself"
     else:
         detail = head + "the setup run it started by itself did not finish; Run setup to finish it"
-    return _step("setup", "setup", pending, detail)
+    step = _step("setup", "setup", pending, detail)
+    # A run the sync started by itself on a box that updates itself opens no card; one that failed does (owner, 2026-12-09).
+    step["quiet"] = bool(pending) and git_sync.auto_update() and git_sync.setup_running()
+    return step
 
 
 def _updates(root: Path) -> dict:
@@ -160,10 +163,16 @@ def _updates(root: Path) -> dict:
         titles += [f"{name}: {t}" for t in git(repo, "log", "--format=%s", "-n", "5", "HEAD..@{u}").splitlines()]
     # A box that takes updates pulls on its next tick: asking for the button there read as broken.
     taker = "the next sync takes them by itself" if git_sync.auto_update() else "Update takes them"
+    # Unless the tick itself fails: the card promised it for two hours while every run died (2026-12-09).
+    failed = git_sync.systemctl("is-failed", "--quiet", "pronis-git-sync.service").returncode == 0
+    if git_sync.auto_update() and failed:
+        taker = "the sync failed on its last run (journalctl --user -u pronis-git-sync); Update takes them"
     detail = (f"{count} update(s) waiting in {', '.join(waiting)}; {taker}"
               if waiting else "every checkout has what was last fetched")
     step = _step("updates", "updates", waiting, detail, blocking=False)
     step["titles"] = titles
+    # Quiet: listed, never a reason to open the card. Update automatically means no card for updates (owner, 2026-12-09).
+    step["quiet"] = git_sync.auto_update() and not failed
     return step
 
 
@@ -184,7 +193,9 @@ def _restarts(root: Path) -> dict:
     after = "once setup finishes, " if git_sync.setup_changed(root) else ""
     held = any(" waits: " in w for w in why)
     detail = f"{after}{'; '.join(why)}; the restart button restarts them now{' and cuts that work off' if held else ''}"
-    return _step("restarts", "restarts", waiting, detail, blocking=False)
+    step = _step("restarts", "restarts", waiting, detail, blocking=False)
+    step["quiet"] = git_sync.auto_update()  # the sync restarts them by itself: no card on a box that updates itself
+    return step
 
 
 def _repositories(root: Path) -> dict:
