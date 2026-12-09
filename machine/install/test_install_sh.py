@@ -288,3 +288,48 @@ def test_an_install_over_ssh_ends_with_the_tunnel_to_the_cockpit() -> None:
 
 def test_a_local_install_prints_no_tunnel() -> None:
     assert _closing_ssh_hint(None) == ""
+
+
+def _copy_of_the_installer(tmp_path: Path, name: str, git: str) -> Path:
+    """A checkout holding just what install.sh reads before its first step; `git` is `.git`'s kind."""
+    copy = tmp_path / name
+    (copy / "machine" / "install").mkdir(parents=True)
+    (copy / "machine" / "boot").mkdir()
+    shutil.copy(INSTALL, copy / "machine" / "install" / "install.sh")
+    shutil.copy(ROOT / "machine" / "boot" / "journal-tee.sh", copy / "machine" / "boot")
+    shutil.copy(ROOT / "NAME", copy / "NAME")
+    if git == "worktree":
+        (copy / ".git").write_text("gitdir: /elsewhere/.git/worktrees/x\n")
+    else:
+        (copy / ".git").mkdir()
+    return copy
+
+
+def _install_from(copy: Path, home: Path, **extra: str) -> subprocess.CompletedProcess:
+    env = dict(os.environ, HOME=str(home), PRONIS_GIT_BASE="https://example.invalid", **extra)
+    for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
+        env.pop(key, None)
+    return subprocess.run(
+        ["sh", str(copy / "machine" / "install" / "install.sh"), "--dry-run"],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+
+
+def test_a_worktree_never_takes_over_a_box_whose_root_is_another_checkout(tmp_path: Path) -> None:
+    # 2026-12-09: install.sh run from a peer's rename worktree repointed the live root link and
+    # every unit at a checkout with no engine, and every Claude hook on the box failed.
+    home = tmp_path / "home"
+    live = _copy_of_the_installer(tmp_path, "pronis", "repo")
+    (home / ".local" / "share" / "hai").mkdir(parents=True)
+    (home / ".local" / "share" / "hai" / "root").symlink_to(live)
+    worktree = _copy_of_the_installer(tmp_path, "pronis-f5", "worktree")
+
+    refused = _install_from(worktree, home)
+    assert refused.returncode != 0
+    assert "is a git worktree" in refused.stderr and str(live) in refused.stderr
+    assert "== 1/" not in refused.stdout
+
+    # The box's own checkout, a box with no root yet, and an explicit override all go on.
+    assert "is a git worktree" not in _install_from(live, home).stderr
+    assert "is a git worktree" not in _install_from(worktree, tmp_path / "fresh").stderr
+    assert "is a git worktree" not in _install_from(worktree, home, PRONIS_INSTALL_FROM_WORKTREE="1").stderr

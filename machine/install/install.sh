@@ -153,6 +153,15 @@ note() { echo "   $*"; }
 INCOMPLETE=""
 fail() { echo "install: FAIL — $*" >&2; exit 1; }
 
+# Every run points the box's root link and units at its own checkout, so one started from a
+# worktree would move a live box onto a branch (a rename worktree with no engine broke every
+# hook, 2026-12-09). A box with no root yet, or the root's own checkout, goes on.
+ROOT_LINK="$HOME/.local/share/hai/root"
+if [ -f "$ROOT/.git" ] && [ -d "$ROOT_LINK" ] && [ "$(cd "$ROOT_LINK" && pwd -P)" != "$(cd "$ROOT" && pwd -P)" ] \
+   && [ "${PRONIS_INSTALL_FROM_WORKTREE:-}" != 1 ]; then
+  fail "$ROOT is a git worktree and this box runs $(cd "$ROOT_LINK" && pwd -P): run install.sh from that checkout (PRONIS_INSTALL_FROM_WORKTREE=1 to move the box onto this one)"
+fi
+
 # Every mutating action goes through run(): one string, printed either way, and
 # executed only when this is not a dry run. Nothing else in this script writes.
 run() {
