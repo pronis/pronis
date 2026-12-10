@@ -158,7 +158,7 @@ Any tier can carry `max_time_s`, its own time limit in seconds for one editing r
 
 An `omp` tier can also carry `window`, its model's context window in tokens. omp compacts a conversation by the window its catalogue declares, and `any-local` declares 32768: the laptop's own model answers that name when no box does, and it holds no more. Every omp level therefore runs with the omp-hai tabs' window hook (`machine/policy/omp_window_hook.js`), which sets the model's window to the one hai-context measures for it when the level starts, so `any-local` on the Tiiny gets 131,072 tokens. Without it, the first agent of a lane run on the Tiiny (2026-12-03) compacted twice in 16 minutes and its local summary listed files it had never written. The hook ignores a window hai-context has only from its configuration, which is a guess for a cloud model. A tier with a `window` names a model the shipped catalogue lacks, and the run's catalogue lists it at that window. The `tiiny` tier uses this. It names `box/tiiny/Qwen/Qwen3.6-35B-A3B`, which hai-context sends to the Tiiny alone (an unplugged box fails the run rather than overflowing the laptop's model), at the 131072 tokens the Tiiny reports for it. It is bench-only until a bench shows it does better than `any-local`. A box with another model box, or another model on it, changes the tier's `model` and `window` in `background/tiers.toml`.
 
-A lane run started as a scheduled job sends every omp request at background priority, as its `ctx` calls already did, so hai-context holds it while the owner or a guest is using the model. The wait counts in a bench cell's wall-clock time.
+Every lane run, started by hand or as a scheduled job, sends every omp request and every `ctx` call at background priority, so hai-context holds it while the owner or a guest is using the model. The wait counts in a bench cell's wall-clock time.
 
 Every agent the lane runs is told in its prompt where it runs and what it cannot do, so it never spends a run finding a limit by failing. A `ctx` agent is told it cannot run anything.
 
@@ -365,7 +365,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 - The hosted Qwen3.8 is metered by hai-context (D.43). The Tiiny setup is in `machine/TIINY.md`.
 - Qwen3.6 on the Tiiny wrote omp's `hashline` patch syntax wrong four times in a row until the run monitor stopped it (2026-11-13).
 - On 2026-11-13 the Tiiny's Qwen finished a whole task, with its tests passing, just as 900 seconds ran out, and the lane undid it.
-- A lane run started as a scheduled job has `HAI_RUNNER_JOB` set, as `runner.py` and the bench do, and sends every omp request with `x-hai-priority: background`.
+- Every lane run sends every omp request with `x-hai-priority: background`, whether or not `HAI_RUNNER_JOB` is set: a run started by hand interleaved with the owner's meeting job one request each on 2026-12-09, being the owner as far as the gate could tell.
 - On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
 - Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
 - The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.

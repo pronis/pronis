@@ -357,6 +357,7 @@ def ask_model(
     model: str = MODEL,
     kind: str | None = None,
     meta: dict | None = None,
+    background: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> str:
     """One non-streaming completion through hai-context: the local model, or with
@@ -364,7 +365,8 @@ def ask_model(
 
     `kind` is `x-hai-kind`: hai-context serves it only from a model cleared for that kind,
     else with 422 `model_not_cleared`. None sends the running job's kind (`HAI_RUNNER_KIND`)
-    or nothing. `meta`, when given, gains `answered_by`, the model that answered.
+    or nothing. `meta`, when given, gains `answered_by`, the model that answered. `background`
+    marks the call as background work even outside a scheduled job (a lane run started by hand).
 
     A request the owner's cut (503 `owner_first`) waits `Retry-After` and is asked again, up to
     `CUT_TRIES` times; any other refusal raises at once.
@@ -381,7 +383,7 @@ def ask_model(
         headers["x-hai-task"] = job
     if session:
         headers["x-hai-session"] = session
-    if pronis_env(RUNNER_JOB_ENV, "").strip():
+    if background or pronis_env(RUNNER_JOB_ENV, "").strip():
         headers[PRIORITY_HEADER] = "background"
     if kind := kind or pronis_env(RUNNER_KIND_ENV, "").strip():
         headers["x-hai-kind"] = kind

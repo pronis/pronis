@@ -377,7 +377,7 @@ def test_the_sandbox_routes_by_the_shipped_catalogue_not_a_stale_installed_one(
     root = coder.sandbox_profile(tmp_path / "home")
     copied = (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
     shipped = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text()
-    assert copied == shipped
+    assert copied.replace("    headers:\n      x-hai-priority: background\n", "") == shipped
 
 
 def test_the_shipped_qwen_has_room_to_think_and_still_answer() -> None:
@@ -858,16 +858,29 @@ def test_an_omp_tier_model_table_lands_in_its_models_entry(tmp_path: Path) -> No
         coder.load_catalogue(path)
 
 
-def test_a_scheduled_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, monkeypatch) -> None:
-    # Its ctx calls already did (`ask_model`); its omp calls reached the Tiiny as the
-    # owner's, ahead of a guest who opened it (2026-11-13).
+@pytest.mark.parametrize("job", [None, "bench-x"])
+def test_every_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, monkeypatch, job) -> None:
+    # A scheduled run's omp calls reached the Tiiny as the owner's, ahead of a guest (2026-11-13);
+    # a run started by hand did too, and interleaved with the owner's own job (2026-12-09).
     models = lambda root: (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
-    monkeypatch.delenv("HAI_RUNNER_JOB", raising=False)
-    assert "x-hai-priority" not in models(coder.sandbox_profile(tmp_path / "attended"))
-    monkeypatch.setenv("HAI_RUNNER_JOB", "bench-x")
-    text = models(coder.sandbox_profile(tmp_path / "job"))
+    if job:
+        monkeypatch.setenv("HAI_RUNNER_JOB", job)
+    else:
+        monkeypatch.delenv("HAI_RUNNER_JOB", raising=False)
+    text = models(coder.sandbox_profile(tmp_path / "run"))
     assert "  hai:\n    baseUrl: http://127.0.0.1:18701/v1\n" in text
     assert "    headers:\n      x-hai-priority: background\n" in text.split("  hai:\n", 1)[1].split("    models:", 1)[0]
+
+
+def test_a_ctx_run_started_by_hand_asks_as_background(tmp_path: Path, monkeypatch) -> None:
+    import dream_ports
+
+    monkeypatch.delenv("HAI_RUNNER_JOB", raising=False)
+    sent: dict = {}
+    monkeypatch.setattr(dream_ports, "context_call", lambda path, body=None, **kw: sent.update(kw["headers"]) or {
+        "choices": [{"message": {"content": "said it"}}]})
+    coder.run_ctx(CTX, "judge thing.py", session_dir=tmp_path / "s", cwd=tmp_path, read_only=True)
+    assert sent["x-hai-priority"] == "background"
 
 
 @pytest.mark.parametrize(("runner", "edit"), [("claude", "replace"), ("omp", "sed")])
