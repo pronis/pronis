@@ -50,7 +50,7 @@ sys.path.insert(0, str(ROOT / "machine" / "bench"))
 
 from bridge import loopback_ports, port_bridge
 from machine.pronis_env import env as pronis_env
-from sandbox import bwrap_argv, pasta_problem
+from sandbox import RO_BIND, bwrap_argv, pasta_problem
 
 PANE_STATE = ROOT / "machine" / "policy" / "pane_state.sh"
 #: What the agent may ask the relay to run: `pane_state.sh`'s own verbs, nothing else.
@@ -186,7 +186,8 @@ def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]]
         if extra.exists():
             ro.append((extra, str(extra)))
     program = shutil.which(cmd[0])
-    if program and not Path(program).resolve().is_relative_to(home / ".bun"):
+    # One under /usr is already in, and binding over its symlink (sh -> bash) is refused.
+    if program and not any(Path(program).resolve().is_relative_to(d) for d in (home / ".bun", *RO_BIND)):
         ro.append((Path(program).resolve(), program))
     profile = profile_dir(cmd, home)
     profile.mkdir(parents=True, exist_ok=True)
