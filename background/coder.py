@@ -2195,6 +2195,9 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
         lines.append("You run in a sandbox: the repository is the only thing you can change, and you have"
                      " no network, so nothing can be downloaded or installed (pip, uv, npm and curl all"
                      " fail). Do not try.")
+    if runner == "omp":
+        lines.append("The repository's git directory is not in your sandbox, so git commands on it fail and"
+                     " `.git` is read-only: leave both alone. The lane commits your changes after you stop.")
     if runner == "omp" and helper:
         lines.append("A stronger model answers through your `task` tool (its agent is `scout`): it reads the"
                      " repository but cannot change or run anything. When one failure survives three of your"
