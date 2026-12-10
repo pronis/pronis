@@ -2545,6 +2545,11 @@ Rules for the plan:
 - Every task changes files. Never plan a task that only runs or checks tests: each
   task's change is tested and judged as it lands, so a task that changes nothing is
   rejected. Put the tests a change needs in the same task as the change.
+- Build on the working code this repository already holds, a project the run started from
+  included: an instruction names the existing files and functions its agent extends, adapts or
+  calls. Where you plan a new version of something the repository already does, the instruction
+  says what the existing code cannot do for the goal, read from that code, and which parts of it
+  are still used; never tell an agent to leave working code aside only because it is older.
 - Do not plan a clean-up or review task; one runs after all of yours.
 - Give every task a `class`: a short kebab-case label for the kind of work
   (`cockpit-ui`, `python-cli`, `test-fix`), reused across tasks of the same kind.
