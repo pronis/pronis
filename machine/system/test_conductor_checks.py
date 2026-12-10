@@ -29,7 +29,13 @@ EVOLVE = REPO / "EvolveJarvis"
 
 def _real(name: str) -> str:
     """A repo's folder as it is on this box: `hai-voice` on a fresh clone, `voice` once renamed (a link keeps the old name)."""
-    return REPO.name if name == "hai-os" else (REPO / name).resolve().name
+    if name == "hai-os":
+        return REPO.name
+    path = REPO / name
+    # A box renamed without the old-name link has only the plain folder.
+    if not path.exists() and (REPO / name.removeprefix("hai-")).exists():
+        path = REPO / name.removeprefix("hai-")
+    return path.resolve().name
 
 
 # Every repo in the composition carries one, per RULES.md "Checks".
