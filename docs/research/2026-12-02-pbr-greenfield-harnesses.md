@@ -187,6 +187,8 @@ Decided on 2026-12-03: a retry continues an attempt its limit stopped (D.182, Wh
 
 Agreed on 2026-12-09, not yet run: a control run with Microsoft Research's Freehand (microsoft/FreeHand, MIT; arXiv 2605.27922), a minimal harness with a short prompt, one bash tool and context the model manages itself, driving the same local model on the same request, to measure what the lane's structure (plan, locked tests, judged retries) adds over a bare harness. Its authors report it beats each vendor's own harness on frontier models but loses to them by 5 to 6.7 points on lower-tier ones, the class of the local model here. It runs on the model box in a quiet window, after the lane runs that are testing a fix.
 
+Parked on 2026-12-10: mutation testing of accepted work. After a judge accepts a task, small deliberate bugs would be made in the files it changed (capped, for example 20 per task, with `mull` for C++), and each bug the locked tests do not catch would go to the test writer as a test to add, the way a blocking defect does now. It could close the gap the twenty-fourth run showed, tests that only matched names and constants in the shader source; each bug costs a rebuild and a test run.
+
 ## What is not known
 
 - Whether any of this holds beyond one run: every row is one run of one request on one model.
