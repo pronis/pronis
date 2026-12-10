@@ -2942,13 +2942,18 @@ task's number and what failed, in a line an agent can act on.
   library's documentation), named in a comment beside it, or from arithmetic you ran; never from memory.
 - Fix a name the code must use (a file, a function, a flag) only where its task names it or the test
   cannot run without it, and write it in the test, where an agent reads it.
+- Every requirement of a task a command can check gets its own test: each exact number, count,
+  format, path, flag and behaviour its instruction names, and how it is run (a script started from
+  another directory, a second run, a missing input). The agents stop when your tests pass, so a
+  requirement with no test is one they may leave undone.
 - A task with nothing a command can check gets no test; `sh {run}` with its number then passes.
 - `{run}` runs in the agents' sandbox: the repository as `/repo`, no network, nothing installed but
   what the tasks install. It builds what it tests with the build a task sets up; when something it
   needs is missing, it fails saying what is missing.
 
-Run `sh {run}` before you stop and see the tests fail, as the code is not written yet. End with one
-line per task: its number and the tests that check it.
+Run `sh {run}` before you stop and see the tests fail, as the code is not written yet. End with, per task,
+its number, then each requirement its instruction names and the test that checks it, or why no
+command can.
 {earlier}
 {context}
 
