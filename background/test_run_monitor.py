@@ -344,7 +344,7 @@ def test_a_triggered_attempt_climbs_the_ladder_and_its_ledger_row_carries_the_tr
     cat = coder.Catalogue(tiers, "opus", "haiku", "sonnet", ("haiku", "sonnet", "opus"), 0)
     trigger = {"kind": "repeated_call", "detail": "Read x"}
 
-    def run(tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False) -> coder.StepResult:
+    def run(tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False, **_: object) -> coder.StepResult:
         if read_only:
             return coder.StepResult(prompt, True, "j", None, "VERDICT: pass\nWHY: fine", 0, tier_name)
         if tier_name == "haiku":

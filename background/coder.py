@@ -250,6 +250,8 @@ SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_KEY|_KEY$|CREDENTIAL", re.IGNO
 QUOTA_EXHAUSTED = re.compile(r"session limit|usage limit|rate limit|hour limit|weekly limit", re.IGNORECASE)
 
 MAX_TASKS = 8
+#: `[sizes]` when tiers.toml sets none: a task's size scales its attempts, minutes and tool calls.
+TASK_SIZES = {"small": 0.5, "medium": 1.0, "large": 1.5}
 #: A task class is a label a record is counted by, so it is kept short and comparable.
 CLASS_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 #: How much of a task's diff its judge is shown; the judge can read files for the rest.
@@ -1117,6 +1119,28 @@ class Catalogue:
     pinned_retries: int = 3
     #: `[roles] test_writer`: the tier that writes every task's tests before any code; empty, none does.
     test_writer: str = ""
+    #: `[sizes]`: per task size the planner picks, what its attempts, minutes and tool calls are multiplied by.
+    sizes: dict[str, float] = field(default_factory=lambda: dict(TASK_SIZES))
+
+    def sized(self, size: str) -> Catalogue:
+        """This catalogue as one task of `size` sees it: a bigger task gets more attempts, and more
+        minutes and tool calls per editing run (the owner, 2026-12-10: "depending on the complexity")."""
+        scale = self.sizes[size]
+        if scale == 1:
+            return self
+
+        def more(n: int) -> int:
+            return max(1, round(n * scale)) if n else 0
+
+        def retries(n: int) -> int:
+            return max(0, round((1 + n) * scale) - 1)
+
+        tiers = {k: dataclasses.replace(t, max_time_s=more(t.max_time_s), step_budget=more(t.step_budget))
+                 for k, t in self.tiers.items()}
+        # shortcut: a tier with max_time_s = 0 keeps the run's own --max-time unscaled; set it on the tier to scale it.
+        monitor = dataclasses.replace(self.monitor, step_budget=more(self.monitor.step_budget))
+        return dataclasses.replace(self, tiers=tiers, monitor=monitor, same_tier_retries=retries(self.same_tier_retries),
+                                   pinned_retries=retries(self.pinned_retries))
 
     def pin(self, *, planner: str = "", coder: str = "", test_writer: str = "") -> Catalogue:
         """This catalogue with the owner's picks for one run: who plans, and who codes.
@@ -1233,7 +1257,10 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         look=_look_rules(data.get("look") or {}),
         quota_wait_s=int(roles.get("quota_wait_s", 6 * 3600)),
         test_writer=str(roles.get("test_writer", "")),
+        sizes={str(k): float(v) for k, v in (data.get("sizes") or TASK_SIZES).items()},
     )
+    if "medium" not in catalogue.sizes or any(v <= 0 for v in catalogue.sizes.values()):
+        raise CoderError("[sizes] names medium, the plan's default, and every scale is above 0")
     if catalogue.quota_wait_s < 0:
         raise CoderError("[roles] quota_wait_s is seconds, 0 or more (0 never waits)")
     if catalogue.pinned_retries < 0:
@@ -2544,7 +2571,7 @@ URLs of the primary docs. Use this rarely.
 Tasks run in order, each after the one before it. Tasks that change disjoint files may run at the same time: give `"after": []` to a task that needs none of the others, or list the task numbers (1-based) it needs, such as `"after": [1, 2]`. Leave `after` out to run a task after the previous one. When in doubt, leave it out: two tasks that touch the same file conflict, and the later one is run again.
 
 Reply with the plan as one JSON object, and nothing after it:
-{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "kind": "build", "skill": null, "after": [], "instruction": "..."}}]}}
+{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "kind": "build", "size": "medium", "skill": null, "after": [], "instruction": "..."}}]}}
 
 The goal:
 {goal}"""
@@ -2555,10 +2582,13 @@ def plan_size_lines(catalogue: Catalogue, max_time_s: int) -> dict[str, str]:
     kind = ("- Give every task a `kind`: `adopt` (use a repository or skill that already exists; wire\n"
             "  it in, write little), `build` (new code; the default), or `interface` (changes a UI or an\n"
             "  interface other code depends on")
+    scales = ", ".join(f"{k} {v:g}" for k, v in catalogue.sizes.items())
+    size = (f"\n- Give every task a `size`, one of {', '.join(f'`{k}`' for k in catalogue.sizes)}, for how much"
+            f" work it is.\n  Its attempts, minutes and tool calls are the medium budget times: {scales}.")
     if not catalogue.pinned:
         return {"size_rule": "Fewer, larger tasks beat many\n  tiny ones when the pieces touch the same code.",
                 "kind_rule": kind + "; it will not run below a stronger tier, so say so in\n"
-                                    "  the instruction instead of splitting it small)."}
+                                    "  the instruction instead of splitting it small)." + size}
     tier = catalogue.tier(catalogue.pinned)
     limits = tier_limits(tier, catalogue.monitor)
     return {"size_rule": (f"Every task runs on {tier.name}, the only tier of this run: size each one so"
@@ -2566,7 +2596,7 @@ def plan_size_lines(catalogue: Catalogue, max_time_s: int) -> dict[str, str]:
                           f" {limits.step_budget} tool calls and {(tier.max_time_s or max_time_s) // 60} minutes."
                           " Split a large change into tasks that each build and pass on their own, even where"
                           " they touch the same code, and never tell an agent to use another tier."),
-            "kind_rule": kind + ")."}
+            "kind_rule": kind + ")." + size}
 
 
 def planner_context(limits: MonitorLimits | None, max_time_s: int, web: bool = False) -> str:
@@ -3150,6 +3180,8 @@ class TaskRecord:
     after: list[int] = field(default_factory=list)
     #: The judge's defects that did not fail the accepted attempt, handed to the clean-up.
     follow_ups: str = ""
+    #: The planner's `size` for the task, a key of `[sizes]`: it scales the task's attempts and budgets.
+    size: str = "medium"
 
 
 @dataclass
@@ -3392,7 +3424,10 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
         kind = str(raw.get("kind") or "build").strip().lower()
         if kind not in tier_selection.KINDS:
             raise CoderError(f"task {n}'s kind {kind!r} is not one of {tier_selection.KINDS}")
-        record = TaskRecord(title or f"task {n}", tier, instruction, klass=klass, kind=kind)
+        size = str(raw.get("size") or "medium").strip().lower()
+        if size not in catalogue.sizes:
+            raise CoderError(f"task {n}'s size {size!r} is not one of {tuple(catalogue.sizes)}")
+        record = TaskRecord(title or f"task {n}", tier, instruction, klass=klass, kind=kind, size=size)
         skill = raw.get("skill")
         if skill:
             ref = (skills or {}).get(str(skill))
@@ -3553,16 +3588,19 @@ def orchestrate(
     def run(
         tier_name: str, prompt: str, *, read_only: bool = False, web: bool | None = None,
         limits: MonitorLimits | None = None, cwd: Path = cwd, tools: str | None = None,
+        sized: Catalogue | None = None,
     ) -> StepResult:
         if web is None:  # unset: the run's flag, for editing runs only
             web = task_web and not read_only
         waited = 0.0
         while True:
+            # `sized`: the catalogue as the task's size scales it (`Catalogue.sized`), for its editing runs.
+            own = sized or catalogue
             step = run_tier(
-                catalogue.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
+                own.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
                 max_time_s=max_time_s, read_only=read_only, web=web, runner=runner, tools=tools,
                 # An executor is counted; a read-only run only when handed its own `limits`.
-                monitor=limits if read_only else catalogue.monitor,
+                monitor=limits if read_only else own.monitor,
             )
             with cost_lock:  # fanned-out tasks add from their own threads
                 result.cost_usd += step.cost_usd
@@ -3926,6 +3964,7 @@ def _run_task(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     web: bool = False,
 ) -> None:
+    catalogue = catalogue.sized(task.size)
     written = result.written.get("commit", "")
     own_check = check
     # The writer reviews a failing test of this task once: a test it kept is right, and asking again costs a session.
@@ -3960,7 +3999,7 @@ def _run_task(
             retry=retry,
             goal=goal,
         )
-        step = run(tier_name, prompt)
+        step = run(tier_name, prompt, sized=catalogue)
         if written:
             put_back(cwd, result.written["commit"], WRITTEN_TESTS)
         checked = run_check(check, cwd)

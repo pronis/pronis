@@ -3516,3 +3516,40 @@ def test_claude_bash_skips_the_socket_filter_only_where_apparmor_would_refuse_it
 def test_the_cards_plain_and_old_alias_both_count_as_local() -> None:
     assert coder.is_local_model("hai/own-local") and coder.is_local_model("hai/hai-local")
     assert not coder.is_local_model("hai/some-cloud-model")
+
+
+@pytest.mark.parametrize(("size", "attempts", "minutes", "calls"), [("small", 2, 30, 50), ("medium", 4, 60, 100),
+                                                                     ("large", 6, 90, 150)])
+def test_a_tasks_size_scales_its_attempts_minutes_and_tool_calls(tmp_path: Path, size: str, attempts: int,
+                                                                minutes: int, calls: int) -> None:
+    # Lane run 26 (2026-12-10) spent all four attempts on one large task, two of them cut off by the
+    # tier's 4 hours and 400 calls before a judge saw them: a bigger task gets more of each.
+    root = repo(tmp_path)
+    cat = catalogue().pin(coder="haiku")
+    cat = dataclasses.replace(cat, tiers={**cat.tiers, "haiku": dataclasses.replace(
+        cat.tiers["haiku"], max_time_s=3600, step_budget=100)})
+    plan = coder.parse_plan(json.dumps({"tasks": [{"title": "t", "tier": "haiku", "size": size, "instruction": "x"}]}),
+                            cat)
+    seen: list[tuple[int, int]] = []
+
+    def run(tier_name, prompt, *, read_only=False, sized=None, **_):
+        if read_only:
+            return coder.StepResult(prompt, True, "j", None, "VERDICT: fail\nBLOCKING:\n- still wrong", 0, tier_name)
+        tier = sized.tier(tier_name)
+        seen.append((tier.max_time_s // 60, tier.step_budget))
+        (root / "b.txt").write_text(str(len(seen)))
+        return coder.StepResult(prompt, True, "s", None, "wrote b.txt", 0, tier_name)
+
+    result = coder.OrchestraResult(base="x", tasks=plan)
+    coder._run_task(plan[0], 1, result, goal="g", cwd=root, catalogue=cat, check=None, run=run)
+    assert len(plan[0].attempts) == attempts
+    assert seen == [(minutes, calls)] * attempts
+
+
+def test_a_plan_without_a_size_is_medium_and_an_unknown_size_is_refused() -> None:
+    assert coder.parse_plan('{"tasks": [{"title": "t", "tier": "haiku", "instruction": "x"}]}',
+                            catalogue())[0].size == "medium"
+    with pytest.raises(coder.CoderError, match="size 'huge'"):
+        coder.parse_plan('{"tasks": [{"title": "t", "tier": "haiku", "size": "huge", "instruction": "x"}]}',
+                         catalogue())
+    assert coder.load_catalogue().sizes == {"small": 0.5, "medium": 1.0, "large": 1.5}

@@ -106,6 +106,14 @@ check_wait_s = 20
 # monitor only counts what the agent did, never whether the work is good; a trigger stops
 # the process and the task counts as a failed attempt with the trigger as its reason, so
 # the lane climbs the ladder. Counts are over tool calls, in omp's and claude's own logs.
+# The planner gives every task a size; its attempts (retries + 1), minutes and tool calls per
+# editing run are multiplied by the size's scale, so a large task is not cut off at a small
+# one's budget (lane run 26 spent its four attempts on one large task, 2026-12-10).
+[sizes]
+small = 0.5
+medium = 1.0
+large = 1.5
+
 [monitor]
 # this many tool calls failing in a row stop the agent
 consecutive_failures = 5
@@ -184,9 +192,10 @@ model = "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
 window = 131072
 use_for = "the tiiny tier, allowed to ask deepseek-v4.1-flash for a diagnosis"
 edit = "replace"
-# any-local's limits (D.182), so a goal run here compares with one on any-local.
-max_time_s = 14400
-step_budget = 400
+# Above any-local's limits (D.182): lane run 26's attempts each took 2.5 to 4 hours, and two were
+# stopped by the limits before a judge saw them (the owner, 2026-12-10: 6 hours and 600 steps).
+max_time_s = 21600
+step_budget = 600
 bench_only = true
 helper = "hai/deepseek/deepseek-v4.1-flash"
 
