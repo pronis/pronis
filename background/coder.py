@@ -104,7 +104,7 @@ from compose import ComposeError, select  # noqa: E402
 from bridge import loopback_ports, port_bridge  # noqa: E402
 import vault_paths  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv, pasta_problem  # noqa: E402
-from dream_ports import PRIORITY_HEADER, RUNNER_JOB_ENV, ask_model, context_call  # noqa: E402
+from dream_ports import PRIORITY_HEADER, ask_model, context_call  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
 from run_monitor import (  # noqa: E402
@@ -470,12 +470,13 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     text = models.read_text(encoding="utf-8")
-    marks = ([f"{PRIORITY_HEADER}: background"] if pronis_env(RUNNER_JOB_ENV, "").strip() else []) + (
-        [f"x-hai-kind: {kind}"] if kind else [])
+    marks = [f"{PRIORITY_HEADER}: background"] + ([f"x-hai-kind: {kind}"] if kind else [])
     if marks:
-        # A scheduled run waits behind the owner and his guests at the model's gate, as its
-        # ctx calls do (`ask_model`); omp sends a provider's `headers` on every request, and
-        # `resolveConfigValue` sends a literal as is (an env var of that exact name wins, none is set).
+        # Every lane run is background work, started by hand or scheduled: it waits behind the
+        # owner and his guests at the model's gate, as its ctx calls do (`ask_model`), and never
+        # competes with his own job as if it were him at the keyboard (2026-12-10). omp sends a
+        # provider's `headers` on every request, and `resolveConfigValue` sends a literal as is
+        # (an env var of that exact name wins, none is set).
         anchor = "    authHeader: true\n"
         if text.count(anchor) != 1:
             raise CoderError(f"{models} has no single `hai` provider block to mark with headers")
@@ -1716,7 +1717,7 @@ def run_ctx(
     session_dir.mkdir(parents=True, exist_ok=True)
     log = session_dir / f"{time.strftime('%Y%m%dT%H%M%S')}-{tier.name}-{uuid.uuid4().hex[:8]}.jsonl"
     scale = 1.0 if read_only else ctx_scale(tier.model)
-    ask = ask or ask_model
+    ask = ask or functools.partial(ask_model, background=True)
     shown = [] if read_only else ctx_paths(prompt, cwd)
     framed = prompt if read_only else "\n\n".join(
         (prompt, CTX_PROTOCOL.format(open=CTX_OPEN, end=CTX_END,
