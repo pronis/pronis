@@ -128,6 +128,47 @@ def bench_fixture(tmp_path):
     return {"repo": repo, "taskset": taskset_json, "tmp": tmp_path}
 
 
+#: Graded for real, in the sandbox: one journey per grading path. The rest test the matrix,
+#: resume and report, and grade in-process (`test_run_grading.py` covers `run.score` itself).
+REAL_GRADE = {
+    "test_two_variants_two_turns_two_repeats_is_the_full_matrix",
+    "test_a_commit_task_set_runs_end_to_end_with_the_commit_message_as_prompt",
+}
+
+
+def _score_in_process(repo_copy, golden_commit=None, source=None, *, baseline=(), reference=False, gate_output=None):
+    """`run.score` for this fixture without a sandboxed pytest per cell (about 0.5 s each,
+    16 to 30 per test): the golden commit's test files run in this process on the copy."""
+    if not golden_commit:
+        return False, "gate-only", []
+    repo = source or repo_copy
+    names = subprocess.run(["git", "-C", str(repo), "diff-tree", "--no-commit-id", "--name-only", "-r", golden_commit],
+                           check=True, capture_output=True, text=True).stdout.split()
+    tests = [n for n in names if n.startswith("test_") and n.endswith(".py")]
+    assert tests, f"the fixture's golden commit {golden_commit} lands a test"
+    for name in tests:
+        code = subprocess.run(["git", "-C", str(repo), "show", f"{golden_commit}:{name}"],
+                              check=True, capture_output=True, text=True).stdout
+        found: dict = {}
+        exec(compile(code, name, "exec"), found)
+        cwd = os.getcwd()
+        os.chdir(repo_copy)
+        try:
+            for fn in (v for k, v in found.items() if k.startswith("test_")):
+                fn()
+        except (AssertionError, OSError):
+            return False, "fail-to-pass", []
+        finally:
+            os.chdir(cwd)
+    return True, "fail-to-pass", []
+
+
+@pytest.fixture(autouse=True)
+def _fast_grade(request, monkeypatch):
+    if request.node.originalname not in REAL_GRADE:
+        monkeypatch.setattr(run_mod, "score", _score_in_process)
+
+
 def _runs(rows):
     """The matrix cells, without the per-task start and golden check rows."""
     return [r for r in rows if r["variant"] not in (START, GOLDEN)]
