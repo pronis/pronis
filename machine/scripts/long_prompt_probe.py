@@ -1,13 +1,13 @@
 """How long a model takes to read a long prompt, and whether it still finds a fact inside it.
 Usage: engine/.venv/bin/python machine/scripts/long_prompt_probe.py MODEL TOKENS [TOKENS ...]
-       (unsandboxed; MODEL as hai-context routes it, e.g. box/tiiny/Qwen/Qwen3.6-35B-A3B)
+       (unsandboxed; MODEL as context routes it, e.g. box/tiiny/Qwen/Qwen3.6-35B-A3B)
 
 For each size: a made-up report of about TOKENS tokens, different for every size so no size
 reuses another's cached prefix, with one planted sentence (a gate code) at 60% of it, and a
-question asking for that code. Sent through hai-context as the `evals` principal (tiiny_bench's
+question asking for that code. Sent through context as the `evals` principal (tiiny_bench's
 `chat`), non-streamed with a short answer, so the time is the reading. Prints one JSON line per
 size: the tokens the server counted, seconds, whether the answer holds the code, any error.
-Sets the share of a model's window the guest app sends whole (hai-os W5-7).
+Sets the share of a model's window the guest app sends whole (pronis W5-7).
 """
 
 import json

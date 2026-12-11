@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tiiny_bench  # noqa: E402
 import tiiny_probe  # noqa: E402
 
-#: What a running row's `capabilities` says when it chats (hai-context `boxes.CHAT_TYPES`).
+#: What a running row's `capabilities` says when it chats (context `boxes.CHAT_TYPES`).
 CHAT = {"main", "chat", "llm", "text"}
 
 

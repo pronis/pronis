@@ -1,10 +1,10 @@
-"""Load each Tiiny chat model in turn and measure it for coding work, through hai-context.
+"""Load each Tiiny chat model in turn and measure it for coding work, through context.
 Usage: engine/.venv/bin/python machine/scripts/tiiny_bench.py MODEL [MODEL ...]
        [--box tiiny] [--samples 3] [--out FILE]   (unsandboxed, on the Tiiny's box)
 
-For each model: start it (`load`, which times it until it answers through hai-context), then send
-three requests through hai-context's box lane (`box/<box>/<model>` on :18701, as the `evals`
-principal, so no long-term memory is written) the way HAI OS uses the box: a fixed prose prompt
+For each model: start it (`load`, which times it until it answers through context), then send
+three requests through context's box lane (`box/<box>/<model>` on :18701, as the `evals`
+principal, so no long-term memory is written) the way the system uses the box: a fixed prose prompt
 for tokens per second (llama.cpp's own `timings`), a small coding task (`--samples` answers, each graded by its own tests
 and by the spec's fixed cases), and one tool call. The model is stopped afterwards. At the end every model
 that ran before is launched again (a model near 94% of the NPU evicts the small ones), and the
@@ -223,9 +223,9 @@ def put_back(box: tiiny_probe.Box, found: list[dict], box_name: str = "tiiny") -
 
 
 def load(box: tiiny_probe.Box, box_name: str, model: str) -> dict:
-    """Start `model` on the box, then time it until it answers through hai-context. The start
-    is the box's own API (hai-context's load is the cockpit's alone); every answer, the probes
-    included, waits its turn in hai-context's queue for the box and the rest after each one
+    """Start `model` on the box, then time it until it answers through context. The start
+    is the box's own API (context's load is the cockpit's alone); every answer, the probes
+    included, waits its turn in context's queue for the box and the rest after each one
     (D.127), so `seconds_to_answer` includes that waiting."""
     quoted = urllib.parse.quote(model, safe="")
     tried = {}

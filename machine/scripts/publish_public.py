@@ -5,7 +5,7 @@ never in a tracked file: ~/.config/pronis/publish/ (base-rules.txt applied every
 name-rules.txt where repos.toml says names=true, rename-<repo>.txt for file names, mailmap, drop-<repo>.txt, repos.toml).
 
     publish_public.py --check-push < pre-push lines
-    publish_public.py --check-main < pre-push lines   (hai-os only)
+    publish_public.py --check-main < pre-push lines   (pronis only)
 """
 
 from __future__ import annotations
@@ -20,9 +20,8 @@ from pathlib import Path
 
 
 def pronis_home(kind: str) -> Path:
-    """A copy of `home()` in the engine's openjarvis/core/pronis.py: `<base>/pronis` if it exists, else `<base>/hai`."""
-    base = Path.home() / {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}[kind]
-    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+    """A copy of `home()` in the engine's openjarvis/core/pronis.py: `<base>/pronis`."""
+    return Path.home() / {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}[kind] / "pronis"
 
 ROOT = Path(__file__).resolve().parents[2]
 CONF = pronis_home("config") / "publish"
@@ -145,7 +144,7 @@ def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF, remo
         return []
     top = Path(subprocess.run(["git", "-C", repo, "rev-parse", "--show-toplevel"],
                               capture_output=True, check=True, text=True).stdout.strip())
-    name = "hai-os" if top == ROOT else top.name
+    name = "pronis" if top == ROOT else top.name
     spec = (tomllib.loads((conf / "repos.toml").read_text()) if (conf / "repos.toml").exists() else {}).get(name, {})
     pats = patterns(conf / "base-rules.txt")
     if spec.get("names", True) and (conf / "name-rules.txt").exists():
