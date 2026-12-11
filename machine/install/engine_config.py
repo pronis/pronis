@@ -18,7 +18,7 @@ This module is the single table of those keys. Three callers read it:
 Ticking a key is the owner's consent to that one key, which is the consent the
 installer never had. An apply copies the file aside first, adds only the ticked
 keys, re-parses the result and refuses to write a file that no longer parses.
-With `--restart` it then restarts `hai-gateway.service`, because the engine
+With `--restart` it then restarts `pronis-gateway.service`, because the engine
 reads its config once, at start.
 
     engine_config.py missing              # [{"id": ..., "why": ...}, ...]
@@ -28,7 +28,7 @@ reads its config once, at start.
 
 Stdlib only, and the dial's bars come from `background/trust.py`, the one place
 they may live. `--config` overrides where the config is looked for, and
-`HAI_DREAM_TOML` which `dream.toml` names the lit dial.
+`PRONIS_DREAM_TOML` which `dream.toml` names the lit dial.
 """
 
 from __future__ import annotations
@@ -83,14 +83,14 @@ def _with_addons(core: str, extra: list[str]) -> str:
 
 
 def _addon_engine() -> dict:
-    spec = importlib.util.spec_from_file_location("hai_addons", ROOT / "machine/addons/addons.py")
+    spec = importlib.util.spec_from_file_location("addons", ROOT / "machine/addons/addons.py")
     addons = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(addons)
     return addons.current()["engine"]
 
 
 def plugin_modules() -> str:
-    # An addon pinned before its manifest took the plain name still lists `hai_research.plugin`.
+    # An addon pinned before its manifest took the plain name still lists the package under its earlier name; `plain_module` maps it.
     return _with_addons(PLUGIN_MODULES, [rename_runtime.plain_module(m) for m in _addon_engine()["plugins"]])
 
 
@@ -150,7 +150,7 @@ def keys(dial: Dial) -> tuple[Key, ...]:
     bars = budget_for(dial).approval_bars
     return (
         Key("proxy", "engine.llamacpp", {"host": f'"{PROXY}"'},
-            "the engine still talks to its own default, not hai-context",
+            "the engine still talks to its own default, not context",
             check="host", contains="18701"),
         Key("tools", "tools", {"enabled": enabled_tools()},
             "some of notify, code, learn, remember and "
@@ -182,7 +182,7 @@ def keys(dial: Dial) -> tuple[Key, ...]:
         Key("require_auth", "security", {"require_auth": "true"},
             "any local process can answer an approval", check="require_auth"),
         Key("policy_decide_endpoint", "security", {"policy_decide_endpoint": "true"},
-            "the omp-hai launcher blocks every tool call", check="policy_decide_endpoint"),
+            "the omp launcher blocks every tool call", check="policy_decide_endpoint"),
         Key("policy_write_principals", "security", {"policy_write_principals": '["cockpit"]'},
             "the gate panel can read the bar but not change it",
             check="policy_write_principals"),
@@ -247,7 +247,7 @@ def engine_config_path() -> Path:
 
 def lit_dial(dream_toml: Path | None = None) -> Dial:
     """The dial `dream.toml` and its overlay have lit, or Assistant, install.sh's default."""
-    path = dream_toml or Path(pronis_env("HAI_DREAM_TOML") or ROOT / "background/dream.toml")
+    path = dream_toml or Path(pronis_env("PRONIS_DREAM_TOML") or ROOT / "background/dream.toml")
     try:
         gates = load_dream(path)["operator"]["gates"]
         return Dial(gates["dial"])
@@ -394,7 +394,7 @@ def notes(text: str, dial: Dial, path: Path) -> list[str]:
         out.extend(f"    {k} = {v}" for k, v in key.lines.items())
     if absent:
         out.append("Tick them on the cockpit's setup card to add them, or add them by hand;")
-        out.append("either way, restart hai-gateway afterwards.")
+        out.append("either way, restart pronis-gateway afterwards.")
     return out
 
 
@@ -405,7 +405,7 @@ def restart_gateway() -> str:
     than a caller waiting on this answer should, and the cockpit's strip is
     where its health shows."""
     proc = subprocess.run(
-        ["systemctl", "--user", "--no-block", "try-restart", "hai-gateway.service"],
+        ["systemctl", "--user", "--no-block", "try-restart", "pronis-gateway.service"],
         capture_output=True, text=True, check=False,
     )
     return "restarting" if proc.returncode == 0 else (proc.stderr.strip() or f"exit {proc.returncode}")

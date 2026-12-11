@@ -49,7 +49,7 @@ def box(tmp_path: Path) -> dict:
 
     # The unit is what the script reads its two paths out of, so the test owns
     # a copy of it: if the script ever hardcodes a path instead, these fail.
-    unit = tmp_path / "unit" / "hai-llama-server.service"
+    unit = tmp_path / "unit" / "pronis-llama-server.service"
     unit.parent.mkdir()
     unit.write_text(
         "[Service]\n"
@@ -84,9 +84,9 @@ exit 0''')
     # The stub writes zeros, which can never match a pinned default hash; the
     # explicit hashes stand in for them. Tests of the defaults drop these.
     env.update(
-        HAI_LLAMA_SHA256=zeros_sha(ASSET_BYTES),
-        HAI_MODEL_SHA256=zeros_sha(MODEL_BYTES),
-        HAI_EMBED_MODEL_SHA256=zeros_sha(EMBED_BYTES),
+        PRONIS_LLAMA_SHA256=zeros_sha(ASSET_BYTES),
+        PRONIS_MODEL_SHA256=zeros_sha(MODEL_BYTES),
+        PRONIS_EMBED_MODEL_SHA256=zeros_sha(EMBED_BYTES),
     )
     return {"home": home, "env": env, "unit": unit, "calls": calls, "tmp": tmp_path}
 
@@ -163,7 +163,7 @@ def test_existing_nonrunnable_server_aborts_before_model_download(box: dict) -> 
 
     assert result.returncode != 0
     assert "loader: missing libggml.so" in result.stderr
-    assert "hai-model-backend: done" not in result.stdout
+    assert "pronis-model-backend: done" not in result.stdout
     calls = box["calls"].read_text(encoding="utf-8") if box["calls"].exists() else ""
     assert " -o " not in calls
 
@@ -179,7 +179,7 @@ exit 0''')
 
     assert result.returncode != 0
     assert "architecture: wrong ELF class" in result.stderr
-    assert "hai-model-backend: done" not in result.stdout
+    assert "pronis-model-backend: done" not in result.stdout
     calls = box["calls"].read_text(encoding="utf-8").splitlines()
     assert any(line.startswith("tar ") for line in calls)
     assert not any(".gguf" in line and " -o " in line for line in calls)
@@ -210,7 +210,7 @@ out=""; next=0
 for a in "$@"; do [ "$next" = 1 ] && out="$a" && next=0; [ "$a" = "-o" ] && next=1; done
 case "$out" in *.gguf) head -c 1024 /dev/zero > "$out" ;; *) head -c 100 /dev/zero > "$out" ;; esac
 exit 0''')
-    box["env"]["HAI_LLAMA_SHA256"] = zeros_sha(100)  # this curl's 100-byte archive
+    box["env"]["PRONIS_LLAMA_SHA256"] = zeros_sha(100)  # this curl's 100-byte archive
     result = run(box)
     assert result.returncode != 0
     assert "server said" in result.stderr
@@ -241,7 +241,7 @@ def test_a_checkout_without_the_embed_unit_skips_that_step(box: dict) -> None:
 def test_a_right_sized_file_with_the_wrong_hash_is_deleted(box: dict) -> None:
     """Size passes, hash does not: the shape of a tampered GGUF. The file must
     not be left where the unit would serve it, and both hashes are named."""
-    box["env"]["HAI_MODEL_SHA256"] = "ab" * 32
+    box["env"]["PRONIS_MODEL_SHA256"] = "ab" * 32
     result = run(box)
     model = box["home"] / "models" / "test.gguf"
     assert result.returncode != 0
@@ -250,9 +250,9 @@ def test_a_right_sized_file_with_the_wrong_hash_is_deleted(box: dict) -> None:
 
 
 def test_the_pinned_default_hash_rejects_other_bytes(box: dict) -> None:
-    """No HAI_*_SHA256 and no override URL: the hash kept in the script applies,
+    """No PRONIS_*_SHA256 and no override URL: the hash kept in the script applies,
     and the stub's zeros are not the Nemotron GGUF."""
-    del box["env"]["HAI_MODEL_SHA256"]
+    del box["env"]["PRONIS_MODEL_SHA256"]
     result = run(box)
     assert result.returncode != 0
     assert not (box["home"] / "models" / "test.gguf").exists()
@@ -260,7 +260,7 @@ def test_the_pinned_default_hash_rejects_other_bytes(box: dict) -> None:
 
 
 def test_a_tampered_llama_archive_is_not_extracted(box: dict) -> None:
-    box["env"]["HAI_LLAMA_SHA256"] = "cd" * 32
+    box["env"]["PRONIS_LLAMA_SHA256"] = "cd" * 32
     result = run(box)
     assert result.returncode != 0
     assert "sha256 mismatch" in result.stderr
@@ -269,8 +269,8 @@ def test_a_tampered_llama_archive_is_not_extracted(box: dict) -> None:
 
 
 def test_an_override_url_without_a_hash_installs_with_a_warning(box: dict) -> None:
-    del box["env"]["HAI_MODEL_SHA256"]
-    box["env"]["HAI_MODEL_URL"] = "https://example.invalid/x/resolve/abc/mine.gguf"
+    del box["env"]["PRONIS_MODEL_SHA256"]
+    box["env"]["PRONIS_MODEL_URL"] = "https://example.invalid/x/resolve/abc/mine.gguf"
     result = run(box)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "WARNING" in result.stdout and "unverified" in result.stdout
@@ -281,7 +281,7 @@ def test_an_arm64_box_gets_the_arm64_asset_with_its_pinned_hash(box: dict) -> No
     """A Linux VM on an Apple-silicon Mac is aarch64; the x64 asset would extract
     and then fail to exec, leaving no model."""
     stub(box["tmp"] / "bin", "uname", 'echo aarch64')
-    box["env"].pop("HAI_LLAMA_SHA256")
+    box["env"].pop("PRONIS_LLAMA_SHA256")
     result = run(box, "--dry-run")
     assert result.returncode == 0, result.stderr
     assert "bin-ubuntu-arm64.tar.gz" in result.stdout, result.stdout

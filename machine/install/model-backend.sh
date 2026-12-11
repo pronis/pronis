@@ -1,11 +1,11 @@
 #!/bin/sh
-# hai-model-backend — the half install.sh does not do: put a model backend on
+# pronis-model-backend — the half install.sh does not do: put a model backend on
 # the box. No sudo, everything under $HOME.
 #
 #   machine/install/model-backend.sh --dry-run   # print sizes, download nothing
 #   machine/install/model-backend.sh             # do it
 #
-# hai-llama-server.service starts only if a llama-server binary exists and only
+# pronis-llama-server.service starts only if a llama-server binary exists and only
 # serves the GGUF its LLAMA_MODEL names, and NOTHING in this repo put either
 # there — the unit's ConditionPathExists makes that a silent skip, not a
 # failure, so a fresh box comes up with every other part green and no model
@@ -26,12 +26,12 @@
 # against, and what loads fast enough to test a lane's wiring — point both the
 # unit and this at it:
 #
-#   HAI_MODEL_URL=https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf
-#   HAI_MODEL_SHA256=9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+#   PRONIS_MODEL_URL=https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf
+#   PRONIS_MODEL_SHA256=9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
 #
 # Every default download is pinned to a revision and checked against a sha256
 # kept below. An override URL (or build) drops the default hash: give its own
-# HAI_MODEL_SHA256 / HAI_EMBED_MODEL_SHA256 / HAI_LLAMA_SHA256, or the file is
+# PRONIS_MODEL_SHA256 / PRONIS_EMBED_MODEL_SHA256 / PRONIS_LLAMA_SHA256, or the file is
 # installed with a warning that it is unverified.
 #
 # Idempotent: an existing binary and a full-size model are left alone.
@@ -60,8 +60,8 @@ EMBED_UNIT="$ROOT/machine/boot/units/pronis-llama-embed.service"
 # 2026-09-08 on an RTX 4050: the same 24,235-token prompt evaluates at 1069
 # tokens/second against the CPU build's 38.
 #
-# HAI_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
-# where the 33 MB matters more than the GPU; HAI_LLAMA_BUILD moves builds.
+# PRONIS_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
+# where the 33 MB matters more than the GPU; PRONIS_LLAMA_BUILD moves builds.
 BUILD="${PRONIS_LLAMA_BUILD:-b10853}"
 # An arm64 guest (Linux in a VM on an Apple-silicon Mac) cannot run the x64 asset.
 # The plain arm64 build is the CPU one, and a VM has no GPU to offload to anyway.
@@ -72,7 +72,7 @@ esac
 ASSET="${PRONIS_LLAMA_ASSET:-$DEFAULT_ASSET}"
 ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
 # sha256 of the three b10853 assets, measured 2026-10-22. Any other build or asset
-# has no known hash here and needs HAI_LLAMA_SHA256.
+# has no known hash here and needs PRONIS_LLAMA_SHA256.
 LLAMA_SHA256="${PRONIS_LLAMA_SHA256:-}"
 if [ -z "$LLAMA_SHA256" ]; then
   case "$BUILD/$ASSET" in
@@ -89,7 +89,7 @@ if [ -z "$MODEL_SHA256" ] && [ -z "${PRONIS_MODEL_URL:-}" ]; then
   MODEL_SHA256=9efead1e9e5ae0e9c7cb1822ca2e5e1b50fb8c2f872071b9b217801e5eb474a9
 fi
 # 140 MB, so it is fetched by default where the 3.5 GB chat model is a decision:
-# without it `hai-memory` answers every search with an unreachable embedder, and
+# without it `pronis-memory` answers every search with an unreachable embedder, and
 # a fresh box's memoryfield is unusable rather than merely empty. The same model
 # Ollama served as `nomic-embed-text` (D.42), in the Q8_0 quant.
 EMBED_MODEL_URL="${PRONIS_EMBED_MODEL_URL:-https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/nomic-embed-text-v1.5.Q8_0.gguf}"
@@ -104,7 +104,7 @@ DRY=0
 
 step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
-fail() { echo "hai-model-backend: FAIL — $*" >&2; exit 1; }
+fail() { echo "pronis-model-backend: FAIL — $*" >&2; exit 1; }
 
 [ -f "$UNIT" ] || fail "no unit at $UNIT — nothing says where the backend goes"
 
@@ -136,7 +136,7 @@ remote_size() {
 # a poisoned GGUF left on disk would be served by the next unit start.
 verify_sha() {
   if [ -z "$2" ]; then
-    note "WARNING: $1 is unverified — no sha256 known for this override (set HAI_*_SHA256)"
+    note "WARNING: $1 is unverified — no sha256 known for this override (set PRONIS_*_SHA256)"
     return 0
   fi
   sum="$(sha256sum "$1" | cut -d' ' -f1)"
@@ -153,10 +153,10 @@ verify_sha() {
 # output is left in the owner's locale.
 mb() { [ -n "${1:-}" ] && echo "$1" | LC_ALL=C awk '{printf "%.1f MB", $1/1048576}' || echo "unknown"; }
 
-echo "hai-model-backend: binary -> $BIN"
-echo "hai-model-backend: model  -> $MODEL"
-[ -n "$EMBED_MODEL" ] && echo "hai-model-backend: embed  -> $EMBED_MODEL"
-[ "$DRY" = 1 ] && echo "hai-model-backend: DRY RUN — nothing below is downloaded"
+echo "pronis-model-backend: binary -> $BIN"
+echo "pronis-model-backend: model  -> $MODEL"
+[ -n "$EMBED_MODEL" ] && echo "pronis-model-backend: embed  -> $EMBED_MODEL"
+[ "$DRY" = 1 ] && echo "pronis-model-backend: DRY RUN — nothing below is downloaded"
 
 # --------------------------------------------------------------------------
 step "1/3  llama-server ($BUILD, prebuilt Vulkan build — GPU where there is one)"
@@ -243,9 +243,9 @@ fi
 
 echo
 if [ "$DRY" = 1 ]; then
-  echo "hai-model-backend: dry run complete — nothing was downloaded"
+  echo "pronis-model-backend: dry run complete — nothing was downloaded"
 else
-  echo "hai-model-backend: done"
-  echo "  start:   systemctl --user restart hai-llama-server.service hai-llama-embed.service"
+  echo "pronis-model-backend: done"
+  echo "  start:   systemctl --user restart pronis-llama-server.service pronis-llama-embed.service"
   echo "  status:  $ROOT/machine/doctor/hai-doctor"
 fi

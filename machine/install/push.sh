@@ -52,7 +52,7 @@ push_install() {
     || run "docker exec --env-file $NTFY_DIR/owner.env $NTFY_NAME ntfy user add owner >/dev/null"
   # The topic name is random so it is not guessable, and it is not a secret: the account is.
   [ -s "$NTFY_DIR/topic" ] \
-    || run "python3 -c 'import secrets;print(\"hai-\" + secrets.token_hex(6))' > $NTFY_DIR/topic"
+    || run "python3 -c 'import secrets;print(\"pronis-\" + secrets.token_hex(6))' > $NTFY_DIR/topic"
   topic="$(cat "$NTFY_DIR/topic")"
   run "docker exec $NTFY_NAME ntfy access owner $topic rw >/dev/null"
   if ! grep -q '^NTFY_TOKEN=tk_' "$PUSH_ENV" 2>/dev/null; then

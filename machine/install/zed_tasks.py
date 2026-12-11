@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Zed's "HAI:" tasks: a Claude or omp tab started from Zed in the open project, shown in the
+"""Zed's "Pronis:" tasks: a Claude or omp tab started from Zed in the open project, shown in the
 cockpit's tab row too, or a cockpit tab already working there joined from Zed's terminal.
 
     machine/install/zed_tasks.py          # writes or updates ~/.config/zed/tasks.json
 
-Each task runs hai-surface's `project_tab` (docs/terminal.md, "From Zed"). The tasks this
-owns are the ones whose label starts with "HAI: "; every other task in the file is kept as
+Each task runs surface's `project_tab` (docs/terminal.md, "From Zed"). The tasks this
+owns are the ones whose label starts with "Pronis: " (or the "HAI: " an earlier run wrote, which would start a module that is gone); every other task in the file is kept as
 it was. A file this cannot read as JSON (Zed allows trailing commas) is left untouched and
 named, with the tasks to paste. Nothing happens on a box without Zed's config folder.
 
@@ -19,15 +19,16 @@ import os
 import sys
 from pathlib import Path
 
-PREFIX = "HAI: "
-PYTHON = "$HOME/.local/share/hai/root/hai-surface/.venv/bin/python"
+PREFIX = "Pronis: "
+OLD_PREFIX = "HAI: "
+PYTHON = "$HOME/.local/share/pronis/root/surface/.venv/bin/python"
 
 
 def _task(label: str, *args: str) -> dict:
     return {
         "label": PREFIX + label,
         "command": PYTHON,
-        "args": ["-m", "hai_surface.terminals.project_tab", *args, "$ZED_WORKTREE_ROOT"],
+        "args": ["-m", "surface.terminals.project_tab", *args, "$ZED_WORKTREE_ROOT"],
         "use_new_terminal": True,
         "allow_concurrent_runs": True,
         "reveal": "always",
@@ -56,7 +57,7 @@ def _jsonc(text: str) -> list:
 
 def merge(text: str | None) -> str:
     current = [] if text is None else _jsonc(text)
-    others = [t for t in current if not str(t.get("label", "")).startswith(PREFIX)]
+    others = [t for t in current if not str(t.get("label", "")).startswith((PREFIX, OLD_PREFIX))]
     return json.dumps(others + TASKS, indent=2) + "\n"
 
 
@@ -78,7 +79,7 @@ def main() -> int:
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(new)
     tmp.replace(path)
-    print(f"zed-tasks: {path} has the HAI tasks")
+    print(f"zed-tasks: {path} has the Pronis tasks")
     return 0
 
 
