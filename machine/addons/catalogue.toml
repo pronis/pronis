@@ -1,9 +1,9 @@
 # The addon catalogue: one table per supported addon, read by addons.py.
 #
 #   [addons.<id>]
-#   repo    = "<name>"                                # a name on the box's git server, or a full git URL (new addons: no hai- prefix)
+#   repo    = "<name>"                                # a name on the box's git server, or a full git URL
 #   commit  = "<sha>"                                 # pinned commit, or "" to follow the default branch
-#   dir     = "<name>"                                # checkout directory under the repos root, listed in the root .gitignore, which also covers its old `hai-<name>` link
+#   dir     = "<name>"                                # checkout directory under the repos root, listed in the root .gitignore
 #   default = false                                   # on in a fresh install?
 #   name, description                                 # what the Marketplace and the notices say before a clone
 #   art = "<id>.webp"                                 # the card picture, a file in art/ (made by art/make_art.py)

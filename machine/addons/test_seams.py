@@ -32,14 +32,14 @@ HEAD_ENABLED_TOOLS = (
 HEAD_GATEWAY_PYTHONPATH = ("%h/.local/share/pronis/root/senses/src:%h/.local/share/pronis/root/context/src:"
                            "%h/.local/share/pronis/root")
 HEAD_TARGET_WANTS = (
-    "Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service"
-    " hai-surface.service hai-cockpit.service hai-window.service hai-senses.service"
-    " hai-senses-machine.service hai-aw-sync.service hai-scheduler.timer hai-tiiny-login.timer"
-    " hai-night-light.service")
-HEAD_REPO_LIST = ("EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main\n"
-                  "hai-voice:main hai-texting:main")
-HEAD_JOBS = {"a": {"repo": "hai-os", "entrypoint": "x.py", "trigger": "idle", "gates": ["g"]},
-             "b": {"repo": "hai-os", "entrypoint": "y.py", "trigger": "event", "enabled": False}}
+    "Wants=pronis-llama-proxy.socket pronis-llama-embed-proxy.socket pronis-context.service pronis-gateway.service"
+    " pronis-surface.service pronis-cockpit.service pronis-window.service pronis-senses.service"
+    " pronis-senses-machine.service pronis-aw-sync.service pronis-scheduler.timer pronis-tiiny-login.timer"
+    " pronis-night-light.service")
+HEAD_REPO_LIST = ("EvolveJarvis:evolve context:main surface:main senses:main\n"
+                  "voice:main texting:main")
+HEAD_JOBS = {"a": {"repo": "pronis", "entrypoint": "x.py", "trigger": "idle", "gates": ["g"]},
+             "b": {"repo": "pronis", "entrypoint": "y.py", "trigger": "event", "enabled": False}}
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +55,7 @@ def box(tmp_path, monkeypatch):
 
 
 def add_addon(box, aid="demo", *, jobs=None, override_job=None, plugins=(), tools=(), unit=True):
-    d = box / "repos" / f"hai-{aid}"
+    d = box / "repos" / aid
     (d / "src").mkdir(parents=True)
     m = f'id = "{aid}"\ncore_api = 1\nname = "{aid}"\nslots = ["background"]\ntier = "supported"\n'
     m += f"[engine]\nplugins = {list(plugins)!r}\ntools = {list(tools)!r}\npythonpath = [\"src\"]\n".replace("'", '"')
@@ -64,13 +64,13 @@ def add_addon(box, aid="demo", *, jobs=None, override_job=None, plugins=(), tool
         m += '[jobs]\nfile = "jobs.toml"\n'
     if unit:
         (d / "units").mkdir()
-        (d / "units" / f"hai-{aid}.service").write_text("[Service]\nExecStart=/bin/true\n")
-        m += f'[units]\nfiles = ["units/hai-{aid}.service"]\n'
+        (d / "units" / f"pronis-{aid}.service").write_text("[Service]\nExecStart=/bin/true\n")
+        m += f'[units]\nfiles = ["units/pronis-{aid}.service"]\n'
     if override_job:
         m += f'[[overrides]]\nkind = "job"\nid = "{override_job}"\n'
-    (d / "hai-addon.toml").write_text(m)
+    (d / "addon.toml").write_text(m)
     with open(box / "catalogue.toml", "a") as f:
-        f.write(f'[addons.{aid}]\nrepo = "https://x/{aid}.git"\ncommit = "abc123"\ndir = "hai-{aid}"\ndefault = false\n')
+        f.write(f'[addons.{aid}]\nrepo = "https://x/{aid}.git"\ncommit = "abc123"\ndir = "{aid}"\ndefault = false\n')
     return d
 
 
@@ -127,24 +127,24 @@ def test_install_sh_has_no_second_copy_of_the_engine_lists():
 # --- jobs ----------------------------------------------------------------------------------
 
 def test_addon_jobs_sit_between_tracked_and_local(box):
-    add_addon(box, jobs='[jobs.c]\nrepo = "hai-demo"\nentrypoint = "z.py"\ntrigger = "idle"\n')
+    add_addon(box, jobs='[jobs.c]\nrepo = "demo"\nentrypoint = "z.py"\ntrigger = "idle"\n')
     enable(box, "demo")
     base = jobs_toml(box)
     base.with_name("jobs.local.toml").write_text("[jobs.c]\nenabled = false\n")
     table = trust.load_jobs_table(base)
     assert list(table) == ["a", "b", "c"]
-    assert table["c"] == {"repo": "hai-demo", "entrypoint": "z.py", "trigger": "idle", "enabled": False}
+    assert table["c"] == {"repo": "demo", "entrypoint": "z.py", "trigger": "idle", "enabled": False}
 
 
 def test_addon_job_id_collision_is_an_error_without_override(box):
-    add_addon(box, jobs='[jobs.a]\nrepo = "hai-demo"\nentrypoint = "z.py"\ntrigger = "idle"\n')
+    add_addon(box, jobs='[jobs.a]\nrepo = "demo"\nentrypoint = "z.py"\ntrigger = "idle"\n')
     enable(box, "demo")
     with pytest.raises(trust.JobManifestError, match="job 'a' is already defined"):
         trust.load_jobs_table(jobs_toml(box))
 
 
 def test_override_replaces_the_core_job_and_disable_restores_it(box):
-    add_addon(box, jobs='[jobs.a]\nrepo = "hai-demo"\nentrypoint = "z.py"\ntrigger = "idle"\n', override_job="a")
+    add_addon(box, jobs='[jobs.a]\nrepo = "demo"\nentrypoint = "z.py"\ntrigger = "idle"\n', override_job="a")
     enable(box, "demo")
     base = jobs_toml(box)
     assert trust.load_jobs_table(base)["a"]["entrypoint"] == "z.py"
@@ -155,9 +155,9 @@ def test_override_replaces_the_core_job_and_disable_restores_it(box):
 # --- engine lists, PYTHONPATH, drop-in, apply --------------------------------------------------
 
 def test_engine_lists_are_core_first_then_addons_without_duplicates(box):
-    add_addon(box, plugins=["hai_demo.plugin", "senses.plugin"], tools=["demo_tool", "think"])
+    add_addon(box, plugins=["demo.plugin", "senses.plugin"], tools=["demo_tool", "think"])
     enable(box, "demo")
-    assert engine_config.plugin_modules() == HEAD_PLUGIN_MODULES[:-1] + ', "hai_demo.plugin"]'
+    assert engine_config.plugin_modules() == HEAD_PLUGIN_MODULES[:-1] + ', "demo.plugin"]'
     assert engine_config.enabled_tools() == HEAD_ENABLED_TOOLS[:-1] + ', "demo_tool"]'
 
 
@@ -186,7 +186,7 @@ def test_dropin_wants_the_addon_units_and_goes_with_them(box):
     add_addon(box)
     enable(box, "demo")
     addons.sync_files(addons.current())
-    assert (box / "home/.config/systemd/user/pronis.target.d/addons.conf").read_text() == "[Unit]\nWants=hai-demo.service\n"
+    assert (box / "home/.config/systemd/user/pronis.target.d/addons.conf").read_text() == "[Unit]\nWants=pronis-demo.service\n"
     assert addons.main(["disable", "demo"]) == 0
     assert not (box / "home/.config/systemd/user/pronis.target.d/addons.conf").exists()
 
@@ -199,35 +199,35 @@ def test_apply_links_units_and_unlinks_the_disabled_ones(box):
     (fake / "systemctl").chmod(0o755)
     units = box / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    (units / "hai-demo.service").symlink_to(d / "units/hai-demo.service")  # what `link` leaves
+    (units / "pronis-demo.service").symlink_to(d / "units/pronis-demo.service")  # what `link` leaves
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     run = lambda: subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
     enable(box)  # demo off: its link is stale
     assert run().returncode == 0
-    assert (box / "calls").read_text().splitlines() == ["--user disable --now hai-demo.service", "--user daemon-reload"]
+    assert (box / "calls").read_text().splitlines() == ["--user disable --now pronis-demo.service", "--user daemon-reload"]
     (box / "calls").unlink()
     enable(box, "demo")
     assert run().returncode == 0
     assert (box / "calls").read_text().splitlines() == [
-        f"--user link {d.resolve() / 'units/hai-demo.service'}", "--user daemon-reload",
-        "--user is-active --quiet pronis.target", "--user start --no-block hai-demo.service"]
+        f"--user link {d.resolve() / 'units/pronis-demo.service'}", "--user daemon-reload",
+        "--user is-active --quiet pronis.target", "--user start --no-block pronis-demo.service"]
     (box / "calls").unlink()
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n[ "$2" != is-active ]\n')  # target down
     assert run().returncode == 0
-    assert (box / "calls").read_text().splitlines()[-2:] == ["--user is-active --quiet pronis.target", "--user is-active --quiet hai.target"]
+    assert (box / "calls").read_text().splitlines()[-1:] == ["--user is-active --quiet pronis.target"]
 
 
 def test_apply_never_unlinks_a_core_unit_of_a_repo_that_hosts_a_subfolder_addon(box):
     """morning and senses-sources live in a folder of a core repo: only that folder is the addon's."""
-    core = box / "repos" / "hai-core"
+    core = box / "repos" / "core"
     (core / "units").mkdir(parents=True)
-    (core / "units" / "hai-core.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (core / "units" / "pronis-core.service").write_text("[Service]\nExecStart=/bin/true\n")
     sub = core / "addons" / "part"
     sub.mkdir(parents=True)
-    (sub / "hai-addon.toml").write_text('id = "part"\ncore_api = 1\nname = "part"\nslots = ["background"]\n'
+    (sub / "addon.toml").write_text('id = "part"\ncore_api = 1\nname = "part"\nslots = ["background"]\n'
                                         'tier = "supported"\n')
     with open(box / "catalogue.toml", "a") as f:
-        f.write('[addons.part]\nrepo = "hai-core"\ncommit = ""\ndir = "hai-core"\npath = "addons/part"\n'
+        f.write('[addons.part]\nrepo = "core"\ncommit = ""\ndir = "core"\npath = "addons/part"\n'
                 'default = false\n')
     fake = box / "bin"
     fake.mkdir()
@@ -235,7 +235,7 @@ def test_apply_never_unlinks_a_core_unit_of_a_repo_that_hosts_a_subfolder_addon(
     (fake / "systemctl").chmod(0o755)
     units = box / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    (units / "hai-core.service").symlink_to(core / "units/hai-core.service")
+    (units / "pronis-core.service").symlink_to(core / "units/pronis-core.service")
     enable(box)
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     assert subprocess.run([sys.executable, addons.__file__, "apply"], env=env).returncode == 0
@@ -244,21 +244,21 @@ def test_apply_never_unlinks_a_core_unit_of_a_repo_that_hosts_a_subfolder_addon(
 
 @pytest.mark.parametrize("on", [True, False])
 def test_apply_keeps_the_instances_of_an_enabled_addons_template_unit(box, on):
-    """messages ships hai-bridge@.service; `enable hai-bridge@whatsapp` links the instance name to the
+    """messages ships pronis-bridge@.service; `enable pronis-bridge@whatsapp` links the instance name to the
     template, and an apply took that link for a stale unit and stopped the bridges (2026-11-24 10:16)."""
     d = add_addon(box)
-    (d / "units" / "hai-demo@.service").write_text("[Service]\nExecStart=/bin/true\n")
-    m = d / "hai-addon.toml"
-    m.write_text(m.read_text().replace('files = ["units/hai-demo.service"]',
-                                       'files = ["units/hai-demo.service", "units/hai-demo@.service"]'))
+    (d / "units" / "pronis-demo@.service").write_text("[Service]\nExecStart=/bin/true\n")
+    m = d / "addon.toml"
+    m.write_text(m.read_text().replace('files = ["units/pronis-demo.service"]',
+                                       'files = ["units/pronis-demo.service", "units/pronis-demo@.service"]'))
     fake = box / "bin"
     fake.mkdir()
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
     (fake / "systemctl").chmod(0o755)
     units = box / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    for name in ("hai-demo@.service", "hai-demo@one.service", "hai-demo@two.service"):
-        (units / name).symlink_to(d / "units/hai-demo@.service")
+    for name in ("pronis-demo@.service", "pronis-demo@one.service", "pronis-demo@two.service"):
+        (units / name).symlink_to(d / "units/pronis-demo@.service")
     enable(box, *(["demo"] if on else []))
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
@@ -268,21 +268,21 @@ def test_apply_keeps_the_instances_of_an_enabled_addons_template_unit(box, on):
         assert disabled == []
     else:  # an addon switched off still takes its instances down with it
         assert disabled == [f"--user disable --now {n}"
-                            for n in ("hai-demo@.service", "hai-demo@one.service", "hai-demo@two.service")]
+                            for n in ("pronis-demo@.service", "pronis-demo@one.service", "pronis-demo@two.service")]
 
 
 def test_apply_never_stops_a_unit_of_an_addon_that_is_still_on(box):
     """Any link into an enabled addon's folder is that addon's, even one its manifest never names
     (a unit its own sync enables, a link its owner made): only switching the addon off sweeps it."""
     d = add_addon(box)
-    (d / "units" / "hai-demo-extra.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (d / "units" / "pronis-demo-extra.service").write_text("[Service]\nExecStart=/bin/true\n")
     fake = box / "bin"
     fake.mkdir()
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
     (fake / "systemctl").chmod(0o755)
     units = box / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    (units / "hai-demo-extra.service").symlink_to(d / "units/hai-demo-extra.service")
+    (units / "pronis-demo-extra.service").symlink_to(d / "units/pronis-demo-extra.service")
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     disabled = lambda: [c for c in (box / "calls").read_text().splitlines() if c.startswith("--user disable")]
     enable(box, "demo")
@@ -290,57 +290,57 @@ def test_apply_never_stops_a_unit_of_an_addon_that_is_still_on(box):
     assert disabled() == []
     enable(box)
     assert subprocess.run([sys.executable, addons.__file__, "apply"], env=env).returncode == 0
-    assert disabled() == ["--user disable --now hai-demo-extra.service"]
+    assert disabled() == ["--user disable --now pronis-demo-extra.service"]
 
 
 def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
-    """hai-wake was linked to machine/boot/units/, which the pull that made it an addon deleted."""
+    """pronis-wake was linked to machine/boot/units/, which the pull that made it an addon deleted."""
     d = add_addon(box)
     fake = box / "bin"
     fake.mkdir()
     # Like the real one: `link` refuses a name that already exists, even a dangling link.
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n'
-                                    f'[ "$2" != link ] || [ ! -L {box}/home/.config/systemd/user/hai-demo.service ]\n')
+                                    f'[ "$2" != link ] || [ ! -L {box}/home/.config/systemd/user/pronis-demo.service ]\n')
     (fake / "systemctl").chmod(0o755)
     units = box / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    (units / "hai-demo.service").symlink_to(box / "core/machine/boot/units/hai-demo.service")  # gone
-    live = units / "hai-other.service"
-    live.symlink_to(d / "units/hai-demo.service")
+    (units / "pronis-demo.service").symlink_to(box / "core/machine/boot/units/pronis-demo.service")  # gone
+    live = units / "pronis-other.service"
+    live.symlink_to(d / "units/pronis-demo.service")
     enable(box, "demo")
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
-    assert f"--user link {d.resolve() / 'units/hai-demo.service'}" in (box / "calls").read_text().splitlines()
+    assert f"--user link {d.resolve() / 'units/pronis-demo.service'}" in (box / "calls").read_text().splitlines()
     assert live.is_symlink()  # a live link of another name is never touched
 
 
 def test_apply_moves_a_live_link_from_an_older_copy_of_the_unit_in_the_root(box):
-    """Desktop senses' units moved from senses/addons/sources to hai-senses-sources: a box with the addon on
-    is linked to the old file, which exists until hai-senses pulls the removal, and `link` refuses the name."""
+    """Desktop senses' units moved from senses/addons/sources to senses-sources: a box with the addon on
+    is linked to the old file, which exists until senses pulls the removal, and `link` refuses the name."""
     d = add_addon(box)
-    old = box / "repos/hai-core/addons/sources/units"
+    old = box / "repos/core/addons/sources/units"
     old.mkdir(parents=True)
-    (old / "hai-demo.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (old / "pronis-demo.service").write_text("[Service]\nExecStart=/bin/true\n")
     fake = box / "bin"
     fake.mkdir()
     units = box / "home/.config/systemd/user"
     units.mkdir(parents=True)
     # Like the real one: `link` refuses a name that already exists, then makes the link.
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n'
-                                    f'[ "$2" != link ] || {{ [ ! -L {units}/hai-demo.service ] && ln -s "$3" {units}/; }}\n')
+                                    f'[ "$2" != link ] || {{ [ ! -L {units}/pronis-demo.service ] && ln -s "$3" {units}/; }}\n')
     (fake / "systemctl").chmod(0o755)
-    (units / "hai-demo.service").symlink_to(old / "hai-demo.service")
+    (units / "pronis-demo.service").symlink_to(old / "pronis-demo.service")
     enable(box, "demo")
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
-    assert (units / "hai-demo.service").resolve() == (d / "units/hai-demo.service").resolve()
+    assert (units / "pronis-demo.service").resolve() == (d / "units/pronis-demo.service").resolve()
 
 
 def test_apply_never_clears_a_live_link_to_a_file_outside_the_root(box):
     d = add_addon(box)
-    outside = box / "elsewhere/hai-demo.service"
+    outside = box / "elsewhere/pronis-demo.service"
     outside.parent.mkdir()
     outside.write_text("[Service]\nExecStart=/bin/true\n")
     fake = box / "bin"
@@ -349,11 +349,11 @@ def test_apply_never_clears_a_live_link_to_a_file_outside_the_root(box):
     units.mkdir(parents=True)
     (fake / "systemctl").write_text('#!/bin/sh\n')
     (fake / "systemctl").chmod(0o755)
-    (units / "hai-demo.service").symlink_to(outside)
+    (units / "pronis-demo.service").symlink_to(outside)
     enable(box, "demo")
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     assert subprocess.run([sys.executable, addons.__file__, "apply"], env=env).returncode == 0
-    assert (units / "hai-demo.service").resolve() == outside.resolve() and d.is_dir()
+    assert (units / "pronis-demo.service").resolve() == outside.resolve() and d.is_dir()
 
 
 def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_core(box):
@@ -361,30 +361,30 @@ def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_cor
     instance and its pronis.target.wants entry dangle, and `systemctl link` only recreates the template."""
     d = add_addon(box, unit=False)
     (d / "units").mkdir()
-    (d / "units/hai-bridge@.service").write_text("[Service]\nExecStart=/bin/true\n")
-    (d / "hai-addon.toml").write_text((d / "hai-addon.toml").read_text() + '[units]\nfiles = ["units/hai-bridge@.service"]\n')
+    (d / "units/pronis-bridge@.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (d / "addon.toml").write_text((d / "addon.toml").read_text() + '[units]\nfiles = ["units/pronis-bridge@.service"]\n')
     fake = box / "bin"
     fake.mkdir()
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
     (fake / "systemctl").chmod(0o755)
     units = box / "home/.config/systemd/user"
     (units / "pronis.target.wants").mkdir(parents=True)
-    gone = box / "core/machine/boot/units/hai-bridge@.service"  # deleted by the pull
-    links = [units / d_ / f"hai-bridge@{net}.service" for net in ("signal", "slack", "telegram", "whatsapp")
+    gone = box / "core/machine/boot/units/pronis-bridge@.service"  # deleted by the pull
+    links = [units / d_ / f"pronis-bridge@{net}.service" for net in ("signal", "slack", "telegram", "whatsapp")
              for d_ in (".", "pronis.target.wants")]
     for link in links:
         link.symlink_to(gone)
-    unrelated = units / "pronis.target.wants/hai-other.service"
-    unrelated.symlink_to(box / "core/machine/boot/units/hai-other.service")  # dangling, not the addon's
+    unrelated = units / "pronis.target.wants/pronis-other.service"
+    unrelated.symlink_to(box / "core/machine/boot/units/pronis-other.service")  # dangling, not the addon's
     enable(box, "demo")
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
     out = subprocess.run([sys.executable, addons.__file__, "apply"], env=env, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
-    want = d.resolve() / "units/hai-bridge@.service"
+    want = d.resolve() / "units/pronis-bridge@.service"
     assert len(links) == 8
     for link in links:
         assert link.exists() and link.resolve() == want, link
-    assert os.readlink(unrelated) == str(box / "core/machine/boot/units/hai-other.service")
+    assert os.readlink(unrelated) == str(box / "core/machine/boot/units/pronis-other.service")
     # The bare template is linked and nothing else: `start` and the target's Wants= cannot name it.
     calls = (box / "calls").read_text().splitlines()
     assert not any(c.startswith("--user start") for c in calls), calls
@@ -421,16 +421,12 @@ def test_apply_sh_restarts_the_gateway_only_on_y(box, answer, restarted):
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert '"cloned": []' in out.stdout and '"applied": true' in out.stdout
-    assert "Restart hai-gateway now so the engine loads the change? [y/N]" in out.stdout
+    assert "Restart pronis-gateway now so the engine loads the change? [y/N]" in out.stdout
     calls = (box / "calls").read_text().splitlines()
     assert ("--user restart pronis-gateway.service" in calls) is restarted
 
 
-def test_the_drop_in_goes_to_the_folder_the_box_has(tmp_path, monkeypatch):
+def test_the_drop_in_goes_to_the_targets_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(addons.Path, "home", lambda: tmp_path)
     user = tmp_path / ".config/systemd/user"
-    assert addons.dropin_path() == user / "pronis.target.d/addons.conf"
-    (user / "hai.target.d").mkdir(parents=True)
-    assert addons.dropin_path() == user / "hai.target.d/addons.conf"
-    (user / "pronis.target.d").mkdir()
     assert addons.dropin_path() == user / "pronis.target.d/addons.conf"

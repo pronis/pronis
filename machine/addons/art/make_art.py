@@ -1,9 +1,9 @@
-"""Make the Marketplace's addon card art with the local picture model, through hai-context.
+"""Make the Marketplace's addon card art with the local picture model, through context.
 
     engine/.venv/bin/python machine/addons/art/make_art.py [addon-id ...]
 
 Each picture is drawn by the box that makes pictures (the Tiiny's Z-Image-Turbo), reached
-through hai-context on this computer (:18701) as `evals`, then cut to 640x360 WebP beside this
+through context on this computer (:18701) as `evals`, then cut to 640x360 WebP beside this
 script. The catalogue's `art` key names the file. Without ids it redraws every addon below;
 the model is not seeded, so a rerun gives a new picture: look at each before committing it.
 """
