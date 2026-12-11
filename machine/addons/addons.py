@@ -1016,10 +1016,14 @@ def _renamed(name: str, pairs: dict[str, str]) -> str | None:
 
 
 def _alias_links(pairs: dict[str, str], base: Path) -> dict[Path, str]:
-    """Every link that must read `old name -> new name`, with its target: each alias in the user folder
+    """Every link that must read `old name -> new name`, with its target: each alias and instance in the user folder
     (relative, as boot/install.sh writes it; only that makes systemd load one unit, not two) and, in each
     `*.wants/` folder, the old entry and the new one beside it, pointing at the new file one folder up."""
     want: dict[Path, str] = {base / old: new for old, new in pairs.items()}
+    for entry in base.glob("*@?*.service"):  # an instance linked in the folder itself, beside its template
+        new = _renamed(entry.name, pairs)
+        if new and "@." not in new and entry.is_symlink():
+            want[entry] = new.partition("@")[0] + "@.service"
     for entry in base.glob("*.wants/*"):
         new = _renamed(entry.name, pairs)
         if new and entry.is_symlink():

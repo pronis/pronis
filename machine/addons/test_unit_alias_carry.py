@@ -41,8 +41,11 @@ def ident(name):
     p = os.path.join(base, name)
     if os.path.islink(p):
         t = os.readlink(p)
+        if "/" not in t and "@." in t and "@." not in name:  # an instance alias of a template
+            return t.replace("@.", "@" + name.partition("@")[2].removesuffix(".service") + ".", 1)
         if "/" not in t:
             return ident(t)
+        return name  # an absolute link is a unit of its own, under the link's name
     head, at, tail = name.partition("@")
     if at and tail != ".service":
         tpl = ident(head + "@.service")
@@ -133,6 +136,8 @@ class Box:
         tpl = self.base / "hai-bridge@.service"
         for n in [*(n for n in names if "@" not in n), *(f"hai-bridge@{b}.service" for b in BRIDGES)]:
             (self.wants / n).symlink_to(tpl if "@" in n else self.base / n)
+        for b in BRIDGES:  # the owner's laptop holds each instance in the unit folder itself too (2026-12-11)
+            (self.base / f"hai-bridge@{b}.service").symlink_to(old_dir / "hai-bridge@.service")
         self.set_active({n for n in [*names, *(f"hai-bridge@{b}.service" for b in BRIDGES)]
                          if "@." not in n and n not in off and not any(o in n for o in off)})
 
@@ -261,6 +266,9 @@ def test_the_old_template_file_gone_is_repointed_not_left_dangling(box):
     for b in BRIDGES:
         assert (box.wants / f"hai-bridge@{b}.service").resolve() == (
             box.root / "texting/units/pronis-bridge@.service").resolve()
+        # absolute, it would be a second bridge on the same session beside the pronis- one
+        assert link(box, f"hai-bridge@{b}.service") == "pronis-bridge@.service"
+    assert box.active() == NEW_ACTIVE and box.violations() == ""
 
 
 def test_a_manifest_still_on_the_old_names_behaves_as_before(box):
@@ -276,9 +284,12 @@ def test_a_manifest_still_on_the_old_names_behaves_as_before(box):
 
 
 @pytest.mark.skipif(not SYSTEMD.exists(), reason="no systemd to load units")
-def test_systemd_loads_each_unit_once(box, tmp_path):
+@pytest.mark.parametrize("pulled", [False, True])
+def test_systemd_loads_each_unit_once(box, tmp_path, pulled):
     """systemd itself, run in test mode against the result: the old names resolve to the new units."""
     box.old_install()
+    if pulled:
+        shutil.rmtree(box.root / "texting-old")
     box.apply()
     target = ["hai-" + s + ".service" for s in SHIPPED if "@" not in s] + [f"hai-bridge@{b}.service" for b in BRIDGES]
     (box.base / "hai.target").write_text("[Unit]\nWants=" + " ".join(target) + " " + " ".join(
