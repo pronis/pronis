@@ -202,7 +202,7 @@ function executeCommandHook(
     stderr += data.toString();
   });
 
-  // hai-os fork: a hook may exit without reading its input (`echo reason >&2; exit 2`); the
+  // pronis fork: a hook may exit without reading its input (`echo reason >&2; exit 2`); the
   // late write's EPIPE is then expected, and unhandled it crashes omp.
   child.stdin.on("error", () => {});
   child.stdin.write(inputJson);
