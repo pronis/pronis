@@ -9,7 +9,7 @@ set -eu
 unset DISPLAY WAYLAND_DISPLAY
 gate_t0=$(date +%s)
 cd "$(dirname "$0")"
-PY="$PWD/EvolveJarvis/.venv/bin/python"
+PY="$PWD/engine/.venv/bin/python"
 [ -x "$PY" ] || { echo "FAIL: evolve venv missing at $PY"; exit 1; }
 "$PY" -c 'import pytest' 2>/dev/null || { echo "FAIL: $PY has no pytest — repair with: uv pip install --python \"$PY\" 'pytest>=8' 'pytest-asyncio>=0.24'"; exit 1; }
 "$PY" -c 'import openjarvis' 2>/dev/null || { echo "FAIL: $PY has no openjarvis — repair with: uv pip install --python \"$PY\" -e \"$PWD/EvolveJarvis\""; exit 1; }
@@ -20,9 +20,37 @@ npx -y prettier@3.9.10 --check --log-level warn "**/*.md"
 dirs=""
 for d in machine background memory; do [ -d "$d" ] && dirs="$dirs $d"; done
 if [ -z "$dirs" ]; then echo "OK: no python dirs yet — nothing to gate"; exit 0; fi
+# Two legs cost most of the run (each install test runs the whole install.sh, the bench tests
+# real sandboxed runs), so they run only when their own core changed (the owner, 2026-12-11):
+# each is skipped while its core at HEAD is the one it last passed on with the rest of this
+# gate. A change elsewhere that they read runs them only with GATE_ALL=1 (by hand), and CI,
+# which keeps no passes, runs both on every pull request. `leg tests | core` pathspecs.
+legs="install machine/install/test_install.py machine/install/test_install_sh.py | machine/install
+bench machine/bench | machine/bench"
+stamps="$(git rev-parse --git-common-dir)/pronis-gate/passed"
+leg_key() {  # $@: the core; a hash of each path's object at HEAD, this gate's own among them
+  for p in .conductor-check "$@"; do git rev-parse -q --verify "HEAD:$p" || echo "- $p"; done |
+    sha256sum | cut -c1-32
+}
+ignore="" skipped="" ran_keys=""
+while IFS= read -r row; do
+  [ -n "$row" ] || continue
+  leg=${row%% *} rest=${row#* }; tests=${rest%%|*} inputs=${rest#*|}
+  # shellcheck disable=SC2086
+  k=$(leg_key $inputs)
+  if [ -z "${GATE_ALL:-}" ] && [ -f "$stamps/$leg/$k" ]; then
+    for t in $tests; do ignore="$ignore --ignore=$t"; done
+    skipped="$skipped $leg"
+  else
+    ran_keys="$ran_keys $leg/$k"
+  fi
+done <<EOF
+$legs
+EOF
+[ -z "$skipped" ] || echo "--- unchanged since they passed, skipped (GATE_ALL=1 runs them):$skipped"
 set +e
 # shellcheck disable=SC2086
-"$PY" -m pytest -q -p no:cacheprovider -n auto $dirs
+"$PY" -m pytest -q -p no:cacheprovider -n auto $dirs $ignore
 rc=$?
 set -e
 if [ "$rc" = 5 ]; then echo "FAIL: pytest collected nothing in$dirs (collection error, or a filter/conftest hid every test) - not the same as the dirs being absent"; exit 1; fi
@@ -42,4 +70,6 @@ fi
 took=$(( $(date +%s) - gate_t0 ))
 budget=$(cat .test-budget 2>/dev/null || true); case $budget in '' | *[!0-9]*) budget=${TEST_BUDGET_SECONDS:-300} ;; esac
 [ "$took" -le "$budget" ] || echo "WARN: this gate took ${took}s, past this repo's ${budget}s test budget: read ~/.claude/rules/slow-tests.md and fix its speed in this task"
-echo "OK: pytest$dirs"
+# Stamped only now: the tree was clean, so what passed is what HEAD holds.
+for lk in $ran_keys; do mkdir -p "$stamps/${lk%/*}" && : >"$stamps/$lk"; done
+echo "OK: pytest$dirs${skipped:+ (skipped unchanged:$skipped)}"

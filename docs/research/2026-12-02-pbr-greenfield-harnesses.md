@@ -35,7 +35,7 @@ The question is whether that request, typed into an omp-hai tab or the cockpit's
 
 - **The model.** Qwen3.6-35B-A3B on the home model box through hai-context, 131,072-token window, thinking off. hai-context paces the box: one request at a time, then a rest as long as the request took.
 - **The bench.** Each arm (omp, Qwen Code, Pi, little-coder) gets an empty git repository in the bench's bubblewrap sandbox with the internet open, 90 minutes, and the same prompt: the request, a paragraph on where it runs (`ENVIRONMENT` in `greenfield.py`), and the time budget. Every arm's replies are capped at 16,384 tokens (tier `tiiny-greenfield`).
-- **The omp-hai tab.** The cockpit's argv from `terminals.toml` behind `tab_sandbox.py`, started on a throwaway tmux server so nothing reached the owner's desktop. Its replies are capped at 4,096 tokens. One deviation: `HAI_POLICY_CONTEXT=sandboxed`, so no approval card reached the owner while he was away; the asks the tab would have made at its real bar are counted afterwards from its session (see Gate friction).
+- **The omp-hai tab.** The cockpit's argv from `terminals.toml` behind `tab_sandbox.py`, started on a throwaway tmux server so nothing reached the owner's desktop. Its replies are capped at 4,096 tokens. One deviation: `PRONIS_POLICY_CONTEXT=sandboxed`, so no approval card reached the owner while he was away; the asks the tab would have made at its real bar are counted afterwards from its session (see Gate friction).
 - **The coding lane.** The coding form's path: `background/coder.py` with the local coder, the internet switch on, and Opus as planner and judge.
 
 ## Grading

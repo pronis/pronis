@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 BIN="$HOME/.local/bin"
-mkdir -p "$BIN" "$HOME/.local/share/hai"
+mkdir -p "$BIN" "$HOME/.local/share/pronis"
 export PATH="$BIN:$PATH"
 
 PASST_URL="https://snapshot.debian.org/archive/debian/20260127T023013Z/pool/main/p/passt/passt_0.0~git20250503.587980c-2+deb13u1_amd64.deb"
@@ -37,15 +37,30 @@ if [ ! -x "$BIN/uv" ]; then
   rm -r "$tmp"
 fi
 
-# Each under its GitHub name, with the old name as a link, as a box has them (D.180).
+# Each under its GitHub name, with the old name as a link, as a box has them (D.180). A pull request is
+# checked against the sidecar branch of the same name when there is one (a change spanning repos), else main.
 for repo in engine context surface research senses voice hands; do
-  [ -d "$repo" ] || git clone -q --depth 1 "https://github.com/pronis/$repo.git" "$repo"
+  url="https://github.com/pronis/$repo.git"
+  if [ ! -d "$repo" ]; then
+    branch=main
+    if [ -n "${GITHUB_HEAD_REF:-}" ]; then
+      found=0
+      # Exit 2 is "no such branch"; any other failure (network, auth) must stop the run, not fall back to main.
+      git ls-remote --exit-code --heads "$url" "refs/heads/$GITHUB_HEAD_REF" >/dev/null || found=$?
+      case "$found" in
+        0) branch=$GITHUB_HEAD_REF ;;
+        2) ;;
+        *) echo "compose.sh: cannot list the branches of $url" >&2; exit 1 ;;
+      esac
+    fi
+    git clone -q --depth 1 --branch "$branch" "$url" "$repo"
+  fi
   old="hai-$repo"
   [ "$repo" != engine ] || old=EvolveJarvis
   ln -sfn "$repo" "$old"
-  echo "$repo at $(git -C "$repo" rev-parse --short HEAD)"
+  echo "$repo at $(git -C "$repo" rev-parse --short HEAD) ($(git -C "$repo" rev-parse --abbrev-ref HEAD))"
 done
-ln -sfn "$ROOT" "$HOME/.local/share/hai/root"
+ln -sfn "$ROOT" "$HOME/.local/share/pronis/root"
 
 # The extras install.sh gives each.
 (cd engine && uv sync --locked -q --python 3.12 --extra server --extra dev --extra documents --extra browser)

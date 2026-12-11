@@ -7,7 +7,7 @@ PartOf=hai.target
 
 [Service]
 Type=exec
-Environment=AW_SYNC_DIR=%h/.local/share/hai/root/.hai-shared/activitywatch
+Environment=AW_SYNC_DIR=%h/.local/share/pronis/root/.hai-shared/activitywatch
 # The binary ships with ActivityWatch: on PATH, or in its unpacked release under
 # ~/activitywatch. A drop-in setting AW_SYNC_BIN points at any other install.
 # Since ActivityWatch 0.14 the daemon only pushes unless told `--mode both`; 0.13's

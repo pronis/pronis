@@ -25,18 +25,18 @@ From the avatar: ask it to learn something. It calls `learn`, answers at once, a
 By hand, from the `pronis` checkout:
 
 ```sh
-HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" \
-  EvolveJarvis/.venv/bin/python background/learn.py --need "convert HTML to Markdown in Python"
+PRONIS_TOKEN="$(cat ~/.config/pronis/tokens/gateway)" \
+  engine/.venv/bin/python background/learn.py --need "convert HTML to Markdown in Python"
 ```
 
-It prints one JSON object and saves it as `result.json` under `~/.local/state/hai/learn/<run>/`. `--draft-anyway` skips the first look, for a need you know is not covered although something scores close to it. `--skip-skill` and `--skip-repos` run one half only; `--max-sources` (5) and `--max-repos` (3) bound the work.
+It prints one JSON object and saves it as `result.json` under `~/.local/state/pronis/learn/<run>/`. `--draft-anyway` skips the first look, for a need you know is not covered although something scores close to it. `--skip-skill` and `--skip-repos` run one half only; `--max-sources` (5) and `--max-repos` (3) bound the work.
 
 To act on proposals without the cockpit:
 
 ```sh
-EvolveJarvis/.venv/bin/python machine/proposals.py list
-EvolveJarvis/.venv/bin/python machine/proposals.py approve|keep|cancel|reject <id>
-EvolveJarvis/.venv/bin/python machine/proposals.py keep-applied   # every applied one
+engine/.venv/bin/python machine/proposals.py list
+engine/.venv/bin/python machine/proposals.py approve|keep|cancel|reject <id>
+engine/.venv/bin/python machine/proposals.py keep-applied   # every applied one
 ```
 
 ## Where the changes go
@@ -60,7 +60,7 @@ A model wrote a drafted skill from web pages, and its text steers the agents tha
 A shared skill then reaches other people in two ways:
 
 - **Another Pronis box** pulls the memoryfield through git sync. Its `offer-shared-skills` background job runs at most once an hour and costs no tokens. It turns each skill in `learned` that the box has not installed in its agents' library and has not offered before into a pending card in that box's evening review. The card's reason reads "shared through kit" and it offers **Approve** and **Reject** only, since the skill is shared already. Nothing is installed until that box's owner approves it, and a rejected skill is not offered again. The job is on by default; turning it off in that box's Background panel stops the offers there.
-- **Someone using Claude Code** without Pronis runs `claude plugin install learned@kit` once the marketplace is added (`hai-memoryfield/README.md`).
+- **Someone using Claude Code** without Pronis runs `claude plugin install learned@kit` once the marketplace is added (`memoryfield/README.md`).
 
 The drafted mark travels with the skill, so a receiving box's coding lane holds it to the same threshold as a skill drafted there.
 
@@ -77,7 +77,7 @@ The drafted mark travels with the skill, so a receiving box's coding lane holds 
 
 **Overview.** The decision behind learning a capability is D.83 in `DECISIONS.md`.
 
-**What a run does.** The similarity score is set with `HAI_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70.
+**What a run does.** The similarity score is set with `PRONIS_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70.
 
 **The skill run.** The search is `hai-research ask --critic`, and the drafting is `hai-research skill-draft --from-page`. A `.hai-drafted` file in the skill's folder makes the coding lane hold it to the drafted threshold.
 
@@ -87,4 +87,4 @@ The drafted mark travels with the skill, so a receiving box's coding lane holds 
 
 **Where the changes go.** Proposals live in `.hai-shared/proposals/`.
 
-**Sharing a skill with other boxes.** The `learned` package is `hai-memoryfield/plugins/learned/`. `git_sync` pushes the share commit, and another box pulls the memoryfield through `git_sync`. The share is refused on a computer whose memoryfield checkout has `hai.push` set to false. The drafted mark is the `.hai-drafted` file.
+**Sharing a skill with other boxes.** The `learned` package is `memoryfield/plugins/learned/`. `git_sync` pushes the share commit, and another box pulls the memoryfield through `git_sync`. The share is refused on a computer whose memoryfield checkout has `hai.push` set to false. The drafted mark is the `.hai-drafted` file.

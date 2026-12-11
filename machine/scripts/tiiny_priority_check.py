@@ -1,5 +1,5 @@
 """Check live that the owner goes first on a lent box, and that the laptop's model still answers.
-Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_priority_check.py GUEST_URL
+Usage: engine/.venv/bin/python machine/scripts/tiiny_priority_check.py GUEST_URL
        [--box tiiny] [--box-model Qwen3.6-35B-A3B] [--laptop-model NAME]   (unsandboxed)
 
 GUEST_URL is the door as a guest reaches it: a loopback proxy adding a guest's identity header
@@ -17,15 +17,15 @@ Prints each request's start, end and status, then PASS or FAIL per property.
 
 import argparse
 import json
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
-TOKEN_FILE = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
+CONTEXT = pronis_env("PRONIS_CONTEXT_URL", "http://127.0.0.1:18701")
+TOKEN_FILE = Path(pronis_env("PRONIS_TOKENS_DIR", str(pronis_home("config") / "tokens"))).expanduser() / "evals"
 LONG = "Explain in about 400 words how a refrigerator works."
 SHORT = "Réponds en une phrase : quelle est la capitale de la Belgique ?"
 

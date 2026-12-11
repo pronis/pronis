@@ -18,7 +18,7 @@ Separate sliders for spending, daily usage, which commands run unasked and how o
 | Your Claude Code terminal asks permission | yes | yes | yes | **no** |
 | Claude Code run from Talk or `@claude` | reads only | reads only | reads only | reads only, unless you turned on `claude-acts` |
 
-In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. The unsafe position starts locked on every box: the dial refuses it, in the cockpit and on the server, and its position is struck through, until someone runs `pronis trust unlock-unsafe` in a terminal on that computer (it writes `~/.config/hai/unsafe-unlocked`; `pronis trust lock-unsafe` removes it again). A click on it while locked shows that command instead. A box whose dial is already set to experimental without the unlock runs as partner everywhere, and says so on the panel. Experimental is partner plus two things: the Claude Code terminal in the cockpit runs without its permission prompts, and the cockpit's terminal offers the **shell** and **nvim** launchers (`terminal.md`), which run commands with nobody asking first. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
+In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. The unsafe position starts locked on every box: the dial refuses it, in the cockpit and on the server, and its position is struck through, until someone runs `pronis trust unlock-unsafe` in a terminal on that computer (it writes `~/.config/pronis/unsafe-unlocked`; `pronis trust lock-unsafe` removes it again). A click on it while locked shows that command instead. A box whose dial is already set to experimental without the unlock runs as partner everywhere, and says so on the panel. Experimental is partner plus two things: the Claude Code terminal in the cockpit runs without its permission prompts, and the cockpit's terminal offers the **shell** and **nvim** launchers (`terminal.md`), which run commands with nobody asking first. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
 
 ## Letting Claude Code change things
 
@@ -28,7 +28,7 @@ Claude Code run from Talk, or from a chat with `@claude`, only reads files. To l
 pronis trust claude-acts
 ```
 
-It takes effect only while the dial is on unsafe, and turning the dial down or locking unsafe makes it read-only again at once. Each run still waits for your approval, on a card that names the runner `act` and shows the whole task, quoted messages included; once approved, nothing asks again and no sandbox holds it, so read the task. A request from someone else you allowed to use `@claude` always stays read-only. `pronis trust claude-reads` turns it off. The setting is a file on that computer, `~/.config/hai/claude-acts`, so it never travels to another one.
+It takes effect only while the dial is on unsafe, and turning the dial down or locking unsafe makes it read-only again at once. Each run still waits for your approval, on a card that names the runner `act` and shows the whole task, quoted messages included; once approved, nothing asks again and no sandbox holds it, so read the task. A request from someone else you allowed to use `@claude` always stays read-only. `pronis trust claude-reads` turns it off. The setting is a file on that computer, `~/.config/pronis/claude-acts`, so it never travels to another one.
 
 ## Turning the dial
 
@@ -74,7 +74,7 @@ Each situation an agent can be in has a **bar**: the highest class it may run wi
 
 **Starting coding work always asks.** Each time the Talk agent starts coding work with its `code` tool, whichever runner it picks (the coding lane or a terminal launcher), an approval card in the cockpit shows the runner, the folder and the whole task, and nothing starts until you approve it. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it, and it offers no "always". The card does not limit what the started work may do, which is what a click on the same launcher would allow, including the dial's flags. It lets you see that the box is starting something that makes sense. The task text comes from a model that reads web pages and mail, so an injected instruction could ride in it, and reading the card is the check.
 
-**Touching a secret folder always asks**, in every context, sandboxed runs included. A tool call whose command or file path names something under `~/.config/hai` asks you first. That folder holds the tokens agents use to reach the engine, and the cockpit's token can approve cards. The places every computer keeps its keys and logins ask the same way: `~/.ssh`, `~/.gnupg`, `~/.password-store`, the desktop keyring, `~/.netrc`, `~/.git-credentials`, the GitHub CLI's login (`~/.config/gh`), Docker's `config.json`, the AWS, Azure, Google Cloud and Kubernetes credentials, and the Firefox, Chrome and Chromium profiles (their saved passwords and cookies). The engine's `security.secret_paths` setting adds your own folders, such as a private notes vault; it is empty by default. Neither the dial nor an earlier "always allow" answers the card, though an "always refuse" still refuses the call. Only the cockpit can approve it, and only once: it offers no "always". The check reads the path as written, so an agent that reaches the file another way (a wildcard, a script) is not caught. It stops mistakes and injected instructions, not an agent determined to get round the dial.
+**Touching a secret folder always asks**, in every context, sandboxed runs included. A tool call whose command or file path names something under `~/.config/pronis` asks you first. That folder holds the tokens agents use to reach the engine, and the cockpit's token can approve cards. The places every computer keeps its keys and logins ask the same way: `~/.ssh`, `~/.gnupg`, `~/.password-store`, the desktop keyring, `~/.netrc`, `~/.git-credentials`, the GitHub CLI's login (`~/.config/gh`), Docker's `config.json`, the AWS, Azure, Google Cloud and Kubernetes credentials, and the Firefox, Chrome and Chromium profiles (their saved passwords and cookies). The engine's `security.secret_paths` setting adds your own folders, such as a private notes vault; it is empty by default. Neither the dial nor an earlier "always allow" answers the card, though an "always refuse" still refuses the call. Only the cockpit can approve it, and only once: it offers no "always". The check reads the path as written, so an agent that reaches the file another way (a wildcard, a script) is not caught. It stops mistakes and injected instructions, not an agent determined to get round the dial.
 
 ### Exceptions for one tool: the Agent gate panel
 
@@ -122,7 +122,7 @@ Privacy mode keeps your requests on machines you chose. It has three positions, 
 
 In every position, your own computers and the box plugged into this one count as this machine and keep working. With a cloud key saved and privacy mode on, the key is kept but not used: the local model answers as usual, and a cloud request is refused with a message saying privacy mode is on. Switching restarts `hai-context`, which takes a few seconds and ends any guest chat in flight.
 
-A box installed before this setting existed keeps privacy mode off until you switch it. The setting lives in `~/.config/hai/privacy.env`, one line: `HAI_CONTEXT_LOCAL_ONLY=cloud` (cloud only) or `HAI_CONTEXT_LOCAL_ONLY=1` (strict); no file means off.
+A box installed before this setting existed keeps privacy mode off until you switch it. The setting lives in `~/.config/pronis/privacy.env`, one line: `PRONIS_CONTEXT_LOCAL_ONLY=cloud` (cloud only) or `PRONIS_CONTEXT_LOCAL_ONLY=1` (strict); no file means off.
 
 ## Lending your model, and calls to a friend's box
 
@@ -137,8 +137,8 @@ When you pick a model a friend lends you, the request goes to their box through 
 | Dial position | Trust panel, saved to `background/dream.local.toml` | assistant |
 | Money caps per position | Trust panel, same file | the table above |
 | Autonomous bar and per-tool rules | Agent gate panel, held by the engine | the dial's bar, no rules |
-| Privacy mode | Trust panel, saved to `~/.config/hai/privacy.env` | cloud only on a new box, off on an older one |
-| Which model each cloud purpose uses | `HAI_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `hai-context/README.md` |
+| Privacy mode | Trust panel, saved to `~/.config/pronis/privacy.env` | cloud only on a new box, off on an older one |
+| Which model each cloud purpose uses | `PRONIS_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `context/README.md` |
 
 ## Not covered yet
 
@@ -148,7 +148,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 ## Technical details
 
-**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
+**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`engine/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
 
 **Settings.** The positions' presets themselves are `TRUST_TABLE` in `background/trust.py`, and their default is the table above.
 
@@ -156,6 +156,6 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 **What costs money.**
 
-- The coder lane's own runs are in `~/.local/state/hai/coder/runs.jsonl`.
-- Interactive Claude Code is priced from its transcripts by `hai-surface/src/surface/agent_spend.py`.
+- The coder lane's own runs are in `~/.local/state/pronis/coder/runs.jsonl`.
+- Interactive Claude Code is priced from its transcripts by `surface/src/surface/agent_spend.py`.
 - The split of the day's tokens is left out until `background/observe.py` has written a snapshot.

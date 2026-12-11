@@ -4,7 +4,7 @@
 panel reads as real spend. A test that drives it with a fake runner writes a row
 there too unless it is pointed somewhere else — 44 of them landed in the owner's
 record on 2026-09-18, $5.00 of money nobody spent, and the panel showed it.
-This is `HAI_BOXES` in `background/CLAUDE.md` again: a job that publishes has to
+This is `PRONIS_BOXES` in `background/CLAUDE.md` again: a job that publishes has to
 be aimed at a temporary path for the whole suite, not per test that remembers.
 """
 
@@ -39,14 +39,14 @@ def runs_elsewhere(tmp_path, monkeypatch):
     # The ledger is synced to the other box, and the skill roots and the memory search
     # are the owner's own: a test sees none of them unless it puts them there.
     patch(coder, "USAGE", tmp_path / "usage")
-    monkeypatch.setenv("HAI_PROPOSALS_DIR", str(tmp_path / "proposals"))
+    monkeypatch.setenv("PRONIS_PROPOSALS_DIR", str(tmp_path / "proposals"))
     # proposals.approve reseeds the memoryfield through hai-memory after an approved skill.
-    monkeypatch.setenv("HAI_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
-    monkeypatch.delenv("HAI_CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
+    monkeypatch.delenv("PRONIS_CLAUDE_CONFIG_DIR", raising=False)
     patch(coder, "SKILL_ROOTS", ())
     patch(coder, "INSTALLED_PLUGINS", tmp_path / "no-plugins.json")
-    patch(coder, "HAI_MEMORY", tmp_path / "no-hai-memory")
-    patch(coder, "HAI_RESEARCH", tmp_path / "no-hai-research")
+    patch(coder, "PRONIS_MEMORY", tmp_path / "no-hai-memory")
+    patch(coder, "PRONIS_RESEARCH", tmp_path / "no-hai-research")
     patch(coder, "PAGES", tmp_path / "pages")
 
     def no_hai_context(path, *args, **kwargs):
@@ -56,10 +56,10 @@ def runs_elsewhere(tmp_path, monkeypatch):
     # A job that writes notes writes into the owner's vault unless pointed away.
     # Beside tmp_path, not in it: a repo under tmp_path may not contain a denied vault.
     vault = tmp_path.parent / f"{tmp_path.name}-vault"
-    monkeypatch.setenv("HAI_VAULT", str(vault))
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(tmp_path / "no-vaults.toml"))
-    monkeypatch.setenv("HAI_OBSIDIAN_JSON", str(tmp_path / "no-obsidian.json"))
-    monkeypatch.delenv("HAI_JOB_MODEL", raising=False)
-    # The jobs table merges the owner's enabled addons (~/.config/hai/addons); the suite runs
+    monkeypatch.setenv("PRONIS_VAULT", str(vault))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(tmp_path / "no-vaults.toml"))
+    monkeypatch.setenv("PRONIS_OBSIDIAN_JSON", str(tmp_path / "no-obsidian.json"))
+    monkeypatch.delenv("PRONIS_JOB_MODEL", raising=False)
+    # The jobs table merges the owner's enabled addons (~/.config/pronis/addons); the suite runs
     # on jobs.toml alone, and machine/addons/test_seams.py covers the merge.
     patch(trust, "_with_addon_jobs", dict)

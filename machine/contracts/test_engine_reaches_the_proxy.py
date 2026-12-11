@@ -98,7 +98,7 @@ def test_unit_with_two_ports_is_caught_as_a_collision(tmp_path, monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "UNITS", tmp_path)
     (tmp_path / "pronis-fixture.service").write_text(
         "[Service]\n"
-        "Environment=HAI_FIXTURE_UPSTREAM=http://127.0.0.1:8080\n"
+        "Environment=PRONIS_FIXTURE_UPSTREAM=http://127.0.0.1:8080\n"
         "ExecStartPost=/bin/sh wait-healthy.sh http://127.0.0.1:19701/healthz 20 strict\n"
     )
     probed = _openjarvis_default_ports()

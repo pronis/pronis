@@ -582,21 +582,21 @@ def test_a_bench_run_is_marked_as_a_background_job_so_its_model_calls_yield(benc
     # opened the Tiiny mid-run waited about 3 minutes behind them (2026-11-13).
     # setenv first so monkeypatch records the variable and removes what main() sets: a bare
     # delenv of an absent one records nothing, and the leak gated later background tests open.
-    monkeypatch.setenv("HAI_RUNNER_JOB", "")
-    monkeypatch.delenv("HAI_RUNNER_JOB")
+    monkeypatch.setenv("PRONIS_RUNNER_JOB", "")
+    monkeypatch.delenv("PRONIS_RUNNER_JOB")
     _plan(bench_fixture, variants=TWO_VARIANTS, name="tiiny")
     assert plan_mod.main([str(bench_fixture["tmp"] / "plan.toml"), "--report-only"]) == 0
-    assert os.environ["HAI_RUNNER_JOB"] == "bench-tiiny"
+    assert os.environ["PRONIS_RUNNER_JOB"] == "bench-tiiny"
 
 
 def test_a_run_without_the_token_refuses_to_start_and_writes_no_row(bench_fixture, monkeypatch, capsys):
-    # Launched without HAI_TOKEN, every cell got a 401 from hai-context in seconds and was
+    # Launched without PRONIS_TOKEN, every cell got a 401 from hai-context in seconds and was
     # recorded as a failed cell (run N's rerun, 2026-11-24).
-    monkeypatch.setenv("HAI_TOKEN", "")
-    monkeypatch.setenv("HAI_RUNNER_JOB", "")
+    monkeypatch.setenv("PRONIS_TOKEN", "")
+    monkeypatch.setenv("PRONIS_RUNNER_JOB", "")
     plan = _plan(bench_fixture, variants=TWO_VARIANTS)
     assert plan_mod.main([str(bench_fixture["tmp"] / "plan.toml")]) == 2
-    assert "HAI_TOKEN is not set" in capsys.readouterr().err
+    assert "PRONIS_TOKEN is not set" in capsys.readouterr().err
     assert not plan.results.exists() or plan.results.read_text() == ""
 
 

@@ -13,6 +13,9 @@ addons' panel list (token-gated) and only the panel files they declare. `/compan
 is a card picture from `machine/install/companion-images/` and `/addon-art/<file>` one from
 `machine/addons/art/` (flat folders of png/webp/jpg; nothing else). `/app-icons/<companion>` is the icon of an
 installed companion's own copy, for a row whose logo cannot ship (companions.py `app_icon`).
+
+`data/doctor.json` is the doctor's last report; a red part in it is asked again before it is served, so a
+part that came back is never shown as down.
 """
 
 import functools
@@ -22,20 +25,29 @@ import io
 import json
 import posixpath
 import re
+import subprocess
 import sys
+import threading
+import time
 import urllib.parse
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the unit runs this as a plain script
+from machine.pronis_env import home as pronis_home  # noqa: E402
+
 NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"  # a plain script: machine.name is not importable here
 QUERY = re.compile(r"\?\S*")
+DOCTOR = Path(__file__).resolve().parents[1] / "doctor" / "hai-doctor"
+DOCTOR_TIMEOUT_S = 30
+RECHECK_EVERY_S = 10  # several pages (the window, a tab, a tunnel) share one recheck
 
 
 # Same choice as the window (window.default_token_file): the cockpit's own
 # token, else the pre-migration shared file on a box that has not re-run install.sh.
-TOKEN_DIR = Path("~/.config/hai/tokens/cockpit").expanduser()
-TOKEN_LEGACY = Path("~/.config/hai/token").expanduser()
+TOKEN_DIR = Path(str(pronis_home("config") / "tokens/cockpit")).expanduser()
+TOKEN_LEGACY = Path(str(pronis_home("config") / "token")).expanduser()
 
 
 def default_token_file() -> Path:
@@ -43,7 +55,7 @@ def default_token_file() -> Path:
 
 
 def presented_token(headers) -> str:
-    """The `x-pronis-token` or `x-hai-token` header, or an `Authorization: Bearer` value, else "" (hai-senses/auth.py)."""
+    """The `x-pronis-token` or `x-hai-token` header, or an `Authorization: Bearer` value, else "" (senses/auth.py)."""
     value = (headers.get("x-pronis-token") or headers.get("x-hai-token") or "").strip()
     scheme, _, rest = (headers.get("authorization") or "").partition(" ")
     return value or (rest.strip() if scheme.lower() == "bearer" else "")
@@ -70,7 +82,26 @@ class Handler(SimpleHTTPRequestHandler):
         if path.lstrip("/").split("/")[0] == "data" and not self.token_ok():
             self.send_error(HTTPStatus.UNAUTHORIZED)
             return None
+        if path == "/data/doctor.json":
+            self.recheck_doctor()
         return super().send_head()
+
+    def recheck_doctor(self) -> None:
+        """Have the doctor ask the report's red parts again. One that fails or hangs leaves the report, whose
+        age the page shows."""
+        report = (Path(self.directory) / "data/doctor.json").resolve()
+        with self.server.recheck_lock:
+            if time.monotonic() - self.server.rechecked_at < RECHECK_EVERY_S:
+                return
+            try:
+                parts = json.loads(report.read_text(encoding="utf-8"))["parts"]
+                if all(part["status"] == "up" or part.get("off") for part in parts):
+                    return
+                subprocess.run([str(DOCTOR), "--recheck", "--json", str(report)], stdout=subprocess.DEVNULL,
+                               timeout=DOCTOR_TIMEOUT_S, check=False)
+            except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+                self.log_error("doctor recheck: %s", error)
+            self.server.rechecked_at = time.monotonic()
 
     def name_answer(self):
         """The system's display name as a module, so cockpit scripts import it (`NAME` file at the repo root)."""
@@ -85,7 +116,7 @@ class Handler(SimpleHTTPRequestHandler):
     def addon_answer(self):
         """An enabled addon's panel file or the panel list, decided by hai-surface's `addon_routes.py`.
 
-        The cockpit directory is `<hai-os root>/hai-surface/cockpit`, so the root is two up."""
+        The cockpit directory is `<hai-os root>/surface/cockpit`, so the root is two up."""
         cockpit = Path(self.directory).resolve()
         # Loaded by path, so hai-surface's alias package cannot help: a checkout before rename R2 has the old folder.
         found = [p for p in (cockpit.parent / "src" / pkg / "addon_routes.py"
@@ -162,6 +193,8 @@ class Handler(SimpleHTTPRequestHandler):
 def make_server(port: int, directory: str, token_file=None) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=directory))
     server.token_file = token_file or default_token_file()
+    server.recheck_lock = threading.Lock()
+    server.rechecked_at = float("-inf")
     return server
 
 

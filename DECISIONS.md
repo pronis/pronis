@@ -26,7 +26,7 @@ The system is configured in three places, and a new owner should learn them in t
 | --- | --- | --- |
 | `HAI_CONTEXT_UPSTREAM` | Which model server the context proxy forwards to | `http://127.0.0.1:18703` — never a port OpenJarvis probes, or the engine discovers the backend and bypasses the proxy |
 | `HAI_CONTEXT_WINDOW` | The context budget the proxy plans against | see `hai-context/src/hai_context/config.py` |
-| `HAI_CONTEXT_LOCAL_ONLY` | Privacy mode: `cloud` refuses cloud models only; any other value except `0` also refuses friends' boxes (D.199). Read from `~/.config/hai/privacy.env`, which the Trust panel writes | off; `cloud` on a box installed after D.199 |
+| `PRONIS_CONTEXT_LOCAL_ONLY` | Privacy mode: `cloud` refuses cloud models only; any other value except `0` also refuses friends' boxes (D.199). Read from `~/.config/pronis/privacy.env`, which the Trust panel writes | off; `cloud` on a box installed after D.199 |
 | `HAI_CLOUD_DAY_USD` / `HAI_CLOUD_TASK_USD` | Hard spend caps on cloud escalation, used wherever the trust dial has published no cap of its own | 5.00 / 1.00 USD |
 | `HAI_CLOUD_CAPS_FILE` | Where the trust dial publishes the lit level's three caps, read per escalation (D.32) | `~/.config/hai/cloud-caps.json` |
 | `HAI_CLOUD_BASE_URL` | The cloud provider endpoint | OpenRouter |
@@ -3122,11 +3122,21 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Known limit.** A message quoted into the task is someone else's text. The prompt marks it as material, and the card shows it whole, but no code can keep a model from following it: the owner reading the card is the guard.
 
+## D.198 — The engine's own page opens on the cockpit's model pick, handed in its address
+
+**Decision.** The cockpit's openjarvis button reads the header's pick (`surface/model.json`) and, when it is a `shared/` or `box/` model, hands it to the engine's page as `&model=` beside the token; the page keeps it as its default and keeps that one id in its model list even when the engine's `/v1/models` leaves it out (EvolveJarvis `url-token.ts`, `store.ts`). A `tier:` or `cloud:` pick is not handed: it answers through coder.py or context, never the engine.
+
+**Why.** On a box with no model of its own and no model box (the Omarchy laptop, 2026-12-11), the engine's default `any-local` answers nothing and its model list is empty, so the page had no model, while the owner's pick, his other computer's model, worked through the same engine.
+
+**Rejected.** `any-local` falling back to another own box's own llama-server (amending D.120): every `any-local` caller, the dream tick and the jobs included, would run on that box's GPU. Listing lent models in the engine's plain `/v1/models`: its 2 s health probe cannot wait on an offline box, and the page would still need its own pick, apart from the cockpit's.
+
+**Who:** the owner, 2026-12-11, chose the handed pick over both.
+
 ## D.199 — Privacy mode keeps the cloud out by default on a new box; strict also keeps friends' boxes out
 
 **Date:** 2026-12-11 · **Files:** `machine/install/install.sh`, `machine/boot/units/pronis-context.service`, `docs/trust.md`; context `src/context/{egress,app,remotes}.py`; surface `src/surface/privacy.py`, `cockpit/trust.js`
 
-**Decision.** Privacy mode has three positions. Off. Cloud only (`HAI_CONTEXT_LOCAL_ONLY=cloud`): no cloud model is called, and a friend's box still answers. Strict (any other value except `0`, so the old `=1` keeps its meaning): only the owner's own machines answer. hai-context reads the value at start from `~/.config/hai/privacy.env`, the unit's optional `EnvironmentFile`. install.sh writes `cloud` there on a first install only. A box installed earlier keeps privacy mode off, and install.sh says so. The Trust panel switches it: it writes the file, restarts hai-context and lights what the ledger reports. A cloud key while privacy mode is on no longer stops hai-context: the cloud lane stays off and the boot log says why.
+**Decision.** Privacy mode has three positions. Off. Cloud only (`PRONIS_CONTEXT_LOCAL_ONLY=cloud`): no cloud model is called, and a friend's box still answers. Strict (any other value except `0`, so the old `=1` keeps its meaning): only the owner's own machines answer. hai-context reads the value at start from `~/.config/pronis/privacy.env`, the unit's optional `EnvironmentFile`. install.sh writes `cloud` there on a first install only. A box installed earlier keeps privacy mode off, and install.sh says so. The Trust panel switches it: it writes the file, restarts hai-context and lights what the ledger reports. A cloud key while privacy mode is on no longer stops hai-context: the cloud lane stays off and the boot log says why.
 
 **Why.** The owner, 2026-12-11: privacy mode on by default on a new box; it should block the cloud only, so friends' boxes keep working ("a"), "but do have a strict mode option". Before this, nothing set privacy mode and nothing showed it. And a key added later on a box in privacy mode would have refused to boot.
 

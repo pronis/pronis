@@ -22,13 +22,13 @@ def row(app, *, installed=False, chosen=True, outdated=False, sudo=False):
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    """A root with a companions.py to exist, state and lock in tmp, and the box 'up' (hai.target started)."""
+    """A root with a companions.py to exist, state and lock in tmp, and the box 'up' (pronis.target started)."""
     root = tmp_path / "hai-os"
     (root / "machine/install").mkdir(parents=True)
     (root / "machine/install/companions.py").write_text("")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.delenv("HAI_COMPANIONS_LOCK", raising=False)
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: 1 if unit == "hai.target" else None)
+    monkeypatch.delenv("PRONIS_COMPANIONS_LOCK", raising=False)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: 1 if unit == "pronis.target" else None)
     rows: list[dict] = []
     monkeypatch.setattr(git_sync, "_companion_rows", lambda root: list(rows))
     return root, rows
@@ -149,7 +149,7 @@ def test_the_worker_stamps_each_app_before_running_and_records_the_outcome(box, 
     seen = {}
 
     def one(root, app, env):
-        seen[app] = (json.loads(git_sync.heal_state_path().read_text())[app]["reason"], env["HAI_COMPANIONS_LOCK_HELD"])
+        seen[app] = (json.loads(git_sync.heal_state_path().read_text())[app]["reason"], env["PRONIS_COMPANIONS_LOCK_HELD"])
         return None if app == "a" else "download failed"
     monkeypatch.setattr(git_sync, "_heal_one", one)
     assert git_sync.heal_worker(root, ["a", "b"], now=lambda: NOW) == 0

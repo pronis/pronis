@@ -370,7 +370,7 @@ def lane_environment(cell: Path, *, setup: bool):
         "USAGE": cell / "usage",
         "GOAL_RUNS": cell / "goal-runs",
         "PAGES": cell / "memoryfield" / "pages",
-        "HAI_RESEARCH": cell / "no-hai-research",
+        "PRONIS_RESEARCH": cell / "no-hai-research",
         "_memory_search": search,
     }
     if not setup:
@@ -415,7 +415,7 @@ class LaneCandidate:
 
     Not sandboxed by the bench: omp runs in its own bwrap and a claude tier in its
     own sandbox, so wrapping the cell again would nest them, and no claude login is
-    copied. Needs `HAI_TOKEN` in the environment for omp tiers (README).
+    copied. Needs `PRONIS_TOKEN` in the environment for omp tiers (README).
 
     `check=None`: a claude variant is handed only the turn's prompt, never the gate,
     so the lane is not told it either. The repo's own `.conductor-check` still scores
@@ -621,7 +621,7 @@ LEDGER_URL = "http://127.0.0.1:18701/v1/cloud/ledger"
 
 def ledger_spent() -> float | None:
     """This month's spend in hai-context's ledger, or None when it does not answer."""
-    token = pronis_env("HAI_TOKEN")
+    token = pronis_env("PRONIS_TOKEN")
     if not token:
         return None
     request = urllib.request.Request(LEDGER_URL, headers={"Authorization": f"Bearer {token}"})

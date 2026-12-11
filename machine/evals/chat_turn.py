@@ -1,6 +1,6 @@
 """Send one live chat turn to the engine as the `evals` principal and print what streams back.
 
-    EvolveJarvis/.venv/bin/python machine/evals/chat_turn.py "your message"
+    engine/.venv/bin/python machine/evals/chat_turn.py "your message"
 
 The proof a tool works from chat (CLAUDE.md: a live chat authenticates as
 `tokens/evals`, never `surface`, so it writes no long-term memory). The token is
@@ -14,6 +14,7 @@ import json
 import sys
 import urllib.request
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 
 BASE = "http://127.0.0.1:8000"
 
@@ -30,7 +31,7 @@ def _open(path: str, token: str, body: dict | None = None):
 
 
 def main(message: str) -> None:
-    token = (Path.home() / ".config/hai/tokens/evals").read_text().strip()
+    token = (pronis_home("config") / "tokens/evals").read_text().strip()
     info = json.load(_open("/v1/info", token))
     model = info.get("model") or "own-local"
     print("model:", model, flush=True)

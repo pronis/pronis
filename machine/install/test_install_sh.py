@@ -291,7 +291,7 @@ def test_an_install_over_ssh_ends_with_the_tunnel_to_the_cockpit() -> None:
     tunnel = next(l for l in out.splitlines() if l.strip().startswith("ssh -N"))
     assert shlex.split(tunnel) == ["ssh", "-N", "-L", "18704:127.0.0.1:18704", "-L", "18700:127.0.0.1:18700",
                                    "hai@<this", "box>"]
-    assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/hai/tokens/cockpit)"' in out
+    assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/pronis/tokens/cockpit)"' in out
     assert "run-hai-os-in-a-vm.md" in out
 
 
@@ -346,10 +346,10 @@ def test_a_worktree_never_takes_over_a_box_whose_root_is_another_checkout(tmp_pa
 
 def test_a_fresh_box_starts_in_privacy_mode_for_the_cloud_only(tmp_path: Path) -> None:
     """Privacy mode ships on (owner, 2026-12-11, D.199): a box with no token yet gets
-    `HAI_CONTEXT_LOCAL_ONLY=cloud` in the file context's unit reads, said in the output."""
+    `PRONIS_CONTEXT_LOCAL_ONLY=cloud` in the file context's unit reads, said in the output."""
     result = _dry_run_with(tmp_path, tmp_path)
     assert result.returncode == 0, result.stderr
-    assert "HAI_CONTEXT_LOCAL_ONLY=cloud" in result.stdout
+    assert "PRONIS_CONTEXT_LOCAL_ONLY=cloud" in result.stdout
     assert "privacy mode is on" in result.stdout
 
 
@@ -360,5 +360,5 @@ def test_an_installed_box_keeps_its_privacy_setting(tmp_path: Path) -> None:
     (tokens / "gateway").write_text("secret")
     result = _dry_run_with(tmp_path, tmp_path)
     assert result.returncode == 0, result.stderr
-    assert "HAI_CONTEXT_LOCAL_ONLY=cloud" not in result.stdout
+    assert "PRONIS_CONTEXT_LOCAL_ONLY=cloud" not in result.stdout
     assert "privacy mode is off on this box" in result.stdout  # how to turn it on is named

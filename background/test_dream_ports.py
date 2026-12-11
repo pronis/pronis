@@ -2,7 +2,7 @@
 
 Nothing here reaches hai-context, the engine's stores or the model: every
 network call goes through an injected `urlopen` or `fetch`, and the token
-lookup is replaced so the real `~/.config/hai/tokens` is never read.
+lookup is replaced so the real `~/.config/pronis/tokens` is never read.
 """
 
 from __future__ import annotations
@@ -141,11 +141,11 @@ def test_an_escalated_ask_names_its_purpose_and_its_own_session(monkeypatch):
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
     urlopen, sent = _answer("## State\n")
     ask_model("compress", urlopen=urlopen, escalate="wrap", session="dream-wrap-x")
-    assert sent[0].get_header("X-hai-escalate") == "wrap"
-    assert sent[0].get_header("X-hai-session") == "dream-wrap-x"
+    assert sent[0].get_header("X-pronis-escalate") == "wrap"
+    assert sent[0].get_header("X-pronis-session") == "dream-wrap-x"
     urlopen, local = _answer("# Briefing\n")
     ask_model("brief", urlopen=urlopen)
-    assert local[0].get_header("X-hai-escalate") is None
+    assert local[0].get_header("X-pronis-escalate") is None
 
 
 def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch):
@@ -154,13 +154,13 @@ def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch)
     monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "work-summary")
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") == "work-summary"
-    assert sent[0].get_header("X-hai-priority") == "background"
+    assert sent[0].get_header("X-pronis-task") == "work-summary"
+    assert sent[0].get_header("X-pronis-priority") == "background"
     monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") is None
-    assert sent[0].get_header("X-hai-priority") is None
+    assert sent[0].get_header("X-pronis-task") is None
+    assert sent[0].get_header("X-pronis-priority") is None
 
 
 def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):
@@ -522,7 +522,7 @@ def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
 
 
 def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
-    """The Background panel's pick (`HAI_JOB_MODEL`) is a tier name; hai-context routes on
+    """The Background panel's pick (`PRONIS_JOB_MODEL`) is a tier name; hai-context routes on
     that tier's model. No pick keeps `local`; an agent tier names an omp slug hai-context
     cannot route, so it is refused before any call."""
     monkeypatch.delenv(dream_ports.JOB_MODEL_ENV, raising=False)
@@ -670,5 +670,5 @@ def test_a_503_that_is_not_a_cut_is_not_asked_again(monkeypatch):
 
 
 def test_the_briefing_note_goes_to_the_vault_the_box_configures(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "mine"))
     assert VaultNotes()._root == tmp_path / "mine"

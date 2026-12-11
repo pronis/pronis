@@ -22,15 +22,15 @@ def _run(tmp_path, monkeypatch, *, edits: bool, text: str, ok: bool = True, runn
     monkeypatch.setattr(prompt_job, "ANSWERS", tmp_path / "answers")
     monkeypatch.setattr(prompt_job, "SESSIONS", tmp_path / "sessions")
     report = tmp_path / "report.txt"
-    monkeypatch.setenv("HAI_RUNNER_JOB", "check-site")
-    monkeypatch.setenv("HAI_JOB_PROMPT", prompt)
-    monkeypatch.setenv("HAI_JOB_MODEL", "haiku")
-    monkeypatch.setenv("HAI_JOB_WORKDIR", str(tmp_path))
-    monkeypatch.setenv("HAI_JOB_REPORT", str(report))
+    monkeypatch.setenv("PRONIS_RUNNER_JOB", "check-site")
+    monkeypatch.setenv("PRONIS_JOB_PROMPT", prompt)
+    monkeypatch.setenv("PRONIS_JOB_MODEL", "haiku")
+    monkeypatch.setenv("PRONIS_JOB_WORKDIR", str(tmp_path))
+    monkeypatch.setenv("PRONIS_JOB_REPORT", str(report))
     if edits:
-        monkeypatch.setenv("HAI_JOB_EDITS", "1")
+        monkeypatch.setenv("PRONIS_JOB_EDITS", "1")
     else:
-        monkeypatch.delenv("HAI_JOB_EDITS", raising=False)
+        monkeypatch.delenv("PRONIS_JOB_EDITS", raising=False)
     return prompt_job.main(), seen, report
 
 

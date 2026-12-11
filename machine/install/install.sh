@@ -11,14 +11,14 @@
 #
 # --trust chooses the autonomy preset once, the run that first writes the
 # engine config; change it later by hand, not by a different --trust.
-# --messages is stored in ~/.config/hai/messages and kept by a re-run without
+# --messages is stored in ~/.config/pronis/messages and kept by a re-run without
 # the flag. Chat is the `messages` addon (hai-texting): --messages own or friend also enables it (a re-run never does: the Marketplace switch stands), and its
 # install hook then runs this box's Matrix server (own, D.76); off enables nothing.
 #
 # What it leaves behind, and nothing else the owner must learn:
 #   one command   this script
-#   one config    ~/.config/hai/tokens/ (one per caller), plus ~/.openjarvis/config.toml
-#   one secret    ~/.config/hai/credentials/openrouter (asked for once, 0400)
+#   one config    ~/.config/pronis/tokens/ (one per caller), plus ~/.openjarvis/config.toml
+#   one secret    ~/.config/pronis/credentials/openrouter (asked for once, 0400)
 #   one status    machine/doctor/hai-doctor, run last and printed here
 # Idempotent: safe to re-run — reports "unchanged" for token, config, units.
 set -eu
@@ -49,6 +49,12 @@ GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
 # The repository `$1` is called on $GIT_BASE: companions.py repo_name.
 repo_name() { python3 "$ROOT/machine/install/companions.py" repo-name "$1" "$GIT_BASE"; }
 repo_branch() { python3 "$ROOT/machine/install/companions.py" repo-branch "$1" "$GIT_BASE"; }
+# The checkout directory of local name `$1` as it is on disk now: its public name once rename_folders has moved
+# it (step 2 below), the old one before, so a path is never written to a directory that is not there yet.
+checkout() {
+  _pub="$(python3 "$ROOT/machine/install/companions.py" public-name "$1")"
+  if [ -d "$REPOS/$_pub" ] && [ ! -L "$REPOS/$_pub" ]; then echo "$REPOS/$_pub"; else echo "$REPOS/$1"; fi
+}
 SYNC_REMOTE=origin
 # Repositories step 2 did not get (not on the server, or private and refused for want of a login): later steps skip them.
 ABSENT=""
@@ -83,8 +89,21 @@ extras_for() {
   esac
 }
 
-TOKEN="$HOME/.config/hai/token"
-TOKEN_DIR="$HOME/.config/hai/tokens"
+# The box's folders are `pronis`, or still `hai` on a box migrate_pronis has not moved yet (it runs after rename_folders, in step 2):
+# resolved here and again after the move: a write before it lands in `hai` and is carried along, and none creates
+# `pronis` beside it, which migrate would refuse as a pair of real folders. A box with neither takes `pronis`.
+box_folders() {
+  _folder() { if [ -d "$HOME/$1/hai" ] && [ ! -d "$HOME/$1/pronis" ]; then echo "$HOME/$1/hai"; else echo "$HOME/$1/pronis"; fi; }
+  CFG="$(_folder .config)"; STATE="$(_folder .local/state)"; SHARE="$(_folder .local/share)"
+  TOKEN="$CFG/token"
+  TOKEN_DIR="$CFG/tokens"
+  CLOUD_CRED_DIR="$CFG/credentials"
+  CLOUD_CRED="$CLOUD_CRED_DIR/openrouter"
+  ROOT_LINK="$SHARE/root"
+  MESSAGES_FILE="$CFG/messages"
+  BRIDGES_FILE="$CFG/bridges"
+}
+box_folders
 # One token per caller, not one for all: hai-context resolves the caller's name from
 # the token it presents, and refuses the cloud escalation lane to anything but the
 # gateway (hai_context/app.py, escalate()). Adding a caller means adding it here.
@@ -101,8 +120,6 @@ TOKEN_DIR="$HOME/.config/hai/tokens"
 PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis phone"
 # The name after the colon in hai-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
-CLOUD_CRED_DIR="$HOME/.config/hai/credentials"
-CLOUD_CRED="$CLOUD_CRED_DIR/openrouter"
 PROXY="http://127.0.0.1:18701"
 # ENGINE_CONFIG is resolved at step 5, from OpenJarvis itself — see engine_config().
 
@@ -148,6 +165,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# A box with neither folder gets `pronis` now: the Python readers (pronis_env.home) answer `hai` while `pronis` does
+# not exist, so a first write by them would land in a folder this script no longer looks in.
+if [ "$DRY" != 1 ]; then
+  for _kind in .config .local/state .local/share; do
+    [ -e "$HOME/$_kind/hai" ] || [ -e "$HOME/$_kind/pronis" ] || mkdir -p "$HOME/$_kind/pronis"
+  done
+  box_folders
+fi
+
 step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
 # What did not finish but did not stop the install: named in the closing summary, tried again next run.
@@ -157,7 +183,6 @@ fail() { echo "install: FAIL — $*" >&2; exit 1; }
 # Every run points the box's root link and units at its own checkout, so one started from a
 # worktree would move a live box onto a branch (a rename worktree with no engine broke every
 # hook, 2026-12-09). A box with no root yet, or the root's own checkout, goes on.
-ROOT_LINK="$HOME/.local/share/hai/root"
 if [ -f "$ROOT/.git" ] && [ -d "$ROOT_LINK" ] && [ "$(cd "$ROOT_LINK" && pwd -P)" != "$(cd "$ROOT" && pwd -P)" ] \
    && [ "${PRONIS_INSTALL_FROM_WORKTREE:-}" != 1 ]; then
   fail "$ROOT is a git worktree and this box runs $(cd "$ROOT_LINK" && pwd -P): run install.sh from that checkout (PRONIS_INSTALL_FROM_WORKTREE=1 to move the box onto this one)"
@@ -177,9 +202,7 @@ run() {
 }
 
 # MESSAGES_FLAG (from --messages) wins and is stored; with no flag the stored answer stands, and a
-# missing or unreadable one means off. BRIDGES likewise (`~/.config/hai/bridges`, space separated).
-MESSAGES_FILE="$HOME/.config/hai/messages"
-BRIDGES_FILE="$HOME/.config/hai/bridges"
+# missing or unreadable one means off. BRIDGES likewise (`~/.config/pronis/bridges`, space separated).
 MESSAGES="${MESSAGES_FLAG:-$(cat "$MESSAGES_FILE" 2>/dev/null || true)}"
 case "$MESSAGES" in off|own|friend) ;; *) MESSAGES=off ;; esac
 if [ "$BRIDGES_SET" = 1 ]; then BRIDGES="$BRIDGES_FLAG"; else BRIDGES="$(cat "$BRIDGES_FILE" 2>/dev/null || true)"; fi
@@ -241,7 +264,7 @@ swap_container() {
 push_resolve
 
 [ "$DRY" = 1 ] && echo "install: DRY RUN — nothing below is executed"
-echo "install: checkouts in $REPOS, python $PYTHON_PIN, config in $HOME/.config/hai, trust dial: $TRUST, messages: $MESSAGES"
+echo "install: checkouts in $REPOS, python $PYTHON_PIN, config in $CFG, trust dial: $TRUST, messages: $MESSAGES"
 
 # --------------------------------------------------------------------------
 step "1/6  tools"
@@ -397,17 +420,17 @@ for entry in $REPO_LIST; do
   fi
 done
 
-# The owner's settings and keys live under ~/.config/hai: theirs alone, whatever the umask.
+# The owner's settings and keys live under ~/.config/pronis: theirs alone, whatever the umask.
 # git_sync.config_private does the same for a box installed before.
-run "mkdir -p $HOME/.config/hai && chmod 700 $HOME/.config/hai"
+run "mkdir -p $CFG && chmod 700 $CFG"
 
 # Chat is the `messages` addon. The answer is recorded here; own or friend given now also switches the addon on
 # (cloned and linked just below), off leaves the addon as it is.
 if [ "$(cat "$MESSAGES_FILE" 2>/dev/null || true)" != "$MESSAGES" ]; then
-  run "mkdir -p $HOME/.config/hai && printf '%s\\n' $MESSAGES > $MESSAGES_FILE"
+  run "mkdir -p $CFG && printf '%s\\n' $MESSAGES > $MESSAGES_FILE"
 fi
 if [ "$BRIDGES_SET" = 1 ] && [ "$(cat "$BRIDGES_FILE" 2>/dev/null || true)" != "$BRIDGES" ]; then
-  run "mkdir -p $HOME/.config/hai && printf '%s\\n' '$BRIDGES' > $BRIDGES_FILE"
+  run "mkdir -p $CFG && printf '%s\\n' '$BRIDGES' > $BRIDGES_FILE"
 fi
 # Only an answer given now (--messages): the stored one is no consent to undo the Marketplace switch, which
 # every re-run turned back on (2026-12-08). The card's own answer belongs to the addon, so it is on already.
@@ -422,10 +445,13 @@ run "python3 $ROOT/machine/addons/addons.py clone"
 # Each checkout takes its GitHub name, a link left at the old one (D.180), in the run the setup card starts after
 # naming the folders; the daily sync never renames anything.
 run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
+
 # The box's own folders (~/.config/hai and the three beside it) take the pronis name, a link left at the old one;
-# the units that hold state stop for the move and start again. Here and nowhere else: the daily sync never runs
-# it, so nothing on a box changes name unless the person started this run (the setup card names it first).
+# the units that hold state stop for the move and start again. After the checkouts took their names (the moved
+# units name `%h/.local/share/pronis/root/engine` and the like). The daily sync never runs it, so nothing on a box
+# changes name unless the person started this run (the setup card names it first).
 run "python3 $ROOT/machine/install/migrate_pronis.py"
+box_folders; push_resolve
 
 exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 
@@ -433,15 +459,15 @@ exec 9>&-  # the lock goes with the descriptor; the timer may sync again
 # reads and writes. Not in REPO_LIST — it has no code to `uv sync`, and it is private,
 # so a clone refused for want of a login is a note, not a failure;
 # pages stay local until it is cloned.
-if [ ! -d "$REPOS/hai-memoryfield/.git" ]; then
-  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(repo_name hai-memoryfield).git $REPOS/hai-memoryfield 2>/dev/null || { echo '   no hai-memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
+if [ ! -d "$(checkout hai-memoryfield)/.git" ]; then
+  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(repo_name hai-memoryfield).git $(checkout hai-memoryfield) 2>/dev/null || { echo '   no hai-memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
 fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
-if [ -f "$REPOS/hai-memoryfield/vault.py" ] || [ "$DRY" = 1 ]; then
-  run "python3 $REPOS/hai-memoryfield/vault.py --local-pages ${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}}/pages"
+if [ -f "$(checkout hai-memoryfield)/vault.py" ] || [ "$DRY" = 1 ]; then
+  run "python3 $(checkout hai-memoryfield)/vault.py --local-pages ${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}}/pages"
 fi
-# The person's own vault, named once in ~/.config/hai/vaults.toml when Obsidian knows exactly one
+# The person's own vault, named once in ~/.config/pronis/vaults.toml when Obsidian knows exactly one
 # vault holding an AGENTS.md; unnamed, briefings and prospects land in ~/Documents/vault and the
 # doctor reads the vault as impaired. A vault already named is never changed.
 run "python3 $ROOT/background/vault_paths.py detect"
@@ -458,7 +484,7 @@ run "python3 $ROOT/background/vault_paths.py detect"
 check="$ROOT/machine/scripts/pre-push-check.sh"
 for d in "$REPOS" "$REPOS"/*; do
   [ -e "$d/.git" ] || continue
-  [ "$d" = "$REPOS" ] || [ -d "$HOME/.config/hai/publish" ] || continue
+  [ "$d" = "$REPOS" ] || [ -d "$CFG/publish" ] || continue
   hooks="$(git -C "$d" rev-parse --path-format=absolute --git-path hooks)" || continue
   if [ -e "$hooks/pre-push" ] && [ "$(readlink -f "$hooks/pre-push")" != "$(readlink -f "$check")" ]; then
     echo "install: $d has its own pre-push hook; the push checks are not installed there" >&2
@@ -497,7 +523,7 @@ fi
 step "3/6  dependencies (uv sync --locked, python $PYTHON_PIN)"
 note "--locked: the committed uv.lock decides every version, never the resolver"
 for entry in $REPO_LIST; do
-  name="${entry%%:*}"; dir="$REPOS/$name"
+  name="${entry%%:*}"; dir="$(checkout "$name")"
   case " $ABSENT " in *" $name "*) note "$name not installed — skipped"; continue ;; esac
   if [ "$DRY" = 0 ] && [ ! -f "$dir/pyproject.toml" ]; then
     fail "$dir has no pyproject.toml — step 2 did not produce a checkout"
@@ -542,11 +568,11 @@ done
 # hai-voice's engines (the wake word, speech in and out) in their own environment:
 # a plain sync of .venv would prune them (hai-voice README). git_sync's ENVIRONMENTS.
 # Optional (1.7 GB): kept current where it exists or Voice is ticked, never downloaded unasked.
-if [ -d "$REPOS/hai-voice/.venv-live" ] || grep -qw voice "$HOME/.config/hai/companions" 2>/dev/null; then
-  run "cd $REPOS/hai-voice && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
+if [ -d "$(checkout hai-voice)/.venv-live" ] || grep -qw voice "$CFG/companions" 2>/dev/null; then
+  run "cd $(checkout hai-voice) && UV_PROJECT_ENVIRONMENT=.venv-live $UV sync --locked --inexact --python $PYTHON_PIN --group live --group stt"
   # Talk runs these engines with HF_HUB_OFFLINE=1 (hai-surface voice.py), so their
   # weights are fetched here or never; already cached, this is a load and nothing more.
-  run "cd $REPOS/hai-voice && .venv-live/bin/python -c 'from voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>.venv-live/load-error.log || echo '   WARNING: the voice models did not load (a first load downloads them); Talk cannot hear or speak until a later install run loads them. The error: $REPOS/hai-voice/.venv-live/load-error.log'"
+  run "cd $(checkout hai-voice) && .venv-live/bin/python -c 'from voice.engines import whisper, sherpa_onnx, kokoro; whisper.load(); sherpa_onnx.load(); kokoro.load()' >/dev/null 2>.venv-live/load-error.log || echo '   WARNING: the voice models did not load (a first load downloads them); Talk cannot hear or speak until a later install run loads them. The error: $(checkout hai-voice)/.venv-live/load-error.log'"
 else
   note "voice not installed (optional, 1.7 GB): tick Voice on the cockpit's setup card, or: machine/install/companions.py add voice && machine/install/companions.sh"
 fi
@@ -590,12 +616,12 @@ note "the gateway unit exports its own token as LLAMACPP_API_KEY for the engine"
 # Privacy mode (D.199): on for the cloud only on a first install, so nothing leaves for a
 # cloud model until the person says so; friends' boxes still answer. pronis-context.service
 # reads this file (EnvironmentFile=-). An installed box keeps what it has: never switched here.
-PRIVACY_ENV="$HOME/.config/hai/privacy.env"
+PRIVACY_ENV="$HOME/.config/pronis/privacy.env"
 echo
 if [ -e "$PRIVACY_ENV" ]; then
   note "privacy mode: $PRIVACY_ENV exists — unchanged"
 elif [ "$FRESH_BOX" = 1 ]; then
-  run "umask 077 && printf 'HAI_CONTEXT_LOCAL_ONLY=cloud\\n' > $PRIVACY_ENV"
+  run "umask 077 && printf 'PRONIS_CONTEXT_LOCAL_ONLY=cloud\\n' > $PRIVACY_ENV"
   note "privacy mode is on for the cloud only: no cloud model is called, friends' boxes still"
   note "answer. Switch it on the cockpit's Trust panel (off, cloud only, strict)."
 else
@@ -653,7 +679,18 @@ fi
 step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
 # The addons' generated files (gateway PYTHONPATH, hai.target drop-in) and their unit links.
-run "python3 $ROOT/machine/addons/addons.py apply"
+# It exits 1 when a unit could not be stopped or started: the rest of the box (the box step, doctor, the summary)
+# still runs, and the next run applies again.
+if [ "$DRY" = 1 ]; then
+  run "python3 $ROOT/machine/addons/addons.py apply"
+else
+  echo "   + python3 $ROOT/machine/addons/addons.py apply"
+  python3 "$ROOT/machine/addons/addons.py" apply || INCOMPLETE="$INCOMPLETE
+   an addon's units were not all stopped or started (see above); the next install run applies them again"
+fi
+# The box's own files take their pronis names: HAI_ keys in the env files and drop-ins, drop-in folders (only now,
+# with the new unit links in place), sharing.json's page names. The setup card named it (rename_box.pending).
+run "python3 $ROOT/machine/install/rename_runtime.py --box"
 # With no desktop session to log in to (a server VM, WSL), the avatar window never
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.
@@ -697,7 +734,7 @@ for HAICTL_BIN in "$HOME/.local/bin/pronis" "$HOME/.local/bin/haictl"; do
     echo "   would: write $HAICTL_BIN (wrapper to $ROOT/machine/boot/haictl.py under EvolveJarvis's venv)"
   else
     mkdir -p "$HOME/.local/bin"
-    printf '#!/bin/sh\nexec "%s/EvolveJarvis/.venv/bin/python" "%s/machine/boot/haictl.py" "$@"\n' "$ROOT" "$ROOT" > "$HAICTL_BIN"
+    printf '#!/bin/sh\nexec "%s/.venv/bin/python" "%s/machine/boot/haictl.py" "$@"\n' "$(checkout EvolveJarvis)" "$ROOT" > "$HAICTL_BIN"
     chmod +x "$HAICTL_BIN"
     echo "   + wrote $HAICTL_BIN"
   fi
@@ -785,7 +822,7 @@ fi
 # default and hai-gateway crash-loops with "Requested engine 'llamacpp' is
 # unavailable" (seen 2026-09-08). Ask the engine instead of guessing.
 engine_config() {
-  ENGINE_PY="$REPOS/EvolveJarvis/.venv/bin/python"
+  ENGINE_PY="$(checkout EvolveJarvis)/.venv/bin/python"
   if [ -x "$ENGINE_PY" ]; then
     "$ENGINE_PY" -c 'from openjarvis.core.paths import get_config_path; print(get_config_path())' 2>/dev/null && return 0
   fi
@@ -912,7 +949,7 @@ else
   # An existing config is never edited here: it may carry the owner's own
   # edits. engine_config.py holds the one table of keys a config can lack and
   # prints a block for each; the cockpit's setup card adds the ones he ticks.
-  HAI_DREAM_TOML="$DREAM_TOML" python3 "$ROOT/machine/install/engine_config.py" \
+  PRONIS_DREAM_TOML="$DREAM_TOML" python3 "$ROOT/machine/install/engine_config.py" \
       notes --config "$ENGINE_CONFIG" 2>&1 | while IFS= read -r line; do note "$line"; done
   # The one edit made to an existing config: an old runtime name (the plugin modules, today) takes its plain
   # spelling in place, every other line and comment kept. The setup card named it before this run (rename_runtime.py).
@@ -939,7 +976,7 @@ if [ "$FRESH_CONFIG" = 1 ]; then
     run "printf '[operator.gates]\\ndial = \"$TRUST\"\\n' >> $DREAM_LOCAL"
   fi
 fi
-if [ "$TRUST" = experimental ] && [ ! -e "${PRONIS_UNSAFE_UNLOCK_FILE:-${HAI_UNSAFE_UNLOCK_FILE:-$HOME/.config/hai/unsafe-unlocked}}" ]; then
+if [ "$TRUST" = experimental ] && [ ! -e "${PRONIS_UNSAFE_UNLOCK_FILE:-${HAI_UNSAFE_UNLOCK_FILE:-$CFG/unsafe-unlocked}}" ]; then
   note "dial: unsafe stays locked and runs as partner until you run: pronis trust unlock-unsafe"
 fi
 
@@ -955,6 +992,9 @@ fi
 link_profile_file() {  # <template> <profile file>
   if [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
     note "$2 links to the template — unchanged"
+  elif [ -L "$2" ] && [ -e "$1" ] && [ "$(readlink -f "$2")" = "$(readlink -f "$1")" ]; then
+    # the same file under the checkout's older name: only the link's text changes (no .bak)
+    run "ln -sfn $1 $2"
   elif [ "$DRY" = 0 ] && [ ! -f "$1" ]; then
     note "no template at $1 — the profile is not set up"
   else
@@ -970,23 +1010,23 @@ echo
 # below would create `door` beside it. The setup card named it before this run (rename_runtime.py).
 run "python3 $ROOT/machine/install/rename_runtime.py --profiles"
 note "omp coding profile — $HOME/.omp/profiles/door/agent"
-link_profile_file "$REPOS/hai-surface/omp-hai-models.yml" "$HOME/.omp/profiles/door/agent/models.yml"
+link_profile_file "$(checkout hai-surface)/omp-hai-models.yml" "$HOME/.omp/profiles/door/agent/models.yml"
 # Appended to omp's system prompt: what a local model measured it cannot do (the lane writes the same file).
-link_profile_file "$REPOS/hai-surface/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/door/agent/APPEND_SYSTEM.md"
+link_profile_file "$(checkout hai-surface)/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/door/agent/APPEND_SYSTEM.md"
 # context7 in every omp tab with nothing to set up: Claude Code's plugin URL carries
 # `?client=claude-code-plugin`, which makes context7 demand an OAuth login omp would need
 # once per profile; the plain URL answers without a key (2026-11-22). The template also
 # turns the plugin's copy off. omp's own default profile gets it only where it has no
 # mcp.json of the owner's yet.
-link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/door/agent/mcp.json"
-link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/profiles/cloud/agent/mcp.json"
+link_profile_file "$(checkout hai-surface)/omp-mcp.json" "$HOME/.omp/profiles/door/agent/mcp.json"
+link_profile_file "$(checkout hai-surface)/omp-mcp.json" "$HOME/.omp/profiles/cloud/agent/mcp.json"
 # The theme omp-hai-config.yml and omp-cloud-config.yml name: the owner's messages on their own bubble.
-link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/door/agent/themes/hai-titanium.json"
-link_profile_file "$REPOS/hai-surface/omp-theme-hai.json" "$HOME/.omp/profiles/cloud/agent/themes/hai-titanium.json"
+link_profile_file "$(checkout hai-surface)/omp-theme-hai.json" "$HOME/.omp/profiles/door/agent/themes/hai-titanium.json"
+link_profile_file "$(checkout hai-surface)/omp-theme-hai.json" "$HOME/.omp/profiles/cloud/agent/themes/hai-titanium.json"
 if [ -e "$HOME/.omp/agent/mcp.json" ] && ! [ -L "$HOME/.omp/agent/mcp.json" ]; then
   note "$HOME/.omp/agent/mcp.json is your own — left as it is (context7 there is yours to add)"
 else
-  link_profile_file "$REPOS/hai-surface/omp-mcp.json" "$HOME/.omp/agent/mcp.json"
+  link_profile_file "$(checkout hai-surface)/omp-mcp.json" "$HOME/.omp/agent/mcp.json"
 fi
 # The cockpit's tabs search only these directories (hai-surface's USER_BIN plus a
 # systemd unit's PATH), so an omp found elsewhere by this shell still opens no tab.
@@ -1023,10 +1063,10 @@ fi
 # install on the owner's tailnet has the home model in its Shared group with nothing typed.
 # Only while remotes.json is absent: removing it in the Sharing panel leaves the file, and it
 # stays removed. Never on the home box itself, which would list its own door as a friend.
-# The home door comes from HAI_HOME_DOOR, else the one line of ~/.config/hai/home-door; a box with neither
+# The home door comes from HAI_HOME_DOOR, else the one line of ~/.config/pronis/home-door; a box with neither
 # lists no one.
-HOME_DOOR="${PRONIS_HOME_DOOR-${HAI_HOME_DOOR-$(head -n 1 "$HOME/.config/hai/home-door" 2>/dev/null || true)}}"
-REMOTES_FILE="${PRONIS_REMOTES_FILE:-${HAI_REMOTES_FILE:-$HOME/.config/hai/remotes.json}}"
+HOME_DOOR="${PRONIS_HOME_DOOR-${HAI_HOME_DOOR-$(head -n 1 "$CFG/home-door" 2>/dev/null || true)}}"
+REMOTES_FILE="${PRONIS_REMOTES_FILE:-${HAI_REMOTES_FILE:-$CFG/remotes.json}}"
 if [ -n "$HOME_DOOR" ] && [ ! -e "$REMOTES_FILE" ]; then
   HOME_HOST="${HOME_DOOR#https://}"; HOME_HOST="${HOME_HOST%%:*}"
   SELF_HOST="$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
@@ -1058,7 +1098,7 @@ fi
 # Docker warns and goes on: search then stays on the engine's keyless fallback.
 SEARXNG_TAG="${PRONIS_SEARXNG_TAG:-${HAI_SEARXNG_TAG:-2026.11.15-2d500cb6b}}"
 SEARXNG_PORT="${PRONIS_SEARXNG_PORT:-${HAI_SEARXNG_PORT:-18711}}"
-SEARXNG_DIR="$HOME/.config/hai/searxng"
+SEARXNG_DIR="$CFG/searxng"
 SEARXNG_SETTINGS="$HERE/searxng/settings.yml"
 echo
 note "searxng — 127.0.0.1:$SEARXNG_PORT"
@@ -1101,7 +1141,7 @@ push_install
 # rename (rename_runtime.containers_pending). A kept old container leaves the card line for the next run.
 if [ "$DRY" != 1 ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 \
    && ! have_container hai-searxng && ! have_container hai-ntfy; then
-  run "mkdir -p $HOME/.config/hai && touch $HOME/.config/hai/containers-renamed"
+  run "mkdir -p $CFG && touch $CFG/containers-renamed"
 fi
 
 # The constitution per reader and kind of work (D.84). Without it the judge and
@@ -1112,21 +1152,21 @@ run "python3 $ROOT/machine/alignment/compose.py"
 # A re-run on a box that is already up: every running unit whose code moved after
 # it started comes back on the new code, and a stopped one stays stopped — the
 # same step hai-git-sync.timer takes after each pull (machine/sync/README.md).
-if [ -x "$REPOS/EvolveJarvis/.venv/bin/python" ]; then
+if [ -x "$(checkout EvolveJarvis)/.venv/bin/python" ]; then
   # It prints only once every restart is done, and the gateway alone can take two minutes:
   # a tab closed in that silence leaves services on the old code (owner, 2026-12-08).
   note "restarting the services whose code changed: this can take a few minutes with nothing printed; leave this tab open until it prints \"install: done\""
-  run "$REPOS/EvolveJarvis/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
+  run "$(checkout EvolveJarvis)/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
 fi
 
 # The skill pages the coding lane's search suggests from. Without them a fresh box's
 # lane has no skill suggestions and says nothing. `hai-memory seed` needs the embedder
 # (llama-server, :18706), which a first install has not started: then it is pending,
 # never a failure. HAI_CLAUDE_CONFIG_DIR (default ~/.claude) names where skills are read.
-SEED="HAI_MEMORYFIELD_ROOT=${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}} $REPOS/hai-context/.venv/bin/hai-memory seed"
+SEED="PRONIS_MEMORYFIELD_ROOT=${PRONIS_MEMORYFIELD_ROOT:-${HAI_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}} $(checkout hai-context)/.venv/bin/hai-memory seed"
 if [ "$DRY" = 1 ]; then
   echo "   would: $SEED   (when the embedder answers on :18706)"
-elif [ -x "$REPOS/hai-context/.venv/bin/hai-memory" ] \
+elif [ -x "$(checkout hai-context)/.venv/bin/hai-memory" ] \
      && curl -fsS -m 3 http://127.0.0.1:18706/health >/dev/null 2>&1; then
   run "$SEED"
 else
@@ -1172,10 +1212,10 @@ fi
 # The cockpit's claude-hai tab enables the shared Claude Code plugins through --settings
 # (D.168), and Claude Code loads only installed ones. They are installed here, and the
 # person's own ~/.claude/settings.json is put back after, so their own Claude Code enables none.
-if CLAUDE_BIN="$(PATH="$LOGIN_PATH:$HOME/.local/bin" command -v claude)" && [ -x "$REPOS/hai-memoryfield/claude/install-plugins.sh" ]; then
+if CLAUDE_BIN="$(PATH="$LOGIN_PATH:$HOME/.local/bin" command -v claude)" && [ -x "$(checkout hai-memoryfield)/claude/install-plugins.sh" ]; then
   echo
   echo "Claude Code plugins for the claude-hai tab:"
-  env -u CLAUDE_CONFIG_DIR CLAUDE_BIN="$CLAUDE_BIN" "$REPOS/hai-memoryfield/claude/install-plugins.sh" --unenabled \
+  env -u CLAUDE_CONFIG_DIR CLAUDE_BIN="$CLAUDE_BIN" "$(checkout hai-memoryfield)/claude/install-plugins.sh" --unenabled \
     || INCOMPLETE="$INCOMPLETE
    a Claude Code plugin did not install (see above; the next install run tries again)"
 fi
@@ -1187,9 +1227,9 @@ fi
 
 # The root commit this run set up: a later pull touching setup asks for Run setup again (git_sync.setup_changed).
 if [ -e "$ROOT/.git" ]; then
-  mkdir -p "$HOME/.local/state/hai"
-  git -C "$ROOT" rev-parse HEAD > "$HOME/.local/state/hai/setup-head.tmp" \
-    && mv "$HOME/.local/state/hai/setup-head.tmp" "$HOME/.local/state/hai/setup-head"
+  mkdir -p "$STATE"
+  git -C "$ROOT" rev-parse HEAD > "$STATE/setup-head.tmp" \
+    && mv "$STATE/setup-head.tmp" "$STATE/setup-head"
 fi
 
 # F5 (D.196): the cockpit's tmux server moves from socket `hai` to `cockpit`. Its tabs close once and the cockpit
@@ -1231,7 +1271,7 @@ if [ -n "${SSH_CONNECTION:-}" ]; then
   echo
   echo "  cockpit from the machine you are sitting at (this shell came in over SSH): run there"
   echo "    ssh -N -L 18704:127.0.0.1:18704 -L 18700:127.0.0.1:18700 $USER@<this box>"
-  echo "    xdg-open \"http://127.0.0.1:18704/?token=\$(ssh $USER@<this box> cat .config/hai/tokens/cockpit)\""
+  echo "    xdg-open \"http://127.0.0.1:18704/?token=\$(ssh $USER@<this box> cat .config/pronis/tokens/cockpit)\""
   echo "  <this box> is the address you ssh to; a machine running $NAME itself uses other local"
   echo "  ports: docs/how-to/run-hai-os-in-a-vm.md, \"Reach the cockpit from the host\""
 fi

@@ -5,19 +5,19 @@ Description=HAI OS avatar window (native GTK overlay, top-right)
 After=hai-cockpit.service
 Wants=hai-cockpit.service
 PartOf=hai.target
-ConditionPathExists=%h/.config/hai/token
+ConditionPathExists=%h/.config/pronis/token
 
 [Service]
 Type=exec
 # GTK3 + WebKit2 4.1 are system typelibs (PyGObject), not a venv dependency —
 # the sidecar's own .venv does not carry them, so this runs system python3.
-WorkingDirectory=%h/.local/share/hai/root/hai-surface/window
-# No HAI_WINDOW_SIZE: the idle orb is the monitor's logical width over 12.8
+WorkingDirectory=%h/.local/share/pronis/root/surface/window
+# No PRONIS_WINDOW_SIZE: the idle orb is the monitor's logical width over 12.8
 # (window.py's idle_size), the same share of any screen: 120 on a 1536-wide
 # desktop, 150 on a 1920 one. Only the orb scales; the dashboard size is fixed.
 # Speech is spawned per utterance from hai-voice's own virtualenv, so nothing
 # here loads a model; a box without it simply shows no microphone.
-ExecStart=/usr/bin/python3 %h/.local/share/hai/root/hai-surface/window/window.py
+ExecStart=/usr/bin/python3 %h/.local/share/pronis/root/surface/window/window.py
 Restart=on-failure
 RestartSec=2
 # WebKitGTK's JavaScriptCore can deadlock the window's main loop while the

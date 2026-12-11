@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-_EVOLVE_SRC = Path.home() / "Documents" / "GitHub" / "EvolveJarvis" / "src"
+_EVOLVE_SRC = Path.home() / "Documents" / "GitHub" / "engine" / "src"
 
 try:  # noqa: SIM105 — the import is the probe, not the goal
     import openjarvis  # noqa: F401

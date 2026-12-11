@@ -10,10 +10,10 @@ Without a setting, a file opens in Zed at its line when Zed is installed, and ot
 
 To install Zed, open the Marketplace (the **+** in the cockpit's header), go to the Companions tab and press **Install** on Zed's card. It installs without sudo under your home folder, puts `zed` on your PATH, adds Zed to your app menu and adds the HAI tasks of step 4. Zed updates itself after that.
 
-To use another editor, add a line to `~/.config/hai/surface.env` with `{path}` and `{line}` where the file and the line go:
+To use another editor, add a line to `~/.config/pronis/surface.env` with `{path}` and `{line}` where the file and the line go:
 
 ```sh
-HAI_EDITOR=kate --line {line} {path}
+PRONIS_EDITOR=kate --line {line} {path}
 ```
 
 Then restart the cockpit's server, which reads the file only when it starts:
@@ -45,17 +45,17 @@ The session lives in the cockpit: it is in the tab row, it comes back after a re
 The installer and Zed's companion card add these tasks to `~/.config/zed/tasks.json`, next to any tasks of your own. If you installed Zed another way after Pronis, add them by running:
 
 ```sh
-python3 ~/.local/share/hai/root/machine/install/zed_tasks.py
+python3 ~/.local/share/pronis/root/machine/install/zed_tasks.py
 ```
 
 If your `tasks.json` has trailing commas or comments inside lines, the script leaves it alone and prints the three tasks to paste in yourself.
 
 ## 5. Use Neovim inside the cockpit instead
 
-The **nvim** launcher opens Neovim in a tab, in the folder the heading shows. It is hidden by default, because Neovim can run any shell command (`:!` and `:terminal`), so it counts as a shell. To show it, add this line to `~/.config/hai/surface.env` and restart the cockpit's server as in step 1:
+The **nvim** launcher opens Neovim in a tab, in the folder the heading shows. It is hidden by default, because Neovim can run any shell command (`:!` and `:terminal`), so it counts as a shell. To show it, add this line to `~/.config/pronis/surface.env` and restart the cockpit's server as in step 1:
 
 ```sh
-HAI_TERMINAL_SHELL=1
+PRONIS_TERMINAL_SHELL=1
 ```
 
 This also shows the plain **shell** launcher.

@@ -212,10 +212,10 @@ def test_a_quiet_notice_is_dropped_when_the_surface_is_down(monkeypatch):
 
 
 def test_report_appends_a_line_only_under_the_runner(tmp_path, monkeypatch):
-    monkeypatch.delenv("HAI_JOB_REPORT", raising=False)
+    monkeypatch.delenv("PRONIS_JOB_REPORT", raising=False)
     notify.report("by hand")  # no runner: nothing written, nothing raised
     line = tmp_path / "r.txt"
-    monkeypatch.setenv("HAI_JOB_REPORT", str(line))
+    monkeypatch.setenv("PRONIS_JOB_REPORT", str(line))
     notify.report("one")
     notify.report("two")
     assert line.read_text() == "one\ntwo\n"
