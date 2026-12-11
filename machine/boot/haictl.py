@@ -391,7 +391,7 @@ def stop_commands() -> list[list[str]]:
     is lost that opening the cockpit again does not bring back:
     `.hai-shared/terminals/sessions-<hostname>.json` still names every session and its
     agent's own id, and `restore_sessions` runs when a page opens the terminal
-    socket (hai-surface `terminal.py`, at the connect handler, not at startup)
+    socket (surface `terminal.py`, at the connect handler, not at startup)
     — so `pronis up` on its own leaves tmux empty until something connects.
     Verified end to end here 2026-09-22: a `down` killed hai-claude-1 and the
     next `up` brought it back resumed once the window connected. What a kill does cost is whatever an agent was

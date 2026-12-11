@@ -531,12 +531,12 @@ def test_a_box_whose_cockpit_tmux_is_on_the_old_socket_gets_the_switch_after_the
         shutil.rmtree(tmux, ignore_errors=True)
 
 
-def test_the_push_checks_guard_hai_os_on_every_box_and_every_checkout_on_the_owners(box: dict) -> None:
-    """hai-os's main takes only bug fixes on every box (D.183). A push lands on
+def test_the_push_checks_guard_pronis_on_every_box_and_every_checkout_on_the_owners(box: dict) -> None:
+    """pronis's main takes only bug fixes on every box (D.183). A push lands on
     the public history, so the owner's box also checks every checkout's (D.179); a friend's box has no
     rules to check against, so its sidecars get no hook."""
     make_checkouts(box)
-    subprocess.run(["git", "init", "--quiet", str(box["repos"])], check=True)  # hai-os itself
+    subprocess.run(["git", "init", "--quiet", str(box["repos"])], check=True)  # the root itself
     repos = [box["repos"] / n for n in REPO_NAMES]
     hook = lambda r: r / ".git/hooks/pre-push"
     assert repos and install(box).returncode == 0

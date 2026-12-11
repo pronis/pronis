@@ -37,8 +37,8 @@ When an agent prints a path, such as `src/app.py:12` or `~/notes/plan.md`, hold 
 
 Open the project in Zed, run the command `task: spawn`, and pick one of the Pronis tasks:
 
-- **HAI: new Claude tab in this project** or **HAI: new omp tab in this project** starts the agent in the project's folder as a cockpit tab, and shows it in a Zed terminal.
-- **HAI: join a cockpit tab in this project** shows a tab that is already running in that folder or below it. With several, it lists them and asks for a number.
+- **Pronis: new Claude tab in this project** or **Pronis: new omp tab in this project** starts the agent in the project's folder as a cockpit tab, and shows it in a Zed terminal.
+- **Pronis: join a cockpit tab in this project** shows a tab that is already running in that folder or below it. With several, it lists them and asks for a number.
 
 The session lives in the cockpit: it is in the tab row, it comes back after a reboot, and closing Zed's terminal only leaves it. The session takes the size of whichever window you typed in last, so switching between the two may redraw it.
 
