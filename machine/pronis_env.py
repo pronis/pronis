@@ -1,47 +1,35 @@
-"""A copy of `env()` from the engine's `openjarvis/core/pronis.py`, for scripts that run on the system python.
+"""A copy of `env()` and `home()` from the engine's `openjarvis/core/pronis.py`, for scripts that run on the system python.
 
 `install.sh`, the unit for the night light and the tab sandbox run on `python3`, where
-openjarvis cannot be imported. Keep this identical to the engine's function.
+openjarvis cannot be imported. Keep this identical to the engine's functions.
 
-`PRONIS_*` names, read beside `HAI_*`.
-
-The composition is being renamed (the new name: `machine/name.py`). A box on an older commit, a friend's box
-and a guest app still send and set the old names, so every reader takes the new
-spelling first and the old one second (plan
-`docs/plans/2026-11-30-fosdem-and-going-public.md`, chunk 8.0; the old names go
-in 8.7). One copy of the mechanism: callers ask by the old name and this module
-adds the new one.
+Callers ask for the variable by its full name (`PRONIS_X`), so a setting is read in one place.
 """
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 
 def env(name: str, default: str | None = None) -> str | None:
-    """`PRONIS_X` if set, else `HAI_X`, else `default`.
+    """`os.environ[name]` if set (an empty value counts as set), else `default`."""
+    return os.environ.get(name, default)
 
-    `name` is the old `HAI_X`; `PRONIS_X` is also accepted. A variable set to ""
-    counts as set, as with `os.environ.get`.
+
+_BASES = {
+    "config": (".config",),
+    "state": (".local", "state"),
+    "share": (".local", "share"),
+    "cache": (".cache",),
+}
+
+
+def home(kind: str) -> Path:
+    """The box folder for `kind`: `<base>/pronis`.
+
+    The engine spells these folders without XDG variables, so this does too.
     """
-    prefix = "PRONIS_" if name.startswith("PRONIS_") else "HAI_"
-    suffix = name.removeprefix(prefix)
-    for key in (f"PRONIS_{suffix}", f"HAI_{suffix}"):
-        if key in os.environ:
-            return os.environ[key]
-    return default
-
-
-_BASES = {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}
-
-
-def home(kind: str):
-    """`<base>/pronis` if it exists, else `<base>/hai`: the box's folder under either name.
-
-    A copy of `home()` in the engine's `openjarvis/core/pronis.py`. A box that has not
-    run the folder move yet still has only `hai`; `migrate_pronis.py` makes the other.
-    """
-    from pathlib import Path
-
-    base = Path.home() / _BASES[kind]
-    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+    if kind not in _BASES:
+        raise ValueError(f"unknown box folder kind {kind!r}; one of {sorted(_BASES)}")
+    return Path.home().joinpath(*_BASES[kind]) / "pronis"
