@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# hai-companions — install the companion apps the owner ticked on the setup card.
+# pronis-companions — install the companion apps the owner ticked on the setup card.
 # No sudo, everything under $HOME.
 #
 #   machine/install/companions.sh --dry-run   # print what would happen, change nothing
@@ -17,17 +17,17 @@
 # which needs none, still runs. Unticking never
 # uninstalls, so this script has no remove path.
 #
-# For a test: HAI_COMPANIONS_CATALOGUE names a JSON table replacing the real one,
-# HAI_COMPANIONS_MIRROR replaces https://github.com in every release URL, and
-# HAI_COMPANIONS_NO_SYSTEMD=1 skips the `systemctl --user` calls. None of them
-# loosens the checksum comparison. HAI_PYTHON picks the interpreter.
+# For a test: PRONIS_COMPANIONS_CATALOGUE names a JSON table replacing the real one,
+# PRONIS_COMPANIONS_MIRROR replaces https://github.com in every release URL, and
+# PRONIS_COMPANIONS_NO_SYSTEMD=1 skips the `systemctl --user` calls. None of them
+# loosens the checksum comparison. PRONIS_PYTHON picks the interpreter.
 #
-# One run at a time on a box: a real run takes an exclusive flock on HAI_COMPANIONS_LOCK (default
-# ${XDG_STATE_HOME:-~/.local/state}/hai/companions.lock) and waits for whoever holds it. git_sync's heal and the
-# gateway's Marketplace run hold that same lock themselves (hai-surface marketplace.py) and set
-# HAI_COMPANIONS_LOCK_HELD=1 so this script does not wait on its own parent. --dry-run takes no lock.
+# One run at a time on a box: a real run takes an exclusive flock on PRONIS_COMPANIONS_LOCK (default
+# ${XDG_STATE_HOME:-~/.local/state}/pronis/companions.lock) and waits for whoever holds it. git_sync's heal and the
+# gateway's Marketplace run hold that same lock themselves (surface's marketplace.py) and set
+# PRONIS_COMPANIONS_LOCK_HELD=1 so this script does not wait on its own parent. --dry-run takes no lock.
 #
-# HAI_COMPANIONS_PROGRESS=<file>: at each phase the script rewrites that file atomically (temp, then
+# PRONIS_COMPANIONS_PROGRESS=<file>: at each phase the script rewrites that file atomically (temp, then
 # mv) as one line `id<TAB>phase<TAB>file<TAB>total_bytes`. Phases: download, verify, unpack, setup,
 # done. `file` (the partial download on disk) and `total_bytes` (the HEAD probe, empty when the
 # server says nothing) are filled only during download. The cockpit reads it to draw a progress bar.
@@ -44,16 +44,16 @@ while [ $# -gt 0 ]; do
     --update) UPDATE=(--update) ;;
     --only)
       # An id is a catalogue key, never a flag or a path.
-      [[ "${2:-}" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "hai-companions: --only needs an app id" >&2; exit 2; }
+      [[ "${2:-}" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "pronis-companions: --only needs an app id" >&2; exit 2; }
       ONLY="$2"; shift ;;
     -h|--help) sed -n '2,7p' "$0" | cut -c3-; exit 0 ;;
-    *) echo "hai-companions: unknown argument $1" >&2; exit 2 ;;
+    *) echo "pronis-companions: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
 done
 
 if [ "$DRY" = 0 ] && [ "${PRONIS_COMPANIONS_LOCK_HELD:-0}" != 1 ] && command -v flock >/dev/null; then
-  LOCK="${PRONIS_COMPANIONS_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/hai/companions.lock}"
+  LOCK="${PRONIS_COMPANIONS_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/pronis/companions.lock}"
   mkdir -p "$(dirname "$LOCK")"
   exec 8>"$LOCK"
   flock -x 8
@@ -69,8 +69,6 @@ if [ -n "$ONLY" ]; then PLAN="$(awk -F'\t' -v id="$ONLY" '$2 == id' <<<"$PLAN")"
 FAILED=0
 CUR=""
 CACHE="$HOME/.cache/pronis/companions"
-# not moved yet (migrate_pronis.py refuses a real `pronis` beside a real `hai`)
-if [ -d "$HOME/.cache/hai" ] && [ ! -e "$HOME/.cache/pronis" ]; then CACHE="$HOME/.cache/hai/companions"; fi
 TMP=""
 cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
 trap cleanup EXIT
@@ -90,7 +88,7 @@ auth() {
   case "$cred" in *:?*) printf 'header = "Authorization: Basic %s"\n' "$(printf %s "$cred" | base64 -w0)" ;; esac
 }
 
-# progress PHASE [FILE TOTAL]: rewrite the HAI_COMPANIONS_PROGRESS file for the app being installed.
+# progress PHASE [FILE TOTAL]: rewrite the PRONIS_COMPANIONS_PROGRESS file for the app being installed.
 progress() {
   local file="${PRONIS_COMPANIONS_PROGRESS:-}"
   [ -n "$file" ] || return 0
@@ -123,7 +121,7 @@ post_activitywatch() {
   # Wayland: aw-awatcher replaces both stock watchers, which only see X11 windows.
   local conf="$HOME/.config/activitywatch/aw-qt/aw-qt.toml" line='autostart_modules = ["aw-server-rust", "aw-awatcher"]'
   # An update replaced the aw-sync binary under a running daemon: only a restart runs the new one.
-  if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user try-restart hai-aw-sync.service || true; fi
+  if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user try-restart pronis-aw-sync.service || true; fi
   mkdir -p "$(dirname "$conf")"
   if [ ! -f "$conf" ]; then
     printf '[aw-qt]\n%s\n' "$line" >"$conf"
@@ -161,7 +159,7 @@ WantedBy=default.target
 EOF
   fi
   if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-0}" = 1 ]; then
-    note "systemd skipped (HAI_COMPANIONS_NO_SYSTEMD)"
+    note "systemd skipped (PRONIS_COMPANIONS_NO_SYSTEMD)"
   else
     systemctl --user daemon-reload
     systemctl --user enable --now syncthing.service
@@ -222,7 +220,7 @@ post_zed() {
       -e "s|Exec=zed|Exec=$app/bin/zed|" -e "s|TryExec=zed|TryExec=$app/bin/zed|" \
       "$app/share/applications/dev.zed.Zed.desktop" >"$desk"
   fi
-  # The HAI tasks, now that ~/.config/zed can exist; zed_tasks.py merges, so a rerun changes nothing.
+  # The Zed tasks, now that ~/.config/zed can exist; zed_tasks.py merges, so a rerun changes nothing.
   mkdir -p "$HOME/.config/zed"
   "$PY" "$HERE/zed_tasks.py"
 }
@@ -262,22 +260,21 @@ EOF
 
 post_cinny() {
   # The Messages addon installs Cinny itself (its pin, sha256 and bundle patch); this only asks it to.
-  local dir="${PRONIS_REPOS:-$(cd "$HERE/../.." && pwd)}/hai-texting"
+  local dir="${PRONIS_REPOS:-$(cd "$HERE/../.." && pwd)}/texting"
   [ -x "$dir/.venv/bin/python" ] || { bad "cinny: comes with the Messages addon; switch it on in the Marketplace"; return 1; }
-  (cd "$dir" && .venv/bin/python -m hai_texting.cli matrix install-cinny) || { bad "cinny: hai-texting's install-cinny failed"; return 1; }
+  (cd "$dir" && .venv/bin/python -m texting.cli matrix install-cinny) || { bad "cinny: texting's install-cinny failed"; return 1; }
 }
 
 post_voice() {
   # voice's own environment, as install.sh's step 3 and git_sync's ENVIRONMENTS keep it;
-  # 3.12 is install.sh's PYTHON_PIN (HAI_PYTHON here names an interpreter, not a version).
+  # 3.12 is install.sh's PYTHON_PIN (PRONIS_PYTHON here names an interpreter, not a version).
   local dir="${PRONIS_REPOS:-$(cd "$HERE/../.." && pwd)}/voice"
-  [ -e "$dir" ] || dir="$(dirname "$dir")/hai-voice"
   command -v uv >/dev/null || { bad "voice: uv is not on the PATH (install.sh needs it too)"; return 1; }
   [ -f "$dir/pyproject.toml" ] || { bad "voice: no voice checkout at $dir"; return 1; }
   (cd "$dir" && UV_PROJECT_ENVIRONMENT=.venv-live uv sync --locked --inexact --quiet --python 3.12 --group live --group stt) \
     || { bad "voice: uv sync of $dir/.venv-live failed"; return 1; }
-  # hai-wake.service belongs to the Voice addon: with it off the unit is not linked and this start fails harmlessly.
-  if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user start hai-wake.service || true; fi
+  # pronis-wake.service belongs to the Voice addon: with it off the unit is not linked and this start fails harmlessly.
+  if [ "${PRONIS_COMPANIONS_NO_SYSTEMD:-0}" != 1 ]; then systemctl --user start pronis-wake.service || true; fi
 }
 
 # True when app $1 ships a zip and this box has no unzip (a minimal Ubuntu VM lacks it).
@@ -323,9 +320,9 @@ install_app() {
   if declare -F "post_$id" >/dev/null; then "post_$id"; fi
 }
 
-if [ -z "$PLAN" ] && [ -n "$ONLY" ]; then echo "hai-companions: $ONLY is not ticked, or not a known app" >&2; exit 2; fi
-if [ -z "$PLAN" ]; then echo "hai-companions: nothing ticked — tick apps on the cockpit's setup card, or: machine/install/companions.py choose <ids>"; exit 0; fi
-[ "$DRY" = 1 ] && echo "hai-companions: DRY RUN — nothing is downloaded or written"
+if [ -z "$PLAN" ] && [ -n "$ONLY" ]; then echo "pronis-companions: $ONLY is not ticked, or not a known app" >&2; exit 2; fi
+if [ -z "$PLAN" ]; then echo "pronis-companions: nothing ticked — tick apps on the cockpit's setup card, or: machine/install/companions.py choose <ids>"; exit 0; fi
+[ "$DRY" = 1 ] && echo "pronis-companions: DRY RUN — nothing is downloaded or written"
 if [ "$DRY" = 0 ]; then mkdir -p "$CACHE"; TMP="$(mktemp -d "$CACHE/run.XXXXXX")"; fi
 
 while IFS= read -r line; do
@@ -357,5 +354,5 @@ while IFS= read -r line; do
 done <<<"$PLAN"
 
 echo
-if [ "$FAILED" = 1 ]; then echo "hai-companions: finished with failures" >&2; exit 1; fi
-echo "hai-companions: done"
+if [ "$FAILED" = 1 ]; then echo "pronis-companions: finished with failures" >&2; exit 1; fi
+echo "pronis-companions: done"
