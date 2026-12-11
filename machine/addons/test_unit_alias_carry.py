@@ -196,6 +196,24 @@ def test_a_running_box_moves_to_the_new_names_and_never_runs_both(box):
     assert calls.index("start pronis-tuwunel.service") < calls.index("start pronis-bridge@whatsapp.service")
 
 
+def test_a_box_an_older_root_left_running_both_is_put_right(box):
+    """The owner's laptop on 2026-12-11: the root could not move, so the older one linked the renamed units by
+    absolute path beside the old ones and started them; the template was linked, no instance was."""
+    box.old_install()
+    for unit in box.units:
+        (box.base / Path(unit).name).symlink_to(unit)
+    both = {n for n in NEW_ACTIVE if "@" not in n}
+    box.set_active(box.active() | both)
+    assert box.apply() == []
+    assert box.violations() == ""
+    assert box.active() == NEW_ACTIVE
+    for stem in SHIPPED:
+        assert link(box, f"hai-{stem}.service") == f"pronis-{stem}.service"
+    n = len(box.calls())
+    assert box.apply() == []
+    assert not [c for c in box.calls()[n:] if c.startswith(("stop", "start"))]
+
+
 def test_a_rerun_changes_nothing(box):
     box.old_install()
     box.apply()
