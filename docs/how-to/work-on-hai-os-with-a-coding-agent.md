@@ -28,7 +28,7 @@ Both paths in the file are written from `${HOME}`, which Claude Code expands, so
 
 | what | path |
 | --- | --- |
-| the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/.local/share/pronis/root/context/.venv/bin/pronis-memory` |
+| the `hai-memory` entry point, installed by `uv sync` in `context` | `${HOME}/.local/share/pronis/root/context/.venv/bin/pronis-memory` |
 | the pages directory, synced across boxes, passed as `PRONIS_MEMORYFIELD_ROOT` | `${HOME}/.local/share/pronis/root/.hai-shared/memoryfield` |
 | the shared learned pages, a git checkout of `hai-memoryfield`, passed as `PRONIS_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/pronis/root/memoryfield` |
 

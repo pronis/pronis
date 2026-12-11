@@ -8,7 +8,7 @@ What each control does in detail is on [the terminal's page](../terminal.md), un
 
 Without a setting, a file opens in Zed at its line when Zed is installed, and otherwise in your desktop's default app for that kind of file, at its start.
 
-To install Zed, open the Marketplace (the **+** in the cockpit's header), go to the Companions tab and press **Install** on Zed's card. It installs without sudo under your home folder, puts `zed` on your PATH, adds Zed to your app menu and adds the HAI tasks of step 4. Zed updates itself after that.
+To install Zed, open the Marketplace (the **+** in the cockpit's header), go to the Companions tab and press **Install** on Zed's card. It installs without sudo under your home folder, puts `zed` on your PATH, adds Zed to your app menu and adds the Pronis tasks of step 4. Zed updates itself after that.
 
 To use another editor, add a line to `~/.config/pronis/surface.env` with `{path}` and `{line}` where the file and the line go:
 
@@ -19,7 +19,7 @@ PRONIS_EDITOR=kate --line {line} {path}
 Then restart the cockpit's server, which reads the file only when it starts:
 
 ```sh
-systemctl --user restart hai-surface
+systemctl --user restart pronis-surface
 ```
 
 ## 2. Open the folder a tab is in
@@ -35,7 +35,7 @@ When an agent prints a path, such as `src/app.py:12` or `~/notes/plan.md`, hold 
 
 ## 4. Start an agent from Zed and see it in the cockpit
 
-Open the project in Zed, run the command `task: spawn`, and pick one of the HAI tasks:
+Open the project in Zed, run the command `task: spawn`, and pick one of the Pronis tasks:
 
 - **HAI: new Claude tab in this project** or **HAI: new omp tab in this project** starts the agent in the project's folder as a cockpit tab, and shows it in a Zed terminal.
 - **HAI: join a cockpit tab in this project** shows a tab that is already running in that folder or below it. With several, it lists them and asks for a number.
@@ -64,5 +64,5 @@ This also shows the plain **shell** launcher.
 
 - **Nothing happens on Ctrl+click.** The text was not recognised as a file: a single word with a dot needs a line number (`app.py:12`) or a folder in it (`src/app.py`).
 - **Zed's task says "only under the home".** The project is outside your home folder; the cockpit starts tabs only inside it.
-- **Zed's task says it could not open the cockpit tab.** The cockpit's server is not running: `systemctl --user status hai-surface`.
-- **The HAI tasks are not in Zed's list.** Run the script from step 4, then reopen the task picker.
+- **Zed's task says it could not open the cockpit tab.** The cockpit's server is not running: `systemctl --user status pronis-surface`.
+- **The Pronis tasks are not in Zed's list.** Run the script from step 4, then reopen the task picker.
