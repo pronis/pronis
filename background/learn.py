@@ -63,7 +63,7 @@ def state_root() -> Path:
 
 
 def research_cli() -> str:
-    return pronis_env("PRONIS_RESEARCH_CLI") or str(REPO / "research" / ".venv" / "bin" / "research")
+    return pronis_env("PRONIS_RESEARCH_CLI") or str(REPO / "research" / ".venv" / "bin" / "pronis-research")
 
 
 def agent_skills() -> Path:

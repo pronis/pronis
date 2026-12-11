@@ -196,7 +196,7 @@ PRONIS_MEMORY = REPO / "context" / ".venv" / "bin" / "hai-memory"
 #: `published` by `skill_catalogue`, read off `INSTALLED_PLUGINS`.
 AGENT_SKILLS = Path.home() / ".agents" / "skills"
 #: hai-research's CLI, in its own venv: learn-first fetches the web and calls a model.
-PRONIS_RESEARCH = REPO / "research" / ".venv" / "bin" / "research"
+PRONIS_RESEARCH = REPO / "research" / ".venv" / "bin" / "pronis-research"
 #: How much of a SKILL.md an instruction carries. A skill is guidance, not a manual;
 #: past this the executor's window pays for text it will not act on.
 SKILL_MAX_CHARS = 12_000

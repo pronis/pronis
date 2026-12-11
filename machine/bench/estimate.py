@@ -344,7 +344,7 @@ def gather_facts(ids: list[str]) -> dict:
 
 
 def research_cli() -> str:
-    return pronis_env("PRONIS_ESTIMATE_RESEARCH_CLI") or str(ROOT / "research" / ".venv" / "bin" / "research")
+    return pronis_env("PRONIS_ESTIMATE_RESEARCH_CLI") or str(ROOT / "research" / ".venv" / "bin" / "pronis-research")
 
 
 def research_one(model: str, model_id: str, params_b: float | None) -> dict:
