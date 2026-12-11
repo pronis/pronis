@@ -92,8 +92,9 @@ The marker is a small dot before the label, and it comes from the agent's own ho
 - **Amber with a glow** is waiting for you, even while a background subagent of that agent keeps working. It is the only dot that glows, because it is the only state that wants you.
 - **Green** is done. Once you have looked at the tab, the green dims, so the bright green dots left on the row are the finished agents you have not yet read. The cockpit remembers which finish you saw in the browser, so a reload does not light every tab again.
 - **Pale green with a ring** is done, but a command the agent started is still running in the background, such as a test suite. It never dims; once the command ends, the dot turns into the plain green of a finished tab.
+- **Red** is a launcher whose program ended with an error, such as openjarvis giving up on the engine or a failed install. Its output stays in the tab; read its last lines for why. It stays red after you have looked at it.
 
-The tab you are on is drawn in the accent colour with a teal tint. A label longer than 28 characters is cut short; hovering the tab shows the whole of it as the tab's name, its title, the task, its state, and "command running" when a background command is still going, separated by dashes.
+The tab you are on is drawn in the accent colour with a teal tint. A label longer than 28 characters is cut short; hovering the tab shows the whole of it as the tab's name, its title, the task, its state ("failed" for a red dot), and "command running" when a background command is still going, separated by dashes.
 
 Ending a tab is always a deliberate act: the **stop** button at the end of the tab row ends the one on screen, and it is the only way to end one. It takes two clicks: the first turns the button red, the second ends the tab. It also turns red when you hover it. A program that exits on its own leaves its last screen in place, marked **done**, until you stop the tab.
 
