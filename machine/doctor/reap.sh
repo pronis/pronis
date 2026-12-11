@@ -1,7 +1,7 @@
 #!/bin/sh
 # reap — wait each pid out after TERM, escalate to KILL after a bounded wait.
 #
-# hai-smoke's cleanup() used to fire one TERM and immediately rm -rf the
+# the smoke script's cleanup() used to fire one TERM and immediately rm -rf the
 # work dir underneath whatever hadn't exited yet: a process that ignores
 # TERM (measured live: EvolveJarvis's `jarvis serve`, still alive 202s
 # after the trap, fds pointing into an already-deleted work dir) leaked

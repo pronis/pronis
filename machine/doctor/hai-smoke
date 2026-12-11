@@ -27,7 +27,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # The sidecars live inside the composition root since 2026-09-08; $HERE is
 # machine/doctor, so the root is two levels up.
 REPOS="${PRONIS_REPOS:-$(cd "$HERE/../.." && pwd)}"
-SIDECARS="hai-context hai-surface hai-senses"
+SIDECARS="context surface senses"
 REQUIRE="context,senses,surface"
 MODE=direct
 MODEL_UP=no
@@ -111,18 +111,18 @@ else
   fi
 
   for repo in $SIDECARS; do
-    bin="$work/venv/bin/$repo"
+    bin="$work/venv/bin/pronis-$repo"
     [ -x "$bin" ] || fail "$repo installed but has no console script at $bin"
     "$bin" > "$work/$repo.log" 2>&1 &
     pids="$pids $!"
   done
   # D4 owns waiting for a port to answer; reuse it rather than re-rolling the loop.
   sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18701/healthz 30 strict \
-    || fail "hai-context never answered — $(tail -n 3 "$work/hai-context.log" | tr '\n' ' ')"
+    || fail "context never answered — $(tail -n 3 "$work/context.log" | tr '\n' ' ')"
   sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18702/healthz 30 any \
-    || fail "hai-senses never answered — $(tail -n 3 "$work/hai-senses.log" | tr '\n' ' ')"
+    || fail "senses never answered — $(tail -n 3 "$work/senses.log" | tr '\n' ' ')"
   sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18700/ 30 any \
-    || fail "hai-surface never answered — $(tail -n 3 "$work/hai-surface.log" | tr '\n' ' ')"
+    || fail "surface never answered — $(tail -n 3 "$work/surface.log" | tr '\n' ' ')"
 
   # The engine, last — pronis-surface.service itself orders After= it. Built by
   # `uv sync --locked` in the EvolveJarvis checkout (RULES.md); missing on a
@@ -148,10 +148,10 @@ EOF
 
     # A completion that answers proves nothing about the hop: the engine can
     # reach llama-server directly and still return a valid one. What is asserted
-    # is that hai-context logged the POST — everything the proxy exists for
+    # is that context logged the POST — everything the proxy exists for
     # (token accounting, KV slots, the ledger, escalation) happens only then.
     if [ "$MODEL_UP" = yes ]; then
-      before=$(grep -c 'POST /v1/chat/completions' "$work/hai-context.log" || true)
+      before=$(grep -c 'POST /v1/chat/completions' "$work/context.log" || true)
       # The model id comes from the proxy, not the gateway: llama-server names
       # the model by its absolute path, and the gateway's picker drops every id
       # containing "/" as an OpenRouter-style cloud id (cloud_router.py:77), so
@@ -171,9 +171,9 @@ req = urllib.request.Request("http://127.0.0.1:'"$GATEWAY_PORT"'/v1/chat/complet
 with urllib.request.urlopen(req, timeout=180) as r:
     json.load(r)' "$model" 2>"$work/completion.err" \
         || fail "chat completion failed — $(tail -n 3 "$work/completion.err" | tr '\n' ' ')"
-      after=$(grep -c 'POST /v1/chat/completions' "$work/hai-context.log" || true)
+      after=$(grep -c 'POST /v1/chat/completions' "$work/context.log" || true)
       [ "$after" -gt "$before" ] \
-        || fail "the completion never crossed hai-context (:18701) — the engine talked to the model directly, so the context window, the ledger and escalation were all skipped"
+        || fail "the completion never crossed context (:18701) — the engine talked to the model directly, so the context window, the ledger and escalation were all skipped"
       echo "hai-smoke: completion on $model crossed the proxy ($before -> $after POSTs logged)"
     fi
   else
@@ -186,12 +186,12 @@ fi
 # port to wait on. hai-doctor already carries the same call as wired:false
 # (never a red line, never silently dropped); named here too so the transcript
 # says it once for a human reading top to bottom.
-skip "hai-hands"        "MCP server over stdio-per-client, no daemon"
-skip "hai-voice"        "per-call CLI plus an idle-triggered batch job, no daemon"
-skip "hai-texting"      "parsers only, no listener"
-skip "hai-research"     "library reached through the context proxy, no port of its own"
-skip "hai-os/background" "pronis-scheduler.service is a oneshot the .timer fires, not a daemon"
-skip "hai-os/memory"    "in-process library consumed by background/dream_tick.py, no daemon"
+skip "hands"        "MCP server over stdio-per-client, no daemon"
+skip "voice"        "per-call CLI plus an idle-triggered batch job, no daemon"
+skip "texting"      "parsers only, no listener"
+skip "research"     "library reached through the context proxy, no port of its own"
+skip "pronis/background" "pronis-scheduler.service is a oneshot the .timer fires, not a daemon"
+skip "pronis/memory"    "in-process library consumed by background/dream_tick.py, no daemon"
 
 echo "hai-smoke: doctor"
 "$HERE/hai-doctor" --require "$REQUIRE" --json "$work/doctor.json" || {
