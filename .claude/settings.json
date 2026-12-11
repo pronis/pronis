@@ -3,7 +3,7 @@
     "kit": {
       "source": {
         "source": "directory",
-        "path": "./memoryfield"
+        "path": "./hai-memoryfield"
       }
     },
     "ponytail": {
