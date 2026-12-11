@@ -38,7 +38,7 @@ A row marked `wired: false` in `last.json` is a part nothing in the composition 
 
 The **System** panel shows the doctor's last answer without a terminal. Its first line reads "N of M up, checked Xm ago": the parts that answered, and the age of the doctor's last run. Below it is one row per part: the part's name and its status, `up`, `impaired` or `absent`, coloured to match. A part nothing in the composition calls yet has "(unwired)" after its status, for example `absent (unwired)`, which is its correct state. The part's raw probe output, the verbatim line described above, is not a column: hover the name or the status to read it.
 
-The impaired strip in the cockpit's header reads the same report. Each part not `up` becomes a red chip with its status and the report's age, for example `voice impaired · 2d ago`; the age is shown because the doctor runs only when someone starts it. An unwired part that is `absent` gets no chip.
+The impaired strip in the cockpit's header reads the same report. Each part not `up` becomes a red chip with its status and how long ago it was asked, for example `voice impaired · 12s ago`. While the cockpit is open, every red part is asked again once a minute, so its chip goes away by itself once the part answers. Parts that were up are not asked again: run the doctor to look at the whole system. An unwired part that is `absent` gets no chip.
 
 A `missing` part (today only `agent launchers`, when Claude Code or omp is not installed) is an amber chip under the label "missing" instead. The strip turns amber rather than red, and so does the title's dot when nothing else is wrong.
 

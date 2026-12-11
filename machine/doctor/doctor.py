@@ -589,6 +589,35 @@ def twin(rows: list[dict]) -> dict:
     return {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "parts": rows}
 
 
+def write_twin(path: Path, report: dict) -> None:
+    """Whole or not at all: the cockpit, the board job and `--recheck` read it while a run writes."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    tmp.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def recheck(path: Path, *, token: str | None = None) -> None:
+    """Ask again only the parts the report at ``path`` has not up, so a part that came back stops
+    reading as down. The up rows keep their answer and ``generated_at`` its time; a row asked again says
+    when in ``checked_at``. Never a full run: its embedder and model probes wake the graphics card, and
+    this runs every minute a cockpit page is open on a red report."""
+    try:
+        before = path.read_text(encoding="utf-8")
+        report = json.loads(before)
+    except (OSError, ValueError):
+        return
+    parts = {part.name: part for part in [*resolve(), *addon_parts()]}
+    rows = []
+    for row in report["parts"]:
+        if row["status"] == UP or row.get("off"):
+            rows.append(row)
+        elif row["name"] in parts:  # else its addon was turned off since: nothing left to ask
+            rows.append({**check(parts[row["name"]], token=token),
+                         "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    if path.read_text(encoding="utf-8") == before:  # a full run that finished meanwhile is newer
+        write_twin(path, {**report, "parts": rows})
+
+
 def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
     """Red lines, in table order. With no ``--require``, every wired part must be
     up, or missing (an optional program never installed) — an unwired part is never a failure, nothing calls it yet, so absent is
@@ -612,16 +641,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-json", action="store_true", help="print the table only")
     parser.add_argument("--require", default="",
                         help="comma-separated part names that must be up (substring match)")
+    parser.add_argument("--recheck", action="store_true",
+                        help="ask again only the parts the JSON twin has not up, and update it; prints nothing")
     args = parser.parse_args(argv)
 
     token_file = Path(pronis_env("PRONIS_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
     token_dir = Path(pronis_env("PRONIS_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
-    rows = collect(token=token_for(read_tokens(token_dir, token_file), DOCTOR))
+    token = token_for(read_tokens(token_dir, token_file), DOCTOR)
+    if args.recheck:
+        recheck(Path(args.json_path), token=token)
+        return 0
+    rows = collect(token=token)
     color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     print(render(rows, color=color, width=shutil.get_terminal_size((100, 24)).columns))
     if not args.no_json:
         path = Path(args.json_path)
-        path.write_text(json.dumps(twin(rows), indent=2) + "\n", encoding="utf-8")
+        write_twin(path, twin(rows))
         print(f"\njson twin: {path}")
     red = failures(rows, args.require.split(","))
     if red:

@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -76,6 +77,62 @@ def test_data_needs_the_token(served):
 def test_data_takes_only_the_pronis_header_spelling(served):
     assert get(served, "/data/snapshot.json", token=SECRET, header="x-pronis-token") == (200, b'{"board": 1}')
     assert get(served, "/data/snapshot.json", token="wrong", header="x-pronis-token")[0] == 401
+
+
+def doctor_report(tmp_path, **row):
+    """The report where the unit links it, holding the doctor's own row for a folder every checkout has."""
+    report = tmp_path / "last.json"
+    report.write_text(json.dumps({"generated_at": "2026-12-11T16:54:59+0100", "parts": [
+        {"name": "background", "status": "up", "wired": True, "off": False, "output": "then", **row}]}))
+    (tmp_path / "data" / "doctor.json").symlink_to(report)
+    return report
+
+
+def test_a_red_part_that_came_back_is_up_in_the_report_the_page_reads(served, tmp_path):
+    """Through the real hai-doctor: the page read an outage's report for 85 minutes after it ended (2026-12-11)."""
+    doctor_report(tmp_path, status="absent")
+    status, body = get(served, "/data/doctor.json", token=SECRET)
+    assert status == 200
+    assert [(p["name"], p["status"]) for p in json.loads(body)["parts"]] == [("background", "up")]
+
+
+@pytest.mark.parametrize("row, token", [
+    ({"status": "up"}, SECRET), ({"status": "absent", "off": True}, SECRET), ({"status": "absent"}, "wrong")])
+def test_nothing_red_or_no_token_runs_no_doctor(served, tmp_path, monkeypatch, row, token):
+    ran = []
+    monkeypatch.setattr("machine.boot.cockpit_server.subprocess.run", lambda *a, **k: ran.append(a))
+    before = doctor_report(tmp_path, **row).read_bytes()
+    assert get(served, "/data/doctor.json", token=token) == ((200, before) if token == SECRET else (401, b""))
+    assert ran == []
+
+
+def test_a_doctor_that_hangs_or_is_gone_still_serves_the_last_report(served, tmp_path, monkeypatch):
+    before = doctor_report(tmp_path, status="absent").read_bytes()
+    for error in (subprocess.TimeoutExpired("hai-doctor", 1), OSError("gone")):
+        monkeypatch.setattr("machine.boot.cockpit_server.subprocess.run", mock.Mock(side_effect=error))
+        assert get(served, "/data/doctor.json", token=SECRET) == (200, before)
+
+
+def test_pages_asking_at_once_share_one_recheck(served, tmp_path, monkeypatch):
+    report, ran = doctor_report(tmp_path, status="absent"), []
+
+    def slow_doctor(*a, **k):
+        ran.append(a)
+        started.set()
+        release.wait(5)
+        report.write_text(report.read_text())  # still down, looked at just now
+
+    started, release = threading.Event(), threading.Event()
+    monkeypatch.setattr("machine.boot.cockpit_server.subprocess.run", slow_doctor)
+    pages = [threading.Thread(target=get, args=(served, "/data/doctor.json"), kwargs={"token": SECRET}) for _ in range(3)]
+    pages[0].start()
+    assert started.wait(5)
+    for page in pages[1:]:
+        page.start()
+    release.set()
+    for page in pages:
+        page.join(5)
+    assert len(ran) == 1
 
 
 def test_a_missing_token_file_refuses_data(tmp_path):
@@ -203,8 +260,6 @@ def test_app_icons_serve_only_an_installed_companions_own_icon(tmp_path, monkeyp
 def test_runs_as_the_unit_starts_it(tmp_path):
     """pronis-cockpit.service runs `python3 cockpit_server.py PORT DIR` from no particular folder: the
     repo root is not on sys.path, so an import of `machine.*` must put it there itself (2026-12-11 outage)."""
-    import subprocess
-
     script = Path(__file__).resolve().parent / "cockpit_server.py"
     probe = f"import runpy, sys; sys.argv = [{str(script)!r}]; runpy.run_path({str(script)!r}, run_name='not_main')"
     done = subprocess.run([sys.executable, "-I", "-c", probe], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=False)
