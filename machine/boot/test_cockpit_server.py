@@ -5,6 +5,7 @@ import threading
 import urllib.error
 import urllib.request
 from contextlib import redirect_stderr
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -199,3 +200,14 @@ def test_app_icons_serve_only_an_installed_companions_own_icon(tmp_path, monkeyp
         assert get(port, "/app-icons/thunderbird", host="evil.example:1")[0] == 403
     finally:
         server.shutdown()
+
+
+def test_runs_as_the_unit_starts_it(tmp_path):
+    """pronis-cockpit.service runs `python3 cockpit_server.py PORT DIR` from no particular folder: the
+    repo root is not on sys.path, so an import of `machine.*` must put it there itself (2026-12-11 outage)."""
+    import subprocess
+
+    script = Path(__file__).resolve().parent / "cockpit_server.py"
+    probe = f"import runpy, sys; sys.argv = [{str(script)!r}]; runpy.run_path({str(script)!r}, run_name='not_main')"
+    done = subprocess.run([sys.executable, "-I", "-c", probe], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=False)
+    assert done.returncode == 0, done.stderr

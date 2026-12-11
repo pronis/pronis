@@ -27,7 +27,9 @@ import urllib.parse
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from machine.pronis_env import home as pronis_home
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the unit runs this as a plain script
+from machine.pronis_env import home as pronis_home  # noqa: E402
 
 NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"  # a plain script: machine.name is not importable here
 QUERY = re.compile(r"\?\S*")
