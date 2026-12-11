@@ -62,7 +62,7 @@ systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share
 
 A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code session launches it in the background and reads `result.json` when it lands. That is today's main way to start a run.
 
-The **coder** button in the cockpit terminal's launcher row starts the same command from a goal, a repository and a check typed into the form it opens. [The terminal's page](terminal.md) describes that form. The gateway refuses a run before any process exists when:
+The **coder** button in the cockpit terminal's launcher row starts the same command from a goal and a check typed into the form it opens, in the folder the terminal is in. [The terminal's page](terminal.md) describes that form. The gateway refuses a run before any process exists when:
 
 - the caller is not the cockpit itself. A coding agent holds the `surface` token and can reach the gateway's socket, and a run spends money and writes to a repository, so no agent may start one. Approving a skill is refused the same way.
 - the repository is not the top of a git checkout under `~/Documents/GitHub`.
@@ -70,7 +70,7 @@ The **coder** button in the cockpit terminal's launcher row starts the same comm
 
 The avatar announces each run's end with the branch it left and what it cost, and that notice opens the run ledger, which lists every run. A run still going after three hours is killed and reported as failed.
 
-The status line beside the form's buttons reads "planning…" from the moment you press start. The form closes when the run starts, and the button reads **coder · running** until it ends.
+The status line under the form's fields reads "planning…" from the moment you press start. The form closes when the run starts, and the button reads **coder · running** until it ends.
 
 When the run ends, the status line holds a one-line result, `kept 2/3 · $0.41 · hai-coder/<run>` (the tasks kept out of those planned, the cost when known, the branch the work landed on), or `... · no change` when nothing was kept. It is followed by ` · plan <tier>, code <tier>` when a tier was chosen by hand. A run that did not succeed starts with `stopped` instead of `kept`.
 
