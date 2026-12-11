@@ -20,7 +20,7 @@ A section that could not be read (the calendar, the mail) shows why in its place
 
 Click an event in the Agenda, or focus it and press Enter, to open its details: the time and calendar, the place or meeting link, who organizes it, your answer ("Not answered yet", "Accepted", "Tentative" or "Declined") and the description as plain text. A (?) after a title means you have not answered that invitation yet. Events read from Thunderbird show the place, link and description but not the organizer or your answer.
 
-Under the greeting sits a row of links:
+Under the greeting sits one row: the day in numbers on the left (time at the desk, commits and repositories), and on the right a row of links:
 
 - your Prospects clippings in Obsidian;
 - **Instructions**, the notes that steer prospecting, opened in the cockpit's library, where they can be edited;
@@ -164,7 +164,7 @@ The note holds these parts, in order:
 - your text under `## Journal`;
 - what the machine wrote after it: the morning's direction (`## Morning`), then the day's summary (`## The day`) and the evening reflection.
 
-The machine writes `## Morning` into the note as soon as the model writes it, which starts the note in the morning with an empty `## Journal` above it. It writes the summary and the reflection into the note as soon as the reflection is written, whether or not you saved anything from the page, so a journal typed only in Obsidian gets them too: the work-summary job writes the reflection once it runs in the evening, or the page does when you open the evening first. The next morning rewrites the day before's summary with the whole day's facts, keeping its reflection. When both computers wrote the note before Obsidian Sync carried either, the sync can leave a section twice; the next read keeps the copy whose heading time is newer and drops the other. Asking for the direction again, or rewriting it on the page, replaces the `## Morning` section.
+The machine writes `## Morning` into the note as soon as the model writes it, which starts the note in the morning with an empty `## Journal` above it. It writes the summary and the reflection into the note as soon as the reflection is written, whether or not you saved anything from the page, so a journal typed only in Obsidian gets them too: the work-summary job writes the reflection once it runs in the evening, or the page does when you open the evening first. The next morning rewrites the day before's summary with the whole day's facts, keeping its reflection. When both computers wrote the note before Obsidian Sync carried either, the sync can leave a section twice: under two headings, or as two texts under one heading with two blank lines between them. The next read keeps one copy and drops the other, and the next write puts only that copy back; a section you tagged `#llmwritten` yourself is never cut. Asking for the direction again, or rewriting it on the page, replaces the `## Morning` section.
 
 Anything you type into the note in Obsidian outside the machine's sections counts as your journal, heading or not, and the next write moves it under `## Journal`. A note from before this order, with the journal last, is rewritten journal first the same way.
 
@@ -199,7 +199,7 @@ The kind says what the change is: **skill** (a skill the machine drafted for its
 
 ## Earlier days
 
-Under the day line sit two arrows and the date the page is on. **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen. On an earlier day a **Today** button sits after the date and brings the page straight back to today.
+In the top-right corner of the panel, level with the time, sit two arrows and the date the page is on. **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen. On an earlier day a **Today** button sits after the date and brings the page straight back to today.
 
 An earlier day is laid out like the evening, because the day is over, and it shows only what the box stored for that date:
 
