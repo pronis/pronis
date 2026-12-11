@@ -362,3 +362,12 @@ def test_an_installed_box_keeps_its_privacy_setting(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "PRONIS_CONTEXT_LOCAL_ONLY=cloud" not in result.stdout
     assert "privacy mode is off on this box" in result.stdout  # how to turn it on is named
+
+
+def test_the_privacy_file_is_written_before_any_token_is_minted(tmp_path: Path) -> None:
+    """A first run that mints `gateway` and dies before the privacy file leaves a rerun that
+    reads the box as installed, and it would stay off. The file comes first."""
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    privacy, token = (result.stdout.find(s) for s in ("PRONIS_CONTEXT_LOCAL_ONLY=cloud", "token_hex"))
+    assert 0 <= privacy < token
