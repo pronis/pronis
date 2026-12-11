@@ -32,8 +32,8 @@ The gateway is a client of many services and a plugin of none:
 - **The session bus**: the surface owns `org.freedesktop.Notifications`, so desktop notifications from any application arrive at the surface and are drawn beside the orb. A notification is traced to the terminal its sender runs in, and clicking it opens that tab.
 - **The background jobs**: the engine's `notify` tool sends one `notify` message on the gateway's socket, and the gateway relays it to every open page. The observability board reads a snapshot that a background job writes, so it shows something even with the engine down.
 - **The doctor** (`hai-doctor`): the impaired strip in the header reads its last report.
-  - Each part the report did not find `up` becomes a chip naming its status and how old the report is, since the doctor runs only when someone starts it.
-  - The page reads the report again every minute, so a part that came back loses its chip as soon as the doctor has run again.
+  - Each part the report did not find `up` becomes a chip naming its status and how long ago it was asked.
+  - The page reads the report every minute, and the cockpit's server has the doctor ask the red parts again before it answers, so a part that came back loses its chip within a minute. The parts that were up are not asked again, so one that fails later shows here only after the next full run.
   - A part nothing calls yet that is `absent` is the expected state and gets no chip. Neither does a part the owner turned off on this box (the laptop's own model, `docs/models.md`).
   - A part the report calls `missing` (optional programs never installed, such as the agent launchers) is an amber chip under a "missing" label, not a red one, and turns the strip amber.
 - **Files on disk**: vault notes, coding-agent transcripts (`~/.claude/projects`, `~/.omp/agent/sessions`), the job table, the dial and this Library. Each is read on demand under its own rules (a note must stay inside the vault and be Markdown; a transcript is read a line at a time under a size cap), and none of them enters the snapshot or the session log.

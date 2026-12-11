@@ -763,6 +763,66 @@ def test_main_returns_one_and_names_the_first_red_line(tmp_path, monkeypatch, ca
     assert "first red line: context :18701" in capsys.readouterr().out
 
 
+def recheck(tmp_path, monkeypatch, rows, answer):
+    """``main --recheck`` over a report holding ``rows``; the rows it leaves, and the parts it asked."""
+    out = tmp_path / "last.json"
+    out.write_text(json.dumps({"generated_at": "2026-12-11T16:54:59+0100", "parts": rows}))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    monkeypatch.setattr(doctor, "addon_parts", lambda *a, **k: [])
+    asked = []
+    real = doctor.check
+    monkeypatch.setattr(doctor, "check", lambda part, **k: asked.append(part.name) or real(part, **k))
+    patch_urlopen(monkeypatch, answer)
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
+    doctor.main(["--recheck", "--json", str(out)])
+    twin = json.loads(out.read_text())
+    assert twin["generated_at"] == "2026-12-11T16:54:59+0100"  # the up rows are still that old
+    return {row["name"]: row for row in twin["parts"]}, asked
+
+
+def saved_row(name, status, **extra):
+    return {"name": name, "status": status, "wired": True, "off": False, "output": "then", **extra}
+
+
+def test_recheck_asks_only_the_red_part_and_clears_it(tmp_path, monkeypatch):
+    """A cockpit down for one minute during install.sh stayed "absent" on its own page for 85 (2026-12-11)."""
+    rows, asked = recheck(tmp_path, monkeypatch, [saved_row("context :18701", "absent"), saved_row("voice", "up")],
+                          urlopen_returning(200, b"ok"))
+    assert asked == ["context :18701"]
+    assert rows["context :18701"]["status"] == "up" and rows["context :18701"]["checked_at"]
+    assert rows["voice"] == saved_row("voice", "up")
+
+
+def test_recheck_of_a_part_still_down_says_when_it_looked(tmp_path, monkeypatch):
+    rows, _ = recheck(tmp_path, monkeypatch, [saved_row("context :18701", "absent")],
+                      urlopen_raising(urllib.error.URLError("refused")))
+    assert rows["context :18701"]["status"] == "absent" and rows["context :18701"]["checked_at"]
+
+
+def test_recheck_leaves_an_off_part_alone_and_drops_one_that_is_gone(tmp_path, monkeypatch):
+    """Asking a part the owner turned off would start it; a disabled addon's red row has nothing to ask."""
+    rows, asked = recheck(tmp_path, monkeypatch, [
+        saved_row("context :18701", "absent", wired=False, off=True), saved_row("an addon gone", "absent")],
+        urlopen_returning(200, b"ok"))
+    assert asked == [] and list(rows) == ["context :18701"]
+
+
+def test_recheck_never_writes_over_a_full_run_that_finished_meanwhile(tmp_path, monkeypatch):
+    out = tmp_path / "last.json"
+    out.write_text(json.dumps({"generated_at": "before", "parts": [saved_row("context :18701", "absent")]}))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    newer = json.dumps({"generated_at": "after", "parts": [saved_row("context :18701", "up")]})
+    monkeypatch.setattr(doctor, "check", lambda part, **k: out.write_text(newer) and saved_row(part.name, "absent"))
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
+    doctor.main(["--recheck", "--json", str(out)])
+    assert out.read_text() == newer
+
+
+def test_recheck_without_a_report_writes_none(tmp_path, monkeypatch):
+    assert doctor.main(["--recheck", "--json", str(tmp_path / "last.json")]) == 0
+    assert not (tmp_path / "last.json").exists()
+
+
 def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
     token = tmp_path / "token"
     token.write_text("t0kenvalue")

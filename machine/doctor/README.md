@@ -30,6 +30,8 @@ Exit code: `0` when every **wired** part is up. `--require context,senses` narro
 
 Besides `install.sh`, the chat agent's `system_status` tool (`machine/system/status.py`) runs the doctor on every ask, so the report it reads is fresh (D.108).
 
+`hai-doctor --recheck` asks again only the parts the last report has not up, writes their rows back with a `checked_at` time, and prints nothing. The cockpit's server (`machine/boot/cockpit_server.py`) runs it each time the page reads a report holding a red part, at most every 10 seconds, so a part that came back loses its chip without anyone running the doctor. It never asks the parts that were up, because the embedder and model probes wake the graphics card.
+
 ## The local tokens
 
 Read in-process from `~/.config/pronis/tokens/doctor` (`PRONIS_TOKEN_DIR` overrides the directory, `PRONIS_TOKEN_FILE` the pre-migration single file, same convention as every sidecar) and sent as `Authorization: Bearer` to `127.0.0.1` only, for the three ports that authenticate. It is never printed, never written to the JSON twin, and never passed on a command line (Spec 2 rule 5) — the token row reports size and mode, and flags anything looser than `0600` as `impaired`. `~/Documents/vault` is probed with `os.access`, an entry count, and `require="AGENTS.md"` — a directory that is readable but does not carry that file (the wrong path, or an empty stand-in) is `impaired`, never a false `up`.
