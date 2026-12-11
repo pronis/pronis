@@ -115,7 +115,7 @@ def test_an_engine_with_no_model_answering_is_up(tmp_path: Path) -> None:
     got, calls = wait(tmp_path, "503")
     assert got.returncode == 0, got.stdout + got.stderr
     assert calls == ""
-    assert "engine up, but no model answers it" in got.stdout
+    assert "engine up, but its own model (any-local) does not answer" in got.stdout
 
 
 def test_an_engine_that_does_not_answer_is_started(tmp_path: Path) -> None:

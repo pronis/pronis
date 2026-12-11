@@ -30,7 +30,7 @@ if ! up; then
   done
 fi
 if [ "$(health)" = 503 ]; then
-  echo "engine up, but no model answers it: its page opens, a chat fails until one does"
+  echo "engine up, but its own model (any-local) does not answer: the page opens on the cockpit's pick if it is a shared or box model"
 else
   echo "engine up"
 fi
