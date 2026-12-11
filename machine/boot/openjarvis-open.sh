@@ -79,6 +79,14 @@ fi
 # owner page that does not write long-term memory (only `surface` does).
 TOKEN_FILE="${PRONIS_OPENJARVIS_TOKEN_FILE:-${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/pronis/tokens/cockpit}}"
 OPEN="$URL/"
+# The page opens on the model the cockpit picked; the engine's own default is `any-local`,
+# which another box's model never is. Only a pick the engine routes: a `tier:` or `cloud:` one
+# answers through coder.py or context instead.
+PICK="$(python3 -c 'import json, sys
+try: print(json.load(open(sys.argv[1])).get("model", ""))
+except (OSError, ValueError, AttributeError): pass' "${XDG_STATE_HOME:-$HOME/.local/state}/pronis/surface/model.json" 2>/dev/null || true)"
+case "$PICK" in shared/*|box/*) case "$PICK" in *[!A-Za-z0-9._/:-]*) PICK="" ;; esac ;; *) PICK="" ;; esac
+MODEL="${PICK:+&model=$PICK}"
 if [ -r "$TOKEN_FILE" ]; then
   TOKEN="$(cat "$TOKEN_FILE")"
   case "$TOKEN$URL" in *[\"\'\<\>\\]*) echo "token or URL holds a quote or bracket — not writing it into a page"; exit 1 ;; esac
@@ -96,9 +104,9 @@ if [ -r "$TOKEN_FILE" ]; then
   done
   if [ "$CONFINED" = 0 ] && [ -d "${XDG_RUNTIME_DIR:-}" ]; then
     OPEN="$XDG_RUNTIME_DIR/hai/openjarvis-open.html"
-    (umask 077 && mkdir -p "$XDG_RUNTIME_DIR/hai" && printf '<!doctype html><script>location.replace("%s/?token=%s")</script>\n' "$URL" "$TOKEN" >"$OPEN")
+    (umask 077 && mkdir -p "$XDG_RUNTIME_DIR/hai" && printf '<!doctype html><script>location.replace("%s/?token=%s%s")</script>\n' "$URL" "$TOKEN" "$MODEL" >"$OPEN")
   else
-    OPEN="$URL/?token=$TOKEN"
+    OPEN="$URL/?token=$TOKEN$MODEL"
   fi
 fi
 echo "opening $URL"

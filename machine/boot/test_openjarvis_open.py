@@ -22,8 +22,9 @@ def opening_step() -> str:
     return "set -eu\n" + text[text.index(marker) :]
 
 
-def run(tmp_path: Path, browser_exec: str) -> tuple[str, Path]:
-    """What xdg-open was handed, and the runtime dir the script may write into."""
+def run(tmp_path: Path, browser_exec: str, pick: str | None = None) -> tuple[str, Path]:
+    """What xdg-open was handed, and the runtime dir the script may write into; `pick` is the
+    cockpit's saved model, never the real one under ~/.local/state."""
     bin_dir, runtime, data = tmp_path / "bin", tmp_path / "run", tmp_path / "share"
     for d in (bin_dir, runtime, data / "applications"):
         d.mkdir(parents=True)
@@ -34,6 +35,10 @@ def run(tmp_path: Path, browser_exec: str) -> tuple[str, Path]:
     for f in bin_dir.iterdir():
         f.chmod(0o755)
     (data / "applications" / "browser.desktop").write_text(f"[Desktop Entry]\nExec={browser_exec} %U\n")
+    state = tmp_path / "state"
+    if pick is not None:
+        (state / "pronis" / "surface").mkdir(parents=True)
+        (state / "pronis" / "surface" / "model.json").write_text(f'{{"mode": "agent", "model": "{pick}"}}')
     token_file = tmp_path / "cockpit"
     token_file.write_text(TOKEN)
     env = {
@@ -42,6 +47,7 @@ def run(tmp_path: Path, browser_exec: str) -> tuple[str, Path]:
         "URL": URL,
         "PRONIS_OPENJARVIS_TOKEN_FILE": str(token_file),
         "XDG_RUNTIME_DIR": str(runtime),
+        "XDG_STATE_HOME": str(state),
         "XDG_DATA_HOME": str(tmp_path / "nohome"),
         "XDG_DATA_DIRS": str(data),
     }
@@ -62,6 +68,20 @@ def test_a_snap_browser_that_cannot_read_the_runtime_dir_keeps_the_url(tmp_path:
     argv, runtime = run(tmp_path, "env BAMF_DESKTOP_FILE_HINT=x /snap/bin/firefox")
     assert argv.strip() == f"{URL}/?token={TOKEN}"
     assert not (runtime / "hai").exists()
+
+
+# The page opens on the model the cockpit picked, which the engine's own default
+# (`any-local`) is not: on a box with no model of its own that left the page with none.
+def test_the_cockpit_pick_goes_to_the_page(tmp_path: Path) -> None:
+    argv, _ = run(tmp_path, "/opt/brave.com/brave/brave", pick="shared/hai/local")
+    assert f'location.replace("{URL}/?token={TOKEN}&model=shared/hai/local")' in Path(argv.strip()).read_text()
+
+
+def test_a_pick_the_engine_cannot_route_is_not_handed(tmp_path: Path) -> None:
+    # a subscription tier answers through coder.py, a cloud: route through context, never the engine
+    for pick in ("tier:claude-sonnet", "cloud:chat", ""):
+        argv, _ = run(tmp_path / pick.replace(":", "_"), "env BAMF_DESKTOP_FILE_HINT=x /snap/bin/firefox", pick=pick)
+        assert argv.strip() == f"{URL}/?token={TOKEN}"
 
 
 # A box with its local model off answers /health with 503 all day (the engine
