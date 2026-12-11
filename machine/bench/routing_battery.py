@@ -10,6 +10,9 @@ the `evals` token, so the ledger and the caps hold:
     cloud/<slug>     a cloud pass-through slug, `cloud/openrouter/auto` included
     embed            sorter only: nearest neighbours on the embedder, no chat model
     rules            sorter only: hai-context's own rules (`POST /v1/route` with the text)
+    gguf/<stem>      a GGUF file not loaded anywhere, `<stem>.gguf` in `PRONIS_ROUTING_GGUF_DIR`:
+                     the battery starts its own llama-server on a free loopback port for the arm
+                     and stops it after; it never touches the box's own llama-server unit
 
     routing_battery.py cost ARM... [--cases PATH]
     routing_battery.py run ARM... [--out DIR] [--only tasks|sorter] [--max-usd N]
@@ -28,6 +31,7 @@ for `capabilities.json`'s `prefer`; the owner applies it, nothing here writes it
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import re
@@ -51,7 +55,7 @@ WEIGHTS = ("light", "heavy")
 MIN_ROWS = 5
 #: The pass rate an arm needs before it is proposed for a cell.
 BAR = 0.7
-ARM = re.compile(r"^(own-local|any-local|embed|rules|box/[\w.-]+/[\w./-]+|shared/[\w.-]+/[\w./-]+|cloud/[\w.-]+/[\w./:-]+)$")
+ARM = re.compile(r"^(own-local|any-local|embed|rules|box/[\w.-]+/[\w./-]+|shared/[\w.-]+/[\w./-]+|cloud/[\w.-]+/[\w./:-]+|gguf/[\w.-]+)$")
 SORT_PROMPT = (
     "Sort the user's message. Answer with two words and nothing else: the kind, then the weight.\n"
     "Kinds: code (writing, reading or fixing code), research (finding and gathering information), "
@@ -70,6 +74,13 @@ ASSUMED_USD_PER_CALL = 0.01
 MAX_USD = 2.0
 #: How long one box arm is declared busy (renewed per arm).
 ARM_SECONDS = 3 * 3600
+#: Where `gguf/<stem>` arms find their files, and the llama-server that serves them (the same
+#: build the box's own `pronis-llama-server.service` runs).
+GGUF_DIR_ENV, LLAMA_SERVER_ENV = "PRONIS_ROUTING_GGUF_DIR", "PRONIS_LLAMA_SERVER"
+GGUF_DIR_DEFAULT = "~/.cache/pronis-routing/gguf"
+LLAMA_SERVER_DEFAULT = "~/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server"
+#: Context a `gguf/` arm's server gets: the longest task fits with room for the answer.
+GGUF_CTX = 8192
 
 
 class BatteryError(SystemExit):
@@ -211,7 +222,7 @@ def grade(spec: dict, payload: dict) -> bool:
         data = _json_in(_text(payload))
         if not isinstance(data, dict):
             return False
-        norm = lambda v: v.lower().strip() if isinstance(v, str) else v  # noqa: E731
+        norm = lambda v: v.lower().strip() if isinstance(v, str) else v
         return all(k in data and (want is None or norm(data[k]) == norm(want)) for k, want in spec["required"].items())
     calls = _message(payload).get("tool_calls") or []
     first = (calls[0].get("function") or {}).get("name") if calls else None
@@ -257,6 +268,66 @@ def context_chat(model: str, body: dict, timeout: float = 600.0) -> tuple[dict, 
     return tiiny_bench.chat(model.removeprefix("cloud/"), body, timeout)
 
 
+@contextlib.contextmanager
+def gguf_server(arm: str):
+    """A private llama-server for one `gguf/<stem>` arm, yielding its `chat`: a free loopback
+    port, one slot, thinking off, layers fitted to the card; stopped (and waited for) on exit."""
+    import os
+    import socket
+    import subprocess
+
+    stem = arm.removeprefix("gguf/")
+    path = Path(os.environ.get(GGUF_DIR_ENV) or GGUF_DIR_DEFAULT).expanduser() / f"{stem}.gguf"
+    if not path.is_file():
+        raise BatteryError(f"no {path.name} in {path.parent}")
+    binary = Path(os.environ.get(LLAMA_SERVER_ENV) or LLAMA_SERVER_DEFAULT).expanduser()
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    proc = subprocess.Popen([str(binary), "-m", str(path), "--host", "127.0.0.1", "--port", str(port),
+                             "-c", str(GGUF_CTX), "-np", "1", "--fit", "on", "--jinja",
+                             "--reasoning", "off"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 300
+        while True:
+            if proc.poll() is not None:
+                raise BatteryError(f"llama-server for {path.name} exited with {proc.returncode}")
+            try:
+                with urllib.request.urlopen(url + "/health", timeout=2) as answer:
+                    if answer.status == 200:
+                        break
+            except (urllib.error.URLError, OSError):
+                pass
+            if time.monotonic() > deadline:
+                raise BatteryError(f"llama-server for {path.name} did not answer in 300 s")
+            time.sleep(0.5)
+
+        def chat(_arm: str, body: dict, timeout: float = 600.0) -> tuple[dict, float]:
+            request = urllib.request.Request(url + "/v1/chat/completions", method="POST",
+                                             data=json.dumps({"stream": False, **body}).encode(),
+                                             headers={"content-type": "application/json"})
+            started = time.monotonic()
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as answer:
+                    payload = json.loads(answer.read())
+            except urllib.error.HTTPError as exc:
+                payload = {"error": exc.read().decode("utf-8", "replace")[:500], "status": exc.code}
+            except (urllib.error.URLError, OSError, ValueError) as exc:
+                payload = {"error": str(exc)}
+            return payload, round(time.monotonic() - started, 1)
+
+        yield chat
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
 def context_route(body: dict, timeout: float = 30.0) -> tuple[dict, float]:
     """hai-context's sort of one turn (`POST /v1/route`), as `evals`, like `tiiny_bench.chat`."""
     sys.path.insert(0, str(ROOT / "machine" / "scripts"))
@@ -268,7 +339,7 @@ def context_route(body: dict, timeout: float = 30.0) -> tuple[dict, float]:
                  "authorization": f"Bearer {tiiny_bench.TOKEN_FILE.read_text(encoding='utf-8').strip()}"})
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read())
     except urllib.error.HTTPError as exc:
         payload = {"error": exc.read().decode("utf-8", "replace")[:300], "status": exc.code}
@@ -287,7 +358,7 @@ def embed(texts: list[str], url: str = EMBED_URL) -> list[list[float]]:
         data=json.dumps({"input": texts, "model": "embed"}).encode(),
         headers={"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})})
     try:
-        with urllib.request.urlopen(request, timeout=300) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=300) as response:
             data = json.loads(response.read())["data"]
     except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
         raise BatteryError(f"the embedder at {url} did not answer: {exc}") from None
@@ -549,7 +620,7 @@ def run(arms: list[str], cases: dict, out: Path, *, only: str | None, max_usd: f
 
     out.mkdir(parents=True, exist_ok=True)
     results, status = out / "results.jsonl", {"arms": {}, "started_at": datetime.now().isoformat(timespec="seconds")}
-    save = lambda: cb.write_json(out / "status.json", status)  # noqa: E731
+    save = lambda: cb.write_json(out / "status.json", status)
     prior = {(r["arm"], r["id"]): r for r in read_rows(results) if r.get("id") is not None} if results.exists() else {}
     done = {k for k, r in prior.items() if not r.get("errored")}
     spent: Counter = Counter()
@@ -561,7 +632,11 @@ def run(arms: list[str], cases: dict, out: Path, *, only: str | None, max_usd: f
         save()
         started = time.monotonic()
         try:
-            note = run_arm(arm, cases, results, only=only, done=done, max_usd=max_usd, spent=spent[arm])
+            if arm.startswith("gguf/"):
+                with gguf_server(arm) as chat:
+                    note = run_arm(arm, cases, results, chat=chat, only=only, done=done)
+            else:
+                note = run_arm(arm, cases, results, only=only, done=done, max_usd=max_usd, spent=spent[arm])
         except ArmSkipped as exc:
             status["arms"][arm] = {"state": "skipped", "why": str(exc)}
         except (Exception, SystemExit) as exc:  # noqa: BLE001 - one arm's failure must not end the run

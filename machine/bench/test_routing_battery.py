@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import routing_battery as rb  # noqa: E402
+import routing_battery as rb
 
 CASES = Path(__file__).resolve().parent / "routing_cases.json"
 
@@ -553,3 +553,62 @@ def test_the_state_folder_is_the_pronis_home_one(monkeypatch, tmp_path):
     from openjarvis.core import pronis
     monkeypatch.setattr(pronis, "home", lambda kind: tmp_path / kind / "pronis")
     assert rb.state_dir() == tmp_path / "state" / "pronis" / "bench"
+
+
+# ---- gguf arms ------------------------------------------------------------------------------
+
+FAKE_LLAMA = '''\
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+argv = sys.argv[1:]
+port = int(argv[argv.index("--port") + 1])
+open(sys.argv[0] + ".args", "w").write(json.dumps(argv))
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+    def _send(self, body):
+        data = json.dumps(body).encode()
+        self.send_response(200); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def do_GET(self):
+        self._send({"status": "ok"})
+    def do_POST(self):
+        self.rfile.read(int(self.headers["content-length"]))
+        self._send({"model": "x", "choices": [{"message": {"content": "code light"}, "finish_reason": "stop"}],
+                    "usage": {"completion_tokens": 2}})
+HTTPServer(("127.0.0.1", port), H).serve_forever()
+'''
+
+
+def test_a_gguf_arm_runs_on_its_own_server_and_stops_it(tmp_path, monkeypatch):
+    models = tmp_path / "gguf"
+    models.mkdir()
+    (models / "tiny-Q4_K_M.gguf").write_bytes(b"GGUF")
+    server = tmp_path / "llama-server"
+    server.write_text(f"#!/bin/sh\nexec {sys.executable} {tmp_path / 'fake.py'} \"$@\"\n")
+    server.chmod(0o755)
+    (tmp_path / "fake.py").write_text(FAKE_LLAMA)
+    monkeypatch.setenv(rb.GGUF_DIR_ENV, str(models))
+    monkeypatch.setenv(rb.LLAMA_SERVER_ENV, str(server))
+    out = tmp_path / "out"
+    rb.run(["gguf/tiny-Q4_K_M"], small_cases(), out, only="sorter")
+    status = json.loads((out / "status.json").read_text())
+    assert status["arms"]["gguf/tiny-Q4_K_M"]["state"] == "done", status
+    rows = rb.read_rows(out)
+    assert rows and all(r["arm"] == "gguf/tiny-Q4_K_M" and not r["errored"] for r in rows)
+    args = json.loads((tmp_path / "fake.py.args").read_text())
+    assert args[args.index("-m") + 1] == str(models / "tiny-Q4_K_M.gguf")
+    assert args[args.index("--host") + 1] == "127.0.0.1" and "-np" in args
+    port = args[args.index("--port") + 1]
+    import urllib.request
+    with pytest.raises(OSError):
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2)
+
+
+def test_a_gguf_arm_with_no_file_is_failed_not_run(tmp_path, monkeypatch):
+    monkeypatch.setenv(rb.GGUF_DIR_ENV, str(tmp_path))
+    out = tmp_path / "out"
+    rb.run(["gguf/absent"], small_cases(), out, only="sorter")
+    arm = json.loads((out / "status.json").read_text())["arms"]["gguf/absent"]
+    assert arm["state"] == "failed" and "absent.gguf" in arm["why"]
+    assert not (out / "results.jsonl").exists() or not rb.read_rows(out)
