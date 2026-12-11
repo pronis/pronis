@@ -167,8 +167,11 @@ def _texting_units(tmp_path: Path, renamed: bool, units: Path) -> None:
 
 
 @pytest.mark.skipif(not SYSTEMD.is_file() or not TEXTING.is_dir(), reason="no systemd manager binary, or no texting rename-last checkout")
-@pytest.mark.parametrize("renamed", [False, True], ids=["texting-ships-hai-units", "texting-ships-pronis-units"])
-def test_every_bridge_tuwunel_and_cinny_is_wanted_and_loads_once_whichever_names_texting_ships(tmp_path: Path, renamed: bool, monkeypatch) -> None:
+@pytest.mark.parametrize("renamed,applied", [(False, False), (True, False), (True, True)],
+                         ids=["texting-ships-hai-units", "pronis-units-apply-failed", "pronis-units-apply-done"])
+def test_every_bridge_tuwunel_and_cinny_is_wanted_and_loads_once_whichever_names_texting_ships(tmp_path: Path, renamed: bool, applied: bool, monkeypatch) -> None:
+    """The laptop's layout: instance links in the units folder itself (absolute, to the template), beside the wants
+    links. `applied` runs addons.apply's link step first, as install.sh does; without it that step failed or has not run."""
     home, units = _box(tmp_path, "2026-12-08")
     # `_load` appends systemd's default search path, which holds the real box's own user units
     monkeypatch.setenv("HOME", str(home))
@@ -177,6 +180,16 @@ def test_every_bridge_tuwunel_and_cinny_is_wanted_and_loads_once_whichever_names
     wants.mkdir()
     _texting_units(tmp_path, renamed, units)
     _setup(home)
+    template = units / "hai-bridge@.service"
+    assert template.is_symlink(), "the fixture links the bridge template"
+    for b in BRIDGES:
+        (units / b).symlink_to(template.resolve())
+    if applied:
+        from machine.addons import addons
+        pairs = addons._alias_pairs({"units": [str(p) for p in (tmp_path / "texting-units").glob("pronis-*.service")]})
+        assert pairs, "the shipped units declare their old names"
+        for link, target in addons._alias_links(pairs, units).items():
+            addons._set_link(link, target)
     for name in [*TEXTING_WANTED, *CORE_WANTED]:  # an instance's link points at its template, as `systemctl enable` makes it
         (wants / name).symlink_to(units / re.sub(r"@[^.]+", "@", name))
     rename_box.run(home, reload=lambda: None)

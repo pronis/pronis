@@ -788,6 +788,9 @@ def main(argv: list[str]) -> int:
         elif argv == ["login-help"]:
             print(LOGIN_HELP)
             return 0
+        elif argv[:1] == ["public-name"] and len(argv) == 2:
+            print(public_name(argv[1]))
+            return 0
         elif argv[:1] == ["is-private"] and len(argv) == 2:
             print("1" if is_private(argv[1]) else "0")
             return 0

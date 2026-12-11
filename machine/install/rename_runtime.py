@@ -511,13 +511,7 @@ def run(path: Path | None = None, dry_run: bool = False) -> list[str]:
     if dry_run:
         return [f"would change {line}" for line in cards]
     tomllib.loads(text)  # a rewrite that no longer parses is never written
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    try:
-        shutil.copymode(path, tmp)
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+    rename_box.write(path, text)
     return [f"changed {line}" for line in cards]
 
 

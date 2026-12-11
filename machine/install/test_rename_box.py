@@ -105,12 +105,34 @@ def test_dropin_folders_move_once_the_new_unit_link_exists(home):
 def test_target_wants_move_and_links_take_the_new_name(home):
     u = _units(home)
     (u / "pronis.target").symlink_to("/x/t")
+    (u / "pronis-gateway.service").symlink_to("/x/g")
     w = u / "hai.target.wants"
     w.mkdir()
     (w / "hai-gateway.service").symlink_to("../pronis-gateway.service")
     rename_box.run(home, reload=lambda: None)
     assert (u / "pronis.target.wants/pronis-gateway.service").is_symlink()
     assert os.readlink(u / "hai.target.wants") == "pronis.target.wants"
+
+
+def test_a_wants_link_keeps_its_name_until_its_pronis_unit_or_template_is_linked(home):
+    """A link renamed before its unit exists starts nothing at the next boot: systemd reads the unit from the link's name."""
+    u = _units(home)
+    (u / "pronis.target").symlink_to("/x/t")
+    w = u / "hai.target.wants"
+    w.mkdir()
+    for name in ("hai-bridge@whatsapp.service", "hai-tuwunel.service"):
+        (w / name).symlink_to("/x/" + name)
+    (u / "hai-bridge@whatsapp.service.d").mkdir()
+    rename_box.run(home, reload=lambda: None)
+    kept = u / "pronis.target.wants"
+    assert sorted(p.name for p in kept.iterdir()) == ["hai-bridge@whatsapp.service", "hai-tuwunel.service"]
+    assert (u / "hai-bridge@whatsapp.service.d").is_dir() and not (u / "hai-bridge@whatsapp.service.d").is_symlink()
+    assert len(rename_box.wants_waiting(home)) == 2 and any("units the target starts" in l for l in rename_box.pending(home))
+    (u / "pronis-bridge@.service").symlink_to("/x/template")  # the addon has updated: only the template exists
+    rename_box.run(home, reload=lambda: None)
+    assert sorted(p.name for p in kept.iterdir()) == ["hai-tuwunel.service", "pronis-bridge@whatsapp.service"]
+    assert (u / "pronis-bridge@whatsapp.service.d").is_dir()  # the instance's drop-in folder moved with its template
+    assert os.readlink(u / "hai-bridge@whatsapp.service.d") == "pronis-bridge@whatsapp.service.d"
 
 
 def test_both_folders_merge_and_a_differing_file_is_kept_and_said(home):
@@ -183,3 +205,25 @@ def test_box_flag_runs_the_step(home, monkeypatch, capsys):
     monkeypatch.setattr(rename_box, "_daemon_reload", lambda: None)
     assert rename_runtime.main(["--box"]) == 0
     assert (home / ".config/pronis/a.env").read_text() == "PRONIS_Z=1\n"
+
+
+def test_the_temp_file_is_never_readable_by_others_before_the_replace(tmp_path, monkeypatch):
+    target = tmp_path / "keys.env"
+    target.write_text("HAI_KEY=x\n")
+    target.chmod(0o640)
+    seen = []
+    real_replace = os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (seen.append(os.stat(a).st_mode & 0o777), real_replace(a, b))[1])
+    old_umask = os.umask(0o022)
+    try:
+        rename_box.write(target, "PRONIS_KEY=x\n")
+    finally:
+        os.umask(old_umask)
+    assert seen == [0o640]  # the real mode, applied before the replace; 0600 from creation (checked below)
+    assert target.stat().st_mode & 0o777 == 0o640
+    monkeypatch.setattr(os, "replace", real_replace)
+    modes = []
+    real_copymode = rename_box.shutil.copymode
+    monkeypatch.setattr(rename_box.shutil, "copymode", lambda a, b: (modes.append(os.stat(b).st_mode & 0o777), real_copymode(a, b))[1])
+    rename_box.write(target, "PRONIS_KEY=y\n")
+    assert modes == [0o600]

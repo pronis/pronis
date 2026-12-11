@@ -48,12 +48,18 @@ def user_units(home: Path | None = None) -> Path:
     return home_dir(home) / ".config" / "systemd" / "user"
 
 
-def _write(path: Path, text: str) -> None:
-    """Replace the file a path names (a link is followed) and keep its mode."""
+def write(path: Path, text: str) -> None:
+    """Replace the file a path names (a link is followed) and keep its mode.
+
+    The temp file is made 0600 from the start: a file holding keys is never readable by others, not even
+    between its creation and the mode copy."""
     real = Path(os.path.realpath(path))
     tmp = real.with_name(f".{real.name}.tmp")
-    tmp.write_text(text, encoding="utf-8")
+    tmp.unlink(missing_ok=True)
     try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
         shutil.copymode(real, tmp)
         os.replace(tmp, real)
     finally:
@@ -189,15 +195,54 @@ def _merge(old: Path, new: Path, say: list[str]) -> bool:
     return not any(old.iterdir())
 
 
-def _wants_names(folder: Path) -> None:
-    """A wants link `hai-x.service` takes the name `pronis-x.service` when that is free."""
+def _unit_ready(units: Path, name: str) -> bool:
+    """The user units folder holds `name`, or the template an instance of it comes from (`pronis-bridge@.service`)."""
+    template = re.fullmatch(r"(.+@)[^@.]+(\.[a-z]+)", name)
+    return any(os.path.lexists(units / n) for n in (name, template[1] + template[2] if template else name))
+
+
+def _wants_names(folder: Path, units: Path) -> None:
+    """A wants link `hai-x.service` takes the name `pronis-x.service` once that unit (or its template) is linked.
+
+    systemd takes the unit from the link's own name, so a link renamed before its new unit exists starts nothing at
+    the next boot; it keeps its old name, which the hai alias still answers, and the next run renames it."""
     for link in sorted(folder.iterdir()):
-        if link.name.startswith("hai-"):
-            new = folder / ("pronis-" + link.name.removeprefix("hai-"))
-            if not os.path.lexists(new):
-                os.rename(link, new)
-            elif os.path.realpath(link) == os.path.realpath(new):
+        if not link.name.startswith("hai-"):
+            continue
+        name = "pronis-" + link.name.removeprefix("hai-")
+        new = folder / name
+        if os.path.lexists(new):
+            # the same unit twice: the old link goes when its name is an alias of the new one
+            if os.path.realpath(link) == os.path.realpath(new) or (
+                    os.path.exists(units / link.name) and os.path.realpath(units / link.name) == os.path.realpath(units / name)):
                 link.unlink()
+        elif _unit_ready(units, name):
+            os.rename(link, new)
+
+
+def _unit_aliases(units: Path) -> list[str]:
+    """A `hai-x` unit link that resolves to the same file as the linked `pronis-x` becomes a relative link to it.
+
+    systemd reads an absolute link out of its search path as a second unit, so both names load (the bridge's
+    `After=hai-tuwunel.service` loads one more Tuwunel); a link beside its target is an alias, loaded once."""
+    done = []
+    for old in sorted(units.glob("hai-*")):
+        new = units / ("pronis-" + old.name.removeprefix("hai-"))
+        if old.is_symlink() and not os.readlink(old) == new.name and new.exists() and old.exists() \
+                and os.path.realpath(old) == os.path.realpath(new):
+            tmp = old.with_name(old.name + ".new")
+            tmp.unlink(missing_ok=True)
+            os.symlink(new.name, tmp)
+            os.replace(tmp, old)
+            done.append(old.name)
+    return done
+
+
+def wants_waiting(home: Path | None = None) -> list[Path]:
+    """The `hai-` links in the target's wants folders: renamed when a run finds their new unit linked."""
+    units = user_units(home)
+    return [link for folder in (units / "hai.target.wants", units / "pronis.target.wants") if folder.is_dir() and not folder.is_symlink()
+            for link in sorted(folder.iterdir()) if link.name.startswith("hai-")] if units.is_dir() else []
 
 
 def move_dropins(home: Path | None = None, dry_run: bool = False) -> tuple[list[str], bool]:
@@ -206,9 +251,9 @@ def move_dropins(home: Path | None = None, dry_run: bool = False) -> tuple[list[
     say: list[str] = []
     moved = False
     for old, new in dropin_folders(home):
-        unit = units / _unit_of(new.name)
-        if not os.path.lexists(unit):
-            say.append(f"{old}: waits for {unit.name}, which setup has not linked yet")
+        unit = _unit_of(new.name)
+        if not _unit_ready(units, unit):
+            say.append(f"{old}: waits for {unit}, which setup has not linked yet")
             continue
         if dry_run:
             say.append(f"would move {old} to {new.name}")
@@ -220,12 +265,20 @@ def move_dropins(home: Path | None = None, dry_run: bool = False) -> tuple[list[
             empty = _merge(old, new, say)
             if empty:
                 old.rmdir()
-        if new.name.endswith(".wants") and new.is_dir():
-            _wants_names(new)
         if empty:
             os.symlink(new.name, old)  # relative; the old name goes at F7b
         moved = True
         say.append(f"moved {old} to {new.name}, the old name now links to it" if empty else f"merged {old} into {new.name}")
+    if units.is_dir() and not dry_run and (aliased := _unit_aliases(units)):
+        moved = True
+        say.append(f"{len(aliased)} old unit names now link to their pronis unit ({', '.join(aliased)})")
+    wants = units / "pronis.target.wants"  # every run: a link whose unit was not linked last time may be now
+    if wants.is_dir() and not dry_run:
+        before = sorted(p.name for p in wants.iterdir())
+        _wants_names(wants, units)
+        if before != sorted(p.name for p in wants.iterdir()):
+            moved = True
+            say.append(f"{wants.name}: links took their pronis names")
     return say, moved
 
 
@@ -326,6 +379,10 @@ def pending(home: Path | None = None) -> list[str]:
     if folders:
         lines.append(f"{len(folders)} systemd drop-in folders ({', '.join(o.name for o, _ in folders[:3])} ...) take the pronis "
                      "name, the old name kept as a link")
+    links = wants_waiting(home)
+    if links:
+        lines.append(f"{len(links)} units the target starts ({', '.join(p.name for p in links[:3])} ...) take the pronis name once "
+                     "their unit is linked; one whose addon has not updated yet keeps its name until it has")
     if _sharing_plan(home):
         lines.append(f"{sharing_file(home)}: the lent pages take the kit's plain package names")
     return lines
@@ -340,7 +397,7 @@ def run(home: Path | None = None, dry_run: bool = False,
         if dry_run:
             say.append(f"would change {len(keys)} HAI_ key(s) in {path}")
             continue
-        _write(path, text)
+        write(path, text)
         reload_needed = reload_needed or unit
         say.append(f"changed {len(keys)} HAI_ key(s) in {path} ({', '.join(sorted(set(keys)))})")
     moved, did = move_dropins(home, dry_run)
@@ -352,7 +409,7 @@ def run(home: Path | None = None, dry_run: bool = False,
             say.append(f"would rename {len(old)} lent page categories in {path}")
         else:
             json.loads(text)  # a rewrite that no longer parses is never written
-            _write(path, text)
+            write(path, text)
             say.append(f"renamed {len(old)} lent page categories in {path}")
     if (reload_needed or did) and not dry_run:
         (reload or _daemon_reload)()

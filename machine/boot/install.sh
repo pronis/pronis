@@ -9,7 +9,11 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 # The root link: one stable path to this checkout, wherever it sits, for the
 # units and configs to name (machine/sync/git_sync.py ensure_root_link does the
 # same each sync pass). Swapped in by rename, so it is never missing meanwhile.
-LINK="$HOME/.local/share/hai/root"
+# The share folder is still `hai` on a box migrate_pronis has not moved (it carries the link along); a real `hai`
+# beside a `pronis` would make that move refuse, so every other box takes `pronis`.
+SHARE="$HOME/.local/share/pronis"
+if [ -d "$HOME/.local/share/hai" ] && [ ! -e "$SHARE" ]; then SHARE="$HOME/.local/share/hai"; fi
+LINK="$SHARE/root"
 mkdir -p "$(dirname "$LINK")"
 # A real directory there (a unit once wrote into the missing link) is moved aside, never deleted.
 if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then mv "$LINK" "$LINK.stale.$$"; fi
