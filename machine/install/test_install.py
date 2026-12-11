@@ -694,7 +694,6 @@ def test_the_written_config_offers_the_composition_its_own_tools(box: dict) -> N
     # list replaces them, so leaving them out would silently drop `think`.
     assert {"think", "calculator", "web_search"} <= enabled
     sys.path.insert(0, str(ROOT / "machine/install"))
-    import rename_runtime
 
     # research's pinned manifest may still list the old name: the written config carries the plain one once it imports.
     assert {"research.plugin", "background.plugin"} <= set(loaded["plugins"]["modules"])
@@ -1578,7 +1577,9 @@ def test_run_setup_never_pulls_its_own_checkout(tmp_path):
 def test_the_folder_move_runs_after_the_checkouts_are_renamed() -> None:
     """The moved units name `%h/.local/share/pronis/root/engine` and the like, which exist only once rename_folders ran."""
     text = INSTALL.read_text(encoding="utf-8")
-    renamed, moved = text.index("install/rename_folders.py $REPOS"), text.index("install/migrate_pronis.py")
+    renamed, moved = text.index("install/rename_folders.py $REPOS"), text.index("install/migrate_pronis.py", text.index("install/rename_folders.py $REPOS"))
+    bridge = text.index("install/migrate_pronis.py\" --bridge")
+    assert bridge < text.index("box_folders\n", bridge) < renamed  # before anything is written under `pronis`
     assert renamed < moved < text.index("exec 9>&-")
     assert text[moved:].split("\n", 2)[1].startswith("box_folders; push_resolve")
 

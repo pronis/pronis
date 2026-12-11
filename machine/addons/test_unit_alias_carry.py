@@ -119,7 +119,7 @@ class Box:
             if stem.endswith("@"):
                 new = "pronis-bridge@.service"
             path = self.root / "texting/units" / new
-            path.write_text(f"[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=pronis.target\n")
+            path.write_text("[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=pronis.target\n")
             self.units.append(str(path))
         self.contrib = {"units": self.units, "addons": [], "missing": []}
 

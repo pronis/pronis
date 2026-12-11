@@ -8,7 +8,6 @@ import types
 import urllib.error
 from pathlib import Path
 
-import pytest
 
 import haictl
 

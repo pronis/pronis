@@ -124,15 +124,13 @@ def test_a_reinstall_after_the_folders_moved_keeps_the_owners_off_switch(tmp_pat
 
 
 @pytest.mark.skipif(not SYSTEMD.is_file(), reason="no systemd manager binary to load units with")
-def test_a_box_step_killed_after_the_env_lines_and_before_the_folder_move_still_loads_its_dropin(tmp_path: Path) -> None:
+def test_a_box_step_killed_after_the_env_lines_and_before_the_folder_move_is_finished_by_the_next(tmp_path: Path) -> None:
     home, units = _box(tmp_path, "2026-12-02")
     _dropins(units, "2026-12-02")
     _setup(home)
     for path, text, _keys, _unit in rename_box._env_plan(home):  # the first half of run(), then the kill
         rename_box.write(path, text)
     assert (units / "hai-gateway.service.d/port.conf").read_text().count("PRONIS_RPC_PORT=7777") == 1
-    names = [p.name for p in _files()]
-    gateway = _blocks(_load(units, names))["pronis-gateway.service"]
-    assert "PRONIS_RPC_PORT=7777" in gateway or (units / "hai-gateway.service.d/port.conf").exists()
     rename_box.run(home, reload=lambda: None)  # the next run finishes the move
-    assert (units / "pronis-gateway.service.d/port.conf").exists()
+    gateway = _blocks(_load(units, [p.name for p in _files()]))["pronis-gateway.service"]
+    assert "PRONIS_RPC_PORT=7777" in gateway

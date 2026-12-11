@@ -1430,8 +1430,9 @@ SETUP_ATTEMPT = Path("~/.local/state/pronis/setup-attempt")
 BOX_ROOT = Path("~/.local/share/pronis/root")
 #: The cockpit's terminal tabs: each tmux socket its server may run on, newest first, with the session name
 #: of its `install` launcher's tabs there (surface terminals.toml), so a run started here reads as that
-#: launcher's tab.
-TAB_SOCKETS = {"cockpit": "install"}
+#: launcher's tab. A cockpit started before the rename (D.196) still runs `hai` with `hai-` names until setup ends
+#: that server, and surface follows it there: an install already running in it must be seen.
+TAB_SOCKETS = {"cockpit": "install", "hai": "hai-install"}
 SETUP_WHERE = f"in an install.sh tab in the cockpit, or journalctl --user -u {SETUP_UNIT} with the cockpit down"
 
 

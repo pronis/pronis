@@ -290,12 +290,16 @@ def test_an_update_that_changes_setup_runs_setup_by_itself_and_leaves_it_the_res
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
-def test_setup_by_itself_opens_an_install_tab_in_the_running_cockpit(tmp_path, monkeypatch):
+@pytest.mark.parametrize("old", [False, True], ids=["cockpit", "hai"])
+def test_setup_by_itself_opens_an_install_tab_in_the_running_cockpit(tmp_path, monkeypatch, old):
     """With the cockpit's tmux running, the run is one more `install` tab (install-<n>, the lowest
     free n), so it shows in the tab row without the cockpit switching to it; while its pane lives,
-    setup counts as running."""
-    sock = f"pronis-test-{os.getpid()}"
-    monkeypatch.setattr(git_sync, "TAB_SOCKETS", {sock: "install"})
+    setup counts as running. On the server an older surface started (socket `hai`, before setup's
+    switch, D.196) the tab takes the old spelling that surface lists, hai-install-<n>."""
+    sock, absent = f"pronis-test-{os.getpid()}", f"pronis-test-absent-{os.getpid()}"
+    pre = "hai-" if old else ""
+    # The new socket first, as on a box: with `old`, nothing answers there and the old one is used.
+    monkeypatch.setattr(git_sync, "TAB_SOCKETS", {absent: "install", sock: "hai-install"} if old else {sock: "install"})
     # A spawn that missed the tab must fail here, never start a real unit on this box.
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin/systemd-run").write_text("#!/bin/sh\nexit 1\n")
@@ -308,21 +312,21 @@ def test_setup_by_itself_opens_an_install_tab_in_the_running_cockpit(tmp_path, m
     release = tmp_path / "release"
     (root / "machine/sync/setup_run.py").write_text(
         f"import pathlib, time\nwhile not pathlib.Path({str(release)!r}).exists(): time.sleep(0.05)\n")
-    subprocess.run([*tmux, "new-session", "-d", "-s", f"claude-1", "sleep 60"], check=True)
+    subprocess.run([*tmux, "new-session", "-d", "-s", f"{pre}claude-1", "sleep 60"], check=True)
     try:
         assert not git_sync.setup_running()  # another launcher's tab is not a setup run
         # The cockpit keeps a finished launcher's pane (remain-on-exit): an earlier run's tab, done.
         subprocess.run([*tmux, "set-option", "-g", "remain-on-exit", "on"], check=True)
-        subprocess.run([*tmux, "new-session", "-d", "-s", f"install-1", "true"], check=True)
+        subprocess.run([*tmux, "new-session", "-d", "-s", f"{pre}install-1", "true"], check=True)
         deadline = time.monotonic() + 10
-        while git_sync._tab_sessions() != [(f"claude-1", True), (f"install-1", False)]:
+        while git_sync._tab_sessions() != [(f"{pre}claude-1", True), (f"{pre}install-1", False)]:
             assert time.monotonic() < deadline, git_sync._tab_sessions()
             time.sleep(0.05)
         assert not git_sync.setup_running()
         SPAWN(root, "")
         panes = subprocess.run([*tmux, "list-panes", "-a", "-F", "#{session_name} #{session_path}"],
                                capture_output=True, text=True, check=True).stdout.split("\n")
-        assert f"install-2 {root}" in panes
+        assert f"{pre}install-2 {root}" in panes
         assert git_sync.setup_running()
         release.touch()
         deadline = time.monotonic() + 10
@@ -2066,7 +2070,7 @@ def test_an_addons_sync_script_runs_with_the_root_and_its_lines_are_reported(syn
     root, ok, bad = sync_scripts
     reports = git_sync.addon_sync(root)
     assert reports[0] == f"stand-in: ran with --root {root}"
-    assert f"addon sync bad.py: exit 3 (boom)" in reports
+    assert "addon sync bad.py: exit 3 (boom)" in reports
     assert len(reports) == 2
 
 
