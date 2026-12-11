@@ -331,6 +331,8 @@ def test_a_resumed_omp_is_still_held_to_its_budget(tmp_path: Path, monkeypatch) 
 
 @pytest.mark.parametrize("message, launches", [
     (OWNER_CUT, 3),  # the box never came back: the first run, then two resumes that got nowhere
+    # The model was unloaded under lane run 29's fourth attempt (2026-12-11): it may be put back.
+    ('404 tiiny: "Qwen/Qwen3.6-35B-A3B" is not loaded. (type=invalid_request_error param=box_error)', 3),
     ("422 model_not_cleared: no model on this route is cleared for code", 1),
 ])
 def test_a_call_that_keeps_failing_or_was_refused_ends_the_run(message: str, launches: int, tmp_path: Path, monkeypatch) -> None:
