@@ -13,6 +13,8 @@ import pytest
 from openjarvis.core.config import load_config
 
 from trust import (
+    DREAM_TOML,
+    claude_acts,
     MAX_CAP_USD,
     SOFT_BUDGET_RATIO,
     TRUST_TABLE,
@@ -25,6 +27,7 @@ from trust import (
     daily_budget_mode,
     effective_dial,
     lock_unsafe,
+    set_claude_acts,
     unlock_unsafe,
     unsafe_unlocked,
     load_dream,
@@ -330,3 +333,34 @@ def test_unsafe_is_locked_until_the_flag_is_written_and_locks_again(tmp_path, mo
     lock_unsafe()
     lock_unsafe()  # a second lock is not an error
     assert effective_dial(Dial.EXPERIMENTAL) is Dial.PARTNER
+
+
+def test_claude_may_act_only_when_turned_on_and_the_dial_is_on_unsafe(tmp_path, monkeypatch):
+    monkeypatch.setenv("HAI_UNSAFE_UNLOCK_FILE", str(tmp_path / "unsafe-unlocked"))
+    monkeypatch.setenv("HAI_CLAUDE_ACTS_FILE", str(tmp_path / "cfg" / "claude-acts"))
+    dream = tmp_path / "dream.toml"
+    dream.write_text('[operator.gates]\ndial = "assistant"\n')
+    local = tmp_path / "dream.local.toml"
+    local.write_text('[operator.gates]\ndial = "experimental"\n')
+    unlock_unsafe()
+    assert not claude_acts(dream)  # off until turned on, even on unsafe
+    set_claude_acts(True)
+    assert claude_acts(dream)
+    lock_unsafe()
+    assert not claude_acts(dream)  # a locked unsafe runs as partner
+    unlock_unsafe()
+    local.write_text('[operator.gates]\ndial = "partner"\n')
+    assert not claude_acts(dream)
+    local.write_text("not toml [")
+    assert not claude_acts(dream)  # unreadable is off
+    local.unlink()
+    assert not claude_acts(dream)
+    local.write_text('[operator.gates]\ndial = "experimental"\n')
+    assert claude_acts(dream)
+    set_claude_acts(False)
+    set_claude_acts(False)
+    assert not claude_acts(dream)
+
+
+def test_the_tracked_dial_is_read_where_the_cockpit_writes_it():
+    assert "dial" in load_dream(DREAM_TOML)["operator"]["gates"]

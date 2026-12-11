@@ -335,6 +335,63 @@ def test_ask_runs_read_only_on_the_ask_tier(tmp_path: Path, monkeypatch) -> None
     assert seen["prompt"].endswith("read the journal") and "headless" in seen["prompt"]
 
 
+# --- code: the act runner, Claude Code that may change things ----------------
+
+
+@pytest.fixture
+def acts_on(monkeypatch):
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: True)
+
+
+def test_act_is_neither_offered_nor_run_until_the_owner_turned_it_on(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: False)
+    asked: list = []
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=lambda: [], ask=lambda *a, **k: asked.append(a) or _step())
+    assert tool.spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask"]
+    assert "`act`" not in tool.spec.description
+    call = {"levels": ["x"], "cwd": str(tmp_path), "runner": "act"}
+    assert "pronis trust claude-acts" in tool.precheck(call)
+    assert not tool.execute(**call).success and asked == []
+
+
+def test_act_runs_with_full_access_and_its_answer_is_relayed(tmp_path: Path, monkeypatch, acts_on) -> None:
+    seen: dict = {}
+
+    def run_tier(tier, prompt, **kw):
+        seen.update(kw, tier=tier.name, prompt=prompt)
+        return _step("the node is up")
+
+    monkeypatch.setattr(plugin.coder, "run_tier", run_tier)
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=lambda: [])
+    assert tool.spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask", "act"]
+    result = tool.execute(levels=["is the node up"], cwd=str(tmp_path), runner="act")
+    # `finished answer:` is what @claude's reply is cut from (texting jarvis_turn.RELAYED).
+    assert result.success and result.content.endswith("This is its finished answer:\nthe node is up")
+    assert "read-only" not in result.content
+    assert seen["unsafe"] is True and seen["read_only"] is False and seen["max_time_s"] == plugin.ASK_MAX_S
+    assert "Never send a message" in seen["prompt"] and seen["prompt"].endswith("is the node up")
+
+
+def test_act_turned_off_between_the_card_and_the_run_does_not_run(tmp_path: Path, monkeypatch) -> None:
+    on = [True]
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: on[0])
+    tool = plugin.CodeTool(list_launchers=lambda: [], ask=lambda *a, **k: pytest.fail("it ran"))
+    call = {"levels": ["x"], "cwd": str(tmp_path), "runner": "act"}
+    assert tool.precheck(call) is None
+    on[0] = False
+    assert not tool.execute(**call).success
+
+
+def test_act_is_never_for_someone_else(guest_home, acts_on) -> None:
+    tool = plugin.CodeTool(ask=lambda *a, **k: pytest.fail("it ran"))
+    token = _asker("a friend")
+    try:
+        refused = tool.execute(levels=["x"], cwd=str(plugin.guest_dir()), runner="act")
+        assert not refused.success and "only runner `ask`" in refused.content
+    finally:
+        plugin.talk_scope.ASKER.reset(token)
+
+
 # --- today ------------------------------------------------------------------
 
 
