@@ -8,7 +8,7 @@ matters more than an answer, a cloud judge later. The wire shape matches the one
 for the engine fork: `POST {base_url}/v1/chat/completions`, an OpenAI-style
 `{choices:[{message:{content}}]}` body (SPEC1-OPEN-ITEMS.md).
 
-stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+stdlib only (RULES.md: pronis python is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations

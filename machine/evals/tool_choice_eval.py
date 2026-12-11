@@ -23,10 +23,10 @@ tool (a plain reply), and the case is scored that way. A tool the engine does no
 build (see `build_tools`) is hidden the same way.
 
 `--second-search` runs the other question instead: does a second `tool_search`
-in one turn work when hai-context's schema compaction (B2) has cut the first
+in one turn work when context's schema compaction (B2) has cut the first
 one to a name and one line? It runs requests needing two tool groups under
 core = the account-free tools, preload 0, lets calls continue (stub results), and
-reads hai-context's own record of what was sent.
+reads context's own record of what was sent.
 
     engine/.venv/bin/python machine/evals/tool_choice_eval.py [--limit N] [--out raw.json]
     engine/.venv/bin/python machine/evals/tool_choice_eval.py --second-search
@@ -35,7 +35,7 @@ No tool ever executes: the first call that is not `tool_search` is recorded and
 answered with a stub. `tool_search` runs for real, it only loads schemas. The
 engine home is a temp directory. The `evals` token is read in-process from
 `~/.config/pronis/tokens/evals` and is never an argument. Always go through
-hai-context (:18701); never point this at the guest door or at llama-server:
+context (:18701); never point this at the guest door or at llama-server:
 the door counts every call against a guest's daily tally. Exit code is 1 when
 the deferred set picked fewer right than `c-all-google` (plan: it then ships
 off), else 0.
@@ -308,7 +308,7 @@ STUB = "[stub] Done. Nothing real was run."
 
 PAGES_TOOLS = {
     # Served by the door's MCP endpoint, not in ToolRegistry; the descriptions
-    # restate hai-context's guest_pages.py (which this interpreter cannot import).
+    # restate context's guest_pages.py (which this interpreter cannot import).
     "pages_search": (
         (
             "Search the methods the owner of this model shares with you: how he writes,"
@@ -535,7 +535,7 @@ def connected_names(kind: str, guest: list[str], core: list[str]) -> set[str]:
 
 
 def exchange_records(since: str) -> list[dict]:
-    """hai-context's own record of `evals` chat calls since `since`: tools sent, per call."""
+    """context's own record of `evals` chat calls since `since`: tools sent, per call."""
     db = sqlite3.connect(f"file:{TRANSCRIPTS}?mode=ro", uri=True)
     try:
         rows = db.execute(
@@ -674,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if any(f":{port}" in args.base_url for port in REFUSED_PORTS):
         sys.exit(
-            "refused: go through hai-context (:18701), not the guest door or llama-server"
+            "refused: go through context (:18701), not the guest door or llama-server"
         )
 
     # Set before openjarvis is imported: the engine home is read at import.
