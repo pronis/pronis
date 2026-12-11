@@ -32,7 +32,7 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
         env={
             **os.environ,
             "PRONIS_HOME_OVERRIDE": str(tmp / "home"),
-            # The jobs table merges the addons ~/.config/hai/addons turns on: the defaults here.
+            # The jobs table merges the addons ~/.config/pronis/addons turns on: the defaults here.
             "HOME": str(tmp / "home"),
             "OPENJARVIS_HOME": str(tmp / "home/.openjarvis"),
             "PRONIS_DOCTOR_JSON": str(tmp / "missing-doctor.json"),
@@ -243,7 +243,7 @@ def test_a_trace_is_priced_by_its_own_columns(tmp_path):
 
 def no_addons(tmp: Path) -> None:
     """An empty state file: the addons' own jobs (the morning brief's, on by default) stay out of an exact job list."""
-    state = tmp / "home/.config/hai/addons"
+    state = tmp / "home/.config/pronis/addons"
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text("")
 
@@ -323,7 +323,7 @@ def test_the_model_tile_reads_the_unit_rather_than_a_second_copy(tmp_path):
     models.mkdir()
     (models / "Served-4B.gguf").write_bytes(b"GGUF" + b"\0" * 4096)
     (models / "Older-0.6B.gguf").write_bytes(b"GGUF")
-    unit = tmp_path / "hai-llama-server.service"
+    unit = tmp_path / "pronis-llama-server.service"
     unit.write_text(
         "[Unit]\n"
         f"ConditionPathExists={tmp_path}/bin/llama-server\n"
@@ -650,7 +650,7 @@ def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
     root = tmp_path / "field"
     (root / "pages").mkdir(parents=True)
     (root / "pages" / "generated-00000001.md").write_text("---\n---\n")
-    shared = tmp_path / "hai-memoryfield"
+    shared = tmp_path / "memoryfield"
     (shared / ".git").mkdir(parents=True)
     (shared / "pages").mkdir()
     (shared / "pages" / "learned-00000002.md").write_text("---\n---\n")

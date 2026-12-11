@@ -11,7 +11,7 @@
 #   from_core = true                                  # was part of core: every box is told it moved (addons.py news)
 #   adopts = ["job-id"]                               # former core jobs: a box with one on keeps the addon
 #   adopts_apps = ["companion-id"]                    # companions: a box with one installed keeps the addon
-#   adopts_config = { file = ["word"] }               # a file under ~/.config/hai holding one of the words keeps the addon
+#   adopts_config = { file = ["word"] }               # a file under ~/.config/pronis holding one of the words keeps the addon
 #   adopts_unless_off = ["job-id"]                    # a job that ran by default: the addon stays unless the box switched every one off
 #   suggests_apps = ["companion-id"]                  # companions offered (never installed alone) when the addon is switched on
 #   includes = ["what it is, in words"]               # parts it installs that are not companions (a server, a bridge)

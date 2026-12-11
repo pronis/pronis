@@ -23,12 +23,13 @@ import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 from typing import Any
 
 from candidate import TEST_FIRST_PROMPT
 from reconstruct import is_golden_test
 
-DB = Path.home() / ".local/share/hai/context/transcripts.sqlite3"
+DB = pronis_home("share") / "context/transcripts.sqlite3"
 #: Seconds before the cell's start and after its end still searched: a cell's clock starts after
 #: its copy is checked out, and the row is written after the grade.
 SLACK_BEFORE, SLACK_AFTER = 30, 5

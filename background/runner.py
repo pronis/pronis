@@ -26,7 +26,7 @@ import fcntl
 import json
 import math
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import signal
 import subprocess
@@ -50,7 +50,7 @@ from dream_tick import (
 
 # The siblings above import by bare name because this runs with `background/` as
 # the working directory; `machine.` needs the repo root as well, and nothing put
-# it there. hai-scheduler.service has failed on that import every time it fired
+# it there. pronis-scheduler.service has failed on that import every time it fired
 # -- `ModuleNotFoundError: No module named 'machine'` -- which is why
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -334,7 +334,7 @@ GATED_ENV = "PRONIS_RUNNER_JOB"
 #: One line per job run for the cockpit's run ledger: `running` when the
 #: entrypoint starts, then `done` or `failed` under the same id (the reader keeps
 #: the last line per id). hai-surface's `runs.py` names this path.
-JOB_RUNS = Path.home() / ".local" / "state" / "hai" / "jobs" / "runs.jsonl"
+JOB_RUNS = pronis_home("state") / "jobs" / "runs.jsonl"
 #: The run id handed to the entrypoint, so a coder or research run it starts
 #: records the job as its parent (`coder.record_run`, hai-research's `cmd_ask`).
 PARENT_ENV = "PRONIS_RUN_PARENT"

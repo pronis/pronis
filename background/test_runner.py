@@ -112,7 +112,7 @@ def test_manifest_resolves_absolute_repo_paths_as_is(tmp_path):
 
 
 def test_a_repo_named_through_the_root_link_is_the_checkout(tmp_path):
-    """jobs.toml names `~/.local/share/hai/root`; a job keyed by the link would be a
+    """jobs.toml names `~/.local/share/pronis/root`; a job keyed by the link would be a
     second project beside the checkout it points at."""
     (tmp_path / "hai-os").mkdir()
     (tmp_path / "root").symlink_to(tmp_path / "hai-os")
@@ -674,7 +674,7 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
 
     voice-transcribe is deliberately absent: its entrypoint hard-requires a
     vault (--vault or PRONIS_TEXTING_VAULT) that no manifest entry can supply
-    today, and registering it anyway takes hai-scheduler.service down with
+    today, and registering it anyway takes pronis-scheduler.service down with
     every other job on the same tick (measured 2026-09-07)."""
     manifest = Path(__file__).with_name("jobs.toml")
     jobs = {job.id: job for job in load_jobs(manifest)}
@@ -703,7 +703,7 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     # Whichever local model is loaded, the inference box's first (hai-context's `any-local`).
     assert (job.min_interval, job.model) == (timedelta(hours=1), "ctx-any-local")
     # `hai-surface` on a fresh clone, a link to `surface` once renamed.
-    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "hai-surface").resolve()
+    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "surface").resolve()
 
 
 def test_every_job_model_is_a_tier_the_catalogue_lists():
@@ -972,7 +972,7 @@ def _write_token(tmp_path: Path, monkeypatch, value: str = "s3cr3t") -> Path:
     token_file.chmod(0o600)
     monkeypatch.setattr(runner, "TOKEN_FILE", token_file)
     # The pre-migration shape: no per-principal store, so the one shared secret is
-    # what this runner presents. Never the owner's real ~/.config/hai/tokens.
+    # what this runner presents. Never the owner's real ~/.config/pronis/tokens.
     monkeypatch.setattr(runner, "TOKEN_DIR", tmp_path / "no-token-store")
     return token_file
 
@@ -1368,9 +1368,8 @@ def test_every_shipped_timer_is_a_job_in_the_manifest():
     """A systemd timer HAI OS installs runs a job; the Background panel lists only what
     jobs.toml names, so a timer missing here runs where nobody sees it (git sync, 2026-11-15)."""
     units = Path(runner.__file__).resolve().parent.parent / "machine" / "boot" / "units"
-    # jobs.toml names the old timer names until R7
-    shipped = {p.name for p in units.glob("hai*.timer")} - {"hai-scheduler.timer"}
-    assert "hai-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
+    shipped = {p.name for p in units.glob("pronis*.timer")} - {"pronis-scheduler.timer"}
+    assert "pronis-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
     import tomllib
     manifest = tomllib.loads(Path(runner.__file__).with_name("jobs.toml").read_text())
     named = {spec.get("timer") for spec in manifest["jobs"].values()}
@@ -1380,7 +1379,7 @@ def test_every_shipped_timer_is_a_job_in_the_manifest():
 def test_a_timer_job_is_never_started_by_the_runner(tmp_path):
     manifest = _write_manifest(tmp_path, """
         [jobs.sync]
-        timer = "hai-git-sync.timer"
+        timer = "pronis-git-sync.timer"
         trigger = "timer"
         """)
     (tmp_path / "jobs.local.toml").write_text('[jobs.site]\ntimer = "site.timer"\n')

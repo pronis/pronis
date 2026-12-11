@@ -2,7 +2,7 @@
 
 Nothing here reaches hai-context, the engine's stores or the model: every
 network call goes through an injected `urlopen` or `fetch`, and the token
-lookup is replaced so the real `~/.config/hai/tokens` is never read.
+lookup is replaced so the real `~/.config/pronis/tokens` is never read.
 """
 
 from __future__ import annotations

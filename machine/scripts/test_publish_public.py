@@ -146,8 +146,8 @@ def test_the_hook_checks_a_push_to_github_and_lets_one_to_another_server_through
     base = git(repo, "rev-parse", "HEAD")
     commit(repo, body=f"{SECRET}\n")
     home = tmp_path / "home"
-    (home / ".config/hai").mkdir(parents=True)
-    (home / ".config/hai/publish").symlink_to(conf)
+    (home / ".config/pronis").mkdir(parents=True)
+    (home / ".config/pronis/publish").symlink_to(conf)
     hook = Path(__file__).with_name("pre-push-check.sh")
 
     def push(name, url):
@@ -197,7 +197,7 @@ def test_the_hook_holds_main_in_hai_os_only(tmp_path):
     (hai / "machine/scripts").mkdir(parents=True)
     for name in ("pre-push-check.sh", "publish_public.py"):
         (hai / "machine/scripts" / name).write_bytes((scripts / name).read_bytes())
-    (hai / "EvolveJarvis").symlink_to(scripts.parents[1] / "EvolveJarvis")
+    (hai / "engine").symlink_to(scripts.parents[1] / "engine")
     git(hai, "init", "-q", "-b", "main")
     git(hai, "add", "-A")
     git(hai, "commit", "-qm", "base")

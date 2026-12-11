@@ -5,7 +5,7 @@ a second route around it already existed: the outgoing-prompt "double shot" call
 `CloudRefiner.refine` straight from the local proxy path, so it opened a socket to
 OpenRouter without the provenance filter, the spend cap, the secret/PII rewrite or
 the ledger descriptor. The route behaved correctly; it just was not the only route.
-It now goes through `refine_outgoing_prompt` (`hai-context/src/context/app.py:132`),
+It now goes through `refine_outgoing_prompt` (`context/src/context/app.py:132`),
 which applies the same four steps `escalate` does.
 
 The finding was that route counting is the only method that finds this class, so this
@@ -20,7 +20,7 @@ their method is reached from a function that applies all four fence steps. Befor
 2026-09-06 fix, `refine` was reached from `proxy` instead and this assertion is what
 would have gone red.
 
-Scope is each repo's `src/` — the code the services run. `hai-context/scripts/` is out:
+Scope is each repo's `src/` — the code the services run. `context/scripts/` is out:
 `cloud_live_check.py` does reach OpenRouter, on purpose, through `CloudUpstream.complete`
 with a fixed literal prompt and a throwaway ledger, and it runs by hand with the owner
 present. A route added under `scripts/` and then imported by the service would be caught
@@ -40,8 +40,8 @@ from pathlib import Path
 import pytest
 
 HAI_OS = Path(__file__).resolve().parents[2]
-CONTEXT_SRC = HAI_OS / "hai-context" / "src"
-RESEARCH_SRC = HAI_OS / "hai-research" / "src"
+CONTEXT_SRC = HAI_OS / "context" / "src"
+RESEARCH_SRC = HAI_OS / "research" / "src"
 
 # Modules whose names, once bound, mean the network. A call on anything derived from
 # one of these is an outbound route until the record says otherwise.
@@ -307,7 +307,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("context/memory/memoryfield.py", "llamacpp_embedder.embed"): (
             LOCAL,
             "the default local embedding model (D.42): a second llama-server, :18706 by"
-            " default (hai-llama-embed.service) — a fresh box needs no second model"
+            " default (pronis-llama-embed.service) — a fresh box needs no second model"
             " runtime beyond llama.cpp, which it already ships for chat. Same reason as"
             " ollama_embedder: embedding sees unredacted text and stays local",
         ),

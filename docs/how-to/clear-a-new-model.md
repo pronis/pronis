@@ -4,7 +4,7 @@ This guide shows how to find out, from measured results, whether a model you hav
 
 ## What clearance is
 
-hai-context serves a request that names a kind of work (`code`, `research`, `reasoning`, `human`, `memory`) only with a model cleared for that kind. A model the built-in table does not list may do every kind of work except coding, and it may code only when its name gives a size of at least 24B parameters (`Qwen3.8-27B` does, a 4B model or a name with no size does not; `PRONIS_CODE_MIN_PARAMS_B` moves the line). That default is a guess from size, not a measurement. Clearance is the owner's record of what testing showed, kept in `~/.config/hai/capabilities.json`. You never edit that file by hand: `machine/install/capabilities.py` is the only writer, and the cockpit's Local model panel calls it too.
+hai-context serves a request that names a kind of work (`code`, `research`, `reasoning`, `human`, `memory`) only with a model cleared for that kind. A model the built-in table does not list may do every kind of work except coding, and it may code only when its name gives a size of at least 24B parameters (`Qwen3.8-27B` does, a 4B model or a name with no size does not; `PRONIS_CODE_MIN_PARAMS_B` moves the line). That default is a guess from size, not a measurement. Clearance is the owner's record of what testing showed, kept in `~/.config/pronis/capabilities.json`. You never edit that file by hand: `machine/install/capabilities.py` is the only writer, and the cockpit's Local model panel calls it too.
 
 Nothing clears a model on its own. The fold below prints evidence and a suggested line; you decide, and you apply it with `capabilities.py`.
 
@@ -19,7 +19,7 @@ A model also builds a record without a bench: each run of the coding lane is wri
 ## Fold the results
 
 ```sh
-EvolveJarvis/.venv/bin/python machine/bench/clearance.py --results path/to/results.jsonl
+engine/.venv/bin/python machine/bench/clearance.py --results path/to/results.jsonl
 ```
 
 With no flags it reads the published results file and the ledger. Pass `--results` more than once to add your own plans, `--usage DIR` to read another ledger, `--min-runs N` (default 20) for the fewest runs it will judge, and `--min-pass X` (default 0.5) for the pass rate below which it says not to clear.
@@ -37,8 +37,8 @@ Read the sample size before the rate: 3 of 4 is not evidence. A bench tier that 
 The suggestion is a list of kinds for one model. Check what the model is cleared for today, then set it:
 
 ```sh
-EvolveJarvis/.venv/bin/python machine/install/capabilities.py list MODEL
-EvolveJarvis/.venv/bin/python machine/install/capabilities.py set MODEL code research reasoning human memory
+engine/.venv/bin/python machine/install/capabilities.py list MODEL
+engine/.venv/bin/python machine/install/capabilities.py set MODEL code research reasoning human memory
 ```
 
 `list` prints the kinds and the rule that decided them: `yours` (this file), `table` (hai-context's built-in row), `size` (an unlisted model whose name gives a size) or `default`. `set` keeps every other entry in the file, refuses a kind it does not know, refuses a file that does not parse rather than overwriting it, and writes atomically. Giving no kinds clears the model for nothing. hai-context reads the file on every request, so no restart is needed.

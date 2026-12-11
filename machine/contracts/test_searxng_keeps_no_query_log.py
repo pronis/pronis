@@ -34,7 +34,7 @@ PORT = int(os.environ.get("PRONIS_SEARXNG_PORT", "18711"))
 URL = f"http://127.0.0.1:{PORT}"
 # Where a file that held a query could sit on the host: the tracked settings and the
 # box's own directory (the secret's env file lives there).
-HOST_DIRS = (ROOT / "machine" / "install" / "searxng", Path.home() / ".config" / "hai" / "searxng")
+HOST_DIRS = (ROOT / "machine" / "install" / "searxng", Path.home() / ".config" / "pronis" / "searxng")
 # Writable paths inside the image: logs, the cache the favicons use, temp files.
 CONTAINER_DIRS = ("/var/log", "/var/cache/searxng", "/etc/searxng", "/tmp", "/run", "/home")
 

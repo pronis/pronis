@@ -17,7 +17,7 @@ if "openjarvis" not in sys.modules:
     try:
         import openjarvis  # noqa: F401
     except ImportError:
-        venv = HERE.parent.parent / "EvolveJarvis" / ".venv" / "bin" / "python"
+        venv = HERE.parent.parent / "engine" / ".venv" / "bin" / "python"
         # PRONIS_DOCTOR_REEXEC stops a venv that still cannot import openjarvis
         # from re-execing itself forever.
         if venv.is_file() and not any(os.environ.get(k) for k in ("PRONIS_DOCTOR_REEXEC", "HAI_DOCTOR_REEXEC")):

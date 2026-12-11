@@ -11,7 +11,7 @@ The cockpit puts this in front of a launcher marked `sandbox = true` in
 - the memoryfield's search index, and the local embedder through a proxy that adds its
   key outside (`embed_proxy`), for hai-memory's read-only tools;
 - a home folder that is otherwise empty and thrown away when the tab closes, so
-  `~/.ssh`, `~/.config/hai` (the tokens and keys) and the rest of the owner's files are not there;
+  `~/.ssh`, `~/.config/pronis` (the tokens and keys) and the rest of the owner's files are not there;
 - the internet, through pasta; on loopback, only the ports its model and its gate
   answer on (`machine/bench/bridge.py`).
 
@@ -49,7 +49,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "bench"))
 
 from bridge import loopback_ports, port_bridge
-from machine.pronis_env import env as pronis_env
+from machine.pronis_env import env as pronis_env, home as pronis_home
 from sandbox import RO_BIND, bwrap_argv, pasta_problem
 
 PANE_STATE = ROOT / "machine" / "policy" / "pane_state.sh"
@@ -65,7 +65,7 @@ PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_
 DEFAULT_PORTS = {"PRONIS_CONTEXT_URL": 18701, "PRONIS_POLICY_URL": 8000, "PRONIS_LLAMACPP_EMBED_URL": 18706}
 EMBED_PORT = DEFAULT_PORTS["PRONIS_LLAMACPP_EMBED_URL"]
 #: hai-context's `config.DEFAULT_BACKEND_KEY_FILE`: the key every local llama-server asks.
-LLAMA_KEY_FILE = "~/.config/hai/credentials/llama"
+LLAMA_KEY_FILE = str(pronis_home("config") / "credentials/llama")
 
 
 def profile_dir(cmd: list[str], home: Path) -> Path:
@@ -174,7 +174,7 @@ def pane_name(env: dict[str, str]) -> str:
 def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]], list[tuple[Path, str]]]:
     """Read-only and writable mounts, each at the path it has outside."""
     ro = [(ROOT, str(ROOT))]
-    link = home / ".local" / "share" / "hai" / "root"
+    link = home / ".local" / "share" / "pronis" / "root"
     if link.is_symlink() and link.resolve() == ROOT:
         ro.append((ROOT, str(link)))  # the hooks are named by the link's path in terminals.toml
     # A renamed checkout keeps a link at its old name, which its venvs' shebangs still carry.
@@ -182,7 +182,7 @@ def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]]
            if alias.is_symlink() and alias.resolve() == ROOT]
     # The memoryfield's search index, read-only: the tab's hai-memory tools only search and read.
     for extra in (home / ".bun", home / ".omp" / "natives", home / ".local" / "share" / "uv" / "python",
-                  home / ".local" / "state" / "hai" / "memoryfield"):
+                  home / ".local" / "state" / "pronis" / "memoryfield"):
         if extra.exists():
             ro.append((extra, str(extra)))
     program = shutil.which(cmd[0])

@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import sys
 import time
@@ -45,7 +45,7 @@ from machine.name import NAME  # runner has put the repo root on sys.path
 
 #: hai-context's base URL, from the one knob `runner.py` already reads for its meter.
 CONTEXT = TOKEN_METER_URL.removesuffix("/v1/tokens/spent")
-#: The engine (hai-gateway.service), which holds the composition's anneal server.
+#: The engine (pronis-gateway.service), which holds the composition's anneal server.
 ENGINE = "http://127.0.0.1:8000"
 #: hai-context's cloud purpose for compressing a wrap, the one the scheduler may use.
 WRAP_PURPOSE = "wrap"
@@ -573,7 +573,7 @@ KNOWN_GLOBS = (
     (_ROOT, "*/CLAUDE.md"),
     (_ROOT, "*/*/CLAUDE.md"),
     (_ROOT, "machine/alignment/*.md"),
-    (_ROOT, "hai-memoryfield/pages/**/*.md"),
+    (_ROOT, "memoryfield/pages/**/*.md"),
 )
 #: A finding at least this close (cosine, nomic-embed-text-v1.5) to a paragraph
 #: already written is dropped. Measured 2026-11-13 on 200 of the 1,586 staged
@@ -584,7 +584,7 @@ COVERED_SCORE = 0.75
 #: The box's embedding server, the one the memoryfield index uses (hai-context
 #: `llamacpp_embedder`). Local and unmetered, so it is called directly.
 EMBED_URL = "http://127.0.0.1:18706"
-EMBED_KEY_FILE = Path.home() / ".config" / "hai" / "credentials" / "llama"
+EMBED_KEY_FILE = pronis_home("config") / "credentials" / "llama"
 #: Text past this is not embedded; the threshold above was measured with it.
 EMBED_CHARS = 1_500
 

@@ -190,7 +190,7 @@ def test_doc_paths_cover_the_sidecars_and_skip_what_is_not_hai_os():
     rels = {p.relative_to(sm.GITHUB) for p in paths}
     assert Path("SYSTEM.md") in rels and Path("DECISIONS.md") in rels
     # The folder is `hai-voice` on a fresh clone and `voice` once renamed; the walk sees the real one.
-    voice = (sm.GITHUB / "hai-voice").resolve().relative_to(sm.GITHUB.resolve())
+    voice = (sm.GITHUB / "voice").resolve().relative_to(sm.GITHUB.resolve())
     assert voice / "docs/ARCHITECTURE.md" in rels
     tops = {r.parts[0] for r in rels}
     assert not tops & {"EvolveJarvis", "engine", "hai-memoryfield", "memoryfield"}, "upstream or memoryfield pages indexed"
@@ -199,7 +199,7 @@ def test_doc_paths_cover_the_sidecars_and_skip_what_is_not_hai_os():
 
 def test_index_answers_from_the_docs_and_carries_the_repo(tmp_path):
     store = KnowledgeStore(str(tmp_path / "knowledge.db"))
-    page = sm.REPO / "hai-voice" / sm.ARCHITECTURE_REL
+    page = sm.REPO / "voice" / sm.ARCHITECTURE_REL
     try:
         assert sm.index(store, paths=[sm.SYSTEM_MD, page]) > 1
         assert store.distinct_sources() == [sm.DOCS_SOURCE]
@@ -278,6 +278,6 @@ def test_real_html_docs_include_the_handbook_and_no_app_shell():
     rels = {p.relative_to(sm.GITHUB).as_posix() for p in sm.doc_paths() if p.suffix == ".html"}
     assert rels, "no html doc found"
     assert "docs/pronis.html" in rels
-    shells = {"hai-surface/cockpit/index.html", "hai-surface/avatar/index.html",
-              "hai-surface/avatar/rive/index.html", "hai-texting/src/texting/cinny_start.html"}
+    shells = {"surface/cockpit/index.html", "surface/avatar/index.html",
+              "surface/avatar/rive/index.html", "texting/src/texting/cinny_start.html"}
     assert not rels & shells and not any(r.startswith("hai-memoryfield") for r in rels)

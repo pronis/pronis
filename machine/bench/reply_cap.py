@@ -1,6 +1,6 @@
 """How long one streamed reply may run on the Tiiny before the box cuts it.
 
-  EvolveJarvis/.venv/bin/python machine/bench/reply_cap.py [--tokens 16000] [--whole]
+  engine/.venv/bin/python machine/bench/reply_cap.py [--tokens 16000] [--whole]
 
 A non-streamed reply longer than 600 seconds comes back as a 504 "Upstream model server
 timed out." from the box itself (Terminal-Bench dry run, 2026-11-26); hai-context sets no

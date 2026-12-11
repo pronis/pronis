@@ -26,7 +26,7 @@ Open **Apps & people** at the top of the panel to change what the Inbox collects
 
 ## Drafts
 
-A draft is written by the local model on this box. Nothing you receive is sent to a cloud service to write it. While the model is still writing, the reply box says _Drafting with the local model…_. A draft takes a few model calls, about 10 to 20 seconds with a 27B model. A conversation must be quiet for 15 seconds before its reply is drafted (`PRONIS_INBOX_SETTLE_S` in `~/.config/hai/surface.env`), so a burst of messages gets one draft, not one each.
+A draft is written by the local model on this box. Nothing you receive is sent to a cloud service to write it. While the model is still writing, the reply box says _Drafting with the local model…_. A draft takes a few model calls, about 10 to 20 seconds with a 27B model. A conversation must be quiet for 15 seconds before its reply is drafted (`PRONIS_INBOX_SETTLE_S` in `~/.config/pronis/surface.env`), so a burst of messages gets one draft, not one each.
 
 A message often raises several things at once, and a chat left unanswered for a while piles up topics. The draft first lists the topics the other person raised since your last message (a question, a request, news, a feeling worth acknowledging). Messages about the same thing are one topic, however far apart they came.
 

@@ -16,6 +16,7 @@ Legs:
 
 import json
 import os
+from machine.pronis_env import home as pronis_home
 import pathlib
 import signal
 import subprocess
@@ -27,10 +28,10 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HOOK = ROOT / "machine/policy/claude_permission_hook.py"
-PY = ROOT / "EvolveJarvis/.venv/bin/python"
+PY = ROOT / "engine/.venv/bin/python"
 ENGINE = "http://127.0.0.1:8000"
 GATEWAY = "ws://127.0.0.1:18700"
-TOKENS = pathlib.Path.home() / ".config/hai/tokens"
+TOKENS = pronis_home("config") / "tokens"
 
 failures = []
 

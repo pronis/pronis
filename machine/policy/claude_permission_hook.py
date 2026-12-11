@@ -37,7 +37,7 @@ runs, a hook decision closes it, and a terminal answer kills the hook.
 
 Environment:
   PRONIS_POLICY_URL         the engine (default http://127.0.0.1:8000)
-  PRONIS_CLAUDE_TOKEN_FILE  this caller's token (default ~/.config/hai/tokens/claude-code);
+  PRONIS_CLAUDE_TOKEN_FILE  this caller's token (default ~/.config/pronis/tokens/claude-code);
                          read here rather than handed over in the environment,
                          so Claude Code's own tool calls never inherit it
 """
@@ -47,7 +47,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import signal
 import subprocess
@@ -63,7 +63,7 @@ from machine.name import NAME  # noqa: E402
 
 POLICY_URL = pronis_env("PRONIS_POLICY_URL", "http://127.0.0.1:8000").rstrip("/")
 TOKEN_FILE = Path(
-    pronis_env("PRONIS_CLAUDE_TOKEN_FILE", "~/.config/hai/tokens/claude-code")
+    pronis_env("PRONIS_CLAUDE_TOKEN_FILE", str(pronis_home("config") / "tokens/claude-code"))
 ).expanduser()
 #: One HTTP call. Past this the engine counts as unreachable for that call.
 CALL_TIMEOUT_S = 5.0
@@ -92,7 +92,7 @@ ANNOUNCED_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "claude-noti
 #: The owner's chat-send gate (a PreToolUse hook in hai-memoryfield): its `describe`
 #: turns a send command into who gets what, which the card shows instead of a file path.
 SEND_GATE = Path(pronis_env("PRONIS_SEND_GATE") or (
-    Path(__file__).resolve().parents[2] / "hai-memoryfield/claude/hooks/matrix-send-gate.py"))
+    Path(__file__).resolve().parents[2] / "memoryfield/claude/hooks/matrix-send-gate.py"))
 
 
 def _safe(value: object) -> str:

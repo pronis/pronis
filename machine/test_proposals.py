@@ -241,7 +241,7 @@ def test_keep_works_from_another_box(tmp_path, monkeypatch):
 @pytest.fixture
 def market(tmp_path, monkeypatch) -> Path:
     """A hai-memoryfield checkout with one local package and one upstream plugin listed."""
-    repo = tmp_path / "hai-memoryfield"
+    repo = tmp_path / "memoryfield"
     (repo / ".claude-plugin").mkdir(parents=True)
     listing = {"name": "kit", "owner": {"name": "hai"}, "description": "d", "plugins": [
         {"name": "dev", "description": "code", "source": "./plugins/dev"},
@@ -304,7 +304,7 @@ def test_a_second_share_lists_the_package_once(tmp_path, market):
 def test_a_skill_naming_this_box_or_its_owner_is_never_shared(tmp_path, market, leak, monkeypatch):
     import getpass
 
-    # The owner's list (`~/.config/hai/private-words.txt`), the one hai-context's page check reads.
+    # The owner's list (`~/.config/pronis/private-words.txt`), the one hai-context's page check reads.
     words = tmp_path / "private-words.txt"
     words.write_text("# other boxes\nGalaxy Book\n")
     monkeypatch.setenv("PRONIS_PRIVATE_WORDS", str(words))

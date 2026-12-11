@@ -4,11 +4,11 @@ This page is for someone who wants to add a feature to Pronis without touching i
 
 ## Core and addons
 
-Core is what every box runs: the engine, the context proxy, the surface shell, the background runner, the doctor, the policy and the memory. An addon is everything else: a feature a box can do without. It is usually its own repository with a file called `addon.toml` at its root, and sometimes a folder inside a core repository (the morning brief lives in `hai-surface/addons/morning`).
+Core is what every box runs: the engine, the context proxy, the surface shell, the background runner, the doctor, the policy and the memory. An addon is everything else: a feature a box can do without. It is usually its own repository with a file called `addon.toml` at its root, and sometimes a folder inside a core repository (the morning brief lives in `surface/addons/morning`).
 
 An addon never patches core files, and core never names an addon. The addon declares what it brings in its manifest, and core reads those declarations through one module.
 
-A box keeps its own list of enabled addons in `~/.config/hai/addons`. The catalogue (`machine/addons/catalogue.toml`) lists the supported addons a box can be offered. A fresh install takes the catalogue rows marked `default = true` and nothing else; [Your first Pronis box](tutorials/first-box.md) shows what that gives you.
+A box keeps its own list of enabled addons in `~/.config/pronis/addons`. The catalogue (`machine/addons/catalogue.toml`) lists the supported addons a box can be offered. A fresh install takes the catalogue rows marked `default = true` and nothing else; [Your first Pronis box](tutorials/first-box.md) shows what that gives you.
 
 ## The manifest
 
@@ -32,12 +32,12 @@ Tables:
 - `[[pages]]`: the addon's own pages in the cockpit's library, so its documentation reaches a box only while the addon is on. Each has `id` (`[a-z][a-z-]*`, never a core page's id), `title`, `blurb` and `file` (a Markdown file in the addon, such as `docs/pages/<page>.md`), all required; `tab` (`documentation`, the default, or `how-to`); `hub`, the id of the core hub page it belongs under (`messaging`, `talk-and-models`, ...), which then lists it in a "From your addons" part drawn under the hub and never written into its file; and `panels`, the cockpit panels whose `?` opens it. The library shows these pages read-only: they change in the addon's repository. Core's own pages never link to an addon's page, because a box without the addon has no file there; they name it in words. A person without the addon reads its `docs` page from its Marketplace card instead.
 - `[jobs]`: `file`, a jobs file in the schema of `background/jobs.toml`. Its job ids must not collide with another job unless an override says so.
 - `[engine]`: `plugins` (dotted module names the engine loads), `pythonpath` (directories that must exist, added to the gateway's `PYTHONPATH`) and `tools` (tool names added to the engine's enabled list).
-- `[units]`: `files`, paths ending in `.service`, `.socket` or `.timer`. They are linked into the user's systemd and pulled in by `hai.target` while the addon is on.
+- `[units]`: `files`, paths ending in `.service`, `.socket` or `.timer`. They are linked into the user's systemd and pulled in by `pronis.target` while the addon is on.
 - `[setup]`: `steps`, a path to a Python file that adds steps to the setup card.
 - `[install]`: `script`, a shell script that `install.sh` runs for each enabled addon, with `UV` and `PYTHON_PIN` in its environment. It must be safe to run twice. See [the installer's README](../machine/install/README.md).
 - `[sync]`: `script`, a Python script that `git_sync` runs after every pull while the addon is on, to keep the addon's running parts in line with what the pull brought.
 - `[surface]`: `handlers` (a required, non-empty list of dotted module names whose message handlers hai-surface registers; a kind that collides with a core handler is refused) and `pythonpath` (directories that must exist, default the addon directory itself).
-- `[[doctor]]`: a row in the doctor while the addon is on. `name` and `url` are required (`url` is an HTTP health probe), `note` is optional. `when_file` (a bare file name under `~/.config/hai/`) and `when_words` go together: the row appears only while that file reads one of the words.
+- `[[doctor]]`: a row in the doctor while the addon is on. `name` and `url` are required (`url` is an HTTP health probe), `note` is optional. `when_file` (a bare file name under `~/.config/pronis/`) and `when_words` go together: the row appears only while that file reads one of the words.
 - `[[overrides]]`: `kind` (`panel` or `job`) and `id`. While the addon is on, it replaces that core panel or job; turning it off restores core's. Only one addon may override a given id.
 
 Here is a complete manifest that validates: an addon called `weather` that adds a panel, a job, a health row and a card picture:

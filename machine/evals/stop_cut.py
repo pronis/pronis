@@ -1,6 +1,6 @@
 """What Stop does on the running box, measured with the real model.
 
-  EvolveJarvis/.venv/bin/python machine/evals/stop_cut.py
+  engine/.venv/bin/python machine/evals/stop_cut.py
 
 Three checks. The live `/v1/chat/stop` routes refuse a stranger and `evals`. The model's template
 takes two user messages in a row, which is what history holds after a reply stopped before its
@@ -22,13 +22,14 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 
 LIVE = "http://127.0.0.1:18701"
 ENGINE = "http://127.0.0.1:8000"
 PORT, GUEST_PORT = 18799, 18798
 SPARE = f"http://127.0.0.1:{PORT}"
 UPSTREAM = "http://127.0.0.1:18703"
-PRONIS_CONTEXT = Path(__file__).resolve().parents[2] / "hai-context/.venv/bin/hai-context"
+PRONIS_CONTEXT = Path(__file__).resolve().parents[2] / "context/.venv/bin/pronis-context"
 ONE_TOKEN = {"model": "own-local", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
 FORCED = {"model": "own-local", "max_tokens": 700, "ignore_eos": True,
           "messages": [{"role": "user", "content": "Count upward forever."}]}
@@ -78,7 +79,7 @@ def cut() -> None:
                "PRONIS_TOKEN_FILE": str(root / "none"), "PRONIS_CONTEXT_DB": str(root / "context.db"),
                "PRONIS_CONTEXT_PORT": str(PORT), "PRONIS_GUEST_PORT": str(GUEST_PORT),
                "PRONIS_CONTEXT_UPSTREAM": UPSTREAM,
-               "PRONIS_LLAMA_KEY_FILE": str(Path.home() / ".config/hai/credentials/llama")}
+               "PRONIS_LLAMA_KEY_FILE": str(pronis_home("config") / "credentials/llama")}
         proxy = subprocess.Popen([PRONIS_CONTEXT], env=env, cwd=scratch,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -112,7 +113,7 @@ def _wait_for_proxy() -> None:
 
 
 if __name__ == "__main__":
-    evals = (Path.home() / ".config/hai/tokens/evals").read_text().strip()
+    evals = (pronis_home("config") / "tokens/evals").read_text().strip()
     boundary(evals)
     two_user_messages(evals)
     cut()

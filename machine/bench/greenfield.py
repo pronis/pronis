@@ -1,7 +1,7 @@
 """One project built from an empty repository, by several harnesses on the same model, one after another.
 
   systemd-run --user --unit=<name> -p WorkingDirectory=$PWD /bin/sh -c \\
-    'PRONIS_TOKEN="$(cat ~/.config/hai/tokens/evals)" exec EvolveJarvis/.venv/bin/python \\
+    'PRONIS_TOKEN="$(cat ~/.config/pronis/tokens/evals)" exec engine/.venv/bin/python \\
      machine/bench/greenfield.py --task <task.md> --out <dir> [--arms omp,qwen-code,pi,little-coder]'
 
 The bench's plans grade a fix to an existing repository with hidden tests; a project made from

@@ -15,10 +15,10 @@ Four verbs, one JSON value on stdout (a failure: message on stderr, exit 1; bad 
 runs `hai-research ask --no-save --where web` once per model (a cloud estimator escalates through
 `PRONIS_RESEARCH_ESCALATE`, a local one is picked with `PRONIS_RESEARCH_MODEL`), then asks the estimator
 once through hai-context for a verdict and each model's kinds as JSON. Code checks that answer and
-retries once. The result goes to `PRONIS_ESTIMATE_FILE` (default `~/.local/state/hai/model-estimate.json`),
+retries once. The result goes to `PRONIS_ESTIMATE_FILE` (default `~/.local/state/pronis/model-estimate.json`),
 atomically. Nothing here changes `capabilities.json`: the owner applies a proposal from the panel.
 
-Stdlib, httpx and hai-context's `src`; runs on `EvolveJarvis/.venv/bin/python`.
+Stdlib, httpx and hai-context's `src`; runs on `engine/.venv/bin/python`.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ import argparse
 import json
 import math
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import shlex
 import shutil
@@ -43,14 +43,14 @@ import httpx
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(ROOT), str(HERE), str(ROOT / "machine" / "install"), str(ROOT / "hai-context" / "src")]
+sys.path[:0] = [str(ROOT), str(HERE), str(ROOT / "machine" / "install"), str(ROOT / "context" / "src")]
 
 from machine.name import NAME  # noqa: E402
 import capabilities  # noqa: E402
 import clearance  # noqa: E402
 import clearance_bench  # noqa: E402
-from hai_context import boxes, cloud, modeltier  # noqa: E402
-from hai_context.identity import KINDS  # noqa: E402
+from context import boxes, cloud, modeltier  # noqa: E402
+from context.identity import KINDS  # noqa: E402
 
 CONTEXT = pronis_env("PRONIS_CONTEXT_URL", "http://127.0.0.1:18701")
 PURPOSES = ("reason", "cheap")
@@ -97,7 +97,7 @@ class UsageError(SystemExit):
 
 
 def state_path() -> Path:
-    return Path(pronis_env("PRONIS_ESTIMATE_FILE") or "~/.local/state/hai/model-estimate.json").expanduser()
+    return Path(pronis_env("PRONIS_ESTIMATE_FILE") or "~/.local/state/pronis/model-estimate.json").expanduser()
 
 
 def read_state() -> dict | None:
@@ -344,7 +344,7 @@ def gather_facts(ids: list[str]) -> dict:
 
 
 def research_cli() -> str:
-    return pronis_env("PRONIS_ESTIMATE_RESEARCH_CLI") or str(ROOT / "hai-research" / ".venv" / "bin" / "hai-research")
+    return pronis_env("PRONIS_ESTIMATE_RESEARCH_CLI") or str(ROOT / "research" / ".venv" / "bin" / "research")
 
 
 def research_one(model: str, model_id: str, params_b: float | None) -> dict:
@@ -377,8 +377,8 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
 
 
 def read_token() -> str:
-    base = Path(pronis_env("PRONIS_TOKENS_DIR", "~/.config/hai/tokens")).expanduser()
-    for path in (base / "research", Path("~/.config/hai/token").expanduser()):
+    base = Path(pronis_env("PRONIS_TOKENS_DIR", str(pronis_home("config") / "tokens"))).expanduser()
+    for path in (base / "research", Path(str(pronis_home("config") / "token")).expanduser()):
         if path.is_file():
             try:
                 return path.read_text().strip()

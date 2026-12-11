@@ -1,7 +1,7 @@
 """The pre-push leak check and the main-takes-only-fixes check, run by pre-push-check.sh.
 
 The leak rules hold the very strings they refuse, so they live in the owner's config,
-never in a tracked file: ~/.config/hai/publish/ (base-rules.txt applied everywhere,
+never in a tracked file: ~/.config/pronis/publish/ (base-rules.txt applied everywhere,
 name-rules.txt where repos.toml says names=true, rename-<repo>.txt for file names, mailmap, drop-<repo>.txt, repos.toml).
 
     publish_public.py --check-push < pre-push lines
@@ -18,8 +18,14 @@ import sys
 import tomllib
 from pathlib import Path
 
+
+def pronis_home(kind: str) -> Path:
+    """A copy of `home()` in the engine's openjarvis/core/pronis.py: `<base>/pronis` if it exists, else `<base>/hai`."""
+    base = Path.home() / {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}[kind]
+    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+
 ROOT = Path(__file__).resolve().parents[2]
-CONF = Path.home() / ".config/hai/publish"
+CONF = pronis_home("config") / "publish"
 
 
 Rule = tuple[re.Pattern[bytes], bytes, bool, str]  # pattern, its replacement (a placeholder may match it), is regex, where it is written

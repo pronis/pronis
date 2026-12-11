@@ -11,8 +11,8 @@ In a single memory that holds everything, a web page, a stranger's message and y
 | Kind | What it holds | Where it lives | Reaches a prompt |
 | --- | --- | --- | --- |
 | **Facts** | short facts about you and your work, one sentence each, saved when you ask the agent to remember something or picked out of a conversation automatically | the engine's `~/.openjarvis/memory_facts.jsonl` | every prompt |
-| **Continuity** (anneal) | episodes from past sessions, compressed each hour into one continuity note | `~/.local/state/hai/anneal/` | the continuity note, once per session; episodes when recalled |
-| **Memoryfield** | pages agents write for themselves: facts learned, what each skill and tool is, measured numbers | shared pages in `hai-memoryfield/pages`, per-machine pages in `.hai-shared/memoryfield/pages` | only when searched |
+| **Continuity** (anneal) | episodes from past sessions, compressed each hour into one continuity note | `~/.local/state/pronis/anneal/` | the continuity note, once per session; episodes when recalled |
+| **Memoryfield** | pages agents write for themselves: facts learned, what each skill and tool is, measured numbers | shared pages in `memoryfield/pages`, per-machine pages in `.hai-shared/memoryfield/pages` | only when searched |
 | **Knowledge store** | text someone else wrote (documentation, imported messages, indexed notes), each piece tagged with its source | the engine's database | only matching excerpts, when searched |
 | **Pronis pages** | the `?` pages, guides and handbook that explain this system | `docs/` in the checkout, read as they are on disk | the three best-matching sections, before every answer in Talk (see [Talk](talk.md)) |
 | **Your vault** | your own notes | your Obsidian vault | when an agent reads a note |
@@ -36,7 +36,7 @@ Each computer keeps its own store, and background jobs carry facts between them.
 
 ### Continuity
 
-This is the machine's sense of what has been going on. The engine records episodes as it works: something decided, something learned, something that went wrong. Once an hour a background job compresses the new episodes into a single continuity note, the one piece of memory handed to every new conversation. You can read it at `~/.local/state/hai/anneal/memory.continuity.md`. That job is off (see [Dreaming](dreaming.md)), so until it is switched back on the note stays as last written and new episodes are not compressed.
+This is the machine's sense of what has been going on. The engine records episodes as it works: something decided, something learned, something that went wrong. Once an hour a background job compresses the new episodes into a single continuity note, the one piece of memory handed to every new conversation. You can read it at `~/.local/state/pronis/anneal/memory.continuity.md`. That job is off (see [Dreaming](dreaming.md)), so until it is switched back on the note stays as last written and new episodes are not compressed.
 
 This store belongs to the machine and is separate from the one your own Claude Code sessions use. Never open its database with another program while the machine is running: two programs on that file silently lose each other's writes.
 
@@ -54,7 +54,7 @@ A shared page reaches every Pronis box, including the boxes of other people who 
 - **How a part of the system works today** goes in that part's documentation (`docs/`, or the sidecar's own docs), because documentation is kept true as the code changes and a page is never edited after it is written. The page keeps only the measurement or the incident that taught it.
 - **A rule for how agents must work** goes in the `CLAUDE.md` of the area it governs.
 
-The write enforces the first point. A shared page that names this box's hostname or username, a home path, or a word from your own list is refused, and nothing is written. Your list is the file `~/.config/hai/private-words.txt`: one word or name per line, `#` for a comment. Put in it the people, accounts and other machines that must never leave your box. The file is read on every write, so an edit applies at once; The same list makes the share refuse a learned skill ("Approve and share" in the evening review). A hostname that is a distribution's default name, such as `ubuntu`, is not checked, because pages about that distribution are fair. The check stops names, not stories: an evening timeline or a description of your desk still passes it, which is why every page also shows in the evening review.
+The write enforces the first point. A shared page that names this box's hostname or username, a home path, or a word from your own list is refused, and nothing is written. Your list is the file `~/.config/pronis/private-words.txt`: one word or name per line, `#` for a comment. Put in it the people, accounts and other machines that must never leave your box. The file is read on every write, so an edit applies at once; The same list makes the share refuse a learned skill ("Approve and share" in the evening review). A hostname that is a distribution's default name, such as `ubuntu`, is not checked, because pages about that distribution are fair. The check stops names, not stories: an evening timeline or a description of your desk still passes it, which is why every page also shows in the evening review.
 
 Only an agent's own words may become a page. If an agent tries to save text it read somewhere else (a web page, a message), the write is refused and kept as a staged file instead, and the Memory panel counts it.
 
@@ -93,7 +93,7 @@ Every write says where it came from: your decision, something a tool observed, s
 
 ## Technical details
 
-**Introduction.** The memory code lives in `hai-context/src/context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `hai-memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
+**Introduction.** The memory code lives in `context/src/context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52 and D.58 in `DECISIONS.md`.
 
 **Facts.** The agent saves a fact you ask it to remember with its `remember` tool. Which facts were reviewed is kept in `memory_facts.reviewed.json`, as hashes of their text. The jobs that carry facts between computers are `stores` and `stores-import`, through `.hai-shared/stores/`; a review crosses when `stores-import` runs on the other computer.
 
@@ -105,4 +105,4 @@ Every write says where it came from: your decision, something a tool observed, s
 
 **Correcting it.** An automatic extraction that reads the agent's own replies is D.69. Marking a document deleted so the deletion reaches your other machine is D.96. A row of the document store is forgotten with `background/stores.py forget-document <id>`, and `PRONIS_SQLITE_MIN_WORDS` sets the number of real words a question must share with a row for the model to be shown it.
 
-**Not covered yet.** Indexing your vault into the knowledge store is described in `hai-research/README.md`, "vault wiring".
+**Not covered yet.** Indexing your vault into the knowledge store is described in `research/README.md`, "vault wiring".

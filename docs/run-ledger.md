@@ -33,7 +33,7 @@ While any of these is `running`, the sync job does not restart the services it r
 
 ## What it keeps, and for how long
 
-A freshly started cockpit shows the fifty most recent runs from the coding lane, research and jobs. Each lane keeps every run in its own file under `~/.local/state/hai/` (`coder/runs.jsonl`, `coder/goals.jsonl`, `research/runs.jsonl`, `jobs/runs.jsonl`, `bridges/runs.jsonl`), one line per run, which you can read or search directly.
+A freshly started cockpit shows the fifty most recent runs from the coding lane, research and jobs. Each lane keeps every run in its own file under `~/.local/state/pronis/` (`coder/runs.jsonl`, `coder/goals.jsonl`, `research/runs.jsonl`, `jobs/runs.jsonl`, `bridges/runs.jsonl`), one line per run, which you can read or search directly.
 
 Conversation turns are the exception. They are not written to a file, only held in memory by the cockpit's server: reloading the page keeps them, but restarting the cockpit's server clears them.
 
@@ -45,7 +45,7 @@ Conversation turns are the exception. They are not written to a file, only held 
 
 ## Technical details
 
-**Opening.** The code lives in `hai-surface/src/surface/runs.py` (reads the lanes' records), `hai-surface/src/surface/translate.py` (turns them into ledger rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
+**Opening.** The code lives in `surface/src/surface/runs.py` (reads the lanes' records), `surface/src/surface/translate.py` (turns them into ledger rows) and the ledger section of `surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
 
 **What appears here.** The sync job's wait for a running row is described in `machine/sync/README.md`.
 

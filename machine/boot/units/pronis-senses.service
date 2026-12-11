@@ -1,12 +1,12 @@
 [Unit]
 Description=HAI OS senses ingest daemon (hai-senses, :18702)
-ConditionPathExists=%h/.config/hai/token
+ConditionPathExists=%h/.config/pronis/token
 PartOf=hai.target
 
 [Service]
 Type=exec
-ExecStart=%h/.local/share/hai/root/hai-senses/.venv/bin/hai-senses
-ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18702/healthz 20 any
+ExecStart=%h/.local/share/pronis/root/senses/.venv/bin/pronis-senses
+ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh http://127.0.0.1:18702/healthz 20 any
 Restart=on-failure
 RestartSec=2
 

@@ -5,7 +5,7 @@ written here would deny or read the wrong folder on the owner's own box. The one
 in this order:
 
 1. `PRONIS_VAULT`, the variable `observe.py` and the notes reader already used;
-2. `private = "..."` at the top of `~/.config/hai/vaults.toml` (`PRONIS_VAULTS_FILE`
+2. `private = "..."` at the top of `~/.config/pronis/vaults.toml` (`PRONIS_VAULTS_FILE`
    overrides the file, as in hai-research), the file that already lists the owner's other vaults;
 3. `~/Documents/vault`.
 
@@ -26,13 +26,13 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from machine.pronis_env import env as pronis_env  # noqa: E402
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402
 
 DEFAULT = "~/Documents/vault"
 
 
 def _path() -> Path:
-    return Path(pronis_env("PRONIS_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
+    return Path(pronis_env("PRONIS_VAULTS_FILE") or str(pronis_home("config") / "vaults.toml")).expanduser()
 
 
 def _file() -> dict:

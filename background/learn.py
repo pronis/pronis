@@ -24,7 +24,7 @@ When no repository passes, the chain ends with what the coding lane needs to bui
 it: a goal and the tier ``coder.choose_tier`` sets as the floor for new code.
 
 ``learn.py --need "<capability>"`` prints one JSON object and saves it as
-``result.json`` under ``~/.local/state/hai/learn/<run>/``. ``PRONIS_TOKEN`` must hold
+``result.json`` under ``~/.local/state/pronis/learn/<run>/``. ``PRONIS_TOKEN`` must hold
 the gateway principal's token for the repository run's model calls.
 """
 
@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import shutil
 import subprocess
 import sys
@@ -59,11 +59,11 @@ EXISTS_SCORE = 0.72
 
 
 def state_root() -> Path:
-    return Path(pronis_env("PRONIS_LEARN_STATE") or Path.home() / ".local/state/hai/learn")
+    return Path(pronis_env("PRONIS_LEARN_STATE") or pronis_home("state") / "learn")
 
 
 def research_cli() -> str:
-    return pronis_env("PRONIS_RESEARCH_CLI") or str(REPO / "hai-research" / ".venv" / "bin" / "hai-research")
+    return pronis_env("PRONIS_RESEARCH_CLI") or str(REPO / "research" / ".venv" / "bin" / "research")
 
 
 def agent_skills() -> Path:

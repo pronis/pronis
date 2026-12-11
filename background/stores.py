@@ -69,8 +69,8 @@ FACTS = Path(pronis_env("PRONIS_FACTS_PATH") or OPENJARVIS_HOME / "memory_facts.
 # hai-surface's facts module keeps the review state beside the store: point it at the
 # same file, and import it from the composition rather than restate its rules here.
 os.environ["PRONIS_FACTS_PATH"] = str(FACTS)
-sys.path.append(str(REPO / "hai-surface" / "src"))  # an explicit PYTHONPATH wins
-from hai_surface import facts as review  # noqa: E402
+sys.path.append(str(REPO / "surface" / "src"))  # an explicit PYTHONPATH wins
+from surface import facts as review  # noqa: E402
 #: Rows every box derives for itself from files git already carries
 #: (`machine/system/system_map.py index`): they never cross, since each ingest
 #: mints fresh chunk ids and the other box's copy would land as a duplicate.

@@ -128,7 +128,7 @@ def test_a_box_step_killed_after_the_env_lines_and_before_the_folder_move_still_
     _dropins(units, "2026-12-02")
     _setup(home)
     for path, text, _keys, _unit in rename_box._env_plan(home):  # the first half of run(), then the kill
-        rename_box._write(path, text)
+        rename_box.write(path, text)
     assert (units / "hai-gateway.service.d/port.conf").read_text().count("PRONIS_RPC_PORT=7777") == 1
     names = [p.name for p in _files()]
     gateway = _blocks(_load(units, names + [_old(n) for n in names]))["pronis-gateway.service"]
@@ -142,3 +142,56 @@ def test_the_gateway_exports_the_omp_token_under_both_names_until_f7b() -> None:
     line = next(l for l in (UNITS / "pronis-gateway.service").read_text().splitlines() if l.startswith("ExecStart="))
     assert 'PRONIS_TOKEN="$(cat' in line and 'export HAI_TOKEN="$PRONIS_TOKEN"' in line
     assert line.index("PRONIS_TOKEN=") < line.index("export HAI_TOKEN") < line.index("exec ")
+
+
+TEXTING = Path.home() / ".cache/worktrees/texting-rename-last/units"
+BRIDGES = [f"hai-bridge@{app}.service" for app in ("signal", "slack", "telegram", "whatsapp")]
+TEXTING_WANTED = [*BRIDGES, "hai-bridges-resume.service", "hai-cinny.service", "hai-cinny-other.service", "hai-tuwunel.service"]
+CORE_WANTED = ["hai-llama-proxy.socket", "hai-night-light.service", "hai-senses-machine.service", "hai-whisper.socket",
+               "pronis-whisper.socket"]
+
+
+def _texting_units(tmp_path: Path, renamed: bool, units: Path) -> None:
+    """The messages addon's units as the box links them: the checkout still shipping `hai-*` files, or its rename-last one."""
+    shipped = tmp_path / "texting-units"
+    shipped.mkdir()
+    for unit in sorted(TEXTING.glob("pronis-*.service")):
+        if renamed:
+            shutil.copy(unit, shipped / unit.name)
+            (shipped / ("hai-" + unit.name.removeprefix("pronis-"))).symlink_to(unit.name)
+        else:  # before the rename: a plain `hai-` file with no pronis alias
+            body = "".join(l for l in unit.read_text().splitlines(True) if not l.startswith("Alias="))
+            (shipped / ("hai-" + unit.name.removeprefix("pronis-"))).write_text(body)
+    for unit in sorted(p for p in shipped.iterdir() if p.name.startswith("hai-") or renamed):
+        (units / unit.name).symlink_to(unit)
+
+
+@pytest.mark.skipif(not SYSTEMD.is_file() or not TEXTING.is_dir(), reason="no systemd manager binary, or no texting rename-last checkout")
+@pytest.mark.parametrize("renamed", [False, True], ids=["texting-ships-hai-units", "texting-ships-pronis-units"])
+def test_every_bridge_tuwunel_and_cinny_is_wanted_and_loads_once_whichever_names_texting_ships(tmp_path: Path, renamed: bool, monkeypatch) -> None:
+    home, units = _box(tmp_path, "2026-12-08")
+    # `_load` appends systemd's default search path, which holds the real box's own user units
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    wants = units / "hai.target.wants"
+    wants.mkdir()
+    _texting_units(tmp_path, renamed, units)
+    _setup(home)
+    for name in [*TEXTING_WANTED, *CORE_WANTED]:  # an instance's link points at its template, as `systemctl enable` makes it
+        (wants / name).symlink_to(units / re.sub(r"@[^.]+", "@", name))
+    rename_box.run(home, reload=lambda: None)
+    rename_box.run(home, reload=lambda: None)
+    kept = sorted(p.name for p in (units / "pronis.target.wants").iterdir())
+    assert len(kept) == len(set(kept))
+    # a texting still shipping `hai-` units keeps those links named as they are; one shipping pronis units has them renamed
+    for name in TEXTING_WANTED:
+        assert (("pronis-" + name.removeprefix("hai-")) if renamed else name) in kept, (name, kept)
+    out = _load(units, ["pronis.target"])
+    assert _not_loaded(out) == [], _not_loaded(out)
+    blocks = _blocks(out)
+    target = blocks["pronis.target"]
+    for name in TEXTING_WANTED:
+        loaded = [n for n in (name, "pronis-" + name.removeprefix("hai-")) if n in blocks]
+        assert len(loaded) == 1, (name, loaded)  # once, under one name
+        assert loaded[0] in target.split("Wants:", 1)[1], (name, "not wanted by pronis.target")
+    assert "pronis-whisper.socket" in blocks and "hai-whisper.socket" not in blocks

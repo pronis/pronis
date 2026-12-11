@@ -330,8 +330,8 @@ def test_no_file_history_records_is_sha_only_and_unchanged(tmp_path):
 
 def test_a_session_started_above_the_repo_overlays_only_its_files_relative_to_it(tmp_path):
     """A session launched in hai-os that later cds into a sidecar tracks
-    `hai-texting/src/x.py`, relative to where it started, not to the turn's cwd;
-    laid on the sidecar's copy unmapped it lands at `hai-texting/hai-texting/…`."""
+    `texting/src/x.py`, relative to where it started, not to the turn's cwd;
+    laid on the sidecar's copy unmapped it lands at `texting/texting/…`."""
     history_root = tmp_path / "file-history"
     session_dir = history_root / "sess-hist"
     session_dir.mkdir(parents=True)

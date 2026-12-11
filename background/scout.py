@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import shutil
 import subprocess
@@ -42,7 +42,7 @@ TEST_TIMEOUT_S = 600
 CLONE_TIMEOUT_S = 300
 TAIL_CHARS = 4000
 CONTEXT = "http://127.0.0.1:18701"
-STATE = Path.home() / ".local" / "state" / "hai" / "scout"
+STATE = pronis_home("state") / "scout"
 # Advisory: bwrap shares the network or cuts it and nothing proxies it, so the install
 # phase reaches the whole internet (D.83 "What it costs"). The mount set is the real fence.
 EGRESS = ("github.com", "pypi.org", "files.pythonhosted.org", "registry.npmjs.org",

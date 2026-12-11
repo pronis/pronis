@@ -19,7 +19,7 @@ It does not open by itself. Until the welcome tour has been taken or dismissed o
 Pressing the switch on an addon sends the change to the gateway, which does three things in order, and you stay in the Marketplace the whole time.
 
 1. It downloads the addon's repository next to the Pronis checkout, at the commit the catalogue pins, if it is not on the box yet. A download that fails, or an addon whose manifest does not validate, leaves nothing behind and the row shows the reason beside it.
-2. It records the choice in `~/.config/hai/addons`.
+2. It records the choice in `~/.config/pronis/addons`.
 3. It applies the change in the background, with no terminal: it runs what the addon apply script runs (download anything still missing, link the addon's panels, jobs, plugins and services into place, start its services). A line under the tabs says "installing…" while that runs, the knob of the switch you pressed has already moved, and its card says what the change is doing ("Turning on…", "Downloading and turning on…" or "Turning off…"). When it ends the line says "done" and the card shows its new state; if it fails, the card says "The change did not finish", with the reason when the run gave one beyond an exit code, and its "Log" button shows the end of the output right there. Pressing another switch while a run is going makes the run go once more afterwards, so the last choice is the one applied.
 
 An addon that needs a companion app not on the box yet (the Voice addon needs its speech engines, 1.7 GB) installs that app too: the switch ticks it and queues its install, and its download shows on the addon's card, as a bar with the megabytes done, and a failure there says "The download did not finish" with its Log. Switching the addon off leaves the app installed.
@@ -56,7 +56,7 @@ The catalogue says which commit of an addon to download the first time. A checko
 
 ## Technical details
 
-**What the Marketplace shows.** The card picture of an addon is the catalogue's `art` key. The addon's own screenshot is the manifest's `image` key. The Blueprint tab draws `docs/hai-os-blueprint.json` with `hai-surface/cockpit/blueprint.js` and `blueprint.css`; the library entry `blueprint` (kind `blueprint`) serves the file, so the reader and this tab show the same data. To change what the blueprint says, edit the JSON: `tests/test_library.py` checks that every pointer in it resolves. An option's `addon` key names the catalogue addon that installs it; "This box" reads the cockpit's last `addons.read` rows and shows that option only while the addon is enabled, and the test fails an `addon` the catalogue lacks.
+**What the Marketplace shows.** The card picture of an addon is the catalogue's `art` key. The addon's own screenshot is the manifest's `image` key. The Blueprint tab draws `docs/hai-os-blueprint.json` with `surface/cockpit/blueprint.js` and `blueprint.css`; the library entry `blueprint` (kind `blueprint`) serves the file, so the reader and this tab show the same data. To change what the blueprint says, edit the JSON: `tests/test_library.py` checks that every pointer in it resolves. An option's `addon` key names the catalogue addon that installs it; "This box" reads the cockpit's last `addons.read` rows and shows that option only while the addon is enabled, and the test fails an `addon` the catalogue lacks.
 
 **What switching an addon on does.** The apply script is `machine/addons/apply.sh`.
 

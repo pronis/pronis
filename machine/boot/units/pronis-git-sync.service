@@ -14,8 +14,8 @@ TimeoutStartSec=600
 # The root link (machine/sync/git_sync.py ensure_root_link) made from this unit's
 # own resolved path, before the script runs: the units name the link, and this
 # unit is the one that must still start on a box that does not have it yet.
-ExecStartPre=-/bin/sh -c 'unit=$$(readlink -f "%E/systemd/user/%n"); root=$${unit%%/machine/boot/units/*}; l="%h/.local/share/hai/root"; [ -d "$$root/machine/sync" ] && [ "$$(readlink "$$l")" != "$$root" ] || exit 0; mkdir -p "%h/.local/share/hai"; [ -L "$$l" ] || [ ! -e "$$l" ] || mv "$$l" "$$l.stale.$$$$"; ln -sfn "$$root" "$$l.unit" && mv -Tf "$$l.unit" "$$l"'
-ExecStart=%h/.local/share/hai/root/EvolveJarvis/.venv/bin/python %h/.local/share/hai/root/machine/sync/git_sync.py
+ExecStartPre=-/bin/sh -c 'unit=$$(readlink -f "%E/systemd/user/%n"); root=$${unit%%/machine/boot/units/*}; l="%h/.local/share/pronis/root"; [ -d "$$root/machine/sync" ] && [ "$$(readlink "$$l")" != "$$root" ] || exit 0; mkdir -p "%h/.local/share/pronis"; [ -L "$$l" ] || [ ! -e "$$l" ] || mv "$$l" "$$l.stale.$$$$"; ln -sfn "$$root" "$$l.unit" && mv -Tf "$$l.unit" "$$l"'
+ExecStart=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/machine/sync/git_sync.py
 
 [Install]
 Alias=hai-git-sync.service

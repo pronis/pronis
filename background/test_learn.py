@@ -23,7 +23,7 @@ def isolated(tmp_path, monkeypatch):
 def fake_research(tmp_path: Path, monkeypatch, *, ask: dict, staged_name: str = "html-to-md") -> Path:
     staged = tmp_path / "skills" / "staged" / staged_name
     log = tmp_path / "research-calls.jsonl"
-    script = tmp_path / "hai-research"
+    script = tmp_path / "research"
     script.write_text(
         "#!/usr/bin/env python3\n"
         "import json, sys, pathlib\n"

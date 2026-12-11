@@ -102,13 +102,13 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
     for rel in ("machine/addons/addons.py", "machine/install/companions.py", "machine/pronis_env.py"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(real / rel, root / rel)
-    source = next(d for d in (real / "hai-surface/src/surface", real / "hai-surface/src/hai_surface")
+    source = next(d for d in (real / "surface/src/surface", real / "surface/src/hai_surface")
                   if (d / "addon_routes.py").is_file())
-    (root / "hai-surface/src" / pkg).mkdir(parents=True)
+    (root / "surface/src" / pkg).mkdir(parents=True)
     for name in ("addon_routes.py", "addon_seam.py", "pronis_env.py"):
         if (source / name).is_file():  # pronis_env.py arrived with the PRONIS_* readers
-            shutil.copy(source / name, root / "hai-surface/src" / pkg / name)
-    (root / "hai-surface/cockpit").mkdir()
+            shutil.copy(source / name, root / "surface/src" / pkg / name)
+    (root / "surface/cockpit").mkdir()
     addon = tmp_path / "repos/hai-demo"
     (addon / "cockpit").mkdir(parents=True)
     (addon / "cockpit/demo.js").write_text("console.log(1)")
@@ -123,7 +123,7 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
     monkeypatch.setenv("PRONIS_REPOS", str(tmp_path / "repos"))
     token_file = tmp_path / "token"
     token_file.write_text(SECRET)
-    server = make_server(0, str(root / "hai-surface/cockpit"), token_file)
+    server = make_server(0, str(root / "surface/cockpit"), token_file)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_port
     try:
@@ -144,7 +144,7 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
                                            ("/addon-art/", "machine/addons/art")])
 def test_card_pictures_serve_only_their_flat_picture_folder(tmp_path, prefix, where):
     root = tmp_path / "root"
-    (root / "hai-surface/cockpit").mkdir(parents=True)
+    (root / "surface/cockpit").mkdir(parents=True)
     folder = root / where
     folder.mkdir(parents=True)
     (folder / "app.png").write_bytes(b"\x89PNG app")
@@ -152,7 +152,7 @@ def test_card_pictures_serve_only_their_flat_picture_folder(tmp_path, prefix, wh
     (root / "machine/secret.png").write_bytes(b"outside the folder")
     token_file = tmp_path / "token"
     token_file.write_text(SECRET)
-    server = make_server(0, str(root / "hai-surface/cockpit"), token_file)
+    server = make_server(0, str(root / "surface/cockpit"), token_file)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_port
     try:
@@ -189,7 +189,7 @@ def test_app_icons_serve_only_an_installed_companions_own_icon(tmp_path, monkeyp
         expected = home / ".local/thunderbird/chrome/icons/default/default128.png"
         expected.parent.mkdir(parents=True)
         expected.write_bytes(b"\x89PNG tb")
-    server = make_server(0, str(root / "hai-surface/cockpit"), tmp_path / "token")
+    server = make_server(0, str(root / "surface/cockpit"), tmp_path / "token")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_port
     try:

@@ -149,7 +149,7 @@ def test_the_relay_runs_pane_state_verbs_and_nothing_else(tmp_path, monkeypatch)
 def test_the_agent_gets_its_folder_and_none_of_the_home(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
-    probe = 'echo "$HOME"; ls -A "$HOME/.ssh" "$HOME/.config" 2>&1 | head -c 0; [ -e "$HOME/.config/hai" ] && echo SEEN; touch made; env'
+    probe = 'echo "$HOME"; ls -A "$HOME/.ssh" "$HOME/.config" 2>&1 | head -c 0; [ -e "$HOME/.config/pronis" ] && echo SEEN; touch made; env'
     out = subprocess.run([sys.executable, tab_sandbox.__file__, "--", "sh", "-c", probe], cwd=work,
                          capture_output=True, text=True, timeout=60, check=False,
                          env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "PRONIS_SURFACE_UPSTREAM_KEY": "k"})

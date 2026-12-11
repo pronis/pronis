@@ -9,7 +9,7 @@ set -eu
 unset DISPLAY WAYLAND_DISPLAY
 gate_t0=$(date +%s)
 cd "$(dirname "$0")"
-PY="$PWD/EvolveJarvis/.venv/bin/python"
+PY="$PWD/engine/.venv/bin/python"
 [ -x "$PY" ] || { echo "FAIL: evolve venv missing at $PY"; exit 1; }
 "$PY" -c 'import pytest' 2>/dev/null || { echo "FAIL: $PY has no pytest — repair with: uv pip install --python \"$PY\" 'pytest>=8' 'pytest-asyncio>=0.24'"; exit 1; }
 "$PY" -c 'import openjarvis' 2>/dev/null || { echo "FAIL: $PY has no openjarvis — repair with: uv pip install --python \"$PY\" -e \"$PWD/EvolveJarvis\""; exit 1; }

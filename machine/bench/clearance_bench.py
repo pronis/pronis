@@ -24,7 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import signal
 import statistics
@@ -182,7 +182,7 @@ def box_models(name: str) -> list[str]:
 
 
 def read_token(name: str) -> str:
-    path = Path(pronis_env("PRONIS_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / name
+    path = Path(pronis_env("PRONIS_TOKENS_DIR", str(pronis_home("config") / "tokens"))).expanduser() / name
     try:
         return path.read_text(encoding="utf-8").strip()
     except OSError as exc:

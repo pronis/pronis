@@ -24,7 +24,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _never_the_real_token_store(tmp_path, monkeypatch):
-    """A test must never read the owner's live ~/.config/hai/tokens. Point the store
+    """A test must never read the owner's live ~/.config/pronis/tokens. Point the store
     at a directory that does not exist, so every probe falls to the file branch a
     test controls through PRONIS_TOKEN_FILE."""
     monkeypatch.setenv("PRONIS_TOKEN_DIR", str(tmp_path / "no-token-store"))
@@ -174,7 +174,7 @@ def test_token_ok_and_never_printed(tmp_path, monkeypatch):
     path.write_text("deadbeefdeadbeef")
     path.chmod(0o600)
     monkeypatch.setenv("PRONIS_TOKEN_FILE", str(path))
-    result = doctor.probe_token("~/.config/hai/token")
+    result = doctor.probe_token("~/.config/pronis/token")
     assert result.status == doctor.UP
     assert "deadbeef" not in result.output
     assert "16 bytes, mode 0600" in result.output
@@ -433,8 +433,8 @@ def test_queue_row_is_wired_and_reds_the_exit_code(tmp_path, monkeypatch):
 
 def test_port_table_read_from_d4_units():
     table = doctor.load_port_table()
-    assert table["hai-context.service"] == ("http://127.0.0.1:18701/healthz", "strict")
-    assert table["hai-surface.service"] == ("http://127.0.0.1:18700/", "any")
+    assert table["pronis-context.service"] == ("http://127.0.0.1:18701/healthz", "strict")
+    assert table["pronis-surface.service"] == ("http://127.0.0.1:18700/", "any")
 
 
 def test_model_rows_probe_the_socket_not_the_backend_that_idles_off():
@@ -448,12 +448,12 @@ def test_model_rows_probe_the_socket_not_the_backend_that_idles_off():
 
 
 def test_port_table_resolves_environment_substitution(tmp_path):
-    unit = tmp_path / "hai-llama-server.service"
+    unit = tmp_path / "pronis-llama-server.service"
     unit.write_text(
         "[Service]\nEnvironment=LLAMA_PORT=9099\n"
         "ExecStartPost=/bin/sh wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict\n"
     )
-    assert doctor.load_port_table(tmp_path)["hai-llama-server.service"] == (
+    assert doctor.load_port_table(tmp_path)["pronis-llama-server.service"] == (
         "http://127.0.0.1:9099/health",
         "strict",
     )
@@ -468,7 +468,7 @@ def test_port_table_absent_falls_back_to_the_local_table(tmp_path):
 def test_d4_table_overrides_the_local_one():
     parts = {
         part.name: part
-        for part in doctor.resolve(table={"hai-context.service": ("http://127.0.0.1:1/healthz", "any")})
+        for part in doctor.resolve(table={"pronis-context.service": ("http://127.0.0.1:1/healthz", "any")})
     }
     assert parts["context :18701"].target == "http://127.0.0.1:1/healthz"
     assert parts["context :18701"].strict is False
@@ -670,7 +670,16 @@ def test_part_switched_off_on_this_box_is_never_probed_nor_red(tmp_path):
 
 def test_model_endpoint_reads_the_documented_off_switch():
     part = next(p for p in doctor.PARTS if p.name == "model endpoint")
-    assert part.off_switch == "~/.config/systemd/user/hai-llama-server.service.d/off.conf"
+    assert part.off_switch == "~/.config/systemd/user/pronis-llama-server.service.d/off.conf"
+
+
+def test_the_off_switch_holds_under_the_old_folder_name_too(tmp_path):
+    part = next(p for p in doctor.PARTS if p.name == "model endpoint")
+    old = tmp_path / "hai-llama-server.service.d/off.conf"
+    old.parent.mkdir()
+    old.write_text("")
+    row = doctor.check(replace(part, off_switch=str(tmp_path / "pronis-llama-server.service.d/off.conf")))
+    assert row["off"] is True and str(old) in row["output"]
 
 
 def test_model_endpoint_waits_out_a_cold_load(tmp_path):
@@ -858,7 +867,7 @@ def test_the_probe_reports_the_principals_by_name_and_never_a_secret(tmp_path, m
     token_dir = store(tmp_path, gateway="g0ldenticket", doctor="d0ctorsecret")
     monkeypatch.setenv("PRONIS_TOKEN_DIR", str(token_dir))
 
-    result = doctor.probe_token("~/.config/hai/token")
+    result = doctor.probe_token("~/.config/pronis/token")
 
     assert result.status == doctor.UP
     assert "2 principals (doctor, gateway)" in result.output
@@ -870,7 +879,7 @@ def test_a_world_readable_principal_token_impairs_the_probe(tmp_path, monkeypatc
     (token_dir / "doctor").chmod(0o644)
     monkeypatch.setenv("PRONIS_TOKEN_DIR", str(token_dir))
 
-    result = doctor.probe_token("~/.config/hai/token")
+    result = doctor.probe_token("~/.config/pronis/token")
 
     assert result.status == doctor.IMPAIRED
     assert "readable by other users: doctor" in result.output
@@ -896,7 +905,7 @@ def test_main_sends_the_doctors_own_token_not_the_gateways(tmp_path, monkeypatch
 def addon_box(tmp_path, monkeypatch):
     """A catalogue with one enabled addon whose manifest carries two doctor rows, in a fake HOME."""
     home = tmp_path / "home"
-    (home / ".config/hai").mkdir(parents=True)
+    (home / ".config/pronis").mkdir(parents=True)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     repos = tmp_path / "repos"
     (repos / "stand-in").mkdir(parents=True)
@@ -911,7 +920,7 @@ def addon_box(tmp_path, monkeypatch):
     monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(catalogue))
     monkeypatch.setenv("PRONIS_REPOS", str(repos))
     monkeypatch.setattr(doctor, "addon_parts", ADDON_PARTS)
-    return home / ".config/hai"
+    return home / ".config/pronis"
 
 
 def test_an_addon_row_with_a_condition_appears_only_while_the_choice_says_so(addon_box):
@@ -932,7 +941,7 @@ def test_a_box_with_no_addon_rows_has_none_and_core_lists_no_messages_row():
 
 def test_addon_rows_find_the_checkout_by_its_plain_name_and_by_the_old_one(tmp_path, monkeypatch):
     # A fresh VM (2026-12-08) clones the addons as research/ and hands/; the rows looked only under
-    # hai-research/ and hai-hands/ and reported them absent. A box not yet renamed holds the old names.
+    # research/ and hands/ and reported them absent. A box not yet renamed holds the old names.
     monkeypatch.setenv("PRONIS_REPOS", str(tmp_path))
     hands = _real_part("hands")
     assert doctor.check(hands)["status"] == doctor.ABSENT
@@ -940,7 +949,7 @@ def test_addon_rows_find_the_checkout_by_its_plain_name_and_by_the_old_one(tmp_p
     assert doctor.check(hands)["status"] == doctor.UP
     (tmp_path / "hands/src").rmdir()
     (tmp_path / "hands").rmdir()
-    (tmp_path / "hai-hands/src").mkdir(parents=True)
+    (tmp_path / "hands/src").mkdir(parents=True)
     assert doctor.check(hands)["status"] == doctor.UP
     assert {_real_part(name).target for name in ("texting", "research")} == {"@addon:texting/src", "@addon:research/src"}
 

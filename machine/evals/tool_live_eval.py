@@ -6,7 +6,7 @@ sends the same `CASES` as real chat turns to the engine on `:8000` (whatever mod
 the connected accounts, and records per case: the tools called, whether each run
 succeeded, and whether the first one is a right pick.
 
-    EvolveJarvis/.venv/bin/python machine/evals/tool_live_eval.py [--only CASE ...] [--out raw.json]
+    engine/.venv/bin/python machine/evals/tool_live_eval.py [--only CASE ...] [--out raw.json]
 
 Only cases whose right tools all leave the accounts unchanged run: a case that
 could add an event, write a draft, move, bin or save a file is skipped (`WRITES`),
@@ -29,6 +29,7 @@ import sys
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 
 import chat_turn
 import tool_choice_eval as tc
@@ -142,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     cases = [c for c in live_cases() if not args.only or c.name in args.only]
     assert cases, "no case to run"
-    token = (Path.home() / ".config/hai/tokens/evals").read_text().strip()
+    token = (pronis_home("config") / "tokens/evals").read_text().strip()
     model = json.load(chat_turn._open("/v1/info", token)).get("model") or "own-local"
     print(f"model: {model}, {len(cases)} cases", flush=True)
     results = []

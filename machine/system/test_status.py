@@ -305,8 +305,8 @@ def now_box(box, monkeypatch, gpu, tabs=TABS, shutdown=None):
     (context / "machine.json").write_text(json.dumps({
         "cpu_temp_c": 85, "cpu_pct": 99, "ram_pct": 72, "on_mains": True, "battery_pct": 89,
         "battery": "Charging", "gpu_awake": gpu["card"] == "active", "written_at": 1_000_000 - 3}))
-    answers = {"hai_surface.gpu": gpu, "hai_surface.terminals.records": tabs,
-               "hai_surface.shutdown": shutdown or {"armed": False, "at": None}}
+    answers = {"surface.gpu": gpu, "surface.terminals.records": tabs,
+               "surface.shutdown": shutdown or {"armed": False, "at": None}}
     monkeypatch.setattr(status, "_surface", lambda module, flag: answers[module])
 
 

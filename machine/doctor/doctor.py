@@ -31,7 +31,7 @@ import importlib
 import importlib.util
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import shutil
 import sqlite3
@@ -57,10 +57,10 @@ DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UNITS_DIR = REPO_ROOT / "machine" / "boot" / "units"
 DEFAULT_JSON = Path(__file__).resolve().parent / "last.json"
-DEFAULT_TOKEN_FILE = Path("~/.config/hai/token")
+DEFAULT_TOKEN_FILE = pronis_home("config") / "token"
 # One file per principal, minted by machine/install/install.sh. The single file above is
 # the pre-migration shape and stays readable, so an already-installed box still works.
-DEFAULT_TOKEN_DIR = Path("~/.config/hai/tokens")
+DEFAULT_TOKEN_DIR = pronis_home("config") / "tokens"
 # The engine; the pre-migration shared secret authenticates as this one, and it is the
 # only principal hai-context lets drive the cloud escalation lane.
 GATEWAY = "gateway"
@@ -109,7 +109,7 @@ def _check_voice(mod) -> str:
     chunks = list(mod.frames([0, 1, 2, 3, 4, 5, 6, 7], 4))
     if [list(c) for c in chunks] != [[0, 1, 2, 3], [4, 5, 6, 7]]:
         raise AssertionError(f"frames(8 samples, size 4) -> {chunks!r}, want two 4-sample frames")
-    return f"hai_voice.frames(8 samples, size 4) -> {len(chunks)} frames"
+    return f"voice.frames(8 samples, size 4) -> {len(chunks)} frames"
 
 
 def _check_texting(mod) -> str:
@@ -117,7 +117,7 @@ def _check_texting(mod) -> str:
     name = mod.resolve("alice", {"alice": "Alice A."})
     if name != "Alice A.":
         raise AssertionError(f"resolve('alice', {{'alice': 'Alice A.'}}) -> {name!r}, want 'Alice A.'")
-    return f"hai_texting.resolve('alice', {{'alice': 'Alice A.'}}) -> {name!r}"
+    return f"texting.resolve('alice', {{'alice': 'Alice A.'}}) -> {name!r}"
 
 
 def _check_research(mod) -> str:
@@ -125,56 +125,56 @@ def _check_research(mod) -> str:
     grade = mod.grade("http://x", "abc", "xxx abc yyy")
     if grade != "quoted":
         raise AssertionError(f"grade(url, quote, text-with-quote) -> {grade!r}, want 'quoted'")
-    return f"hai_research.wiki.grade(url, quote, text-with-quote) -> {grade!r}"
+    return f"research.wiki.grade(url, quote, text-with-quote) -> {grade!r}"
 
 
 # The fallback port table, used verbatim when machine/boot/units/ is absent.
 # Every http row that D4 supervises carries its unit name, and the URL and
 # strictness are re-read from that unit when it exists — one port table, D4's.
 PARTS: tuple[Part, ...] = (
-    Part("openjarvis server", "http", "http://127.0.0.1:8000/health", unit="hai-gateway.service"),
+    Part("openjarvis server", "http", "http://127.0.0.1:8000/health", unit="pronis-gateway.service"),
     # No unit: the server's own health URL is its internal port, and this row is
-    # the public :18703 through hai-llama-proxy.socket — which starts the model,
+    # the public :18703 through pronis-llama-proxy.socket — which starts the model,
     # so a doctor run loads it (the price of asking it for a real answer).
     # Its documented off switch (docs/models.md) makes it expected-absent, and unprobed.
     # The wait outlasts that load (up to 40 s cold, D.63), or a healthy model reads absent.
     Part("model endpoint", "http", "http://127.0.0.1:18703/health", timeout=60.0,
-         off_switch="~/.config/systemd/user/hai-llama-server.service.d/off.conf"),
+         off_switch="~/.config/systemd/user/pronis-llama-server.service.d/off.conf"),
     # No unit either, since the embedder became socket-activated (D.67): its unit's
     # health URL is the backend port, closed whenever the embedder idles off.
     Part("embed endpoint", "http", "http://127.0.0.1:18706/health"),
-    Part("surface :18700", "http", "http://127.0.0.1:18700/", unit="hai-surface.service",
+    Part("surface :18700", "http", "http://127.0.0.1:18700/", unit="pronis-surface.service",
          strict=False, auth=True,
          note="WebSocket-only, no health path: any HTTP answer proves the process is alive"),
     Part("context :18701", "http", "http://127.0.0.1:18701/healthz",
-         unit="hai-context.service", auth=True),
+         unit="pronis-context.service", auth=True),
     Part("senses :18702", "http", "http://127.0.0.1:18702/healthz",
-         unit="hai-senses.service", strict=False, auth=True),
+         unit="pronis-senses.service", strict=False, auth=True),
     Part("senses queue", "queue", "~/.local/state/hai-senses/queue.db",
          note="the reported condition is growth without a reader, never raw size: "
               "depth AND a head that has sat unread ($PRONIS_SENSES_QUEUE overrides)"),
     # No port: a WebKit window. It crash-looped unseen on a box where every row here read up (2026-12-08).
     Part("avatar window", "unit", "pronis-window.service",
          note="masked on a box with no desktop session (install.sh), which reads as off"),
-    Part("cockpit :18704", "http", "http://127.0.0.1:18704/", unit="hai-cockpit.service",
+    Part("cockpit :18704", "http", "http://127.0.0.1:18704/", unit="pronis-cockpit.service",
          note="stdlib static root for cockpit/ and avatar/ — no token of its own, the "
               "page carries one to the socket on :18700"),
-    Part("voice", "import", "~/.local/share/hai/root/hai-voice/src", wired=False,
-         module="hai_voice", call=_check_voice,
+    Part("voice", "import", "~/.local/share/pronis/root/voice/src", wired=False,
+         module="voice", call=_check_voice,
          note="per-call CLI and an idle-triggered batch job — no port, no daemon, no call site yet"),
     Part("texting", "import", f"{ADDON}texting/src", wired=False,
-         module="hai_texting", call=_check_texting,
+         module="texting", call=_check_texting,
          note="parsers only, no listener; first real-corpus run is the owner's, from the runbook"),
     Part("research", "import", f"{ADDON}research/src", wired=False,
-         module="hai_research.wiki", call=_check_research,
+         module="research.wiki", call=_check_research,
          note="library reaching the model through the context proxy (:18701) — no port of its own"),
     Part("hands", "path", f"{ADDON}hands/src", wired=False,
          note="MCP server over stdio-per-client, no daemon"),
     Part("background", "path", str(REPO_ROOT / "background"), wired=False,
-         note="hai-scheduler.service is a oneshot the .timer fires, not a daemon"),
+         note="pronis-scheduler.service is a oneshot the .timer fires, not a daemon"),
     Part("memory", "path", str(REPO_ROOT / "memory"), wired=False,
          note="in-process library consumed by background/dream_tick.py, no daemon"),
-    Part("local tokens", "token", "~/.config/hai/token"),
+    Part("local tokens", "token", str(DEFAULT_TOKEN_FILE)),
     # `expect` is companions.py's anneal pin (test_doctor.py checks they agree).
     Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False, expect="4.0.5",
          note="version only — RULES.md forbids touching the store, and no part of the "
@@ -182,8 +182,8 @@ PARTS: tuple[Part, ...] = (
     # The cockpit's agent tabs (Claude Code, omp and their variants), which Talk's `code`
     # tool also opens: each program found on the PATH a tab gets and answering
     # `--version`. hai-surface runs the check, since its table and PATH are the tabs' own.
-    Part("agent launchers", "command", "~/.local/share/hai/root/hai-surface/.venv/bin/python",
-         args=("-m", "hai_surface.terminals.records", "--check"), timeout=15.0,
+    Part("agent launchers", "command", "~/.local/share/pronis/root/surface/.venv/bin/python",
+         args=("-m", "surface.terminals.records", "--check"), timeout=15.0,
          # Exit 3: only programs never installed, optional companions; one installed and failing is impaired.
          missing_exit=3,
          note="up only means each program starts; a tab that still fails has a cause this "
@@ -349,7 +349,7 @@ def probe_queue(
     """The perception queue: how deep it is, and how long its head has waited.
 
     Depth is ``acked=0`` — an event the door committed that no consumer has
-    retired (``hai-senses/src/senses/queue.py:118``). Read-only, over its
+    retired (``senses/src/senses/queue.py:118``). Read-only, over its
     own connection: this must never block or disturb the door writing to it.
 
     Depth alone is not the fault. Depth plus a head nothing has read is: that is
@@ -416,6 +416,9 @@ def probe_unit(unit: str, *, systemctl: str = "systemctl", timeout: float = 5.0)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return Result(IMPAIRED, f"{unit}: systemctl failed — {type(exc).__name__}: {exc}")
     state = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+    if not state.get("UnitFileState") and unit.startswith("pronis"):
+        # A box that has not run setup loads the units only by their old names (rename plan R3).
+        return probe_unit("hai" + unit.removeprefix("pronis"), systemctl=systemctl, timeout=timeout)
     detail = f"{unit}: {state.get('ActiveState', '?')} ({state.get('SubState', '?')}), {state.get('UnitFileState') or 'not installed'}"
     if state.get("UnitFileState", "").startswith("masked"):
         return Result(ABSENT, f"{detail}: turned off on this box", off=True)
@@ -456,6 +459,10 @@ def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Re
 
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
     switch = Path(part.off_switch).expanduser() if part.off_switch else None
+    if switch is not None and not switch.exists():
+        # A box that has not run setup's folder move holds the drop-in folder under the old name; either is the switch.
+        old = switch.parents[1] / switch.parent.name.replace("pronis-", "hai-", 1) / switch.name
+        switch = old if old.exists() else switch
     if switch is not None and switch.exists():
         # Probing would start what the owner turned off (a socket-activated model).
         return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
@@ -526,7 +533,7 @@ def _target(target: str) -> str:
 
 def addon_parts(root: Path = REPO_ROOT) -> list[Part]:
     """The rows the enabled addons add (`[[doctor]]` in addon.toml). A row with a `when_file` is expected
-    only while that file under ~/.config/hai reads one of its words: the owner's choice decides whether the
+    only while that file under ~/.config/pronis reads one of its words: the owner's choice decides whether the
     thing runs, so a box that chose otherwise has no row, never a red one. A seam that cannot be read adds
     none; the addons step of the setup card says why."""
     addons = _addons(root)
@@ -536,7 +543,7 @@ def addon_parts(root: Path = REPO_ROOT) -> list[Part]:
         rows = addons.contributions(addons.load_catalogue(), addons.repos_root(), addons.state_path())["doctor"]
     except (addons.ManifestError, addons.StateError):
         return []
-    config = Path.home() / ".config/hai"
+    config = pronis_home("config")
     parts = []
     for row in rows:
         if row["when_file"]:

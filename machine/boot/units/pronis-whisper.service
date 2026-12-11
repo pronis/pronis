@@ -17,10 +17,10 @@ Environment=PRONIS_WHISPER_IDLE_S=360
 Environment=PRONIS_WHISPER_MODEL=large-v3-turbo
 # The console script, not `python -m`: /proc/<pid>/cmdline carries `hai-whisper`, which is how
 # hai-context knows this process on the card is ours and not a foreign program.
-ExecStart=%h/.local/share/hai/root/hai-voice/.venv/bin/hai-whisper serve-transcribe
+ExecStart=%h/.local/share/pronis/root/voice/.venv/bin/pronis-whisper serve-transcribe
 # The first request loads the model (seconds); the worker itself answers /health at once.
 TimeoutStartSec=60
-ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18715/health 30 strict
+ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh http://127.0.0.1:18715/health 30 strict
 
 # No [Install]: hai-whisper.socket starts this.
 

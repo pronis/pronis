@@ -9,16 +9,16 @@ Type=oneshot
 # A hung job must not hold the oneshot (and so the timer) forever; runner.py kills
 # a job at its own `timeout` (default 1h), this is the backstop above it.
 TimeoutStartSec=6h
-WorkingDirectory=%h/.local/share/hai/root/background
+WorkingDirectory=%h/.local/share/pronis/root/background
 # What the memory tile reports as this composition's stores. observe.py only
 # ever stats them — the anneal store is held open by the engine's own server,
 # and a second process on it would unlink that server's WAL. Keep both paths
 # identical to hai-gateway.service's, which is what actually writes them.
-Environment=PRONIS_ANNEAL_DB=%h/.local/state/hai/anneal/memory.db
-Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
+Environment=PRONIS_ANNEAL_DB=%h/.local/state/pronis/anneal/memory.db
+Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/pronis/root/.hai-shared/memoryfield
 # The hai-surface jobs (week-review, morning-brief) read the journal folder and the brief files from here, as hai-surface.service does.
-EnvironmentFile=-%h/.config/hai/surface.env
-ExecStart=%h/.local/share/hai/root/EvolveJarvis/.venv/bin/python %h/.local/share/hai/root/background/runner.py
+EnvironmentFile=-%h/.config/pronis/surface.env
+ExecStart=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/background/runner.py
 
 [Install]
 Alias=hai-scheduler.service

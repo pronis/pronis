@@ -46,20 +46,20 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: git_sync imports this before the engine is pulled
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: git_sync imports this before the engine is pulled
 
 APP_NAME = "HAI OS"
 SURFACE_URL = pronis_env("PRONIS_SURFACE_URL") or "ws://127.0.0.1:18700"
 #: This composition's own principal, with the pre-migration shared file behind it.
 TOKEN_FILES = (
-    Path.home() / ".config" / "hai" / "tokens" / "gateway",
-    Path.home() / ".config" / "hai" / "token",
+    pronis_home("config") / "tokens" / "gateway",
+    pronis_home("config") / "token",
 )
 #: freedesktop's urgency names, as the surface's `notification` frame numbers them.
 URGENCY = {"low": 0, "normal": 1, "critical": 2}
 #: Per-box, not synced — the same shape as every other per-box state file
 #: under this prefix (background/plugin.py's SESSION_DIR, hai-senses' queue).
-STATE_FILE = Path(pronis_env("PRONIS_NOTICE_STATE") or "~/.local/state/hai/notices.json").expanduser()
+STATE_FILE = Path(pronis_env("PRONIS_NOTICE_STATE") or "~/.local/state/pronis/notices.json").expanduser()
 #: A stuck condition repeats at most this often: often enough that six days of
 #: silence (T12) cannot happen again, rare enough that a laptop asleep
 #: overnight does not toast on every tick.

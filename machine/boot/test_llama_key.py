@@ -35,8 +35,8 @@ def test_every_llama_unit_mints_and_asks_for_the_same_key():
     for name in KEYED:
         unit = (UNITS / name).read_text(encoding="utf-8")
         files |= set(re.findall(r"^Environment=PRONIS_LLAMA_KEY_FILE=(.+)$", unit, re.M))
-        assert "ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh" in unit, name
-    assert files == {"%h/.config/hai/credentials/llama"}
+        assert "ExecStartPre=/bin/sh %h/.local/share/pronis/root/machine/boot/llama-key.sh" in unit, name
+    assert files == {"%h/.config/pronis/credentials/llama"}
     server = (UNITS / "pronis-llama-server.service").read_text(encoding="utf-8")
     assert '--api-key-file "$${PRONIS_LLAMA_KEY_FILE:-$$HAI_LLAMA_KEY_FILE}"' in re.search(r"^ExecStart=.*$", server, re.M).group(0)
     assert '--api-key-file "${PRONIS_LLAMA_KEY_FILE:-${HAI_LLAMA_KEY_FILE:?}}"' in (BOOT / "llama-embed.sh").read_text()

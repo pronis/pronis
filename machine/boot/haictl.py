@@ -14,12 +14,12 @@ shows exactly once; the interview itself is never built or run from here,
 and stays invocable by hand at any time regardless of the marker.
 
 ``start``/``stop``/``restart`` (``up``/``down`` alias the first two) bring
-the composition up or down through `hai.target` and, for stop, an explicit
+the composition up or down through `pronis.target` and, for stop, an explicit
 reverse-of-start unit order (see STOP_ORDER) — never a raw `systemctl
-restart hai-surface.service`, which is what forked the tmux server into that
+restart pronis-surface.service`, which is what forked the tmux server into that
 unit's cgroup and killed six live terminals with it on 2026-09-17
 (memory: surface-restart-killed-the-terminals). `stop` says how many terminal
-sessions it is about to close; it does not spare hai-surface.service.
+sessions it is about to close; it does not spare pronis-surface.service.
 
 stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
 """
@@ -39,11 +39,12 @@ from pathlib import Path
 
 try:
     from openjarvis.core.pronis import env as pronis_env
+    from openjarvis.core.pronis import home as pronis_home
 except ModuleNotFoundError:
     # Run by its shebang's system python3, as the docs' `machine/boot/haictl.py status` does: run
     # again under the engine's venv, like the `pronis` wrapper install.sh writes. A venv lacking
     # openjarvis raises rather than looping.
-    _ENGINE = Path(__file__).resolve().parents[2] / "EvolveJarvis" / ".venv"
+    _ENGINE = Path(__file__).resolve().parents[2] / "engine" / ".venv"
     if not (_ENGINE / "bin" / "python").is_file() or Path(sys.prefix).resolve() == _ENGINE.resolve():
         raise
     os.execv(_ENGINE / "bin" / "python", [str(_ENGINE / "bin" / "python"), __file__, *sys.argv[1:]])
@@ -63,7 +64,8 @@ DEFAULT_SLEEP: Callable = time.sleep
 
 # Same state dir as the shared token (machine/doctor/doctor.py,
 # machine/install/install.sh) — one place, not a second convention.
-DEFAULT_SCIENTIST_MARKER = Path("~/.config/hai/scientist-suggested")
+# The config folder is looked up per call: a box that has not run setup still has `~/.config/hai`.
+DEFAULT_SCIENTIST_MARKER = None
 
 # boot/haictl.py -> machine -> hai-os: the composition root, same depth
 # install.sh's own $ROOT resolves from (machine/boot/install.sh's HERE/../..).
@@ -87,19 +89,19 @@ class ServiceCheck:
 
 SERVICES: tuple[ServiceCheck, ...] = (
     # The socket, not the server, and no health URL: a probe of :18703 would start
-    # the model (hai-llama-proxy.socket starts llama-server on a connection).
-    ServiceCheck("llama-server", "hai-llama-proxy.socket"),
+    # the model (pronis-llama-proxy.socket starts llama-server on a connection).
+    ServiceCheck("llama-server", "pronis-llama-proxy.socket"),
     # Same for :18706 (D.67): probing it after `down` restarted the embedder.
-    ServiceCheck("llama-embed", "hai-llama-embed-proxy.socket"),
-    ServiceCheck("context proxy", "hai-context.service", "http://127.0.0.1:18701/healthz"),
-    ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/livez"),
-    ServiceCheck("surface gateway", "hai-surface.service", "http://127.0.0.1:18700/"),
-    ServiceCheck("senses daemon", "hai-senses.service", "http://127.0.0.1:18702/healthz"),
-    ServiceCheck("cockpit page", "hai-cockpit.service", "http://127.0.0.1:18704/"),
-    ServiceCheck("window", "hai-window.service"),
-    ServiceCheck("senses: machine", "hai-senses-machine.service"),
-    ServiceCheck("activitywatch sync", "hai-aw-sync.service", wait=False, companion="ActivityWatch"),
-    ServiceCheck("scheduler", "hai-scheduler.timer"),
+    ServiceCheck("llama-embed", "pronis-llama-embed-proxy.socket"),
+    ServiceCheck("context proxy", "pronis-context.service", "http://127.0.0.1:18701/healthz"),
+    ServiceCheck("gateway", "pronis-gateway.service", "http://127.0.0.1:8000/livez"),
+    ServiceCheck("surface gateway", "pronis-surface.service", "http://127.0.0.1:18700/"),
+    ServiceCheck("senses daemon", "pronis-senses.service", "http://127.0.0.1:18702/healthz"),
+    ServiceCheck("cockpit page", "pronis-cockpit.service", "http://127.0.0.1:18704/"),
+    ServiceCheck("window", "pronis-window.service"),
+    ServiceCheck("senses: machine", "pronis-senses-machine.service"),
+    ServiceCheck("activitywatch sync", "pronis-aw-sync.service", wait=False, companion="ActivityWatch"),
+    ServiceCheck("scheduler", "pronis-scheduler.timer"),
     ServiceCheck(
         "mcp servers",
         None,
@@ -112,7 +114,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
 def systemctl_state(unit: str, *, run: Callable = DEFAULT_RUN) -> str:
     """``active`` / ``inactive`` / ``failed`` / ... straight from systemd; never raises."""
     result = run(
-        ["systemctl", "--user", "is-active", unit],
+        ["systemctl", "--user", "is-active", linked_name(unit)],
         capture_output=True,
         text=True,
         check=False,
@@ -124,7 +126,7 @@ def turned_off(svc: ServiceCheck, *, run: Callable = DEFAULT_RUN) -> str | None:
     """Why a stopped unit is this box's choice rather than a fault: masked on purpose
     (as the doctor reads it), or its optional companion app not installed."""
     result = run(
-        ["systemctl", "--user", "show", "-p", "UnitFileState", "-p", "ExecMainStatus", svc.unit],
+        ["systemctl", "--user", "show", "-p", "UnitFileState", "-p", "ExecMainStatus", linked_name(svc.unit)],
         capture_output=True,
         text=True,
         check=False,
@@ -183,13 +185,13 @@ def render(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def scientist_suggestion(*, marker: Path = DEFAULT_SCIENTIST_MARKER) -> str | None:
+def scientist_suggestion(*, marker: Path | None = DEFAULT_SCIENTIST_MARKER) -> str | None:
     """One-line nudge toward the `hai-scientist` interview, shown once. The
     marker is the dismissal: present it here, write it, and every later call
     (this status check or the interview itself, run any number of times by
     hand) sees it and stays quiet. Never gates `hai-scientist` on anything —
     it is always invocable, marker or not."""
-    marker = Path(pronis_env("PRONIS_SCIENTIST_MARKER") or marker).expanduser()
+    marker = Path(pronis_env("PRONIS_SCIENTIST_MARKER") or marker or pronis_home("config") / "scientist-suggested").expanduser()
     if marker.exists():
         return None
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -225,23 +227,25 @@ def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
 def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]]:
     """Every systemctl call `start` will make, decided up front so a
     `--dry-run` and the real run share one source of truth."""
-    commands = [["systemctl", "--user", "enable", "--now", linked_name("hai.target")]]
+    commands = [["systemctl", "--user", "enable", "--now", linked_name("pronis.target")]]
     if has_sync_remote(root, run=run):
-        commands.append(["systemctl", "--user", "enable", "--now", linked_name("hai-git-sync.timer")])
+        commands.append(["systemctl", "--user", "enable", "--now", linked_name("pronis-git-sync.timer")])
     return commands
 
 
 def linked_name(unit: str) -> str:
-    """The name this box links `unit` under. Once setup has run, a root unit's old `hai` name is an alias
-    of its `pronis` file, and `systemctl enable` refuses an alias; a box that has not run setup has only
-    the old name (docs/plans/2026-12-04-pronis-rename.md, R3)."""
-    new = "pronis" + unit.removeprefix("hai")
-    return new if unit.startswith("hai") and (git_sync._user_units() / new).is_symlink() else unit
+    """The name this box knows `unit` by. A root unit is a `pronis` file; once setup has linked it, the old
+    `hai` name is only an alias of it (`systemctl enable` refuses an alias), and a box that has not run
+    setup has only the old name (docs/plans/2026-12-04-pronis-rename.md, R3). A unit setup never renamed
+    (a sidecar's) comes back as given."""
+    if not unit.startswith("pronis"):
+        return unit
+    return unit if (git_sync._user_units() / unit).is_symlink() else "hai" + unit.removeprefix("pronis")
 
 
 #: Stderr fragments that mean "already in the state we asked for", not a
 #: failure: systemd says this for a unit whose file was never installed (this
-#: box has no hai-llama-embed.service, so every `down` exited non-zero on it),
+#: box has no pronis-llama-embed.service, so every `down` exited non-zero on it),
 #: and tmux says its own when there is no server left to kill (a socket file
 #: with no server behind it is refused).
 ALREADY_STOPPED = ("not loaded", "no server running", "No such file or directory", "Connection refused")
@@ -318,19 +322,19 @@ def cmd_start(
     return 1 if degraded(rows) else 0
 
 
-# Reverse of the After= chain hai.target and each unit encode (README.md's
+# Reverse of the After= chain pronis.target and each unit encode (README.md's
 # "Ordering" paragraph, the units themselves): hai-context/hai-gateway/
 # hai-surface/hai-cockpit/hai-window each `After=`/`Wants=` the thing before
 # it here, and the three senses adapters `After=`/`Requires=` hai-senses.
 # Reversed so nothing's Restart=on-failure races the teardown by finding its
-# dependency already gone. Not a `systemctl stop hai.target`: every unit here
-# is `PartOf=hai.target`, so a target stop would stop them all at once, with no
+# dependency already gone. Not a `systemctl stop pronis.target`: every unit here
+# is `PartOf=pronis.target`, so a target stop would stop them all at once, with no
 # order and no per-unit report.
-# hai-git-sync.timer is deliberately absent: it is not PartOf=hai.target either
+# pronis-git-sync.timer is deliberately absent: it is not PartOf=pronis.target either
 # (its unit says why), so `down` takes the interface down and leaves the
 # checkouts' daily sync running.
 # The messages addon's units and the activity sync are PartOf the target too (owner,
-# 2026-10-24: down stops all of hai.target); a Messages entry is a no-op on a box
+# 2026-10-24: down stops all of pronis.target); a Messages entry is a no-op on a box
 # without the addon, like hai-wake for voice. The wake-restarter goes first so it cannot
 # restart a bridge being stopped; bridges (a template, stopped by glob) go before
 # the Tuwunel they run against, Cinny and aw-sync depend on nothing here.
@@ -340,30 +344,30 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-cinny.service",
     "hai-cinny-other.service",
     "hai-tuwunel.service",
-    "hai-aw-sync.service",
+    "pronis-aw-sync.service",
     "hai-senses-activitywatch.service",
     "hai-senses-watchdog.service",
-    "hai-senses-machine.service",
+    "pronis-senses-machine.service",
     "hai-senses-dbus-notify.service",
-    "hai-scheduler.timer",
-    "hai-tiiny-login.timer",
-    "hai-night-light.service",
+    "pronis-scheduler.timer",
+    "pronis-tiiny-login.timer",
+    "pronis-night-light.service",
     "hai-wake.service",  # the voice addon's unit: stopped here when linked, a no-op when not
-    "hai-window.service",
-    "hai-cockpit.service",
-    "hai-senses.service",
-    "hai-surface.service",
-    "hai-gateway.service",
-    "hai-context.service",
-    "hai-whisper.socket",
-    "hai-whisper-proxy.service",
-    "hai-whisper.service",
-    "hai-llama-proxy.socket",
-    "hai-llama-proxy.service",
-    "hai-llama-server.service",
-    "hai-llama-embed-proxy.socket",
-    "hai-llama-embed-proxy.service",
-    "hai-llama-embed.service",
+    "pronis-window.service",
+    "pronis-cockpit.service",
+    "pronis-senses.service",
+    "pronis-surface.service",
+    "pronis-gateway.service",
+    "pronis-context.service",
+    "pronis-whisper.socket",
+    "pronis-whisper-proxy.service",
+    "pronis-whisper.service",
+    "pronis-llama-proxy.socket",
+    "pronis-llama-proxy.service",
+    "pronis-llama-server.service",
+    "pronis-llama-embed-proxy.socket",
+    "pronis-llama-embed-proxy.service",
+    "pronis-llama-embed.service",
 )
 
 #: surface's own TMUX_SOCKET and the one an older surface used (its OLD_SOCKETS,
@@ -404,15 +408,15 @@ def stop_commands() -> list[list[str]]:
     next `up` brought it back resumed once the window connected. What a kill does cost is whatever an agent was
     mid-turn on, which is why the count is printed first.
 
-    tmux is killed *after* hai-surface.service is already stopped: the surface
+    tmux is killed *after* pronis-surface.service is already stopped: the surface
     rewrites sessions-<hostname>.json as sessions come and go, so a server killed while it
     is still watching would be recorded as legitimately empty and there would
     be nothing left to restore.
     """
-    commands = [["systemctl", "--user", "stop", unit] for unit in STOP_ORDER]
+    commands = [["systemctl", "--user", "stop", linked_name(unit)] for unit in STOP_ORDER]
     # Then the target itself: by now it reaches only a box's own units, made PartOf it by a
     # drop-in and absent from STOP_ORDER (README.md, "A unit of your own").
-    commands.append(["systemctl", "--user", "stop", "hai.target"])
+    commands.append(["systemctl", "--user", "stop", linked_name("pronis.target")])
     commands += [["tmux", "-L", socket, "kill-server"] for socket in SURFACE_TMUX_SOCKETS]
     return commands
 
@@ -458,7 +462,7 @@ def cmd_restart(
     sleep: Callable = DEFAULT_SLEEP,
 ) -> int:
     """Down then up through cmd_stop/cmd_start — never `systemctl restart
-    hai-surface.service` directly, which is the exact command that caused the
+    pronis-surface.service` directly, which is the exact command that caused the
     2026-09-17 incident before its tmux server had a cgroup of its own."""
     print(note("-- stopping --"))
     cmd_stop(dry_run=dry_run, run=run, urlopen=urlopen)

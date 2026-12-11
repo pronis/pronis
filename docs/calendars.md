@@ -4,7 +4,7 @@ The Morning page shows your calendar next to the day's tasks, with a row of link
 
 ## Links under the clock
 
-The Today panel carries a row of links under the greeting. **Calendar** opens the Morning drawer (below) on its Calendar tab. **Tasks** opens your task file (`PRONIS_TASKS_FILE`) in Obsidian, when it is a note in the vault; the link reads Tasks whatever the note is called. You can add your own in `~/.config/hai/surface.env`:
+The Today panel carries a row of links under the greeting. **Calendar** opens the Morning drawer (below) on its Calendar tab. **Tasks** opens your task file (`PRONIS_TASKS_FILE`) in Obsidian, when it is a note in the vault; the link reads Tasks whatever the note is called. You can add your own in `~/.config/pronis/surface.env`:
 
 ```
 PRONIS_MORNING_LINKS=Calendar|https://calendar.example.org;Notes|obsidian://open?vault=private&file=Notes.md
@@ -69,7 +69,7 @@ The cloud `ctx-*` tiers (`ctx-flash`, `ctx-coder`, `ctx-reasoner`) do not work f
 
 **The Morning drawer.** Thunderbird's files are `calendar-data/cache.sqlite`, the offline copy of the network calendars, and `local.sqlite`, the local ones ("Home").
 
-**Calendars kept in Pronis itself.** The refresh interval is `PRONIS_CALENDAR_REFRESH_MINUTES` (30 by default). The list is `~/.local/state/hai/calendars.json` (readable by you only) and each fetched file is kept beside it in `calendars/<id>.ics`; that list is the one place a secret address lives.
+**Calendars kept in Pronis itself.** The refresh interval is `PRONIS_CALENDAR_REFRESH_MINUTES` (30 by default). The list is `~/.local/state/pronis/calendars.json` (readable by you only) and each fetched file is kept beside it in `calendars/<id>.ics`; that list is the one place a secret address lives.
 
 **Copying a calendar into another.** GMX refused to subscribe to a Google secret address (on 2026-11-02). The choices are kept per box, in `calendars.json`. Boxes set up before the **Copy into** choice carried `PRONIS_CALENDAR_MIRROR_*` variables in `background/jobs.local.toml`. A box still carrying them is moved over on its first run: the pairing is written onto the source calendar, so it shows as chosen on Home, and the copies already made are kept as they are. After that the variables are ignored and can be deleted.
 

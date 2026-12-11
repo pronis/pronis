@@ -180,7 +180,7 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
 
     # A command that only reads the script is no send, and the card says what it does instead.
     look = {**PROMPT, "cwd": str(tmp_path), "tool_input": {
-        "command": "grep -n upload hai-texting/scripts/matrix_send.py",
+        "command": "grep -n upload texting/scripts/matrix_send.py",
         "description": "Check send script for file support", "dangerouslyDisableSandbox": True}}
     _, read = run([{"status": "approved"}], token_file, prompt=look, tmux={"HOME": str(tmp_path)})
     assert read.hits[0][2]["preview"] == (

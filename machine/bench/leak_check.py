@@ -6,7 +6,7 @@ the code-shaped identifiers (an underscore or an inner capital) the golden diff 
 its start commit does not contain anywhere (a new function, flag or constant), each searched as a whole
 word in every mounted page.
 
-    EvolveJarvis/.venv/bin/python machine/bench/leak_check.py <taskset.json> [--kinds docs memory]
+    engine/.venv/bin/python machine/bench/leak_check.py <taskset.json> [--kinds docs memory]
 
 Prints one tab-separated row per task and mount: golden commit, mount, how many new identifiers
 the fix adds, and `page:identifier` for each hit (empty when none). A hit is not proof of a leak,

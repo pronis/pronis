@@ -84,8 +84,8 @@ def fake_node(bin_dir: Path, version: str) -> None:
 def find(tmp_path: Path, want: str, path_node: str) -> subprocess.CompletedProcess:
     root = tmp_path / "root"
     (root / "machine" / "boot").mkdir(parents=True)
-    (root / "EvolveJarvis" / "frontend").mkdir(parents=True)
-    (root / "EvolveJarvis" / "frontend" / "package.json").write_text(f'{{"engines": {{"node": ">={want}"}}}}')
+    (root / "engine" / "frontend").mkdir(parents=True)
+    (root / "engine" / "frontend" / "package.json").write_text(f'{{"engines": {{"node": ">={want}"}}}}')
     finder = root / "machine" / "boot" / "modern-node.sh"
     finder.write_text(FINDER.read_text(encoding="utf-8"))
     fake_node(tmp_path / "pathbin", path_node)

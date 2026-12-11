@@ -60,6 +60,6 @@ def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setenv("PRONIS_VAULTS_FILE", str(tmp_path / "no-vaults.toml"))
     monkeypatch.setenv("PRONIS_OBSIDIAN_JSON", str(tmp_path / "no-obsidian.json"))
     monkeypatch.delenv("PRONIS_JOB_MODEL", raising=False)
-    # The jobs table merges the owner's enabled addons (~/.config/hai/addons); the suite runs
+    # The jobs table merges the owner's enabled addons (~/.config/pronis/addons); the suite runs
     # on jobs.toml alone, and machine/addons/test_seams.py covers the merge.
     patch(trust, "_with_addon_jobs", dict)

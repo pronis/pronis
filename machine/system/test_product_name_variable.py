@@ -16,15 +16,15 @@ from machine.name import NAME
 
 ROOT = Path(__file__).resolve().parents[2]
 SUFFIXES = (".py", ".js", ".kt", ".sh")
-ANDROID = "EvolveJarvis/frontend/src-tauri-android"
+ANDROID = "engine/frontend/src-tauri-android"
 
 #: Path from the hai-os root -> why that file holds the literal name.
 STATIC = {
     "background/jobs.toml": "job descriptions are data the scheduler shows as written",
     "docs/hai-os-blueprint.json": "prose data of the blueprint page",
-    "hai-voice/pyproject.toml": "package description; TOML cannot read a variable",
-    "hai-voice/units/hai-wake.service": "systemd Description= line",
-    "hai-surface/terminals.toml": "a terminal's title, data the cockpit shows as written",
+    "voice/pyproject.toml": "package description; TOML cannot read a variable",
+    "voice/units/hai-wake.service": "systemd Description= line",
+    "surface/terminals.toml": "a terminal's title, data the cockpit shows as written",
     f"{ANDROID}/tauri.conf.json": "the app's product name, read by the Tauri build",
     f"{ANDROID}/gen/android/app/src/main/res/values/strings.xml": "app_name, which Kotlin reads as R.string.app_name",
 }
@@ -66,11 +66,11 @@ def test_sidecar_code_holds_no_literal_name():
         files = tracked(repo)
         walked += len(files)
         found += offenders(repo, f"{repo.name}/", files)
-    evolve = ROOT / "EvolveJarvis"
+    evolve = ROOT / "engine"
     if (evolve / ".git").exists():
         files = tracked(evolve, "frontend/src-tauri-android")
         walked += len(files)
-        found += offenders(evolve, "EvolveJarvis/", files)
+        found += offenders(evolve, "engine/", files)
     assert walked, "the walk found no tracked code files in the sidecars"
     assert found == []
 

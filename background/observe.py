@@ -8,7 +8,7 @@ KnowledgeStore, the engine's audit trail and managed agents, the coding-agent
 session logs, ActivityWatch, this repo's own progress trail and component map.
 
 This reads all of it, read-only, and writes one snapshot the page fetches. No
-service, no port: `hai-scheduler.timer` already fires `runner.py` every five
+service, no port: `pronis-scheduler.timer` already fires `runner.py` every five
 minutes, and a static file is readable when every daemon is down, which is
 exactly when a status page has to work.
 
@@ -33,7 +33,7 @@ Secret hygiene, deliberate and load-bearing:
   - The shared token is never touched — nothing here authenticates to anything.
 
 Run it: `background/observe.py [--stdout]`. Writes `$PRONIS_SNAPSHOT`, default
-`~/.local/state/hai/snapshot.json`.
+`~/.local/state/pronis/snapshot.json`.
 """
 
 from __future__ import annotations
@@ -57,12 +57,12 @@ from trust import load_jobs_table  # run as a script from background/, which is 
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
-DEFAULT_SNAPSHOT = HOME / ".local/state/hai/snapshot.json"
+DEFAULT_SNAPSHOT = HOME / ".local/state/pronis/snapshot.json"
 #: Where each box leaves its own last snapshot for the others to read. One file
 #: per box, named by that box's hostname, and no box ever writes another's —
 #: which is the whole reason this can sit in a Syncthing folder: two writers
 #: never touch one file, so there is nothing to conflict over. It is inside the
-#: repository because the repository is what syncs; `~/.local/state/hai` is
+#: repository because the repository is what syncs; `~/.local/state/pronis` is
 #: deliberately per-box, and the stores themselves stay there. None of them
 #: crosses: a live SQLite file cannot, without losing whatever sits in its `-wal`
 #: (`~/.levain/.levain/memory.db` is the standing proof of that).
@@ -198,7 +198,7 @@ def _anneal_store() -> Path | None:
     it: `PRONIS_ANNEAL_DB`, or the `--db` of the launch command
     `context.memory.plugin` reads. Neither set means not configured, which
     is a real answer — and was this box's answer until D.9 closed on
-    2026-09-08 and the units started naming `~/.local/state/hai/anneal`.
+    2026-09-08 and the units started naming `~/.local/state/pronis/anneal`.
     """
     explicit = pronis_env("PRONIS_ANNEAL_DB")
     if explicit:
@@ -239,7 +239,7 @@ def memory() -> dict:
     pages = Path(field_root) / "pages" if field_root else None
     # Learned pages live in the shared checkout (D.52), under the same default
     # hai-context's memoryfield.DEFAULT_SHARED_ROOT uses; it counts only once cloned.
-    shared = Path(pronis_env("PRONIS_MEMORYFIELD_SHARED_ROOT") or REPO / "hai-memoryfield")
+    shared = Path(pronis_env("PRONIS_MEMORYFIELD_SHARED_ROOT") or REPO / "memoryfield")
     shared_pages = shared / "pages" if (shared / ".git").exists() else None
     staged = Path(field_root) / "staged" if field_root else None
 
@@ -262,7 +262,7 @@ def memory() -> dict:
             "unit": "documents",
             "wired": True,
             "without": None,
-            "enable": "EvolveJarvis/.venv/bin/jarvis memory index <path>",
+            "enable": "engine/.venv/bin/jarvis memory index <path>",
         },
         {
             "tier": "knowledge",
@@ -295,7 +295,7 @@ def memory() -> dict:
             "wired": bool(anneal_db) and bool({"context.memory.plugin", "hai_context.memory.plugin"} & set(plugins)),
             "enable": 'add "context.memory.plugin" to [plugins] modules in '
                       "~/.openjarvis/config.toml, and point PRONIS_ANNEAL_MCP_COMMAND at a "
-                      "store of this deployment's own (hai-gateway.service)",
+                      "store of this deployment's own (pronis-gateway.service)",
         },
         {
             "tier": "memoryfield",
@@ -793,7 +793,7 @@ def context() -> dict:
     )[0]
     ledger = Path(
         pronis_env("PRONIS_CONTEXT_DB")
-        or HOME / ".local/share/hai/context/transcripts.sqlite3"
+        or HOME / ".local/share/pronis/context/transcripts.sqlite3"
     )
     try:
         cloud = _rows(

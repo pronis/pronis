@@ -261,17 +261,17 @@ def _surface(name: str, monkeypatch):
     import importlib
     import sys
 
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "hai-surface/src"))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "surface/src"))
     # The root's `surface/` checkout folder, imported earlier as a namespace package, hides the real one.
     if getattr(sys.modules.get("surface"), "__file__", True) is None:
         monkeypatch.delitem(sys.modules, "surface")
-    return importlib.import_module(f"hai_surface.{name}")
+    return importlib.import_module(f"surface.{name}")
 
 
 def test_the_surfaces_restated_caps_are_still_this_tables(monkeypatch):
     """hai-surface's venv cannot import hai-os, so `caps.py` restates the
     money of every level. This repo's venv can read both, so this is where a
-    table edited here but not there is caught (hai-surface/CLAUDE.md)."""
+    table edited here but not there is caught (surface/CLAUDE.md)."""
     surface = _surface("caps", monkeypatch)
     assert set(surface.PRESETS) == {dial.value for dial in Dial}
     for dial in Dial:

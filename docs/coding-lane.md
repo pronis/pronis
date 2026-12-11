@@ -30,7 +30,7 @@ What crosses from one step to the next is always something written: a plan, a re
 A run is one command, and each way of starting one runs that same command:
 
 ```sh
-EvolveJarvis/.venv/bin/python background/coder.py \
+engine/.venv/bin/python background/coder.py \
   --goal="<the goal>" --cwd <repository> --check="<command that must pass>"
 ```
 
@@ -44,7 +44,7 @@ Two options override the catalogue for one run.
 
 `--list-tiers` prints the tiers a run may be given, as JSON, with `plans` set on each (every tier). The cockpit's coder form (the terminal's **coder** launcher) offers exactly that list in its two menus; left on "auto", a run is the default one described below.
 
-The run never touches the checkout it is pointed at. It cuts a git worktree from that repository's `HEAD` into `~/.local/state/hai/coder/runs/<run>/repo`, on a new branch named `hai-coder/<run>`, and every task commits there. A repository that is only `git init`ed, with no commit yet, works too: a program built from nothing starts the branch from an empty commit, and your own branch stays without a commit until you merge it. When the run ends, the worktree is removed. The branch stays if it changed any file, and is deleted if it did not.
+The run never touches the checkout it is pointed at. It cuts a git worktree from that repository's `HEAD` into `~/.local/state/pronis/coder/runs/<run>/repo`, on a new branch named `hai-coder/<run>`, and every task commits there. A repository that is only `git init`ed, with no commit yet, works too: a program built from nothing starts the branch from an empty commit, and your own branch stays without a commit until you merge it. When the run ends, the worktree is removed. The branch stays if it changed any file, and is deleted if it did not.
 
 The run's answer is one JSON object, printed on stdout and saved as `result.json` in the run's directory beside the agents' session transcripts. It names the branch, what each task did and what the run cost. Reviewing a run means reviewing that branch (`git diff main hai-coder/<run>`), then merging or deleting it. The command exits 0 when every task was kept, 1 when the run stopped part-way, and 2 when it could not start (`{"error": ...}`).
 
@@ -55,9 +55,9 @@ That tool can also start a cockpit tab instead of the lane, when it is given a `
 The omp executor reaches its model through hai-context and asks the engine's gate before each tool call, so the command needs a credential in `PRONIS_TOKEN`. From a shell, that is the gateway principal's token, read inside the command so the secret never lands on a command line. A transient unit also keeps the run alive if the shell goes away:
 
 ```sh
-systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share/hai/root" \
-  /bin/sh -c 'PRONIS_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec \
-  EvolveJarvis/.venv/bin/python background/coder.py --goal="…" --cwd … --check="…"' </dev/null
+systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share/pronis/root" \
+  /bin/sh -c 'PRONIS_TOKEN="$(cat ~/.config/pronis/tokens/gateway)" exec \
+  engine/.venv/bin/python background/coder.py --goal="…" --cwd … --check="…"' </dev/null
 ```
 
 A run takes tens of minutes (the ledger fixture took 25–30), so a Claude Code session launches it in the background and reads `result.json` when it lands. That is today's main way to start a run.
@@ -307,7 +307,7 @@ Before the machine writes new code for a need, it looks for a repository that al
 
 It then searches GitHub's public API for each query and unions them. It drops repositories that are archived, forks, unlicensed, not pushed in 18 months or under 20 stars (each a flag: `--min-stars`, `--max-age-days`; a good but young or lightly-starred tool is dropped by this floor before the critic can judge it). It asks a reasoning model through hai-context to rank what is left for fit, with a one-line reason each. If the ranking call fails, the candidates are ranked by stars and the result says so in `critic_error`.
 
-The top `--max` (default 3) are cloned into the run directory (`~/.local/state/hai/scout/<run>/<owner>__<repo>/src`, or `--run-dir`). A clone runs no repository code, so it happens on the host. The ecosystem is read from the files (Python, Node, Rust or Go). A repository whose ecosystem is not recognised is recorded as "no test runner" and nothing of it runs.
+The top `--max` (default 3) are cloned into the run directory (`~/.local/state/pronis/scout/<run>/<owner>__<repo>/src`, or `--run-dir`). A clone runs no repository code, so it happens on the host. The ecosystem is read from the files (Python, Node, Rust or Go). A repository whose ecosystem is not recognised is recorded as "no test runner" and nothing of it runs.
 
 The install then runs inside the bwrap sandbox with the network on, and the repository's own tests run in the same sandbox with the network cut. The copy of the repository is the only writable mount. Without `bwrap` the script exits 2 and runs nothing.
 
@@ -339,8 +339,8 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 **Starting a run.**
 
 - Any tier can plan, with the omp planner on read-only tools (D.91), and `--list-tiers` has marked every tier as planning since D.91.
-- While it lives, the run keeps a `running` row in `~/.local/state/hai/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps. That file is separate from `runs.jsonl`, which holds one spend row per agent step.
-- The coder button is implemented in `hai-surface`, `src/surface/coding.py` and `cockpit/coder.js`. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/hai/coder/runs/<run>/result.json`.
+- While it lives, the run keeps a `running` row in `~/.local/state/pronis/coder/goals.jsonl` (its pid and argv, closed `done` or `failed` when it ends), so the run ledger and the sync job can see a goal that is between agent steps. That file is separate from `runs.jsonl`, which holds one spend row per agent step.
+- The coder button is implemented in `hai-surface`, `src/surface/coding.py` and `cockpit/coder.js`. It runs as a subprocess (`coding.py` runs `background/coder.py --goal` and never imports it) and reads its result back from `~/.local/state/pronis/coder/runs/<run>/result.json`.
 
 **1. Plan.**
 
@@ -369,7 +369,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 - On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
 - Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
 - The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.
-- The addendum is `hai-surface/omp-hai-APPEND_SYSTEM.md`: the lane writes it into each run's throwaway profile, and `install.sh` links it into `~/.omp/profiles/door/agent/`.
+- The addendum is `surface/omp-hai-APPEND_SYSTEM.md`: the lane writes it into each run's throwaway profile, and `install.sh` links it into `~/.omp/profiles/door/agent/`.
 - The helper's Qwen was told to name the cloud model on its task call and never did (0 of 3 live calls on 2026-11-17).
 - The unexpected-stop check is omp's `unexpectedStopDetection`; its classifier is the profile's `smol` role, set to the run's own model.
 
@@ -381,7 +381,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 
 - The write sits in `coder.py`'s task loop.
 - `answered_by` comes from hai-context's `x-hai-answered-by` header.
-- The lane sends `x-hai-kind: code` on every executor, judge and planner call that goes through hai-context: a `ctx` call sends the header itself, and an `omp` run sends it through the `hai` provider's `headers` in that run's throwaway `models.yml` (omp sends a literal header value as it is written; the shipped `hai-surface/omp-hai-models.yml` the owner's terminal uses is left without it). hai-context serves the call only from a model cleared for code (D.150). When no model on the route is, it answers 422 `model_not_cleared`.
+- The lane sends `x-hai-kind: code` on every executor, judge and planner call that goes through hai-context: a `ctx` call sends the header itself, and an `omp` run sends it through the `hai` provider's `headers` in that run's throwaway `models.yml` (omp sends a literal header value as it is written; the shipped `surface/omp-hai-models.yml` the owner's terminal uses is left without it). hai-context serves the call only from a model cleared for code (D.150). When no model on the route is, it answers 422 `model_not_cleared`.
 - The ledger is `.hai-shared/usage/<host>.jsonl` in this repo. That directory crosses the boxes through Syncthing and is ignored by git, like the memoryfield pages beside it (D.35). Syncthing cannot merge a file two boxes append to.
 
 **7. Promote.**
@@ -389,7 +389,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 - The fold is `background/track_record.py`.
 - The fold writes page files directly into the pages directory, which the index rebuilds itself from, so `background/` stays on the standard library. A page's id carries a hash of its content, because the index notices a page only when its file appears or disappears. A changed record is therefore a new file, and the old one is deleted. Everything on a page comes from the ledger, including its date and host (the latest row's), so two boxes folding the same rows write identical files and Syncthing has nothing to reconcile.
 
-**Approval.** The vault is set up by `hai-memoryfield/vault.py` and `install.sh` runs it (D.58). The cockpit's Skills tab and its Approve button were removed. Approving does not go through hai-research's `Library.approve`, which needs a `DECIDER.md` that `~/.agents/skills` does not have.
+**Approval.** The vault is set up by `memoryfield/vault.py` and `install.sh` runs it (D.58). The cockpit's Skills tab and its Approve button were removed. Approving does not go through hai-research's `Library.approve`, which needs a `DECIDER.md` that `~/.agents/skills` does not have.
 
 **The repository run.** The decision is D.83. The sandbox is `machine/bench/sandbox.py`.
 

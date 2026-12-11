@@ -41,7 +41,7 @@ ALLOWED: set[str] = set()
 
 def _checkouts() -> list[Path]:
     """This repo and every sidecar beside it — each one is its own checkout, so
-    a single `git ls-files` here sees none of `hai-surface/terminals.toml`."""
+    a single `git ls-files` here sees none of `surface/terminals.toml`."""
     roots = [ROOT]
     roots += sorted(p for p in ROOT.glob("hai-*") if (p / ".git").exists())
     return roots
@@ -56,7 +56,7 @@ def _shipped_files() -> list[Path]:
             capture_output=True, text=True, check=True,
         ).stdout
         for name in out.split("\0"):
-            if not name or name.startswith("EvolveJarvis/"):
+            if not name or name.startswith("engine/"):
                 continue  # the engine fork is upstream's, not this composition's
             rel = (root / name).relative_to(ROOT)
             path = Path(name)

@@ -24,7 +24,7 @@ What a change is, by ``change["type"]``:
 
 A pending skill may also be *approved and shared*: installed here like any approve,
 and copied into the ``learned`` package of the ``kit`` marketplace
-(``hai-memoryfield/plugins/``), committed there, so git_sync publishes it to every
+(``memoryfield/plugins/``), committed there, so git_sync publishes it to every
 box and to anyone who installs ``learned@kit``. On every other box, ``offer-shared``
 (the ``offer-shared-skills`` job) turns each skill in that package which the box has neither
 installed nor been offered into a pending skill proposal: offered, never installed unasked.
@@ -58,7 +58,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from machine.name import NAME  # noqa: E402
-from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: context's contract test loads this file
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: context's contract test loads this file
 APPLIED, PENDING = "applied", "pending"
 APPROVED, REJECTED, CANCELLED, KEPT = "approved", "rejected", "cancelled", "kept"
 OPEN = (APPLIED, PENDING)
@@ -78,12 +78,12 @@ def proposals_dir() -> Path:
 
 def memoryfield_repo() -> Path:
     """The ``hai-memoryfield`` checkout the ``kit`` marketplace lives in."""
-    return Path(pronis_env("PRONIS_MEMORYFIELD_REPO") or ROOT / "hai-memoryfield")
+    return Path(pronis_env("PRONIS_MEMORYFIELD_REPO") or ROOT / "memoryfield")
 
 
 def memory_cli() -> list[str]:
     """``hai-memory`` with the field it must open, read when called (never at import)."""
-    cli = pronis_env("PRONIS_MEMORY_CLI") or str(ROOT / "hai-context" / ".venv" / "bin" / "hai-memory")
+    cli = pronis_env("PRONIS_MEMORY_CLI") or str(ROOT / "context" / ".venv" / "bin" / "hai-memory")
     return [cli]
 
 
@@ -297,7 +297,7 @@ def _private_words() -> list[tuple[str, str]]:
     """Mirrors hai-context `memoryfield._private_words` (this file may not import it): the
     hostname, the username and the owner's own list, read on every check."""
     path = Path(pronis_env("PRONIS_PRIVATE_WORDS")
-                or Path.home() / ".config" / "hai" / "private-words.txt")
+                or pronis_home("config") / "private-words.txt")
     pairs = [(label, word) for label, word in (("the hostname", socket.gethostname()),
                                                ("the username", getpass.getuser()))
              if word.lower() not in _GENERIC_NAMES]

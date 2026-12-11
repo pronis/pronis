@@ -4,7 +4,7 @@ The harvest filters each new finding through `dream_ports.Known` (D.132). Candid
 staged before that, or before a rule or memory note that now covers them was written,
 are pruned by running this by hand:
 
-    EvolveJarvis/.venv/bin/python background/prune_staged.py [--review-dir DIR] [--dry-run]
+    engine/.venv/bin/python background/prune_staged.py [--review-dir DIR] [--dry-run]
 
 Each staged file is rewritten with only its uncovered findings, or removed when none is
 left, one commit in the review directory's git, so `git revert` there undoes it. A

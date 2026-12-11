@@ -22,7 +22,7 @@ Pronis has no native macOS version. A Mac runs the Linux guest below and uses th
 - **Open the cockpit with `open`** in step 4, where the Linux commands say `xdg-open`:
 
   ```sh
-  open "http://127.0.0.1:18704/?token=$(ssh you@the-guest cat .config/hai/tokens/cockpit)"
+  open "http://127.0.0.1:18704/?token=$(ssh you@the-guest cat .config/pronis/tokens/cockpit)"
   ```
 
 - **A sleeping Mac pauses the guest.** Its services stop, the tunnel drops and nothing runs overnight. On mains power, `caffeinate -s` in a Terminal tab keeps the Mac awake. After a sleep, restart the tunnel and reload the page.
@@ -62,11 +62,11 @@ Linger keeps your services running while nobody is logged in and starts them at 
 
 ## 2. Install Pronis
 
-Follow [Your first Pronis box](../tutorials/first-box.md) from an SSH session in the guest, steps 1 to 6. The clone can live anywhere: the installer links `~/.local/share/hai/root` to it, and every unit and the cockpit's launchers go through that link.
+Follow [Your first Pronis box](../tutorials/first-box.md) from an SSH session in the guest, steps 1 to 6. The clone can live anywhere: the installer links `~/.local/share/pronis/root` to it, and every unit and the cockpit's launchers go through that link.
 
 ## 3. The avatar window stays off
 
-The avatar window (`hai-window.service`) needs a graphical session. On a guest without one it fails and restarts two seconds later, again and again: the friend's guest counted over 1,700 restarts. The installer masks it on a box with no desktop session installed, and says so ("no desktop session on this box"). On a guest installed before that change, mask it yourself. `--force` is needed because the installer has already linked the unit:
+The avatar window (`pronis-window.service`) needs a graphical session. On a guest without one it fails and restarts two seconds later, again and again: the friend's guest counted over 1,700 restarts. The installer masks it on a box with no desktop session installed, and says so ("no desktop session on this box"). On a guest installed before that change, mask it yourself. `--force` is needed because the installer has already linked the unit:
 
 ```sh
 systemctl --user mask --force --now pronis-window.service
@@ -74,7 +74,7 @@ systemctl --user mask --force --now pronis-window.service
 
 Nothing else depends on it. `pronis status` keeps a `window` row, which then reads `off` (turned off on this box) and does not count as a fault. If the guest later gets a desktop, undo with `systemctl --user unmask pronis-window.service`.
 
-The engine also needs the `anneal-memory` companion, and `hai-gateway.service` crash-loops without it. The installer installs it when it is missing, whatever the setup card says.
+The engine also needs the `anneal-memory` companion, and `pronis-gateway.service` crash-loops without it. The installer installs it when it is missing, whatever the setup card says.
 
 ## 4. Reach the cockpit from the host
 
@@ -89,7 +89,7 @@ ssh -N -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
 Leave that running and open the cockpit on the host, with the token read from the guest:
 
 ```sh
-xdg-open "http://127.0.0.1:18704/?token=$(ssh you@the-guest cat .config/hai/tokens/cockpit)"
+xdg-open "http://127.0.0.1:18704/?token=$(ssh you@the-guest cat .config/pronis/tokens/cockpit)"
 ```
 
 The page keeps the token after the first load and strips it from the address bar, so later visits need only `http://127.0.0.1:18704/`. The installer prints these two commands at its end when you run it over SSH.
@@ -102,7 +102,7 @@ A host with its own Pronis already uses ports 18704 and 18700, and the tunnel ab
 ssh -N -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
   -L 28704:127.0.0.1:18704 -L 28700:127.0.0.1:18700 \
   you@the-guest
-xdg-open "http://127.0.0.1:28704/?gw=ws://127.0.0.1:28700&token=$(ssh you@the-guest cat .config/hai/tokens/cockpit)"
+xdg-open "http://127.0.0.1:28704/?gw=ws://127.0.0.1:28700&token=$(ssh you@the-guest cat .config/pronis/tokens/cockpit)"
 ```
 
 The page reads `gw=` from its address on every load and does not store it. It strips only the token, so a bookmark of the address it shows keeps `gw=`. The token is kept per address, so the guest's page and the host's own never share one. The 19 November run used exactly this setup and chatted with the guest's model from the host's browser.
@@ -115,12 +115,12 @@ A launcher that opens a page from inside the guest (the OpenJarvis web UI entry,
 
 ## 5. Give it a vault and a journal
 
-The journal saves into a folder you name. With none, the Morning page says "The journal is off". Make a folder for it in the guest (an empty Obsidian vault is enough) and name it in `~/.config/hai/surface.env`:
+The journal saves into a folder you name. With none, the Morning page says "The journal is off". Make a folder for it in the guest (an empty Obsidian vault is enough) and name it in `~/.config/pronis/surface.env`:
 
 ```sh
 mkdir -p ~/vault/Journal
-echo 'PRONIS_JOURNAL_DIR=/home/you/vault/Journal' >> ~/.config/hai/surface.env
-systemctl --user restart hai-surface.service
+echo 'PRONIS_JOURNAL_DIR=/home/you/vault/Journal' >> ~/.config/pronis/surface.env
+systemctl --user restart pronis-surface.service
 ```
 
 ## 6. Check what is really working
@@ -148,11 +148,11 @@ A friend who shares their model over Tailscale does not show up by itself: disco
 
 When a cloud chat fails, the error names the `llamacpp` engine even though the request went out through hai-context to the provider. The status code and the body after it are the provider's: a `429` or `504` is the provider's capacity, not a broken local model or a bad key.
 
-If a coding tier names a model the proxy refuses, look for an `PRONIS_CLOUD_PASSTHROUGH` override on `hai-context.service` (`systemctl --user cat hai-context.service`). When set, it replaces the built-in allowlist rather than adding to it.
+If a coding tier names a model the proxy refuses, look for an `PRONIS_CLOUD_PASSTHROUGH` override on `pronis-context.service` (`systemctl --user cat pronis-context.service`). When set, it replaces the built-in allowlist rather than adding to it.
 
 ## 8. Keep the checkouts syncing
 
-The sync timer (`hai-git-sync.service`) skips a repository with uncommitted changes, so a fix made by hand in the guest stops that repository from updating. Commit it, offer it upstream, or drop it once upstream has the same fix.
+The sync timer (`pronis-git-sync.service`) skips a repository with uncommitted changes, so a fix made by hand in the guest stops that repository from updating. Commit it, offer it upstream, or drop it once upstream has the same fix.
 
 When the server refuses this guest's pushes (a protected branch, a read-only token), turn pushing off for that checkout so the sync only pulls:
 

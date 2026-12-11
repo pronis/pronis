@@ -4,7 +4,7 @@
 # A fresh venv in a temp dir, the networked sidecars installed from their
 # checkouts, a throwaway token store, every process started, then hai-doctor
 # asked whether the parts answer. Nothing here touches the owner's installed
-# state: no ~/.config/hai/tokens, no ~/.local, no systemd unit enabled, and
+# state: no ~/.config/pronis/tokens, no ~/.local, no systemd unit enabled, and
 # every process started is killed on the way out.
 #
 # The engine (EvolveJarvis's `jarvis serve`) and the model backend
@@ -36,7 +36,7 @@ MODEL_UP=no
 LLAMA_BIN="$REPOS/llama.cpp/build/bin/llama-server"
 LLAMA_MODEL="$HOME/Documents/models/Qwen3-0.6B-Q8_0.gguf"
 LLAMA_PORT=18703
-ENGINE_BIN="$REPOS/EvolveJarvis/.venv/bin/jarvis"
+ENGINE_BIN="$REPOS/engine/.venv/bin/jarvis"
 GATEWAY_PORT=8000
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/hai-smoke.XXXXXX")"
@@ -60,7 +60,7 @@ print(" ".join(str(p) for p in (18700, 18701, 18702, 8000, 18703)
 umask 077
 # A throwaway store, one file per principal, exactly the shape install.sh mints —
 # and PRONIS_TOKEN_DIR pointed at it, or every sidecar started here would read the
-# owner's real ~/.config/hai/tokens instead.
+# owner's real ~/.config/pronis/tokens instead.
 mkdir -p "$work/tokens"
 for principal in gateway surface senses scheduler doctor evals cockpit; do
   python3 -c 'import secrets;print(secrets.token_hex(32))' > "$work/tokens/$principal"
@@ -70,7 +70,7 @@ cp "$work/tokens/gateway" "$work/token"
 export PRONIS_TOKEN_DIR="$work/tokens"
 export PRONIS_TOKEN_FILE="$work/token"
 # Every byte of state every part writes goes in the temp dir too — a smoke run
-# must never land in the owner's ~/.local/share/hai, ~/.local/state or
+# must never land in the owner's ~/.local/share/pronis, ~/.local/state or
 # ~/.openjarvis.
 export PRONIS_CONTEXT_DB="$work/context.sqlite3"
 # The proxy defaults its upstream to :8080; the backend unit moved off that
@@ -92,9 +92,9 @@ done
 
 if [ "$MODE" = systemd ]; then
   "$HERE/../boot/install.sh"
-  systemctl --user start hai.target || fail "systemctl --user start hai.target failed"
+  systemctl --user start pronis.target || fail "systemctl --user start pronis.target failed"
 else
-  # llama-server first — hai-gateway.service and hai-context.service both
+  # llama-server first — pronis-gateway.service and pronis-context.service both
   # order After= it, same as here. B5/TIINY.md's recipe is what builds it;
   # a box that hasn't run that recipe yet skips cleanly, same condition the
   # unit itself gates on (ConditionPathExists).
@@ -124,7 +124,7 @@ else
   sh "$HERE/../boot/wait-healthy.sh" http://127.0.0.1:18700/ 30 any \
     || fail "hai-surface never answered — $(tail -n 3 "$work/hai-surface.log" | tr '\n' ' ')"
 
-  # The engine, last — hai-surface.service itself orders After= it. Built by
+  # The engine, last — pronis-surface.service itself orders After= it. Built by
   # `uv sync --locked` in the EvolveJarvis checkout (RULES.md); missing on a
   # box that hasn't run that yet, same skip-not-fail shape as the model above.
   if [ -x "$ENGINE_BIN" ]; then
@@ -190,7 +190,7 @@ skip "hai-hands"        "MCP server over stdio-per-client, no daemon"
 skip "hai-voice"        "per-call CLI plus an idle-triggered batch job, no daemon"
 skip "hai-texting"      "parsers only, no listener"
 skip "hai-research"     "library reached through the context proxy, no port of its own"
-skip "hai-os/background" "hai-scheduler.service is a oneshot the .timer fires, not a daemon"
+skip "hai-os/background" "pronis-scheduler.service is a oneshot the .timer fires, not a daemon"
 skip "hai-os/memory"    "in-process library consumed by background/dream_tick.py, no daemon"
 
 echo "hai-smoke: doctor"
