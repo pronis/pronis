@@ -36,11 +36,14 @@ INSTALL = ROOT / "machine" / "install" / "install.sh"
 def this_checkout_keeps_its_remotes():
     """install.sh acts on its own checkout whatever the box says, so no test may let it rename this
     checkout's remotes or folders. Beside the checkout only its own two names are compared: the
-    parent (~/.cache/worktrees for a worktree) gains and loses other sessions' folders mid-run."""
+    parent (~/.cache/worktrees for a worktree) gains and loses other sessions' folders mid-run. Inside
+    it only checkouts and links are compared, what a rename moves and leaves: a sandboxed session
+    adds and drops stub files and folders there (`.bash_profile`, `memory`) mid-run (2026-12-11)."""
     remotes = lambda: subprocess.run(["git", "-C", str(ROOT), "remote", "-v"], capture_output=True, text=True).stdout
     own = {ROOT.name, "hai-os", "pronis"}
     folders = lambda: sorted((p.name, p.is_symlink()) for p in
-                             [*ROOT.iterdir(), *(q for q in ROOT.parent.iterdir() if q.name in own)])
+                             [*(p for p in ROOT.iterdir() if p.is_symlink() or (p / ".git").exists()),
+                              *(q for q in ROOT.parent.iterdir() if q.name in own)])
     before, names = remotes(), folders()
     yield
     assert remotes() == before, "a test changed this checkout's own git remotes"
