@@ -4,9 +4,9 @@ Nine processes had no owner: nothing started them, ordered them, restarted a cra
 
 ## Prerequisites
 
-- `~/.config/pronis/tokens/` — one token file per principal — must exist before `hai-context`, `hai-surface`, `hai-senses` or `hai-gateway` will start; each reads it at startup and refuses loud when neither it nor the pre-migration `~/.config/pronis/token` is readable (`read_tokens` in each sidecar's `config.py`; the gateway unit exports `tokens/gateway` as `LLAMACPP_API_KEY`). The units still condition on `~/.config/pronis/token`, which the installer always leaves in place as the gateway's own secret. `machine/install/install.sh` mints them, along with everything else below.
+- `~/.config/pronis/tokens/` — one token file per principal — must exist before `pronis-context`, `pronis-surface`, `pronis-senses` or `pronis-gateway` will start; each reads it at startup and refuses loud when neither it nor the pre-migration `~/.config/pronis/token` is readable (`read_tokens` in each sidecar's `config.py`; the gateway unit exports `tokens/gateway` as `LLAMACPP_API_KEY`). The units still condition on `~/.config/pronis/token`, which the installer always leaves in place as the gateway's own secret. `machine/install/install.sh` mints them, along with everything else below.
 - `~/Documents/GitHub/llama.cpp/build/bin/llama-server` must be built (`machine/install/model-backend.sh`) — its unit's `ConditionPathExists` skips it cleanly, not as a failure, until then.
-- Each sidecar (`hai-context`, `hai-surface`, `hai-senses`) needs its own `uv sync`'d `.venv/` already built — the units call the venv's own console script directly, never `uv run` (a per-start dependency resolution has no place in a restart loop).
+- Each sidecar (`context`, `surface`, `senses`) needs its own `uv sync`'d `.venv/` already built — the units call the venv's own console script directly, never `uv run` (a per-start dependency resolution has no place in a restart loop).
 
 ## Install
 
@@ -31,7 +31,7 @@ Only once every unit in `STOP_ORDER` and the terminals' surface are down does `s
 
 `haictl.py restart` (no alias) is `stop` then `start` — never `systemctl restart pronis-surface.service` directly, which is the exact command the 2026-09-17 incident ran.
 
-The first `haictl.py status` after install also prints a one-line suggestion to run `hai-scientist` (the interview, built in hai-research), gated on `~/.config/pronis/scientist-suggested` so it shows exactly once; the interview stays invocable by hand any time after, marker or not, and is never auto-run or gated on here.
+The first `haictl.py status` after install also prints a one-line suggestion to run `pronis-scientist` (the interview, built in research), gated on `~/.config/pronis/scientist-suggested` so it shows exactly once; the interview stays invocable by hand any time after, marker or not, and is never auto-run or gated on here.
 
 ## A unit of your own
 
@@ -51,32 +51,32 @@ systemctl --user daemon-reload
 
 | Unit | Runs | Port | Health |
 | --- | --- | --- | --- |
-| `pronis-llama-proxy.socket` + `.service` | `systemd-socket-proxyd`, starts `hai-llama-server` on the first connection (D.63) | `:18703` | socket state only (a probe would load the model) |
+| `pronis-llama-proxy.socket` + `.service` | `systemd-socket-proxyd`, starts `pronis-llama-server` on the first connection (D.63) | `:18703` | socket state only (a probe would load the model) |
 | `pronis-llama-server.service` | `llama-server` (llama.cpp, built per `TIINY.md`), started on demand | `:18713` (internal) | `GET /health` |
-| `pronis-llama-embed-proxy.socket` + `.service` | `systemd-socket-proxyd`, starts `hai-llama-embed` on the first connection and exits after idle (D.67) | `:18706` | `GET /health` (starts the embedder, about 1 s) |
+| `pronis-llama-embed-proxy.socket` + `.service` | `systemd-socket-proxyd`, starts `pronis-llama-embed` on the first connection and exits after idle (D.67) | `:18706` | `GET /health` (starts the embedder, about 1 s) |
 | `pronis-llama-embed.service` | a second `llama-server`, `--embeddings` only, on the embedding GGUF — the memoryfield's embedder (D.42), launched by `llama-embed.sh` on the device `PRONIS_EMBED_DEVICE` picks: `auto` (the integrated GPU when a discrete one exists too, else the only GPU, else the CPU), `integrated`, `discrete` or `cpu`; set it in a drop-in (`Environment=PRONIS_EMBED_DEVICE=cpu`) | `:18716` (internal) | `GET /health` |
-| `pronis-context.service` | `hai-context` (context proxy) | `:18701` | `GET /healthz` |
+| `pronis-context.service` | `context` (context proxy) | `:18701` | `GET /healthz` |
 | `pronis-gateway.service` | `jarvis serve` (EvolveJarvis) | `:8000` | `GET /health` |
-| `pronis-surface.service` | `hai-surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |
-| `pronis-senses.service` | `hai-senses` (ingest door) | `:18702` | `GET /healthz` (unauthenticated probe still gets a response, which is all a status check needs) |
+| `pronis-surface.service` | `surface` (AG-UI gateway) | `:18700` | plain reachability (WS-only, no health path) |
+| `pronis-senses.service` | `senses` (ingest door) | `:18702` | `GET /healthz` (unauthenticated probe still gets a response, which is all a status check needs) |
 | `pronis-cockpit.service` | `machine/boot/cockpit_server.py` (stdlib `http.server`, query cut from the log) over `surface/cockpit/` (and `avatar/`, a symlink inside it) | `:18704` | `GET /` (the page itself) |
-| _messages addon_ | `hai-tuwunel`, `hai-cinny` (`:18708`), `hai-cinny-other` (`:18709`), `hai-bridge@<net>` (`:18720`–`:18739`) and `hai-bridges-resume` are the `messages` addon's units (`texting/units/`, D.152): linked by `addons.py apply` only while it is on, `Wants=`-named only for the non-template ones, and described in its `texting/docs/MESSAGING.md`. Tuwunel answers `GET /_matrix/client/versions` on `:18707` | — | — |
+| _messages addon_ | `pronis-tuwunel`, `pronis-cinny` (`:18708`), `pronis-cinny-other` (`:18709`), `pronis-bridge@<net>` (`:18720`–`:18739`) and `pronis-bridges-resume` are the `messages` addon's units (`texting/units/`, D.152): linked by `addons.py apply` only while it is on, `Wants=`-named only for the non-template ones, and described in its `texting/docs/MESSAGING.md`. Tuwunel answers `GET /_matrix/client/versions` on `:18707` | — | — |
 | `pronis-senses-machine.service` | `python -m adapters.machine` | — | systemd state only |
-| _senses-sources addon_ | `hai-senses-activitywatch`, `hai-senses-watchdog` and `hai-senses-dbus-notify` are the `senses-sources` addon's units (`hai-senses-sources`), linked while it is on; `down` stops them when linked. | — | systemd state only |
+| _senses-sources addon_ | `pronis-senses-activitywatch`, `pronis-senses-watchdog` and `pronis-senses-dbus-notify` are the `senses-sources` addon's units, linked while it is on; `down` stops them when linked. | — | systemd state only |
 | `pronis-aw-sync.service` | `aw-sync daemon` (ships with ActivityWatch): every 5 min, this box's window and afk buckets out to `.hai-shared/activitywatch/`, the other boxes' in (D.93) | — | systemd state only |
 | `pronis-scheduler.service` + `.timer` | `background/runner.py` (BG3's job manifest) every 5 min | — | exit code of the last run |
-| `pronis-tiiny-login.service` + `.timer` | `machine/boot/tiiny-login.sh` every minute: runs `tiiny login` (stored login, no password) when the Tiiny reads locked; inert without Tiiny's CLI | — | `journalctl --user -u hai-tiiny-login` |
+| `pronis-tiiny-login.service` + `.timer` | `machine/boot/tiiny-login.sh` every minute: runs `tiiny login` (stored login, no password) when the Tiiny reads locked; inert without Tiiny's CLI | — | `journalctl --user -u pronis-tiiny-login` |
 | `pronis-night-light.service` | `machine/boot/night_light.py`: suspends Plasma's night light while the current activity is one `~/.config/pronis/night-light.json` lists (`{"off_in_activities": ["vlc"]}`), by holding KWin's `NightLight.inhibit`; does not start without that file | — | `journalctl --user -u hai-night-light` |
 | `pronis.target` | wants everything above | — | `haictl.py status` |
 
-Ordering: `hai-context` and `hai-gateway` both `Wants=`/`After=` `pronis-llama-proxy.socket` (which starts the one confirmed local model backend on the first request, D.63); `hai-surface` the same against `hai-gateway`, and `hai-cockpit` the same against `hai-surface`; the three senses adapters `Requires=`/`After=` `hai-senses` and are `PartOf=` it (stop when it stops). Every long-running unit is `Restart=on-failure`; `ExecStartPost` runs `wait-healthy.sh` against the service's own port so a process that starts but never opens it fails the unit — combined with the restart policy, that is the health check, not just a log line.
+Ordering: `pronis-context` and `pronis-gateway` both `Wants=`/`After=` `pronis-llama-proxy.socket` (which starts the one confirmed local model backend on the first request, D.63); `pronis-surface` the same against `pronis-gateway`, and `pronis-cockpit` the same against `pronis-surface`; the three senses adapters `Requires=`/`After=` `pronis-senses` and are `PartOf=` it (stop when it stops). Every long-running unit is `Restart=on-failure`; `ExecStartPost` runs `wait-healthy.sh` against the service's own port so a process that starts but never opens it fails the unit — combined with the restart policy, that is the health check, not just a log line.
 
-**Decided by the installer, not here**: `jarvis serve` reaches the model through `hai-context` (`:18701`), not `llama-server` (`:18703`) directly — `machine/install/install.sh` writes that `[engine.llamacpp] host` into `~/.openjarvis/config.toml`, so this unit `Wants=`/`After=` the proxy and carries the token the proxy demands. The routing is a config change, as `TIINY.md` §4 said; the boot layer only follows it.
+**Decided by the installer, not here**: `jarvis serve` reaches the model through `pronis-context` (`:18701`), not `llama-server` (`:18703`) directly — `machine/install/install.sh` writes that `[engine.llamacpp] host` into `~/.openjarvis/config.toml`, so this unit `Wants=`/`After=` the proxy and carries the token the proxy demands. The routing is a config change, as `TIINY.md` §4 said; the boot layer only follows it.
 
 ## Services with no unit, or only part of one — a documented gap, not an oversight
 
-- **Voice.** `hai-voice`'s only daemon is the wake word (`hai-wake.service`, D.145), which belongs to the voice addon (`voice/addon.toml`, D.152), so `pronis.target` and `pronis status` do not list it. The "live turn" is a one-shot CLI (`python -m hai_voice in.wav out.wav`) and the transcription job is idle-triggered through `background/jobs.toml`.
-- **MCP servers.** Both `jarvis mcp serve` and `hai-hands` speak JSON-RPC over stdio, one process per connecting client — the client spawns them, so there is no shared listener for a systemd unit to keep up.
+- **Voice.** `voice`'s only daemon is the wake word (`pronis-wake.service`, D.145), which belongs to the voice addon (`voice/addon.toml`, D.152), so `pronis.target` and `pronis status` do not list it. The "live turn" is a one-shot CLI (`python -m voice in.wav out.wav`) and the transcription job is idle-triggered through `background/jobs.toml`.
+- **MCP servers.** Both `jarvis mcp serve` and `pronis-hands` speak JSON-RPC over stdio, one process per connecting client — the client spawns them, so there is no shared listener for a systemd unit to keep up.
 
 `haictl.py status` lists both anyway, flagged `--` with the reason, rather than dropping them from the picture — the gap itself is the thing R12 says must stay visible.
 
