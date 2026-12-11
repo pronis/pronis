@@ -1,0 +1,366 @@
+"""The box step of the HAI to PRONIS rename (F7a): the names the box's own files hold, rewritten in place.
+
+Called by `rename_runtime.py --box` (install.sh, after migrate_pronis and boot/install.sh) and named on the setup card
+by `pending` while something is still held under an old name. Four changes, each idempotent, each written whole
+(temp file, then rename) so a run killed halfway is finished by the next one; stdlib only, since it runs on the
+system python3 before the engine exists. Values are never printed: a line names a file and a key, never what it holds.
+
+1. `HAI_X=` becomes `PRONIS_X=` in the box's env files (`~/.config/pronis/*.env`), `~/.config/environment.d/*hai*.conf`
+   and the `Environment=` lines of the unit drop-ins. Every other line, comment, order and the file's mode stay. A key
+   present under both names keeps the new one's value and loses the old line. Readers take `PRONIS_X` first and `HAI_X`
+   second, so a box mid-way keeps working; the new name matters because a drop-in saying `HAI_X` loses to a unit that
+   now says `PRONIS_X`.
+2. The drop-in folders `hai-<x>.<kind>.d`, `hai.target.d` and `hai.target.wants` become `pronis-...`, once the new unit
+   link exists (systemd reads a drop-in folder only under a name the unit loads by, and `hai.target.wants` is read only
+   for `hai.target`). Both folders present: merged, a differing file is never overwritten, both are kept and said. The
+   old name is left as a relative link until F7b. One `daemon-reload` after any drop-in change.
+3. `sharing.json`'s `pages` categories (`skills/hai-dev`) take the kit's plain package names (`skills/dev`).
+4. The checkout paths in `~/.openjarvis/config.toml` are a row of `rename_runtime.ROWS` (`paths_row` below).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+KIT_PACKAGES = ("dev", "research", "think", "write", "learned")
+#: The checkout folders that lost their prefix (`hai-os` is the root, `EvolveJarvis` the engine).
+CHECKOUTS = ("context", "surface", "senses", "voice", "research", "hands", "texting", "prospects", "money",
+             "memoryfield")
+
+
+def home_dir(home: Path | None = None) -> Path:
+    return home or Path.home()
+
+
+def config_dir(home: Path | None = None) -> Path:
+    """`~/.config/pronis`, or `~/.config/hai` on a box whose folders have not moved yet."""
+    base = home_dir(home) / ".config"
+    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+
+
+def user_units(home: Path | None = None) -> Path:
+    return home_dir(home) / ".config" / "systemd" / "user"
+
+
+def _write(path: Path, text: str) -> None:
+    """Replace the file a path names (a link is followed) and keep its mode."""
+    real = Path(os.path.realpath(path))
+    tmp = real.with_name(f".{real.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        shutil.copymode(real, tmp)
+        os.replace(tmp, real)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+# --- 1. HAI_X keys ------------------------------------------------------------------------------
+
+_ASSIGN = re.compile(r"^(?P<lead>[ \t]*(?:export[ \t]+)?)(?P<key>HAI_[A-Za-z0-9_]+)(?P<eq>[ \t]*=)")
+_NEW_ASSIGN = re.compile(r"^[ \t]*(?:export[ \t]+)?(PRONIS_[A-Za-z0-9_]+)[ \t]*=", re.MULTILINE)
+_ENVIRONMENT = re.compile(r"^(?P<lead>[ \t]*Environment[ \t]*=)(?P<rest>.*)$")
+_TOKEN = re.compile(r"""[ \t]*("(?:[^"\\]|\\.)*"|'[^']*'|\S+)""")
+_TOKEN_NEW = re.compile(r"""^["']?(PRONIS_[A-Za-z0-9_]+)=""")
+_TOKEN_KEY = re.compile(r"""^["']?(HAI_[A-Za-z0-9_]+)=""")
+
+
+def _new(key: str) -> str:
+    return "PRONIS_" + key.removeprefix("HAI_")
+
+
+def rewrite_env(text: str, unit: bool = False) -> tuple[str, list[str]]:
+    """The text with each `HAI_X=` renamed `PRONIS_X=` (or dropped, when `PRONIS_X=` is there already), and the
+    keys it touched. `unit`: a systemd drop-in, where only `Environment=` lines carry assignments."""
+    present = set(_NEW_ASSIGN.findall(text)) if not unit else {
+        found[1] for line in text.splitlines() if (e := _ENVIRONMENT.match(line))
+        for t in _TOKEN.findall(e["rest"]) if (found := _TOKEN_NEW.match(t))}
+    changed: list[str] = []
+    out: list[str] = []
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        tail = line[len(body):]
+        if unit:
+            env = _ENVIRONMENT.match(body)
+            if not env:
+                out.append(line)
+                continue
+            kept, hit = [], False
+            for tok in _TOKEN.finditer(env["rest"]):
+                key = _TOKEN_KEY.match(tok[1])
+                if not key:
+                    kept.append(tok[0])
+                    continue
+                hit = True
+                changed.append(key[1])
+                if _new(key[1]) not in present:
+                    kept.append(tok[0].replace(key[1], _new(key[1]), 1))
+            if not hit:
+                out.append(line)
+            elif kept:
+                gap = env["rest"][:len(env["rest"]) - len(env["rest"].lstrip())]
+                out.append(env["lead"] + gap + "".join(kept).lstrip() + tail)
+            continue
+        found = _ASSIGN.match(body)
+        if not found:
+            out.append(line)
+            continue
+        changed.append(found["key"])
+        if _new(found["key"]) not in present:
+            out.append(found["lead"] + _new(found["key"]) + body[found.end("key"):] + tail)
+    return "".join(out), changed
+
+
+def env_files(home: Path | None = None) -> list[tuple[Path, bool]]:
+    """Every file that can hold a `HAI_X` key, each with whether it is a unit drop-in; one entry per real file."""
+    home = home_dir(home)
+    found: dict[Path, bool] = {}
+    cfg = config_dir(home)
+    candidates: list[tuple[Path, bool]] = [(p, False) for p in sorted(cfg.glob("*.env"))]
+    candidates += [(p, False) for p in sorted((home / ".config" / "environment.d").glob("*hai*.conf"))]
+    units = user_units(home)
+    for folder in sorted(units.glob("*.d")) if units.is_dir() else []:
+        if folder.name.startswith(("hai", "pronis")):
+            candidates += [(p, True) for p in sorted(folder.glob("*.conf"))]
+    for path, unit in candidates:
+        if path.is_file():
+            found.setdefault(Path(os.path.realpath(path)), unit)
+    return list(found.items())
+
+
+def _env_plan(home: Path | None) -> list[tuple[Path, str, list[str], bool]]:
+    plan = []
+    for path, unit in env_files(home):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        new, keys = rewrite_env(text, unit)
+        if keys:
+            plan.append((path, new, keys, unit))
+    return plan
+
+
+# --- 2. drop-in folders -------------------------------------------------------------------------
+
+_DROPIN = re.compile(r"^hai(?P<x>(?:-[^/]+?)?\.(?:[a-z]+)\.d|\.target\.wants)$")
+
+
+def _new_folder(name: str) -> str | None:
+    found = _DROPIN.match(name)
+    return "pronis" + found["x"] if found else None
+
+
+def _unit_of(folder: str) -> str:
+    return re.sub(r"\.(d|wants)$", "", folder)
+
+
+def dropin_folders(home: Path | None = None) -> list[tuple[Path, Path]]:
+    """(old, new) for each real old-named drop-in folder, in this box's user units."""
+    units = user_units(home)
+    if not units.is_dir():
+        return []
+    return [(old, units / new) for old in sorted(units.iterdir())
+            if not old.is_symlink() and old.is_dir() and (new := _new_folder(old.name))]
+
+
+def _same(a: Path, b: Path) -> bool:
+    return a.is_file() and b.is_file() and a.read_bytes() == b.read_bytes()
+
+
+def _merge(old: Path, new: Path, say: list[str]) -> bool:
+    """Move what `old` holds into `new`; a differing file stays where it is. True when `old` is empty after."""
+    for item in sorted(old.iterdir()):
+        dest = new / item.name
+        if not os.path.lexists(dest):
+            os.rename(item, dest)
+        elif item.is_dir() and not item.is_symlink() and dest.is_dir():
+            if _merge(item, dest, say):
+                item.rmdir()
+        elif _same(item, dest) or (item.is_symlink() and dest.is_symlink() and os.readlink(item) == os.readlink(dest)):
+            item.unlink()
+        else:
+            say.append(f"{dest}: both folders hold a different {item.name}, both kept; needs a look")
+    return not any(old.iterdir())
+
+
+def _wants_names(folder: Path) -> None:
+    """A wants link `hai-x.service` takes the name `pronis-x.service` when that is free."""
+    for link in sorted(folder.iterdir()):
+        if link.name.startswith("hai-"):
+            new = folder / ("pronis-" + link.name.removeprefix("hai-"))
+            if not os.path.lexists(new):
+                os.rename(link, new)
+            elif os.path.realpath(link) == os.path.realpath(new):
+                link.unlink()
+
+
+def move_dropins(home: Path | None = None, dry_run: bool = False) -> tuple[list[str], bool]:
+    """Move the old-named folders whose unit link exists under the new name; the report and whether any moved."""
+    units = user_units(home)
+    say: list[str] = []
+    moved = False
+    for old, new in dropin_folders(home):
+        unit = units / _unit_of(new.name)
+        if not os.path.lexists(unit):
+            say.append(f"{old}: waits for {unit.name}, which setup has not linked yet")
+            continue
+        if dry_run:
+            say.append(f"would move {old} to {new.name}")
+            continue
+        if not os.path.lexists(new):
+            os.rename(old, new)
+            empty = True
+        else:
+            empty = _merge(old, new, say)
+            if empty:
+                old.rmdir()
+        if new.name.endswith(".wants") and new.is_dir():
+            _wants_names(new)
+        if empty:
+            os.symlink(new.name, old)  # relative; the old name goes at F7b
+        moved = True
+        say.append(f"moved {old} to {new.name}, the old name now links to it" if empty else f"merged {old} into {new.name}")
+    return say, moved
+
+
+# --- 3. sharing.json ----------------------------------------------------------------------------
+
+def _plain_category(value: str) -> str:
+    return "/".join(part.removeprefix("hai-") if part.removeprefix("hai-") in KIT_PACKAGES and part.startswith("hai-")
+                    else part for part in value.split("/"))
+
+
+def _page_lists(node: object):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "pages" and isinstance(value, list):
+                yield value
+            else:
+                yield from _page_lists(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _page_lists(value)
+
+
+def rewrite_sharing(text: str) -> tuple[str, list[str]]:
+    """The file's text with each old category in a `pages` list renamed; the other bytes stay."""
+    old = sorted({v for lst in _page_lists(json.loads(text)) for v in lst
+                  if isinstance(v, str) and _plain_category(v) != v})
+    for category in old:
+        text = text.replace(json.dumps(category), json.dumps(_plain_category(category)))
+    return text, old
+
+
+def sharing_file(home: Path | None = None) -> Path:
+    return config_dir(home) / "sharing.json"
+
+
+def _sharing_plan(home: Path | None) -> tuple[Path, str, list[str]] | None:
+    path = sharing_file(home)
+    try:
+        text, old = rewrite_sharing(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return (path, text, old) if old else None
+
+
+# --- 4. checkout paths in the engine config -----------------------------------------------------
+
+_STRING = re.compile(r'("[^"\n]*"|\'[^\'\n]*\')')
+
+
+def _plain_checkout(part: str) -> str | None:
+    if part == "hai-os":
+        return "pronis"
+    if part == "EvolveJarvis":
+        return "engine"
+    return part.removeprefix("hai-") if part.startswith("hai-") and part.removeprefix("hai-") in CHECKOUTS else None
+
+
+def paths_row(text: str) -> tuple[str, list[str]]:
+    """A path through an old checkout folder name takes the new one, only when the new path exists on this box.
+
+    The config is shared between the owner's boxes by Syncthing: a box that has not renamed its folders yet reads
+    the new path only after its own setup, so the old names stay as links (rename_folders) until F7b."""
+    changed: list[str] = []
+
+    def fix(match: re.Match) -> str:
+        quote, value = match[0][0], match[0][1:-1]
+        if "/" not in value:
+            return match[0]
+        parts = value.split("/")
+        plain = [_plain_checkout(p) for p in parts]
+        last = max((i for i, p in enumerate(plain) if p), default=None)
+        if last is None:
+            return match[0]
+        new = [p or old for p, old in zip(plain, parts)]
+        if not Path("/".join(new[:last + 1])).expanduser().exists():
+            return match[0]
+        changed.extend(old for p, old in zip(plain, parts) if p)
+        parts = new
+        return quote + "/".join(parts) + quote
+
+    return _STRING.sub(fix, text), changed
+
+
+def paths_card(changed: list[str]) -> str:
+    return f"paths through the old checkout folder names ({', '.join(sorted(set(changed)))}) take the new ones"
+
+
+# --- the step -----------------------------------------------------------------------------------
+
+def pending(home: Path | None = None) -> list[str]:
+    """The card lines: what a run would change on this box, one line per kind, naming files and keys only."""
+    lines = []
+    env = _env_plan(home)
+    if env:
+        lines.append(f"{len(env)} of this box's settings files ({', '.join(sorted({k for *_, ks, _u in env for k in ks})[:3])} ...) "
+                     "name HAI_ variables; Run setup gives each its PRONIS_ name, every other line kept")
+    folders = dropin_folders(home)
+    if folders:
+        lines.append(f"{len(folders)} systemd drop-in folders ({', '.join(o.name for o, _ in folders[:3])} ...) take the pronis "
+                     "name, the old name kept as a link")
+    if _sharing_plan(home):
+        lines.append(f"{sharing_file(home)}: the lent pages take the kit's plain package names")
+    return lines
+
+
+def run(home: Path | None = None, dry_run: bool = False,
+        reload: Callable[[], object] | None = None) -> list[str]:
+    """Rewrite what `pending` names. One line per file or folder; no value is ever printed."""
+    say: list[str] = []
+    reload_needed = False
+    for path, text, keys, unit in _env_plan(home):
+        if dry_run:
+            say.append(f"would change {len(keys)} HAI_ key(s) in {path}")
+            continue
+        _write(path, text)
+        reload_needed = reload_needed or unit
+        say.append(f"changed {len(keys)} HAI_ key(s) in {path} ({', '.join(sorted(set(keys)))})")
+    moved, did = move_dropins(home, dry_run)
+    say += moved
+    sharing = _sharing_plan(home)
+    if sharing:
+        path, text, old = sharing
+        if dry_run:
+            say.append(f"would rename {len(old)} lent page categories in {path}")
+        else:
+            json.loads(text)  # a rewrite that no longer parses is never written
+            _write(path, text)
+            say.append(f"renamed {len(old)} lent page categories in {path}")
+    if (reload_needed or did) and not dry_run:
+        (reload or _daemon_reload)()
+    return say
+
+
+def _daemon_reload() -> None:
+    try:
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=False, timeout=60, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        pass  # no user manager here (a build, a container): nothing is loaded to refresh

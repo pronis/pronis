@@ -47,7 +47,8 @@ LLAMA_IDLE_S="${PRONIS_LLAMA_SLEEP_IDLE_S:-${HAI_LLAMA_SLEEP_IDLE_S:-60}}"
 # a stop landing while it unloads deadlocks llama-server until systemd's SIGKILL.
 LLAMA_SLEEP_S=$((LLAMA_IDLE_S + 30))
 LLAMA_BIN="$(sed -n "s|^ConditionPathExists=%h|$HOME|p" "$UNITS_DIR/pronis-llama-server.service")"
-if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ] \
+# rename_box moves the drop-in folders to their pronis names: either one holds the owner's choice
+if [ ! -e "$DEST/hai-llama-server.service.d/sleep.conf" ] && [ ! -e "$DEST/pronis-llama-server.service.d/sleep.conf" ] && [ -x "$LLAMA_BIN" ] \
     && "$LLAMA_BIN" --help 2>/dev/null | grep -q -- '--sleep-idle-seconds'; then
   for unit in hai-llama-server.service hai-llama-embed.service; do
     mkdir -p "$DEST/$unit.d"
@@ -59,8 +60,8 @@ fi
 # Each proxy's idle exit follows the server's choice (D.65, D.67), which also carries a box
 # installed before the proxies had one: without it the backends never stop when idle.
 for proxy in hai-llama-proxy.service hai-llama-embed-proxy.service; do
-  if [ ! -e "$DEST/$proxy.d/sleep.conf" ] \
-      && grep -q -- '--sleep-idle-seconds' "$DEST/hai-llama-server.service.d/sleep.conf" 2>/dev/null; then
+  if [ ! -e "$DEST/$proxy.d/sleep.conf" ] && [ ! -e "$DEST/pronis-${proxy#hai-}.d/sleep.conf" ] \
+      && cat "$DEST/hai-llama-server.service.d/sleep.conf" "$DEST/pronis-llama-server.service.d/sleep.conf" 2>/dev/null | grep -q -- '--sleep-idle-seconds'; then
     mkdir -p "$DEST/$proxy.d"
     printf '[Service]\n# Written by machine/boot/install.sh: "load when needed" on.\nEnvironment="LLAMA_PROXY_ARGS=--exit-idle-time=%s"\n' "$LLAMA_IDLE_S" \
       > "$DEST/$proxy.d/sleep.conf"
@@ -70,9 +71,9 @@ done
 # A box that enabled it before keeps a wants-symlink (systemd still follows one
 # after the [Install] section is gone), which would load the model at login.
 # Removed directly: `systemctl disable` on a linked unit deletes its own link.
-rm -f "$DEST/hai.target.wants/hai-llama-server.service"
+rm -f "$DEST/hai.target.wants/hai-llama-server.service" "$DEST/pronis.target.wants/pronis-llama-server.service"
 # D.67: the same for the embedder, which hai.target used to want directly.
-rm -f "$DEST/hai.target.wants/hai-llama-embed.service"
+rm -f "$DEST/hai.target.wants/hai-llama-embed.service" "$DEST/pronis.target.wants/pronis-llama-embed.service"
 systemctl --user daemon-reload
 
 # The desktop's notification name. Two packaged files in /usr/share/dbus-1/

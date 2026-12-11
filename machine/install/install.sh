@@ -636,6 +636,9 @@ step "5/6  systemd --user units + engine config"
 run "sh $ROOT/machine/boot/install.sh"
 # The addons' generated files (gateway PYTHONPATH, hai.target drop-in) and their unit links.
 run "python3 $ROOT/machine/addons/addons.py apply"
+# The box's own files take their pronis names: HAI_ keys in the env files and drop-ins, drop-in folders (only now,
+# with the new unit links in place), sharing.json's page names. The setup card named it (rename_box.pending).
+run "python3 $ROOT/machine/install/rename_runtime.py --box"
 # With no desktop session to log in to (a server VM, WSL), the avatar window never
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.

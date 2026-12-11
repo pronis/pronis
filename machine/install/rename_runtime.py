@@ -48,6 +48,10 @@ import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import rename_box  # noqa: E402
+
 #: Old package name -> plain one, for the entries of the engine's plugin list.
 PLUGIN_PACKAGES = {"hai_senses": "senses", "hai_context": "context", "hai_research": "research"}
 
@@ -188,6 +192,7 @@ def _backend_card(changed: list[str]) -> str:
 ROWS: list[tuple[str, Rewrite, Callable[[list[str]], str]]] = [
     ("plugins", plugins_row, _plugins_card),
     ("backend", backend_row, _backend_card),
+    ("paths", rename_box.paths_row, rename_box.paths_card),
 ]
 
 
@@ -522,10 +527,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", type=Path, help="the engine config; default: where the engine reads it")
     ap.add_argument("--profiles", action="store_true", help="move the omp profile folder instead of editing the config")
     ap.add_argument("--terminals", action="store_true", help="move the cockpit's tmux server to its new socket")
+    ap.add_argument("--box", action="store_true", help="the box's own files: HAI_ keys, drop-in folders, sharing.json (rename_box)")
     ap.add_argument("--repos", type=Path, help="with --terminals: the repos root holding surface; default: this checkout's")
     args = ap.parse_args(argv)
     try:
-        lines = (profile_run(dry_run=args.dry_run) if args.profiles
+        lines = (rename_box.run(dry_run=args.dry_run) if args.box
+                 else profile_run(dry_run=args.dry_run) if args.profiles
                  else terminals_run(args.repos, dry_run=args.dry_run) if args.terminals else run(args.config, args.dry_run))
         for line in lines:
             print(line)
