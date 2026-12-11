@@ -171,6 +171,7 @@ Each fix below came from a failure in one of the runs above, and each landed bef
 | The test writer's report on a failing test it reviewed is given to the next attempt. | 0a613cfb | The twenty-eighth run's test writer named both bugs in `scripts/check.sh`; the next attempt never saw it and spent 158 minutes without fixing them. | Not exercised yet. |
 | An agent whose model call drops partway is resumed in the same session, inside the same limits; one that still cannot finish keeps its work for a same-tier retry, its check passing or not. | 2b048caa | The twenty-fourth run's first attempt and the twenty-eighth's third each ended on one dropped reply. | omp 19.1.0 in the lane's sandbox, its second reply cut by a fake model server, resumed with its history and finished (2026-12-11). Not exercised in a lane run yet. |
 | A text the cockpit writes with nobody at the desktop is background work on the model box. | hai-surface 1eba9b89 | The request that cut the twenty-eighth run's third attempt came at 04:00 from a Morning page left open. | Not seen at a real 04:00 yet. |
+| Each task's tests are written when the task starts, over the work of the tasks before it, instead of all up front. | fc9fbe5b | The twenty-eighth run wrote the tests of four tasks ($2.59 of Opus at list price) and reached one. | Not exercised yet; the twenty-ninth run started before it. |
 
 ## Gate friction
 
