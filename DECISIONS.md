@@ -3143,3 +3143,17 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Turning it on for existing boxes in a sync tick, which would be an invisible change (`CLAUDE.md`, "Other boxes"). Strict as the new default, which would cut a new box off from the friends it was set up to borrow from. Keeping the boot refusal on a key, which takes the whole proxy down for one setting.
 
 **Who.** The owner, 2026-12-11.
+
+## D.200 — "Best" sorts the turn by kind and weight, and code picks the model from a ranking the owner applies
+
+**Date:** 2026-12-11 · **Files:** plan `docs/plans/2026-12-11-best-model-routing.md`; to come: context `src/context/{route,sorter,modeltier}.py`, surface `choices.py`, `gateway.py`, `clearance.py`, `machine/evals/routing_battery.py`
+
+**Decision.** A new pick, **best**, chooses the model per Talk turn (later per job). A sorter names what the turn is, out of a fixed list: one of the five kinds (D.84), `light` or `heavy`, and whether an image comes in. Code then picks among the models cleared for that kind (D.150) and reachable now, by an order per kind and weight that the owner applies in `capabilities.json` (`prefer`), proposed by a test battery; with none applied, light takes the smallest cleared model already loaded and heavy the largest. Cloud is a setting in the Local model panel (`never`, `fallback`, `ranked`; default `fallback`: only when no local model is cleared, or a heavy turn of a kind the local fleet measures under the bar), never while privacy mode is on, in a talk that read notes (D.129) or in a secret talk. Privacy mode ships on on a new box. The pick is resolved once at the start of a turn and kept for the talk unless the kind changes or the weight rises, and the answer says why it went where it did.
+
+**Amends D.150.** D.150 rejected a model call that estimates how much intelligence a task needs. The sorter does not: it names the kind and the size of the job from a fixed list, its answer is checked by code, an unreadable answer counts as `human, heavy`, and which model answers stays a measured table. The sorter itself is chosen by the battery among rules in code, nearest neighbour on the embedder already running, dedicated router models and small chat models, and runs on the laptop, never on the Tiiny, whose single KV slot a side call would evict.
+
+**Why.** The owner, 2026-12-11: routing takes account of which model is available, not which should answer; a small model does one narrow job well (voice, pictures, sorting), the Tiiny's 35B-A3B converses well and is passable at tools but cannot code, and one model doing everything works badly at this size. He asked for "best" in the picker, a cloud setting defaulting to fallback with privacy mode on by default, a sorter that is a dedicated routing model rather than a general chat model if one exists, and a battery over every model he can reach, OpenRouter's own auto router included, run on the other computer.
+
+**Rejected.** OpenRouter's auto router as the router: it chooses among cloud models only, cannot see the owner's boxes, and its choice is not measured yet (the battery measures it as one arm). Re-picking on every model call of an agent turn: the tool loop would hop models and lose the cache. A model's own opinion of which model fits: D.150's reason stands. Applying the battery's order automatically: D.151's pattern, the owner applies it.
+
+**Who:** the owner, 2026-12-11; the split into sorter and ranking, the defaults and the stickiness are Claude's.

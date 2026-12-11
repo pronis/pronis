@@ -2,7 +2,7 @@
 
 One picker, drawn the same everywhere, and one list behind it. The cockpit has five places where the owner chooses what answers. The play button left of the Local model panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
-Every picker lists models, built from the tiers of `background/tiers.toml` (and, in the header, the GGUFs on this computer), with the same names, in groups always shown in the same order: `local` (this computer), one group per box of your own, `shared` (friends' models), `cloud` (paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A model a picker cannot run is left out of that picker, never greyed (D.90).
+Every picker lists models, built from the tiers of `background/tiers.toml` (and, in the header, the GGUFs on this computer), with the same names, in groups always shown in the same order: in the header only, `best` (a model chosen per turn, below); `local` (this computer), one group per box of your own, `shared` (friends' models), `cloud` (paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A model a picker cannot run is left out of that picker, never greyed (D.90).
 
 Clicking a picker opens its menu under it. Each row starts with a dot that says whether the model is ready: green when it is loaded on its machine and answers right away, amber when its box is busy answering someone's request, hollow when it is not loaded, so the first answer waits while it loads. A grey word on the right says the same in words: `loaded`, `busy`, or `loads on pick` for a model on this computer or your own box, where picking it loads it there and unloads the one loaded before. A friend's model shows whose box it is, then its state (`friend · loaded`, `friend · not loaded`, `friend · busy`); a friend whose box does not report it shows only the name. "any shared" takes the dot of the model it would use now. The model in use is teal, with a bar on its left. A box such as a Tiiny rests between requests (see its page), and while it does, its group's heading says so on the right, counting down while the menu is open (`resting 0:40`), with the number of requests waiting for it (`2 waiting`). While a benchmark runs a task on the box, the heading says `bench running`; a friend who picked another model than the one loaded there waits, without an error, for the gap between two tasks, and the heading counts them (`1 waiting for a gap`). In that gap the friend's model loads and answers, and the benchmark's own model is loaded back before its next task starts. A name too long for the menu ends in "…"; resting the pointer on it, or moving onto it with the arrow keys, shows the whole name and what picking it does. Typing filters the rows by name, grey word or group. The arrow keys move, Enter picks, and Escape closes the menu without changing anything.
 
@@ -15,6 +15,8 @@ Clicking a picker opens its menu under it. Each row starts with a dot that says 
   - `transcribe on <box>` (the microphone's words are transcribed on your own keyed box; shown only when you have one, and the Talk page says more);
 
   These four come last, under **settings**, each with a small switch that is lit when it is on. The models come first.
+
+  **best** heads the models. With it picked, each turn you send goes to the model that fits it, chosen when you send it ([Best: a model per turn](#best-a-model-per-turn)).
 
   The `local` group lists the GGUFs on this computer by name, and picking one loads it. How the chat runs on it, agent (the engine chat, with its tools and memory) or one completion, is the switch beside the compose box ([Talk](talk.md)); a cloud or subscription pick answers with no tools (below). Left out: omp agents (they cannot answer without tools), a cloud model no hai-context route serves, and everything that leaves the box while privacy mode is on. The pick survives a gateway restart.
 
@@ -43,6 +45,19 @@ With a box configured (see below), a second ring round the dot means a model is 
 Picking a Claude tier in the header sends the chat as one read-only call with no tools and no memory. The turn never passes through the engine, so nothing of it reaches long-term memory. It runs only with privacy mode confirmed off: an unreadable ledger refuses the turn, since the turn leaves the box. Every turn is recorded as a run of its own kind, which is how the Trust panel counts them apart from coding runs.
 
 Picking a cloud tier sends the turn up hai-context's escalation lane as the gateway, on the purpose whose route is that tier's model. A cloud tier whose model no route serves is left out of the menu; to chat on it, point a route at its model or add a tier for a routed one.
+
+## Best: a model per turn
+
+With **best** picked in the header, each turn asks hai-context once which model should take it. hai-context reads your words and sorts the turn by the kind of work it is (code, research, reasoning, a chat with you, or memory) and by whether it is light or heavy. It then takes, among the models that answer now and are cleared for that kind, the first in your ranking for that kind and weight, or by default the smallest loaded one for a light turn and the biggest for a heavy one. The turn, with its tools if any, stays on that model to its end. A spoken turn and a turn from the phone go the same way.
+
+A talk keeps the model it is on while the kind of work stays the same, the turns do not get heavier, and the model still answers; otherwise the next turn is chosen again. An answer from a cloud model is never kept: the next turn is chosen afresh.
+
+Under each answer, at the end of its row of buttons, grey text names the model that answered (`via qwen3.6-35b`); resting the pointer on it, or moving onto it with Tab, shows why it was chosen (`human · light: qwen3.6-35b on tiiny, kept from the last turn`).
+
+- A talk that read your notes asks for a model on your own computers only, so its turns never leave them.
+- When hai-context cannot answer (it is restarting, too old to know best, or slower than 8 seconds), the turn goes to the model loaded on this computer, and the line under the answer says why.
+- A cloud model is chosen only through a route hai-context serves, under its caps and ledger; with privacy mode on, never. When no route takes the model hai-context named, the loaded model answers.
+- An `@jarvis` talk answers from its own agent whatever the pick, as before.
 
 ## The Trust panel's subscription lines
 
@@ -201,6 +216,8 @@ The result is stored in a file, written atomically, with the verdict, each model
 **Opening.** They are built from `surface/src/surface/choices.py` (the lists) and `surface/cockpit/model-select.js` (the drawing), and the gateway sends every picker its own list with the `models.list` event. The choice to add the subscription is D.90, which supersedes D.80's "no subscription model". Listing the same tiers everywhere is D.90's 2026-10-21 addendum. An option's id is `tier:<name>`; the header adds two power choices, `none` and `on-demand`.
 
 **The five pickers.** The header pick is kept in `~/.local/state/pronis/surface/model.json`, so a gateway restart keeps it. The Morning page's pick is kept in `~/.local/state/pronis/brief/settings.json`. A Background panel job's `model` is set by the shipped default in `background/jobs.toml`, or by this machine's own choice in `background/jobs.local.toml`, which the picker writes. A job's script reads the tier from `PRONIS_JOB_MODEL` (`hai_surface/llm.py`); with none set, `brief.py` and `inbox.py` call hai-context's `own-local` as before. The **any loaded, box first** option is the tiers `ctx-any-local` and `any-local`.
+
+**Best.** The `best` row is `choices.BEST`; `gateway.run_chat` calls `best.resolve`, which posts the turn's text, whether it carries an image, `local_only` for a talk that read notes, and the talk's last local answer as `last` to hai-context's `POST /v1/route` (`sources.route_turn`, as `surface`). A cloud answer is sent as `cloud:<purpose>` of the route serving that model; a card alias (`own-local`) as the loaded model. The talk's last answer is held in memory per talk (`Gateway._best_last`), so a gateway restart starts each talk fresh. The reason is sent as the `talk.routed` event after the answer closes and kept as `routed` on the answer in the talk's file. Talk sends no `x-pronis-kind`: hai-context's gate counts a `code` request as background work, which would queue your own turn behind jobs.
 
 **Chatting on another tier.** A Claude tier goes through `coder.py --ask <tier>`. Every turn adds a row to `~/.local/state/pronis/coder/runs.jsonl` tagged `surface-chat`. A cloud tier's example route is `ctx-reasoner` on `reason`. The coding lane cannot carry a cloud turn: it calls hai-context as `scheduler`, which may not drive a cloud model.
 
