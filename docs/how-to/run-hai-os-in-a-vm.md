@@ -78,7 +78,7 @@ The engine also needs the `anneal-memory` companion, and `pronis-gateway.service
 
 ## 4. Reach the cockpit from the host
 
-The cockpit listens only on the guest's loopback. From the host, forward its ports over SSH: `18704` serves the page and `18700` carries its live connection (a WebSocket). If you enabled Messages, also forward `18707` (the Matrix server) and `18708` and `18709` (the two Cinny clients).
+The cockpit listens only on the guest's loopback. From the host, forward its ports over SSH: `18704` serves the page and `18700` carries its live connection (a WebSocket). If you enabled Messages, also forward `18707` (the Matrix server) and `18708` (its Cinny client).
 
 ```sh
 ssh -N -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \

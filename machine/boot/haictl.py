@@ -342,7 +342,6 @@ STOP_ORDER: tuple[str, ...] = (
     "hai-bridges-resume.service",
     "hai-bridge@*.service",
     "hai-cinny.service",
-    "hai-cinny-other.service",
     "hai-tuwunel.service",
     "pronis-aw-sync.service",
     "hai-senses-activitywatch.service",
