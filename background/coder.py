@@ -621,7 +621,7 @@ def _newest_session(session_dir: Path, before: set[Path]) -> Path | None:
 
 #: A model call that failed on its way, not for what it asked: hai-context cutting it for the owner's
 #: request (`owner_first`), a proxy restarting, a box that went away.
-DROPPED_CALL = re.compile(r"owner_first|\b50[0234]\b|ECONN|ETIMEDOUT|socket|fetch failed|network", re.I)
+DROPPED_CALL = re.compile(r"owner_first|\b50[0234]\b|ECONN|ETIMEDOUT|socket|fetch failed|network", re.IGNORECASE)
 RESUME_WAIT_S = 60
 #: Resumes in a row that add no finished tool call before the run ends as failed.
 RESUME_TRIES = 10
