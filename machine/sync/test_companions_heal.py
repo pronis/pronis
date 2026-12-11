@@ -22,13 +22,13 @@ def row(app, *, installed=False, chosen=True, outdated=False, sudo=False):
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    """A root with a companions.py to exist, state and lock in tmp, and the box 'up' (hai.target started)."""
+    """A root with a companions.py to exist, state and lock in tmp, and the box 'up' (pronis.target started)."""
     root = tmp_path / "hai-os"
     (root / "machine/install").mkdir(parents=True)
     (root / "machine/install/companions.py").write_text("")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.delenv("PRONIS_COMPANIONS_LOCK", raising=False)
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: 1 if unit == "hai.target" else None)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: 1 if unit == "pronis.target" else None)
     rows: list[dict] = []
     monkeypatch.setattr(git_sync, "_companion_rows", lambda root: list(rows))
     return root, rows

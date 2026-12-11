@@ -983,7 +983,7 @@ def heal_worker(root: Path, ids: list[str], now=time.time) -> int:
     if lock is None:
         print("companions heal: an install is running; nothing started", flush=True)
         return 0
-    env = {**os.environ, "HAI_COMPANIONS_LOCK_HELD": "1", "HAI_PYTHON": sys.executable,
+    env = {**os.environ, "PRONIS_COMPANIONS_LOCK_HELD": "1", "PRONIS_PYTHON": sys.executable,
            "PATH": f"{Path.home() / '.local/bin'}:{os.environ.get('PATH', '')}"}
     try:
         had = {r["id"]: r["installed"] for r in _companion_rows(root)}
@@ -1809,18 +1809,20 @@ def main(argv: list[str] | None = None) -> int:
         for report in clone_missing(args.root, dry_run=args.dry_run):
             print(report, flush=True)
         blocked = False
+        went = []  # the repos this pass really synced
         for repo in found:
             # The sidecars run against the root's code: one pulled past a root that cannot move would
             # run ahead of it (the memoryfield's pages are a separate sync and still go).
             if blocked and repo.name not in PUSHED:
                 continue
+            went.append(repo.name)
             try:
                 reports.append(sync(repo, dry_run=args.dry_run, update=args.update))
             except (GitError, subprocess.TimeoutExpired) as exc:
                 reports.append(f"{repo.name}: {exc}")
             print(reports[-1], flush=True)
             if repo == found[0] and (why := stuck_behind(repo, reports[-1])):
-                blocked, synced = True, False  # a skipped sidecar's standing notice is not resolved
+                blocked = True
                 print(f"{repo.name}: cannot take its waiting commits ({why}); the sidecars are not pulled "
                       f"this pass, so none runs ahead of it", flush=True)
 
@@ -1875,8 +1877,11 @@ def main(argv: list[str] | None = None) -> int:
             notify.notice(key, f"git sync: {name} needs a look", report,
                           grace_s=GRACE_S if reason in TRANSIENT else 0.0)
     # Only a full pass has seen every condition, so only it may call the rest resolved.
-    if synced:
+    if synced and not blocked:
         notify.clear_resolved(active_keys, prefix="git_sync:")
+    elif synced:  # a skipped sidecar's standing notice is not resolved: prune only what was looked at
+        for name in went:
+            notify.clear_resolved(active_keys, prefix=f"git_sync:{name}:")
     if args.update:
         if not args.dry_run:
             # The setup card re-checks when the stamp's mtime moves; the commit inside stays install.sh's.
