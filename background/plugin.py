@@ -784,15 +784,16 @@ ACT = "act"
 ASK_MAX_S = 600
 #: An `ask` answer past this is cut; the prompt asks for far less.
 ASK_TEXT_CAP = 16000
+#: The SOUL.md Jarvis answers with, as `alignment/compose.py` writes it for talk: without the manual
+#: of the engine's tools, which Claude Code does not have.
+SOUL = Path.home() / ".openjarvis" / "personas" / "owner" / "human" / "SOUL.md"
 _HEADLESS = (
     "You run headless for an assistant that will relay your answer to the owner: nobody"
     " can answer a question from you. "
 )
 _ANSWER = (
-    " Your last message is the whole answer: the answer first, in the language of the task, as short as the"
-    " question allows and never over 800 words. Never apologise, never describe yourself or how"
-    " you work, never offer more help or hand back steps to try. What you could not find or read"
-    " is one sentence naming it; a guess is called a guess.\n\nThe task:\n"
+    " Your last message is the whole answer, in the language of the task, under 800 words. Say"
+    " plainly what you could not find or read.\n\nThe task:\n"
 )
 ASK_BRIEF = _HEADLESS + (
     "You can read files (Read, Grep, Glob) in this folder and below it only, and cannot edit"
@@ -818,7 +819,9 @@ def run_ask(task: str, cwd: Path, *, runner: Stoppable, act: bool = False) -> co
     catalogue = coder.load_catalogue()
     if not catalogue.ask:
         raise coder.CoderError("no tier is set for it: tiers.toml [roles] ask is empty")
-    return coder.run_tier(catalogue.tier(catalogue.ask), (ACT_BRIEF if act else ASK_BRIEF) + task, cwd=cwd,
+    soul = SOUL.read_text(encoding="utf-8").strip() + "\n\n" if SOUL.is_file() else ""
+    prompt = soul + (ACT_BRIEF if act else ASK_BRIEF) + task
+    return coder.run_tier(catalogue.tier(catalogue.ask), prompt, cwd=cwd,
                           session_dir=SESSION_DIR, read_only=not act, unsafe=act, max_time_s=ASK_MAX_S,
                           runner=runner)
 

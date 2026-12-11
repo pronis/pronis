@@ -62,6 +62,12 @@ class Recorder:
 # --- notify ---------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _acts_off(monkeypatch):
+    """Off as on a fresh box: this one's own switch and dial never decide a test."""
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: False)
+
+
 def test_a_notification_reaches_the_bus_with_the_app_name_every_surface_filters_on() -> None:
     sent = Recorder()
     result = plugin.NotifyTool(notify=sent).execute(
@@ -832,8 +838,16 @@ def test_a_refused_judge_says_why(monkeypatch, tmp_path: Path) -> None:
         plugin.ask_proxy("grade it")
 
 
-def test_the_ask_brief_wants_the_answer_first_and_no_excuses() -> None:
-    assert "answer first" in plugin.ASK_BRIEF and "Never apologise" in plugin.ASK_BRIEF
+@pytest.mark.parametrize("act", [False, True])
+def test_headless_claude_carries_the_same_soul_as_jarvis(tmp_path: Path, monkeypatch, act: bool) -> None:
+    prompts: list[str] = []
+    monkeypatch.setattr(plugin.coder, "run_tier", lambda tier, prompt, **kw: prompts.append(prompt) or _step())
+    monkeypatch.setattr(plugin, "SOUL", tmp_path / "SOUL.md")
+    plugin.run_ask("read it", tmp_path, runner=plugin.Stoppable(), act=act)
+    plugin.SOUL.write_text("The owner's rules.\n")
+    plugin.run_ask("read it", tmp_path, runner=plugin.Stoppable(), act=act)
+    bare, with_soul = prompts  # a box whose SOUL was never composed still runs
+    assert bare.startswith("You run headless") and with_soul == "The owner's rules.\n\n" + bare
 
 
 def test_a_lane_that_could_not_start_is_still_announced(tmp_path: Path, monkeypatch) -> None:
