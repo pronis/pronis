@@ -3375,3 +3375,14 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** Shared memory needs no restart. Dreaming does, for anneal: its manifest says `[engine] restart = true` since later the same day, so the Restart engine button appears for it, and its details in the Marketplace carry the switches of its two jobs. Whether dreaming and anneal stay at all is issue #142.
 
 **Who:** the owner, 2026-12-26 (the addon and its name) and 2026-12-27 (go for the code; anneal and dreaming off by default); the split into two cards, design and build by Claude.
+
+## D.216 — Pronis is a collective's confronter, and keeps open points for its meetings
+
+**Date:** 2026-12-11 · **Files:** `docs/plans/2026-12-11-collective-confronter.md` (no code yet)
+
+**Decision.** For a Solid collective that shares (solid-kit ADR 006, first HyperScope on its pod server), Pronis takes the confronter role (`sc:confronter`, its own WebID): it reads each new snapshot in the common pod's `depots/` against the collective's `principles/`, writes the report, the Turtle sidecar and new subjects as procedure-confrontation v4 says, and adds open points (`briefs/points/<id>.md`, for everyone or for named members) that HyperMeet suggests to a meeting by who attends and that a meeting note closes with `resolves:`. The model judges against fixed lists (principle letters, roster nicks, known subjects) and code writes every file. It runs in a new addon, `collective`, on the Tiiny's Qwen3.6-35B-A3B through hai-context.
+
+**Why.** the Solid collective protocol already defines the pipeline, its files and its rights, and leaves the confronter slot open ("Hermes, or claude.ai by hand"); filling it keeps one protocol on the pod and asks members for no new grant. The collective's rules stay on its pod, read by the agent and changed only by its members.
+
+**Rejected.** Pronis also pulling as the collective's agent: duplicates the protocol author's deferred pull-as-code and puts the agent's credentials on the owner's box. A parallel format of Pronis's own on the same pod. An agenda tied to one planned meeting: the owner wants separate points that any meeting can take up. A ninth model call in HyperMeet to build the agenda. Placing the code in texting or hai-research: it crosses both.
+
