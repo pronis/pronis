@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""``pronis status`` — one line per Pronis service, degraded state visible,
+"""``pronis status`` — one line per pronis service, degraded state visible,
 never silent (PRD R12). ``systemctl --user`` gives process state; a short GET
 against each service's own health path (or, for a WS-only endpoint with none,
 plain reachability) catches a process that is running but wedged — a state

@@ -36,10 +36,16 @@ def test_units_name_each_other_by_the_pronis_name_only() -> None:
         assert old.findall(unit.read_text()) == [], unit.name
 
 
-def _install(tmp_path: Path) -> Path:
-    """machine/boot/install.sh into a throwaway home, with a systemctl that does nothing."""
+def _install(tmp_path: Path, old_links: tuple[str, ...] = ()) -> Path:
+    """machine/boot/install.sh into a throwaway home, with a systemctl that does nothing.
+
+    `old_links` are the unit links a box from before the rename holds: absolute, to files the pull removed."""
     home, fakebin = tmp_path / "home", tmp_path / "bin"
     home.mkdir()
+    for name in old_links:
+        link = home / ".config/systemd/user" / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(UNITS / name)
     fakebin.mkdir()
     (fakebin / "systemctl").write_text("#!/bin/sh\nexit 0\n")
     (fakebin / "systemctl").chmod(0o755)
@@ -90,6 +96,20 @@ def test_the_installer_links_each_unit_into_the_user_folder_and_no_old_name(tmp_
     for unit in _files():
         assert os.readlink(units / unit.name) == str(unit.resolve()), unit.name
     assert not [p for p in units.iterdir() if p.name.startswith("hai")]
+
+
+@pytest.mark.skipif(not SYSTEMD.is_file(), reason="no systemd manager binary to load units with")
+def test_a_box_still_on_the_old_names_gets_each_unit_once_not_twice(tmp_path: Path) -> None:
+    # A service running as hai-gateway is taken for pronis-gateway only when the old name is an alias of it at the
+    # daemon-reload; a dangling or absolute old link leaves it running beside the new one, on the same port.
+    olds = {"hai" + p.name.removeprefix("pronis"): p.name for p in _files()}
+    units = _install(tmp_path, tuple(olds))
+    assert {old: os.readlink(units / old) for old in olds} == olds
+    out = _load(units, list(olds))
+    assert _not_loaded(out) == []
+    blocks = _blocks(out)
+    assert set(olds.values()) <= set(blocks)
+    assert not set(olds) & set(blocks), "an old name loaded as a unit of its own"
 
 
 SYSTEMCTL = Path("/usr/bin/systemctl")

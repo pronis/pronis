@@ -430,7 +430,7 @@ def security_toml(dial: Dial) -> str:
 
     Two of these do not vary with the dial, because the dial is about how much
     autonomy the owner grants and these are about telling the owner apart from
-    everyone else. Upstream defaults both to false; a Pronis install turns them
+    everyone else. Upstream defaults both to false; a pronis install turns them
     on, so a fresh box is safe before anyone tunes it (THREAT_MODEL T01, T11).
 
     `taint_tracking` stamps everything that arrives from outside the owner's

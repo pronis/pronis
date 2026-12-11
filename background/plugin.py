@@ -8,7 +8,7 @@ Importing it registers the composition's actuation tools in
 
 with the composition root on the gateway's ``PYTHONPATH``.
 
-Both tools exist for the same reason: Pronis could *decide* things a turn could
+Both tools exist for the same reason: pronis could *decide* things a turn could
 not *do*. The engine had no way to say something out loud outside the reply it
 was already writing, and no way to start a coding run at all, so every one of
 those had to be typed by the owner.
@@ -610,7 +610,7 @@ docs.register_tier()
 
 @ToolRegistry.register("docs")
 class DocsTool(BaseTool):
-    """Pronis's own pages (`machine/system/docs.py`): a search, or one page whole.
+    """pronis's own pages (`machine/system/docs.py`): a search, or one page whole.
 
     Matching passages already reach every turn through the `docs` memory tier;
     this is for a closer look when they do not answer (owner, 2026-11-12: "make

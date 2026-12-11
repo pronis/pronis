@@ -209,6 +209,7 @@ def test_apply_links_units_and_unlinks_the_disabled_ones(box):
     enable(box, "demo")
     assert run().returncode == 0
     assert (box / "calls").read_text().splitlines() == [
+        "--user list-units --plain --no-legend --state=active,activating hai-*",  # nothing runs under an old name
         f"--user link {d.resolve() / 'units/pronis-demo.service'}", "--user daemon-reload",
         "--user is-active --quiet pronis.target", "--user start --no-block pronis-demo.service"]
     (box / "calls").unlink()

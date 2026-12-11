@@ -210,9 +210,8 @@ def _names(root: Path) -> dict:
     renames a folder unseen; Run setup renames them."""
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())
-    units = migrate_pronis.units_pending(root, _user_units())
     runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending() + rename_runtime.terminals_pending(root) + rename_box.pending()
-    missing = sorted({*old_names, *folders, *units, *runtime})
+    missing = sorted({*old_names, *folders, *runtime})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
                   f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
@@ -220,9 +219,6 @@ def _names(root: Path) -> dict:
     elif folders:
         detail = (f"{len(folders)} of this box's own folders ({', '.join(folders)}) still have their old names; "
                   "Run setup renames each to pronis, stopping and starting the services that use them, the old name kept as a link")
-    elif units:
-        detail = (f"{len(units)} services still run under their old names ({', '.join(units[:3])}); "
-                  "Run setup links each by its pronis name and keeps the old one as a second name, with nothing stopped")
     elif runtime:
         detail = (f"{len(runtime)} runtime names in this box's files are still the old ones ({'; '.join(runtime)}); "
                   "Run setup renames them in place, every other line kept")
@@ -327,7 +323,7 @@ def _addon_steps(root: Path) -> list[dict]:
 
 
 def _companions(root: Path) -> dict:
-    """The side apps Pronis works with (`companions.py`). Not blocking: none is
+    """The side apps pronis works with (`companions.py`). Not blocking: none is
     needed. Short until answered once, as Messages is, so the card offers them,
     but only while one is absent: a box that has them all has nothing to ask.
     After that only an app ticked and not yet on the box is short."""

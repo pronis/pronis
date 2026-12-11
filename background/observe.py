@@ -574,7 +574,7 @@ def surface() -> dict:
     """
     db = Path(
         pronis_env("PRONIS_SURFACE_SESSION_LOG")
-        or HOME / ".local/state/surface/sessions.db"
+        or HOME / ".local/state/hai-surface/sessions.db"
     )
     # The poll is a STATE_DELTA writing /budget every 30s. Counting around it in
     # SQL keeps this one pass over a file the surface caps at 64 MB.
@@ -709,7 +709,7 @@ def senses() -> dict:
     naming a single file.
     """
     db = Path(
-        pronis_env("PRONIS_SENSES_QUEUE") or HOME / ".local/state/senses/queue.db"
+        pronis_env("PRONIS_SENSES_QUEUE") or HOME / ".local/state/hai-senses/queue.db"
     )
     total, acked, newest = _rows(
         db, "select count(*), coalesce(sum(acked), 0), max(received_at) from events"
@@ -744,7 +744,7 @@ def dial_the_gateway_last_set() -> str | None:
     """
     log = Path(
         pronis_env("PRONIS_SURFACE_SESSION_LOG")
-        or HOME / ".local/state/surface/sessions.db"
+        or HOME / ".local/state/hai-surface/sessions.db"
     )
     try:
         for (payload,) in _rows(

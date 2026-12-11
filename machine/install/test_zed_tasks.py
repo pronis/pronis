@@ -1,4 +1,4 @@
-"""Zed's Pronis tasks land in tasks.json beside the owner's own, once, and never over a file
+"""Zed's cockpit tasks land in tasks.json beside the owner's own, once, and never over a file
 this cannot read."""
 
 from __future__ import annotations
@@ -34,7 +34,8 @@ def test_a_fresh_file_gets_the_three_tasks(zed):
 
 def test_the_owners_tasks_stay_and_a_rerun_changes_nothing(zed):
     zed.write_text('// Static tasks configuration.\n[\n  {"label": "make", "command": "make"},\n'
-                   '  {"label": "Pronis: an old one", "command": "x"},\n  {"label": "HAI: an earlier run", "command": "x"}\n]\n')
+                   f'  {{"label": "{zed_tasks.PREFIX}an old one", "command": "x"}},\n'
+                   '  {"label": "HAI: an earlier run", "command": "x"}\n]\n')
     zed_tasks.main()
     first = zed.read_text()
     zed_tasks.main()

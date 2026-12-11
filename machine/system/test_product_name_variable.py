@@ -23,7 +23,7 @@ STATIC = {
     "background/jobs.toml": "job descriptions are data the scheduler shows as written",
     "docs/hai-os-blueprint.json": "prose data of the blueprint page",
     "voice/pyproject.toml": "package description; TOML cannot read a variable",
-    "voice/units/hai-wake.service": "systemd Description= line",
+    "voice/units/pronis-wake.service": "systemd Description= line",
     "surface/terminals.toml": "a terminal's title, data the cockpit shows as written",
     f"{ANDROID}/tauri.conf.json": "the app's product name, read by the Tauri build",
     f"{ANDROID}/gen/android/app/src/main/res/values/strings.xml": "app_name, which Kotlin reads as R.string.app_name",

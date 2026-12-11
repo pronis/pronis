@@ -855,6 +855,13 @@ def test_an_existing_directory_is_never_cloned_over(forge):
     assert (root / "memoryfield" / "note.md").read_text() == "mine\n"
 
 
+def test_a_checkout_under_its_old_name_is_not_cloned_again(forge):
+    _, root = forge
+    (root / "hai-memoryfield").mkdir()
+    assert git_sync.clone_missing(root) == []
+    assert not (root / "memoryfield").exists()
+
+
 def test_a_renamed_symlinked_sidecar_lists_one_repository(tmp_path):
     root = tmp_path / "pronis"
     for repo in (root, root / "surface", root / "context"):
@@ -1844,7 +1851,7 @@ def _failed_units(monkeypatch, failed_at: dict[str, int]) -> list[tuple[str, ...
         calls.append(args)
         out = ""
         if args[0] == "list-units":
-            out = "".join(f"{u} loaded failed failed Pronis\n" for u in failed_at)
+            out = "".join(f"{u} loaded failed failed pronis\n" for u in failed_at)
         elif args[0] == "show":
             out = f"InactiveEnterTimestamp=@{failed_at[args[-1]]}\n"
         return subprocess.CompletedProcess(args, 0, out, "")
@@ -2097,7 +2104,7 @@ def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, 
 
     assert git_sync.personas_stale(root) == [], "a box install.sh never composed on is left alone"
     target.parent.mkdir(parents=True)
-    target.write_text("Pronis\n")
+    target.write_text("pronis\n")
     os.utime(target, (time.time() - 60,) * 2)
     os.utime(root / "machine/alignment/compose.py", (time.time() - 120,) * 2)
 
@@ -2262,3 +2269,21 @@ def test_holders_and_run_tables_use_the_new_names(monkeypatch):
     monkeypatch.setattr(git_sync, "unit_sounding", lambda unit: False)
     monkeypatch.setattr(git_sync, "agent_ticking", lambda: True)
     assert git_sync.holders("pronis-gateway") == ["a managed agent is running"]
+
+
+def test_a_pass_on_a_box_whose_folders_have_not_moved_makes_no_second_folder(tmp_path):
+    """The sync runs the new code before setup moves the folders: an empty `pronis` folder beside the box's own `hai`
+    one would read as the box's data gone, and migrate_pronis would refuse to merge the two."""
+    home, root = tmp_path / "home", tmp_path / "root"
+    (home / ".local/share/hai").mkdir(parents=True)
+    (home / ".local/state/hai").mkdir(parents=True)
+    (root / ".git").mkdir(parents=True)
+    fakebin = tmp_path / "bin"
+    fakebin.mkdir()
+    (fakebin / "systemctl").write_text("#!/bin/sh\nexit 1\n")
+    (fakebin / "systemctl").chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "PRONIS_"))}
+    subprocess.run([sys.executable, git_sync.__file__, "--root", str(root)], capture_output=True, text=True, timeout=60,
+                   env={**env, "HOME": str(home), "PATH": f"{fakebin}:{env['PATH']}", "GIT_CEILING_DIRECTORIES": str(tmp_path)})
+    assert os.readlink(home / ".local/share/pronis") == "hai" and os.readlink(home / ".local/state/pronis") == "hai"
+    assert (home / ".local/share/hai/root").is_symlink()

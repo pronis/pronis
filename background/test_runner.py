@@ -1365,7 +1365,7 @@ def test_a_stamp_written_between_jobs_survives_the_pass(tmp_path, monkeypatch):
 
 
 def test_every_shipped_timer_is_a_job_in_the_manifest():
-    """A systemd timer Pronis installs runs a job; the Background panel lists only what
+    """A systemd timer pronis installs runs a job; the Background panel lists only what
     jobs.toml names, so a timer missing here runs where nobody sees it (git sync, 2026-11-15)."""
     units = Path(runner.__file__).resolve().parent.parent / "machine" / "boot" / "units"
     shipped = {p.name for p in units.glob("pronis*.timer")} - {"pronis-scheduler.timer"}

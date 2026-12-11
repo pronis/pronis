@@ -242,9 +242,10 @@ def _own_link(link: Path) -> bool:
         return False
     target = os.readlink(link)
     base = os.path.basename(target.rstrip("/"))
-    if base == _new_name(link.name):
+    template = re.sub(r"@[^.]+\.", "@.", link.name)  # `hai-bridge@signal.service` links to the template's file
+    if base in (_new_name(link.name), _new_name(template)):
         return True
-    return base == link.name and not link.exists()
+    return base in (link.name, template) and not link.exists()
 
 
 def old_links(home: Path | None = None) -> list[Path]:
@@ -420,7 +421,7 @@ def pending(home: Path | None = None) -> list[str]:
     folders = dropin_folders(home)
     if folders:
         lines.append(f"{len(folders)} systemd drop-in folders ({', '.join(o.name for o, _ in folders[:3])} ...) take the pronis "
-                     "name, the old name kept as a link")
+                     "name")
     links = wants_waiting(home)
     if links:
         lines.append(f"{len(links)} units started at login ({', '.join(p.name for p in links[:3])} ...) take the pronis name once "

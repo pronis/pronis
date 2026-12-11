@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Zed's "Pronis:" tasks: a Claude or omp tab started from Zed in the open project, shown in the
+"""Zed's cockpit tasks, labelled with the system's name: a Claude or omp tab started from Zed in the open project, shown in the
 cockpit's tab row too, or a cockpit tab already working there joined from Zed's terminal.
 
     machine/install/zed_tasks.py          # writes or updates ~/.config/zed/tasks.json
 
 Each task runs surface's `project_tab` (docs/terminal.md, "From Zed"). The tasks this
-owns are the ones whose label starts with "Pronis: " (or the "HAI: " an earlier run wrote, which would start a module that is gone); every other task in the file is kept as
-it was. A file this cannot read as JSON (Zed allows trailing commas) is left untouched and
+owns are the ones whose label starts with that name (or the "HAI: " an earlier run wrote,
+which starts a module that is gone); every other task in the file is kept as it was. A file this cannot read as JSON (Zed allows trailing commas) is left untouched and
 named, with the tasks to paste. Nothing happens on a box without Zed's config folder.
 
 Stdlib only; idempotent.
@@ -19,7 +19,10 @@ import os
 import sys
 from pathlib import Path
 
-PREFIX = "Pronis: "
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine.name import NAME  # noqa: E402
+
+PREFIX = f"{NAME}: "
 OLD_PREFIX = "HAI: "
 PYTHON = "$HOME/.local/share/pronis/root/surface/.venv/bin/python"
 
@@ -79,7 +82,7 @@ def main() -> int:
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(new)
     tmp.replace(path)
-    print(f"zed-tasks: {path} has the Pronis tasks")
+    print(f"zed-tasks: {path} has the {NAME} tasks")
     return 0
 
 

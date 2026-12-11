@@ -1,6 +1,6 @@
 #!/bin/sh
 # install — the one command that turns a fresh Ubuntu user account into a
-# Pronis box. No sudo: everything it writes is under $HOME.
+# pronis box. No sudo: everything it writes is under $HOME.
 #
 #   machine/install/install.sh --dry-run                  # print, execute nothing
 #   machine/install/install.sh --trust observer|assistant|partner  # do it
@@ -166,8 +166,10 @@ while [ $# -gt 0 ]; do
 done
 
 # A box with neither folder gets `pronis` now: the Python readers (pronis_env.home) answer `pronis` only, so a first
-# write by them would land in a folder this script no longer looks in. An unmoved earlier folder is left for migrate.
+# write by them would land in a folder this script no longer looks in. An unmoved earlier folder takes `pronis` as a
+# second name until migrate moves it, for the same readers.
 if [ "$DRY" != 1 ]; then
+  python3 "$ROOT/machine/install/migrate_pronis.py" --bridge
   for _kind in .config .local/state .local/share; do
     [ -e "$HOME/$_kind/hai" ] || [ -e "$HOME/$_kind/pronis" ] || mkdir -p "$HOME/$_kind/pronis"
   done
@@ -680,6 +682,8 @@ fi
 # The box's own files take their pronis names: the old-named keys in the env files and drop-ins, drop-in folders (only now,
 # with the new unit links in place), sharing.json's page names. The setup card named it (rename_box.pending).
 run "python3 $ROOT/machine/install/rename_runtime.py --box"
+# Services the folder move stopped whose old unit file was already gone: their new names are linked now.
+run "python3 $ROOT/machine/install/migrate_pronis.py"
 # With no desktop session to log in to (a server VM, WSL), the avatar window never
 # gets a display and restarts every two seconds forever. --force: the line above
 # just linked the unit, and a plain mask refuses to replace that link.
@@ -1168,7 +1172,7 @@ else
   note "after starting the stack:  $SEED"
 fi
 
-# Zed's "Pronis:" tasks (cockpit tabs started or joined from Zed, docs/terminal.md); a box
+# Zed's "pronis:" tasks (cockpit tabs started or joined from Zed, docs/terminal.md); a box
 # without Zed's config folder gets nothing, and the owner's own tasks are kept.
 run "python3 $ROOT/machine/install/zed_tasks.py"
 

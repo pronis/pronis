@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The companion apps (setup card), their pinned releases and the owner's ticks.
 
-Pronis works with a few side apps. The setup card offers each one; the ticked ids
+pronis works with a few side apps. The setup card offers each one; the ticked ids
 live in `~/.config/pronis/companions` (space separated) and `companions.sh` installs
 what is ticked and missing. Unticking never uninstalls anything.
 

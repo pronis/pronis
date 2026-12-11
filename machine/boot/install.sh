@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the Pronis systemd --user units and (re)loads the manager. No sudo:
+# Installs the pronis systemd --user units and (re)loads the manager. No sudo:
 # these are user units, per RULES.md ("no sudo" — this repo carries none).
 # Does not enable or start anything by itself — that's the owner's call, made
 # explicit below rather than folded into "install".
@@ -18,9 +18,14 @@ ln -sfn "$ROOT" "$LINK.$$"
 mv -Tf "$LINK.$$" "$LINK"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$DEST"
-# Each unit is linked by its own name. The old `hai-*` names are removed by setup (machine/install/rename_box.py).
+# Each unit is linked by its own name. Where this box still has the unit's old name, that name first becomes a relative
+# link to the new one: systemd then takes a service running under it for the new unit, so nothing starts twice; setup
+# removes the old links right after (machine/install/rename_box.py).
 for unit in "$UNITS_DIR"/*; do
   ln -sfn "$unit" "$DEST/$(basename "$unit")"
+  name="$(basename "$unit")"
+  old="$DEST/hai${name#pronis}"
+  if [ -L "$old" ]; then ln -sfn "$name" "$old"; fi
 done
 # An `Alias=` line in [Install] names the unit a second way (a rename keeps the old name
 # working): linked here because a plain symlink install never runs `systemctl enable`, which would.

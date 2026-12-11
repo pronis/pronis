@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The addons (marketplace seam): catalogue, manifests, the owner's enabled set, contributions.
 
-An addon is a repo carrying `addon.toml` ; `catalogue.toml` lists the supported ones.
+An addon is a repo carrying `addon.toml`; `catalogue.toml` lists the supported ones.
 The enabled ids live in `~/.config/pronis/addons` (space separated). No file means a fresh
 box: the catalogue's `default = true` ids are on. A file, even an empty one, is exactly
 what it says. See README.md for the manifest schema.
@@ -965,13 +965,15 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
     return out
 
 
-def _repoint_dangling(contrib: dict) -> None:
+def _repoint_dangling(contrib: dict, pairs: dict[str, str] | None = None) -> None:
     """A unit that left core leaves more dangling links than its own name: an instance of a template
     (`pronis-bridge@signal.service`) and the `pronis.target.wants/` entries `systemctl enable` made all point at
     the file the pull deleted, and `systemctl link` only recreates the template. Each dangling link whose
     target file name is one of the addon's units is pointed at the addon's file (made beside it, then
     renamed over it), so the instances stay enabled and nothing has to be stopped."""
     new = {Path(u).name: u for u in contrib["units"]}
+    # Both spellings: a link may still name the file by its old name.
+    new |= {old: new[n] for old, n in (pairs or {}).items() if n in new}
     base = Path.home() / ".config/systemd/user"
     for link in [*base.glob("*"), *base.glob("*.wants/*")]:
         if not link.is_symlink() or link.exists():
@@ -984,9 +986,60 @@ def _repoint_dangling(contrib: dict) -> None:
             tmp.replace(link)
 
 
+def _alias_pairs(contrib: dict) -> dict[str, str]:
+    """Old unit name to the new one, for each of the manifest's `pronis-` units."""
+    names = [Path(u).name for u in contrib["units"]]
+    return {"hai-" + n.removeprefix("pronis-"): n for n in names if n.startswith("pronis-")}
+
+
+def _renamed(name: str, pairs: dict[str, str]) -> str | None:
+    """The new name of an old unit name or of one of its instances (`hai-bridge@signal.service`)."""
+    if name in pairs:
+        return pairs[name]
+    head, at, rest = name.partition("@")
+    new = pairs.get(f"{head}@.service") if at else None
+    return new.replace("@.", f"@{rest.removesuffix('.service')}.", 1) if new else None
+
+
+def _alias_links(pairs: dict[str, str], base: Path) -> dict[Path, str]:
+    """Every old-name link this box still has, with the target it must read: each name and instance in the user folder
+    (relative, as boot/install.sh writes it; only that makes systemd load one unit, not two) and, in each
+    `*.wants/` folder, the old entry and the new one beside it, pointing at the new file one folder up."""
+    want: dict[Path, str] = {base / old: new for old, new in pairs.items() if (base / old).is_symlink()}
+    for entry in base.glob("*@?*.service"):  # an instance linked in the folder itself, beside its template
+        new = _renamed(entry.name, pairs)
+        if new and "@." not in new and entry.is_symlink():
+            want[entry] = new.partition("@")[0] + "@.service"
+    for entry in base.glob("*.wants/*"):
+        new = _renamed(entry.name, pairs)
+        if new and entry.is_symlink():
+            file = new.partition("@")[0] + "@.service" if "@" in new else new
+            want[entry] = want[entry.with_name(new)] = f"../{file}"
+    return want
+
+
+def _set_link(link: Path, target: str) -> bool:
+    """Point `link` at `target` (made beside it, then renamed over it); False when it already does."""
+    if link.is_symlink() and os.readlink(link) == target:
+        return False
+    tmp = link.with_name(f".{link.name}.new")
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(target)
+    tmp.replace(link)
+    return True
+
+
+def _held_path() -> Path:
+    return pronis_home("state") / ".addons-units-stopped"
+
+
 def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
     """Write both files, link the enabled addons' units, unlink those of addons no longer enabled.
 
+    A box that has not run setup since the units were renamed still runs them under the old name, which systemd
+    takes for a second unit, so one bridge or one Tuwunel could run twice on one session. Those are stopped
+    first and, once the old name is a relative link to the new file, started again under the new one: only what
+    was running (a bridge the owner turned off stays off). rename_box then removes the old links.
     Returns what could not be done, one line each; the caller exits non-zero on any."""
     sync_files(contrib)
     # Only a switched-off addon's folder is swept: an enabled addon owns every link into its own
@@ -1007,25 +1060,70 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
 
     for name in stale:
         subprocess.run([systemctl, "--user", "disable", "--now", name], check=False)
+    pairs = _alias_pairs(contrib)
+    moves = {k: v for k, v in _alias_links(pairs, base).items()
+             if not (k.is_symlink() and os.readlink(k) == v)}
+    journal = _held_path()
+    try:
+        held = json.loads(journal.read_text())
+    except FileNotFoundError:
+        held = []
     problems: list[str] = []
+    blocked: set[str] = set()
+    # Units whose old link exists: what the owner had running comes back, what was off is not started.
+    moving = {n for k in moves if (k.is_symlink() or k.exists()) and (n := _renamed(k.name, pairs))} | set(held)
+    # Asked of the manager, not read off the links: a unit keeps running after its link is gone, and one that is
+    # already an alias is listed under its new name.
+    out = subprocess.run([systemctl, "--user", "list-units", "--plain", "--no-legend", "--state=active,activating",
+                          "hai-*"], capture_output=True, text=True, check=False).stdout if pairs else ""
+    ran = sorted({n for n in (ln.split()[0] for ln in out.splitlines() if ln.split()) if _renamed(n, pairs)},
+                 key=lambda n: ("@" not in n, n))
+    if moves or held or ran:
+        held = sorted({*held, *(_renamed(o, pairs) for o in ran)}, key=lambda n: ("@" in n, n))
+        moving |= set(held)
+        if ran:
+            journal.parent.mkdir(parents=True, exist_ok=True)
+            tmp = journal.with_name(journal.name + ".tmp")
+            tmp.write_text(json.dumps(held))
+            tmp.replace(journal)
+            for o in ran:  # bridges before the Tuwunel they follow
+                ctl("stop", o)
+        stuck = [o for o in ran if ctl("is-active", "--quiet", o) == 0]
+        if stuck:
+            # Nothing moves: what was stopped runs again under the name it had, the new name starts nothing.
+            for o in reversed(ran):
+                if o not in stuck:
+                    ctl("start", o)
+            journal.unlink(missing_ok=True)
+            problems.append(f"nothing moved: {', '.join(stuck)} is still running; stop it and run setup again")
+            blocked, moves, held = moving | set(held), {}, []
     for unit in contrib["units"]:
         # A unit that left core (pronis-wake) is still linked to the file the pull deleted, and
         # `systemctl link` refuses a name that exists. A dangling link is cleared, and so is a live one
         # to an older copy of this unit inside the composition root (Desktop senses moved from
         # senses/addons/sources to its own repo before senses dropped the old files); a link
         # to a file outside the root is the owner's and is never touched.
+        if Path(unit).name in blocked:
+            continue
         old = base / Path(unit).name
         if old.is_symlink() and (not old.exists() or (
                 old.resolve() != Path(unit).resolve() and old.resolve().is_relative_to(root.resolve()))):
             old.unlink()
         subprocess.run([systemctl, "--user", "link", unit], check=True)
-    _repoint_dangling(contrib)
+    for link, target in moves.items():
+        _set_link(link, target)
+    _repoint_dangling(contrib, pairs)
     subprocess.run([systemctl, "--user", "daemon-reload"], check=True)
     # A running box starts what it just linked; during install.sh the target is not up yet and
     # starts them itself later, and starting pronis.target here would also restart core units stopped on purpose.
-    names = startable(contrib)
+    names = [n for n in startable(contrib) if n not in moving]
     if names and ctl("is-active", "--quiet", "pronis.target") == 0:
         subprocess.run([systemctl, "--user", "start", "--no-block", *names], check=True)
+    if held and not problems:
+        failed = [n for n in held if ctl("start", n) != 0]
+        problems += [f"{n}: failed to start, run setup again" for n in failed]
+        if not failed:
+            journal.unlink(missing_ok=True)
     return problems
 
 

@@ -73,6 +73,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
+import migrate_pronis  # noqa: E402
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
@@ -310,7 +311,8 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     reports = []
     for name in CLONED:
         target = root / name
-        if target.exists():
+        # A box that skipped the folder move holds it as `hai-<name>`; a second clone would strand its unpushed pages.
+        if target.exists() or (root / f"hai-{name}").exists():
             continue
         source = f"{server}/{companions.repo_name(name, server)}.git"
         if dry_run:
@@ -1746,6 +1748,8 @@ def main(argv: list[str] | None = None) -> int:
 
     reports: list[str] = []
     if not args.dry_run:
+        for line in migrate_pronis.bridge(Path.home()):  # before this pass writes anything under `pronis`
+            print(line, flush=True)
         try:
             if linked := ensure_root_link(args.root):
                 print(linked, flush=True)

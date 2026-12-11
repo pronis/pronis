@@ -142,7 +142,7 @@ def test_an_engine_change_carrying_a_patches_row_is_accepted():
 @needs_conductor
 def test_the_line_lands_parked_under_the_notes_top_heading(tmp_path):
     note = tmp_path / "Conductor.md"
-    note.write_text("### Pronis week\n- [ ] ~/x | t | p\n")
+    note.write_text("### pronis week\n- [ ] ~/x | t | p\n")
     line = pc.propose(**OK)
     pc.append_parked_line(note, line)
     assert note.read_text().splitlines()[1] == line

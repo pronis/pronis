@@ -848,10 +848,10 @@ def test_an_unchanged_write_adds_no_commit(tmp_path):
 
 def test_repo_work_lands_parked_under_the_top_heading(tmp_path):
     path = tmp_path / "Conductor.md"
-    path.write_text("### Pronis week\n\n- [ ] existing line\n")
+    path.write_text("### pronis week\n\n- [ ] existing line\n")
     append_parked_line(path, "~/Documents/GitHub/pronis", "Fix the thing", "Read RULES.md first.")
     lines = path.read_text().splitlines()
-    assert lines[0] == "### Pronis week"
+    assert lines[0] == "### pronis week"
     assert lines[1].startswith("- [/] ~/Documents/GitHub/pronis | Fix the thing |")
     assert "- [ ] existing line" in lines
 
