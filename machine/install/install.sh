@@ -61,9 +61,10 @@ REPO_LIST="EvolveJarvis:evolve hai-context:main hai-surface:main hai-senses:main
 hai-voice:main hai-texting:main"
 
 # GPU transcription (hai-whisper.socket) exists only where an NVIDIA GPU does; its CUDA
-# wheels are hai-voice's `gpu` group, which a plain sync would prune.
+# wheels are hai-voice's `gpu` group, which a plain sync would prune. A driver updated but not
+# yet rebooted makes nvidia-smi answer only "version mismatch": the card is still there.
 HAS_GPU=0
-if nvidia-smi -L 2>/dev/null | grep -q '^GPU'; then HAS_GPU=1; fi
+if nvidia-smi -L 2>&1 | grep -qE '^GPU|version mismatch'; then HAS_GPU=1; fi
 
 # Extras a repo needs beyond its default dependency set. EvolveJarvis without
 # `server` installs, imports and tests fine — and then `jarvis serve` exits 1

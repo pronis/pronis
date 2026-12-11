@@ -181,6 +181,15 @@ def test_a_gpu_box_syncs_hai_voice_with_the_gpu_group_and_enables_the_socket(tmp
     assert "GPU transcription is skipped" not in result.stdout
 
 
+def test_a_driver_updated_but_not_rebooted_keeps_the_gpu_group(tmp_path: Path) -> None:
+    """2026-12-05: until the reboot nvidia-smi only errors, and each setup run removed the GPU engine."""
+    error = "echo 'Failed to initialize NVML: Driver/library version mismatch'; exit 18"
+    result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, error))
+    assert result.returncode == 0, result.stderr
+    voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l and ".venv-live" not in l]
+    assert len(voice) == 1 and "--group gpu" in voice[0], voice
+
+
 def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path) -> None:
     result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, "echo 'No devices were found'"))
     assert result.returncode == 0, result.stderr
