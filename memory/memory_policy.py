@@ -9,14 +9,14 @@ SOUL/USER. Anything else aimed at those three is refused and staged as a
 proposal for the owner, per Spec 5's loop guards; it never becomes an
 instruction by itself.
 
-Callers: hai-context's MemoryRegistry backend (Memory W1/W3) on the write path,
+Callers: context's MemoryRegistry backend (Memory W1/W3) on the write path,
 and the dream operator (Background BG1) on everything its reflection pass wants
 to promote. Both call `MemoryPolicy.guard()` before the store write, and both
 pass their own `stage` sink — BG1's is the review directory (KN2's git-backed
 one), so a staged proposal is a commit the owner can read and revert.
 
 stdlib only: this module is copied against by repos with different dependency
-sets (RULES.md keeps hai-os python on stdlib + openjarvis + pytest), and it must
+sets (RULES.md keeps this repo's python on stdlib + openjarvis + pytest), and it must
 stay importable in all of them.
 """
 
