@@ -6,7 +6,7 @@ All numbers below were measured on one box, a laptop with 15.5 GB of RAM and a 1
 
 ## Where the memory goes
 
-**The window** (`hai-window`) is the largest part. It is one GTK process plus one WebKit web process per page it shows, and one network process they share:
+**The window** (`pronis-window`) is the largest part. It is one GTK process plus one WebKit web process per page it shows, and one network process they share:
 
 | Part                                  | RAM + swap               |
 | ------------------------------------- | ------------------------ |
@@ -14,7 +14,7 @@ All numbers below were measured on one box, a laptop with 15.5 GB of RAM and a 1
 | Network process (shared by all pages) | about 60 MB              |
 | The orb page                          | about 65 MB when healthy |
 | The cockpit page                      | about 225 MB             |
-| Messages, the HAI account (Cinny)     | about 400 MB             |
+| Messages, the Pronis account (Cinny)     | about 400 MB             |
 | Messages, the other account (Cinny)   | about 140 MB             |
 
 Both Messages views start with the window, even if you never open them, so that switching to them is instant and the other account's notifications arrive. Together they are about half of the window's cost.
@@ -23,11 +23,11 @@ Both Messages views start with the window, even if you never open them, so that 
 
 | Service | RAM + swap |
 | --- | --- |
-| `hai-surface` (the cockpit's gateway, terminals, background loops) | about 280 MB |
-| `hai-tuwunel` (the Matrix server) | about 245 MB (400 MB before 2026-11-30) |
-| `hai-context` (model calls, caps, ledger) | about 310 MB |
-| `hai-gateway` (the engine) | about 260 MB |
-| `hai-wake` (wake word) | about 210 MB |
+| `pronis-surface` (the cockpit's gateway, terminals, background loops) | about 280 MB |
+| `pronis-tuwunel` (the Matrix server) | about 245 MB (400 MB before 2026-11-30) |
+| `pronis-context` (model calls, caps, ledger) | about 310 MB |
+| `pronis-gateway` (the engine) | about 260 MB |
+| `pronis-wake` (wake word) | about 210 MB |
 | The chat bridges (WhatsApp, Signal, Slack, Telegram) | about 120 MB together |
 | The senses and the other small units | under 100 MB together |
 
@@ -46,13 +46,13 @@ Both Messages views start with the window, even if you never open them, so that 
 
 - **The Matrix server's threads.** Tuwunel sizes its database worker pool by the disk's queue count, which gave 1,642 threads on a 20-queue NVMe drive, and its cache by the core count. The installer now caps the pool at 64 workers, sets `db_cache_capacity_mb = 256` and halves `cache_capacity_modifier`. The 256 MB covers only the row cache and the shared block cache, half each; the twelve per-table block caches are sized by `cache_capacity_modifier` and the core count, and add up to about 985 MB of ceiling on a 12-core box at 0.5 (`!admin server memory-usage`, Tuwunel 1.9.3, 2026-12-11). They fill only with data actually read, so the ceiling is not what the server holds. Tuwunel 2.x no longer reads any of these three keys, so a version bump must rename them. Measured 4 minutes after the restart: 106 threads, 132 MB resident plus 113 MB swapped, against about 130 MB resident plus 250 MB swapped before.
 - **The cockpit's panels** kept their entrance animation's last frame (`animation-fill-mode: both`), which keeps each panel a composited layer with its own graphics tiles; they now fill only backwards. Fix applied, effect unverified: it shows only once the cockpit has been open a while.
-- **Tried and taken back:** keeping 10 events per room instead of 50 in the HAI Messages view's sync store. The view measured 403 MB both before and after, so the store is not where its memory goes.
-- **Where the HAI Messages view's memory goes**, measured on 2026-11-30 with JavaScriptCore's GC log (`JSC_logGC=1` in the window's environment), 8 minutes after a restart, when the view's web process held 441 MB: about 183 MB is live JavaScript objects after each collection, 10 MB the encryption module's WebAssembly memory, 23 MB shared libraries, and the remaining ~220 MB is native memory the processes' maps cannot split further (the page's own structures, and pages the allocator kept after the JavaScript heap peaked at 544 MB while the view loaded). The JavaScript heap follows the account's size: it holds 399 rooms, tracks 7,351 users' devices and saved a 14.6 MB sync snapshot, against 9 rooms, 6 users and 223 KB for the other account, whose view keeps a 33 MB JavaScript heap. Which kind of room data fills those 183 MB would take a heap snapshot.
-- **The orb with no face.** While the screen was switched off (its power state `off`) and the orb was the window's visible page, the orb's web process grew about 6 MB a minute: 107 to 224 MB from 09:47 to 10:10, measured once a minute. The minute the screen came back it held 1.85 GB, 2.3 GB of it live in its main heap, and the orb had no face. A switched-off screen shows no frame but leaves the page visible, so the orb's timer kept drawing, and this WebKit keeps a canvas's drawing until a frame is shown. The same growth on 2026-11-29 began at 19:43:18, the second the screen went. The orb now stops drawing after 20 frames with none shown and starts again on the next shown frame (hai-surface `8f133d7`). Some nights stayed flat, probably because the cockpit was open: the orb page then counts as hidden and does not draw (not checked).
+- **Tried and taken back:** keeping 10 events per room instead of 50 in the Pronis Messages view's sync store. The view measured 403 MB both before and after, so the store is not where its memory goes.
+- **Where the Pronis Messages view's memory goes**, measured on 2026-11-30 with JavaScriptCore's GC log (`JSC_logGC=1` in the window's environment), 8 minutes after a restart, when the view's web process held 441 MB: about 183 MB is live JavaScript objects after each collection, 10 MB the encryption module's WebAssembly memory, 23 MB shared libraries, and the remaining ~220 MB is native memory the processes' maps cannot split further (the page's own structures, and pages the allocator kept after the JavaScript heap peaked at 544 MB while the view loaded). The JavaScript heap follows the account's size: it holds 399 rooms, tracks 7,351 users' devices and saved a 14.6 MB sync snapshot, against 9 rooms, 6 users and 223 KB for the other account, whose view keeps a 33 MB JavaScript heap. Which kind of room data fills those 183 MB would take a heap snapshot.
+- **The orb with no face.** While the screen was switched off (its power state `off`) and the orb was the window's visible page, the orb's web process grew about 6 MB a minute: 107 to 224 MB from 09:47 to 10:10, measured once a minute. The minute the screen came back it held 1.85 GB, 2.3 GB of it live in its main heap, and the orb had no face. A switched-off screen shows no frame but leaves the page visible, so the orb's timer kept drawing, and this WebKit keeps a canvas's drawing until a frame is shown. The same growth on 2026-11-29 began at 19:43:18, the second the screen went. The orb now stops drawing after 20 frames with none shown and starts again on the next shown frame (surface `8f133d7`). Some nights stayed flat, probably because the cockpit was open: the orb page then counts as hidden and does not draw (not checked).
 
 ## Measuring it yourself
 
-- **Per service:** systemd counts each unit's memory. `systemctl --user status hai-window` prints it, and `/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/<unit>/memory.stat` splits it into `anon` (the processes' own), `shmem` and `file`.
+- **Per service:** systemd counts each unit's memory. `systemctl --user status pronis-window` prints it, and `/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/<unit>/memory.stat` splits it into `anon` (the processes' own), `shmem` and `file`.
 - **Per process:** add `Pss` and `SwapPss` from `/proc/<pid>/smaps_rollup`. Resident size alone misleads when swap is busy: it falls while the process's real memory does not.
 - **Graphics memory:** on a laptop whose graphics share the system's RAM (Intel), the buffers a page draws into count as `shmem` in the window's memory group but appear in no process's `smaps`. Each process's share is in its `/proc/<pid>/fdinfo/*` lines `drm-total-system0` and `drm-resident-system0`, in KiB; count each `drm-client-id` once. On 2026-11-30, right after a restart, this was about 820 MB: the cockpit page about 580 MB, the window's own process about 230 MB, the orb 50 MB.
 - **Which web process is which page:** WebKit gives no direct link, but the threads tell them apart (`cat /proc/<pid>/task/*/comm`): the Messages pages run `CryptoQueue` threads, and the cockpit runs `JITWorker` threads. The `ServiceWorker` thread does not tell the two Messages views apart: on 2026-11-30 it showed in one view's process and, after a restart, in the other's. Tell them apart by size instead (the account with more rooms is the larger).

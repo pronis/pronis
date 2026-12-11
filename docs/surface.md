@@ -1,6 +1,6 @@
 # The surface
 
-The surface is everything of Pronis the owner sees and touches: the orb that sits on the desktop, the avatar inside it, the cockpit that opens from it, the terminals in the cockpit's tabs and the notifications that appear beside the orb. It lives in the `hai-surface` sidecar. It decides nothing on its own: the engine decides, the surface shows what was decided and carries the owner's answers back.
+The surface is everything of Pronis the owner sees and touches: the orb that sits on the desktop, the avatar inside it, the cockpit that opens from it, the terminals in the cockpit's tabs and the notifications that appear beside the orb. It lives in the `surface` sidecar. It decides nothing on its own: the engine decides, the surface shows what was decided and carries the owner's answers back.
 
 This page explains how the pieces fit together and connect to the rest of the system.
 
@@ -17,7 +17,7 @@ The surface is four systemd user units, all under `pronis.target`:
 | `pronis-surface.service` | the gateway | `127.0.0.1:18700`, WebSocket |
 | `pronis-cockpit.service` | a static file server over the cockpit's files | `127.0.0.1:18704`, HTTP |
 | `pronis-window.service` | the native window (GTK and WebKitGTK) | none |
-| `hai-cinny.service` | the Matrix web client the Messages view embeds (a unit of the messages addon) | its own |
+| `pronis-cinny.service` | the Matrix web client the Messages view embeds (a unit of the messages addon) | its own |
 
 The cockpit server only serves files. The avatar's pages are reached through a symlink inside the cockpit directory, so one origin (`:18704`) serves both. A page loaded from there opens a WebSocket to `:18700`, and from then on every piece of live data and every action the owner takes travels over that socket.
 
@@ -26,8 +26,8 @@ The cockpit server only serves files. The avatar's pages are reached through a s
 The gateway is a client of many services and a plugin of none:
 
 - **The engine** (EvolveJarvis, behind `pronis-gateway.service`): the event bus, chat, approvals and the agents' sessions. An approval is relayed, never granted: the owner's click is forwarded to the engine, which makes the decision.
-- **hai-context**: the model list and model switch the page offers, and the local model unit the switch restarts.
-- **hai-voice**: the microphone. The page streams 16 kHz audio over the socket it already holds; the gateway runs `hai-voice` and returns a growing partial transcript and then the final one. The recording is deleted when the call ends and never reaches the session log.
+- **context**: the model list and model switch the page offers, and the local model unit the switch restarts.
+- **voice**: the microphone. The page streams 16 kHz audio over the socket it already holds; the gateway runs `voice` and returns a growing partial transcript and then the final one. The recording is deleted when the call ends and never reaches the session log.
 - **tmux**: each cockpit terminal is a session on a tmux server of the surface's own, launched only from the allowlist in `terminals.toml`. A session outlives a closed tab and a gateway restart, and the gateway reattaches it on the next connect.
 - **The session bus**: the surface owns `org.freedesktop.Notifications`, so desktop notifications from any application arrive at the surface and are drawn beside the orb. A notification is traced to the terminal its sender runs in, and clicking it opens that tab.
 - **The background jobs**: the engine's `notify` tool sends one `notify` message on the gateway's socket, and the gateway relays it to every open page. The observability board reads a snapshot that a background job writes, so it shows something even with the engine down.
@@ -137,7 +137,7 @@ Both times are kept per machine. Every automatic shutdown, idle or scheduled, fi
 
 **Four processes.** The gateway is `surface/src/surface/gateway.py`, the static file server is `machine/boot/cockpit_server.py` over `surface/cockpit/`, and the native window is `surface/window/window.py`. The port split is deliberate. The engine's model registry probes some ports for inference servers, and it never probes `:18704`. The gateway is WebSocket-only, so a stray GET gets a 4xx, which the boot health check still counts as alive.
 
-**What the surface connects to.** Approvals go through `/v1/approvals/...`, and hai-context is at `:18701`. The tmux server uses socket `cockpit` (`hai` on a box that has not run setup since the rename, read until R7) and config `terminal.tmux.conf`. `dbus_daemon.py` owns `org.freedesktop.Notifications`. The background jobs are in `pronis/background/`: the observability board (`snapshot.js`) reads `snapshot.json`, which `background/observe.py` writes. The doctor's report is `machine/doctor/last.json`, which `pronis-cockpit.service` links in as `data/doctor.json`, read with the cockpit's token. The session log is `sessionlog.py`.
+**What the surface connects to.** Approvals go through `/v1/approvals/...`, and context is at `:18701`. The tmux server uses socket `cockpit` (`hai` on a box that has not run setup since the rename, read until R7) and config `terminal.tmux.conf`. `dbus_daemon.py` owns `org.freedesktop.Notifications`. The background jobs are in `pronis/background/`: the observability board (`snapshot.js`) reads `snapshot.json`, which `background/observe.py` writes. The doctor's report is `machine/doctor/last.json`, which `pronis-cockpit.service` links in as `data/doctor.json`, read with the cockpit's token. The session log is `sessionlog.py`.
 
 **The window.** The two views are the orb's page (`avatar/index.html`) and the cockpit (`cockpit/index.html`).
 

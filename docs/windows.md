@@ -16,7 +16,7 @@ The guest guide (`docs/guest-guide.html`) is the page for guests.
 
 If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, Pronis installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since the cockpit is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks. The other route is a full Linux VM (Hyper-V, VirtualBox) with the cockpit reached over an SSH tunnel; it has been run end to end: [Run Pronis in a virtual machine](how-to/run-hai-os-in-a-vm.md). Its steps for the journal, a friend's model and the sync apply inside WSL2 too.
 
-What touches the Windows desktop is lost or reduced: hai-hands (it drives the Linux desktop, not Windows), notification capture, desktop idle detection, the native cockpit window and the avatar. Everything headless (engine, hai-context, the door, background jobs, git sync, the coding lane's sandbox) runs as on Linux.
+What touches the Windows desktop is lost or reduced: hands (it drives the Linux desktop, not Windows), notification capture, desktop idle detection, the native cockpit window and the avatar. Everything headless (engine, context, the door, background jobs, git sync, the coding lane's sandbox) runs as on Linux.
 
 ### 1. Install WSL2 and Ubuntu
 
@@ -94,20 +94,20 @@ Whether every voice engine (sherpa-onnx, Kokoro, Whisper) ships a Windows wheel;
 
 ### What a native port would need
 
-No code in pronis or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every `hai-*` sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
+No code in pronis or its sidecars checks for Windows (no `sys.platform` or `os.name` branch anywhere). The items below come from a read-only inventory of `machine/`, `background/`, `memory/`, `scripts/`, every sidecar and EvolveJarvis, with representative lines spot-checked. Sizes are rough estimates, not a design.
 
 | Area | What is Linux-only | Windows route | Size |
 | --- | --- | --- | --- |
-| Import blockers | Top-level `import fcntl` in six hai-surface modules (e.g. `statefile.py:12`), hai-context `memory/memoryfield.py:27`, nine files under `machine/` and `background/`; `loop.add_signal_handler`, `os.killpg`, `start_new_session` | `msvcrt.locking`, `CREATE_NEW_PROCESS_GROUP` plus Job Objects | days |
-| `/proc`, `/sys`, cgroups | GPU holders (`hai-context guests.py`), unit busy checks (`machine/sync/git_sync.py`), `/proc/net/tcp` peer lookup | psutil for most; cgroup membership has no equivalent | days |
-| hai-senses | `config.py:117` rejects any token whose mode allows group or other access, which every file does on Windows; the vitals adapter reads sysfs | check the ACL instead; psutil and WMI | small |
-| hai-voice | Audio through `parec` and `pacat` (`devices.py`) | sounddevice (WASAPI) | small |
-| hai-context, hai-research, hai-texting corpus | Mostly plain HTTP and Python | as is, after the import fixes; tuwunel (Matrix) has no Windows build, so WSL or Docker | small |
+| Import blockers | Top-level `import fcntl` in six surface modules (e.g. `statefile.py:12`), context `memory/memoryfield.py:27`, nine files under `machine/` and `background/`; `loop.add_signal_handler`, `os.killpg`, `start_new_session` | `msvcrt.locking`, `CREATE_NEW_PROCESS_GROUP` plus Job Objects | days |
+| `/proc`, `/sys`, cgroups | GPU holders (`context guests.py`), unit busy checks (`machine/sync/git_sync.py`), `/proc/net/tcp` peer lookup | psutil for most; cgroup membership has no equivalent | days |
+| senses | `config.py:117` rejects any token whose mode allows group or other access, which every file does on Windows; the vitals adapter reads sysfs | check the ACL instead; psutil and WMI | small |
+| voice | Audio through `parec` and `pacat` (`devices.py`) | sounddevice (WASAPI) | small |
+| context, research, texting corpus | Mostly plain HTTP and Python | as is, after the import fixes; tuwunel (Matrix) has no Windows build, so WSL or Docker | small |
 | Installer | 2,158 lines of POSIX shell in 18 scripts (`machine/install/install.sh` is 826), apt and pacman hints, chmod-protected token files, symlinked units | PowerShell or Python installer, winget, ACLs | weeks |
 | Supervision | 32 systemd units under `pronis.target`, three socket-activated proxies that load a model on demand and unload it when idle, timers, `pronis` (the control command) and `git_sync` reading systemctl and cgroup state | a supervisor of our own, or NSSM or WinSW plus custom ordering, health checks and idle unload | weeks |
 | Cockpit window and terminals | GTK3 and WebKit2 window (`surface/window/window.py`), KWin and Hyprland placement, terminals as tmux over a pty (`terminals/serve.py`) | WebView2 (pywebview or Tauri), Win32 placement, ConPTY through pywinpty, losing terminals that survive a restart | weeks |
-| hai-hands | Every backend: xdotool, uinput, KWin scripting, spectacle, AT-SPI | a new backend on SendInput, UI Automation and screenshots; the blocklist keyed on executable names | weeks |
-| Notification capture | D-Bus (`hai-surface dbus_notify.py`, `hai-senses-sources adapters/dbus_notify.py`) | UserNotificationListener needs packaged app identity: effectively lost | lost |
+| hands | Every backend: xdotool, uinput, KWin scripting, spectacle, AT-SPI | a new backend on SendInput, UI Automation and screenshots; the blocklist keyed on executable names | weeks |
+| Notification capture | D-Bus (`surface dbus_notify.py`, `senses-sources adapters/dbus_notify.py`) | UserNotificationListener needs packaged app identity: effectively lost | lost |
 | Coding-lane sandbox | bwrap and pasta (`machine/bench/sandbox.py`): namespaces, a tmpfs home, a loopback fence and an egress allowlist; `background/coder.py` and `scout.py` refuse to run without it | no unprivileged Windows equivalent; the lane would run under WSL2 or be switched off | hardest |
 | Power and idle | UPower battery gate, logind resume watch, the wakealarm udev rule, Wayland idle protocol | `GetSystemPowerStatus`, `WM_POWERBROADCAST`, Task Scheduler wake, `GetLastInputInfo` | days |
 

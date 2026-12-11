@@ -14,7 +14,7 @@ A sidecar owns its own code, gate and `docs/ARCHITECTURE.md`. This repo never ed
 
 ## How it enters OpenJarvis
 
-It writes the engine's config and does not load into it. On a fresh config, `machine/install/install.sh` writes the `[engine.llamacpp] host` pointing at `hai-context`, the `[plugins] modules` + `[channel]` pair, and the trust dial's approval-policy bars from `--trust` (default `assistant`, rendered by `background/trust.py`, never a second copy of the table). On an existing config it prints each block to paste in and does not edit it. `machine/boot/units/*` bring the set up under `pronis.target`.
+It writes the engine's config and does not load into it. On a fresh config, `machine/install/install.sh` writes the `[engine.llamacpp] host` pointing at `context`, the `[plugins] modules` + `[channel]` pair, and the trust dial's approval-policy bars from `--trust` (default `assistant`, rendered by `background/trust.py`, never a second copy of the table). On an existing config it prints each block to paste in and does not edit it. `machine/boot/units/*` bring the set up under `pronis.target`.
 
 `machine/system/system_map.py index` writes this page and every other `docs/ARCHITECTURE.md` into OpenJarvis's `KnowledgeStore` under provenance `system:<repo>`.
 

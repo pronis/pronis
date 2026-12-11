@@ -4,7 +4,7 @@ When the machine meets something it cannot do yet ("convert HTML to Markdown", "
 
 ## The idea: code runs the chain, models answer questions
 
-A small local model cannot plan an hour of research, pick sources, clone repositories, run their tests and judge the results in one conversation. It loses track, and every wrong step costs an hour. So no step asks a model to orchestrate: ordinary code runs every step in a fixed order. A model gets only narrow questions with a short structured answer: "rank these ten search results by authority", "which of these repositories fits the need", "write a skill from these three quoted pages". Each call goes through hai-context, which caps its cost and records it.
+A small local model cannot plan an hour of research, pick sources, clone repositories, run their tests and judge the results in one conversation. It loses track, and every wrong step costs an hour. So no step asks a model to orchestrate: ordinary code runs every step in a fixed order. A model gets only narrow questions with a short structured answer: "rank these ten search results by authority", "which of these repositories fits the need", "write a skill from these three quoted pages". Each call goes through context, which caps its cost and records it.
 
 The whole chain is one tool, `learn`, that the avatar calls with a single argument: the need, in plain words. The model only has to notice that something is missing and name it. This is how a weak local model can start work far beyond what it could do alone.
 
@@ -79,7 +79,7 @@ The drafted mark travels with the skill, so a receiving box's coding lane holds 
 
 **What a run does.** The similarity score is set with `PRONIS_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70.
 
-**The skill run.** The search is `hai-research ask --critic`, and the drafting is `hai-research skill-draft --from-page`. A `.hai-drafted` file in the skill's folder makes the coding lane hold it to the drafted threshold.
+**The skill run.** The search is `pronis-research ask --critic`, and the drafting is `pronis-research skill-draft --from-page`. A `.hai-drafted` file in the skill's folder makes the coding lane hold it to the drafted threshold.
 
 **The repository run.** It is `background/scout.py`.
 
