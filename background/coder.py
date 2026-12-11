@@ -4462,7 +4462,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--goal-file", type=Path, help="orchestrate this goal instead of running levels")
     parser.add_argument("--goal", help="the goal as text; pass it as --goal=<text> if it starts with a dash")
     parser.add_argument("--check", help="the command that must pass after every task, e.g. 'python -m pytest -q'")
-    parser.add_argument("--tiers", type=Path, default=TIERS, help="the tier catalogue to plan against")
+    parser.add_argument("--tiers", type=Path, help="the tier catalogue to plan against (default: $HAI_TIERS_FILE, else tiers.toml)")
     parser.add_argument("--planner", default="", help="the tier that plans this goal, instead of [roles] planner")
     parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
     parser.add_argument("--test-writer", default="",

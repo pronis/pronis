@@ -167,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--arm", action="append", default=[], help="orchestrated | solo:<tier>; repeatable")
     parser.add_argument("--out", type=Path, default=OUT)
-    parser.add_argument("--tiers", type=Path, default=coder.TIERS)
+    parser.add_argument("--tiers", type=Path, help="the tier catalogue (default: $HAI_TIERS_FILE, else tiers.toml)")
     parser.add_argument("--max-time", type=int, default=1200, help="seconds per agent step")
     parser.add_argument("--selfcheck", action="store_true", help="prove the grader, run no arm")
     args = parser.parse_args(argv)

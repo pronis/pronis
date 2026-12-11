@@ -2538,6 +2538,19 @@ def test_the_tier_listing_says_which_tiers_may_plan(tmp_path: Path, capsys) -> N
     assert listed["sonnet"]["model"] == "sonnet"
 
 
+def test_the_command_line_plans_against_the_tiers_file_the_environment_names(tmp_path: Path, capsys,
+                                                                            monkeypatch) -> None:
+    # Lane run 30 (2026-12-11) set HAI_TIERS_FILE to move the local tier to another model, and the
+    # agent still called the old one: `--tiers` defaulted to the tracked file and hid the variable.
+    path = tmp_path / "tiers.toml"
+    path.write_text(coder.TIERS.read_text(encoding="utf-8").replace('model = "sonnet"', 'model = "sonnet-x"'),
+                    encoding="utf-8")
+    monkeypatch.setenv("HAI_TIERS_FILE", str(path))
+    assert coder.main(["--list-tiers"]) == 0
+    listed = {t["name"]: t for t in json.loads(capsys.readouterr().out)["tiers"]}
+    assert listed["sonnet"]["model"] == "sonnet-x"
+
+
 def test_the_plan_is_found_in_prose_even_when_an_instruction_holds_braces() -> None:
     reply = 'Here it is.\n```json\n{"tasks": [{"title": "t", "tier": "haiku", ' \
             '"instruction": "print {x} in a ```fence```"}]}\n```\nthanks'
