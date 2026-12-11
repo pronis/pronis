@@ -1,7 +1,7 @@
 """Contract: the SearXNG container answers JSON on loopback and keeps no trace of a query.
 
 SearXNG (`machine/install/install.sh`, D.100) is the one search backend of the
-owner's engine, hai-research and, through the guest door, the people the owner
+owner's engine, research and, through the guest door, the people the owner
 shares with. A search query is as private as a prompt, so the container runs with
 `--log-driver none` and a settings file that turns the metrics and autocomplete
 off. This test is the property, run against the live container: it sends a unique

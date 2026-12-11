@@ -4,7 +4,7 @@
 `~/.openjarvis/config.toml` and nothing else — the live gateway has run that
 preset since 2026-09-07. Everything between the written bytes and a real
 approval decision belongs to the fork, so an upstream sync can make the preset
-inert without a single HAI OS test going red:
+inert without a single test going red:
 
 - the fragment names no `enforce_tool_confirmation`, so the policy is on only
   while upstream's default for it stays `True` (`is_policy_on` needs both);
@@ -90,7 +90,7 @@ def test_each_bar_admits_exactly_the_classes_at_or_below_it(loaded):
 @pytest.mark.parametrize("loaded", list(Dial), indirect=True)
 def test_install_asks_at_every_dial_outside_the_sandbox(loaded):
     """`trust.py` states this as a code invariant upstream instead of giving
-    `install` a field of its own; nothing in HAI OS could restore it. Inside
+    `install` a field of its own; nothing here could restore it. Inside
     `sandboxed` the bar decides, so Observer's `none` still asks (D.51)."""
     dial, cfg = loaded
     policy = cfg.security.approval_policy
