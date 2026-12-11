@@ -38,18 +38,18 @@ Open the **Trust** panel in the cockpit and click a position in its heading, bet
 - the engine's approval bars (below) are set to that position's values;
 - dreaming reads the new position on its next run.
 
-Under the heading are that position's three money caps. Type over one to hold your own number for that position only; empty the box to go back to the preset. The bar underneath is today's spend against the daily cap, and the lines below it show today's local tokens and the cloud ledger.
+Under the heading are two bars: today's spend against the daily cap, and this month's against the monthly cap. Below them are that position's three money caps. Type over one to hold your own number for that position only; empty the box to go back to the preset. The lines below show today's local tokens and the cloud ledger.
 
 The panel's lines, top to bottom:
 
-- **The headline**, such as `$0.40/$2.00`, is the day's money spent against the daily cap, with a mode word beside it: the usage mode (normal, `terse` once the soft line is crossed, `blocked` at the cap), or `dial:` and a note when the dial could not be read. A dial with no cap reads "no cap for this dial". The bar under the caps fills with the same ratio. It turns amber at `terse` and red at `blocked`. A thin marker on it is the soft line, the fraction of the cap where dreaming starts giving short answers; it is hidden when there is no cap.
+- **The headline**, such as `$0.40/$2.00`, is the day's money spent against the daily cap, with a mode word beside it: the usage mode (normal, `terse` once the soft line is crossed, `blocked` at the cap), or `dial:` (or `cap:`) and a note when the dial could not be read or a cap was refused. A dial with no cap reads "no cap for this dial". The top bar fills with the same ratio. It turns amber at `terse` and red at `blocked`. A thin marker on it is the soft line, the fraction of the cap where dreaming starts giving short answers; it is hidden when there is no cap. The bar below it is the month: the cloud line's month plus the coder runs' month against the per-month cap, red once it is reached; its hover gives both figures.
 - **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local and cloud together. It reads "no daily limit" on Experimental and "no allowance for this dial" when the dial is not one this build knows. It is a count, not money.
 - **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `hai-context`, and the only figure the caps refuse on.
 - **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without passing through `hai-context`, with the number of runs today. Together with the cloud line it makes up the headline. It is empty when the gateway does not send it.
 - **The agents line**, `agents $3.10 · $40.00 month · uncapped`, values your own Claude Code sessions at list API prices. It is subscription work the box did not decide to do, so no cap refuses it and the headline leaves it out. In place of "uncapped" it says "N unpriced" when some models have no known price.
 - **The subscription line**, `subscription chat 4 turns today · 5h 12% · 7d 30%`, counts cockpit chat turns answered by a Claude tier, with the share of Claude's five-hour and seven-day usage windows as Claude last reported it ("usage unknown" until a call). It is a flat subscription, so it spends no money.
-- **The subscription limit** box under it takes a percent. Once a usage window reaches it, further subscription chat turns are refused; empty is off.
-- **The money-cap boxes** (per task, day, month) show the lit position's caps. A box you typed over is marked as set by you, and the note beneath reads "N of 3 set by you · empty a box for the preset" (or "the level's presets" when none is, "no caps for this dial" when the dial is unknown).
+- **The subscription limit** box under it, as wide as one cap box, takes a percent. Once a usage window reaches it, further subscription chat turns are refused; empty is off.
+- **The money-cap boxes** (per task, day, month) show the lit position's caps. They sit under the two bars. A box you typed over has a green border; its hover says it is set by you and that emptying it returns the preset.
 
 Only the cockpit can turn the dial or change a cap. An agent running in one of the cockpit's terminals holds a different key and is refused, so it cannot raise its own limits.
 
