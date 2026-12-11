@@ -20,7 +20,7 @@ push_install() {
   echo
   note "push — ntfy on 127.0.0.1:$NTFY_PORT, tailnet https :$NTFY_PORT: $PUSH"
   if [ -n "${PUSH_FLAG:-}" ] && [ "$(cat "$PUSH_FILE" 2>/dev/null || true)" != "$PUSH" ]; then
-    run "mkdir -p $HOME/.config/hai && printf '%s\\n' $PUSH > $PUSH_FILE"
+    run "mkdir -p $CFG && printf '%s\\n' $PUSH > $PUSH_FILE"
   fi
   if [ "$PUSH" != on ]; then
     # Only an explicit --push off tears down; a box that never turned it on probes nothing.

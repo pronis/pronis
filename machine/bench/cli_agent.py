@@ -21,7 +21,7 @@ own system prompt.
 from __future__ import annotations
 
 import json
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +31,7 @@ from candidate import CandidateResult, _coder
 from sandbox import bwrap_argv, pasta_problem, run_group
 
 #: Where each harness's npm prefix lives on this box.
-HARNESS_DIR = Path(pronis_env("PRONIS_HARNESS_DIR", "~/.local/share/hai/harnesses")).expanduser()
+HARNESS_DIR = Path(pronis_env("PRONIS_HARNESS_DIR") or pronis_home("share") / "harnesses").expanduser()
 #: hai-context, the only port a cell reaches.
 CONTEXT_PORT = 18701
 CONTEXT_URL = f"http://127.0.0.1:{CONTEXT_PORT}/v1"

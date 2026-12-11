@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+import companions
+
 SH = Path(__file__).with_name("companions.sh")
 GH = "https://github.com"
 
@@ -53,7 +55,7 @@ def box(tmp_path):
              "command": "sudo touch SUDO_RAN\necho second"},
             {"id": "anneal", "label": "AN", "why": "w", "version": "9", "detect": [".local/bin/anneal-memory"],
              "release": [{"url": f"{GH}/anneal_memory-9-py3-none-any.whl", "unpack": "file",
-                          "dest": ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl",
+                          "dest": ".local/share/pronis/wheels/anneal_memory-9-py3-none-any.whl",
                           "sha256": hashlib.sha256(b"wheel").hexdigest()}]},
             {"id": "polybar", "label": "PB", "why": "w", "version": "1", "detect": [".config/polybar/config.ini"],
              "command": "sudo touch SUDO_RAN"},
@@ -148,7 +150,7 @@ def test_anneal_wheel_goes_to_uv_tool_install(box, tmp_path):
     tick(env, "anneal")
     r = run(env)
     assert r.returncode == 0, r.stderr
-    whl = home / ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl"
+    whl = home / ".local/share/pronis/wheels/anneal_memory-9-py3-none-any.whl"
     assert whl.read_bytes() == b"wheel"
     assert (home / "uv-args").read_text().split() == ["tool", "install", "--quiet", "--force", str(whl)]
     assert "already installed" in run(env).stdout
@@ -171,20 +173,21 @@ def test_anneal_wheel_also_replaces_the_copy_inside_levains_venv(box, tmp_path):
     tick(env, "anneal")
     r = run(env)
     assert r.returncode == 0, r.stderr
-    whl = home / ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl"
+    whl = home / ".local/share/pronis/wheels/anneal_memory-9-py3-none-any.whl"
     calls = [line.split() for line in (home / "uv-args").read_text().splitlines()]
     assert calls == [["tool", "install", "--quiet", "--force", str(whl)],
                      ["pip", "install", "--quiet", "--no-deps", "--python", str(venv_py), str(whl)]]
 
-def test_voice_syncs_its_own_environment_only_when_ticked(box, tmp_path):
+@pytest.mark.parametrize("checkout", ["voice", "hai-voice"])
+def test_voice_syncs_its_own_environment_only_when_ticked(box, tmp_path, checkout):
     env, home, _ = box
     repos = tmp_path / "repos"
-    (repos / "hai-voice").mkdir(parents=True)
-    (repos / "hai-voice/pyproject.toml").write_text("")
-    (home / ".local/share/hai").mkdir(parents=True)
-    (home / ".local/share/hai/root").symlink_to(repos)
+    (repos / checkout).mkdir(parents=True)
+    (repos / checkout / "pyproject.toml").write_text("")
+    (home / ".local/share/pronis").mkdir(parents=True)
+    (home / ".local/share/pronis/root").symlink_to(repos)
     voice = {"id": "voice", "label": "Voice", "why": "w", "version": "1.7 GB",
-             "detect": [".local/share/hai/root/hai-voice/.venv-live/bin/python"]}
+             "detect": next(r for r in json.loads(json.dumps(companions.TABLE)) if r["id"] == "voice")["detect"]}
     cat = tmp_path / "voice.json"
     cat.write_text(json.dumps([voice]))
     fake = tmp_path / "bin"
@@ -202,7 +205,7 @@ def test_voice_syncs_its_own_environment_only_when_ticked(box, tmp_path):
     r = run(env)
     assert r.returncode == 0, r.stderr
     assert (home / "uv-args").read_text().split() == [
-        str(repos / "hai-voice"), ".venv-live", "sync", "--locked", "--inexact", "--quiet",
+        str(repos / checkout), ".venv-live", "sync", "--locked", "--inexact", "--quiet",
         "--python", "3.12", "--group", "live", "--group", "stt"]
     assert "already installed" in run(env).stdout
 
@@ -356,7 +359,7 @@ def test_missing_unzip_stops_that_app_before_download(box, tmp_path):
     r = run(env)
     assert r.returncode != 0 and "unzip is missing" in r.stderr
     assert not (home / "activitywatch").exists()
-    assert not list((home / ".cache/hai/companions").rglob("activitywatch-*"))  # nothing downloaded
+    assert not list((home / ".cache/pronis/companions").rglob("activitywatch-*"))  # nothing downloaded
     assert (home / ".local/bin/Obsidian.AppImage").is_file()  # the other app still ran
 
 
@@ -519,5 +522,5 @@ def test_update_lists_and_reinstalls_anneal_when_the_binary_reports_1_0_1(box, t
     assert listed.startswith("anneal\tAN\t9"), listed
     r = run(env, "--update", "--only", "anneal")
     assert r.returncode == 0, r.stderr
-    whl = home / ".local/share/hai/wheels/anneal_memory-9-py3-none-any.whl"
+    whl = home / ".local/share/pronis/wheels/anneal_memory-9-py3-none-any.whl"
     assert (home / "uv-args").read_text().split() == ["tool", "install", "--quiet", "--force", str(whl)]

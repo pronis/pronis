@@ -201,15 +201,23 @@ def _unit_ready(units: Path, name: str) -> bool:
     return any(os.path.lexists(units / n) for n in (name, template[1] + template[2] if template else name))
 
 
+#: The folders whose links start a unit: the target's own, and the ones that start the target and its timers at login.
+WANTS = ("pronis.target.wants", "default.target.wants", "timers.target.wants", "graphical-session.target.wants")
+
+
+def _old_unit(name: str) -> bool:
+    return name.startswith("hai-") or name == "hai.target"
+
+
 def _wants_names(folder: Path, units: Path) -> None:
     """A wants link `hai-x.service` takes the name `pronis-x.service` once that unit (or its template) is linked.
 
     systemd takes the unit from the link's own name, so a link renamed before its new unit exists starts nothing at
     the next boot; it keeps its old name, which the hai alias still answers, and the next run renames it."""
     for link in sorted(folder.iterdir()):
-        if not link.name.startswith("hai-"):
+        if not _old_unit(link.name):
             continue
-        name = "pronis-" + link.name.removeprefix("hai-")
+        name = "pronis" + link.name.removeprefix("hai")
         new = folder / name
         if os.path.lexists(new):
             # the same unit twice: the old link goes when its name is an alias of the new one
@@ -239,10 +247,10 @@ def _unit_aliases(units: Path) -> list[str]:
 
 
 def wants_waiting(home: Path | None = None) -> list[Path]:
-    """The `hai-` links in the target's wants folders: renamed when a run finds their new unit linked."""
+    """The old-name links in the wants folders: renamed when a run finds their new unit linked."""
     units = user_units(home)
-    return [link for folder in (units / "hai.target.wants", units / "pronis.target.wants") if folder.is_dir() and not folder.is_symlink()
-            for link in sorted(folder.iterdir()) if link.name.startswith("hai-")] if units.is_dir() else []
+    return [link for name in ("hai.target.wants", *WANTS) if (folder := units / name).is_dir() and not folder.is_symlink()
+            for link in sorted(folder.iterdir()) if _old_unit(link.name)]
 
 
 def move_dropins(home: Path | None = None, dry_run: bool = False) -> tuple[list[str], bool]:
@@ -272,8 +280,9 @@ def move_dropins(home: Path | None = None, dry_run: bool = False) -> tuple[list[
     if units.is_dir() and not dry_run and (aliased := _unit_aliases(units)):
         moved = True
         say.append(f"{len(aliased)} old unit names now link to their pronis unit ({', '.join(aliased)})")
-    wants = units / "pronis.target.wants"  # every run: a link whose unit was not linked last time may be now
-    if wants.is_dir() and not dry_run:
+    for wants in (units / name for name in WANTS):  # every run: a link whose unit was not linked last time may be now
+        if not wants.is_dir() or dry_run:
+            continue
         before = sorted(p.name for p in wants.iterdir())
         _wants_names(wants, units)
         if before != sorted(p.name for p in wants.iterdir()):
@@ -381,7 +390,7 @@ def pending(home: Path | None = None) -> list[str]:
                      "name, the old name kept as a link")
     links = wants_waiting(home)
     if links:
-        lines.append(f"{len(links)} units the target starts ({', '.join(p.name for p in links[:3])} ...) take the pronis name once "
+        lines.append(f"{len(links)} units started at login ({', '.join(p.name for p in links[:3])} ...) take the pronis name once "
                      "their unit is linked; one whose addon has not updated yet keeps its name until it has")
     if _sharing_plan(home):
         lines.append(f"{sharing_file(home)}: the lent pages take the kit's plain package names")

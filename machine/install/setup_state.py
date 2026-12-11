@@ -44,7 +44,7 @@ import rename_box  # noqa: E402
 import rename_runtime  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
-from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: install.sh runs this on python3
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: install.sh runs this on python3
 from machine.sync import git_sync  # noqa: E402
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
@@ -60,7 +60,7 @@ REPOS = (
     "hai-voice", "hai-texting",
 )
 
-#: install.sh's PRINCIPALS: one token file per caller under ~/.config/hai/tokens.
+#: install.sh's PRINCIPALS: one token file per caller under ~/.config/pronis/tokens.
 PRINCIPALS = (
     "gateway", "surface", "senses", "scheduler", "doctor",
     "evals", "cockpit", "research", "claude-code", "omp", "jarvis", "phone",
@@ -250,7 +250,7 @@ def _dependencies(root: Path) -> dict:
 
 
 def _tokens() -> dict:
-    directory = Path(pronis_env("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    directory = Path(pronis_env("PRONIS_TOKEN_DIR") or pronis_home("config") / "tokens").expanduser()
     missing = [p for p in PRINCIPALS
                if not (directory / p).is_file() or (directory / p).stat().st_size == 0]
     return _step("tokens", "tokens", missing,

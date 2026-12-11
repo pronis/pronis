@@ -127,7 +127,7 @@ def test_a_wants_link_keeps_its_name_until_its_pronis_unit_or_template_is_linked
     kept = u / "pronis.target.wants"
     assert sorted(p.name for p in kept.iterdir()) == ["hai-bridge@whatsapp.service", "hai-tuwunel.service"]
     assert (u / "hai-bridge@whatsapp.service.d").is_dir() and not (u / "hai-bridge@whatsapp.service.d").is_symlink()
-    assert len(rename_box.wants_waiting(home)) == 2 and any("units the target starts" in l for l in rename_box.pending(home))
+    assert len(rename_box.wants_waiting(home)) == 2 and any("units started at login" in l for l in rename_box.pending(home))
     (u / "pronis-bridge@.service").symlink_to("/x/template")  # the addon has updated: only the template exists
     rename_box.run(home, reload=lambda: None)
     assert sorted(p.name for p in kept.iterdir()) == ["hai-tuwunel.service", "pronis-bridge@whatsapp.service"]
@@ -227,3 +227,25 @@ def test_the_temp_file_is_never_readable_by_others_before_the_replace(tmp_path, 
     monkeypatch.setattr(rename_box.shutil, "copymode", lambda a, b: (modes.append(os.stat(b).st_mode & 0o777), real_copymode(a, b))[1])
     rename_box.write(target, "PRONIS_KEY=y\n")
     assert modes == [0o600]
+
+
+def test_the_links_that_start_the_target_and_the_timer_at_login_take_the_new_names(home):
+    """A box left with only `default.target.wants/hai.target` would start nothing once the alias goes."""
+    u = _units(home)
+    for name in ("target", "-git-sync.timer"):
+        (home / f"pronis{name}").write_text("[Unit]\n")
+    (u / "pronis.target").symlink_to(home / "pronistarget")
+    (u / "hai.target").symlink_to("pronis.target")
+    (u / "pronis-git-sync.timer").symlink_to(home / "pronis-git-sync.timer")
+    (u / "hai-git-sync.timer").symlink_to("pronis-git-sync.timer")
+    login, timers = u / "default.target.wants", u / "timers.target.wants"
+    login.mkdir(), timers.mkdir()
+    (login / "hai.target").symlink_to("/old/checkout/hai.target")
+    (login / "other.service").symlink_to("/x/other.service")
+    (timers / "hai-git-sync.timer").symlink_to("/old/checkout/hai-git-sync.timer")
+    (timers / "pronis-git-sync.timer").symlink_to("../pronis-git-sync.timer")  # both: the old one is the same unit
+    assert any("hai.target" in l for l in rename_box.pending(home))
+    rename_box.run(home, reload=lambda: None)
+    assert sorted(p.name for p in login.iterdir()) == ["other.service", "pronis.target"]
+    assert [p.name for p in timers.iterdir()] == ["pronis-git-sync.timer"]
+    assert not rename_box.wants_waiting(home)
