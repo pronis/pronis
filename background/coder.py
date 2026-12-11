@@ -67,7 +67,7 @@ import dataclasses
 import functools
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import shlex
 import shutil
@@ -141,11 +141,11 @@ SANDBOX_ENV = ("PRONIS_TOKEN", "PRONIS_POLICY_URL")
 WEB_EGRESS = ("*",)
 
 #: The profile whose only model provider is hai-context, so every token this
-#: lane spends is metered and logged (`hai-surface/omp-hai-models.yml`).
+#: lane spends is metered and logged (`surface/omp-hai-models.yml`).
 PROFILE = "door"
 
 #: omp routes a turn by the model name its profile owns, never by a base URL
-#: (measured, `hai-surface/src/surface/terminal.py:24-27`), so the name has
+#: (measured, `surface/src/surface/terminal.py:24-27`), so the name has
 #: to be the one `models.yml` carries. `any-local` is whichever local model is loaded, the
 #: inference box's first: `own-local` alone is this box's own model, which the owner can
 #: switch off, and a run pointed at it then spun on refused calls (2026-11-12).
@@ -172,11 +172,11 @@ USER_BIN = (Path.home() / ".bun" / "bin", Path.home() / ".local" / "bin")
 #: the fence — and a `claude` tier never appears there at all, so this is the only
 #: record of what the composition spent driving agents. `hai-surface` reads it for
 #: the trust panel and has the path written out again, being another repo.
-RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs.jsonl"
+RUNS = pronis_home("state") / "coder" / "runs.jsonl"
 #: One `running` row per goal run, closed when it ends, so hai-surface's run ledger and
 #: the sync job can see a goal that is live between agent steps. Not `RUNS`: that file
 #: is one row per agent step and hai-surface's agent_spend sums it as spend.
-GOALS = Path.home() / ".local" / "state" / "hai" / "coder" / "goals.jsonl"
+GOALS = pronis_home("state") / "coder" / "goals.jsonl"
 
 #: The model catalogue `orchestrate` plans against.
 TIERS = Path(__file__).resolve().parent / "tiers.toml"
@@ -189,14 +189,14 @@ USAGE = REPO / ".hai-shared" / "usage"
 PAGES = Path(pronis_env("PRONIS_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
 #: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
-PRONIS_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
+PRONIS_MEMORY = REPO / "context" / ".venv" / "bin" / "hai-memory"
 #: Where the lane finds a skill it may inline, and where each root's skills came from.
 #: Earlier roots win a name: a staged draft never shadows a skill already in the library
 #: because learn-first refuses a name that exists. Installed plugins' skills are added as
 #: `published` by `skill_catalogue`, read off `INSTALLED_PLUGINS`.
 AGENT_SKILLS = Path.home() / ".agents" / "skills"
 #: hai-research's CLI, in its own venv: learn-first fetches the web and calls a model.
-PRONIS_RESEARCH = REPO / "hai-research" / ".venv" / "bin" / "hai-research"
+PRONIS_RESEARCH = REPO / "research" / ".venv" / "bin" / "research"
 #: How much of a SKILL.md an instruction carries. A skill is guidance, not a manual;
 #: past this the executor's window pays for text it will not act on.
 SKILL_MAX_CHARS = 12_000
@@ -330,19 +330,34 @@ class LaneResult:
     reason: str = ""
 
 
+#: omp reads one name from surface's `omp-hai-models.yml`, which goes live by symlink before any
+#: unit restarts, so an omp child holds both spellings until F7b drops the old one.
+OMP_PAIRS = (("PRONIS_TOKEN", "HAI_TOKEN"), ("PRONIS_POLICY_URL", "HAI_POLICY_URL"))
+
+
+def omp_env(env: dict[str, str]) -> dict[str, str]:
+    """`env` with each token and gate URL under both spellings, the same value; `PRONIS_` wins when both are set."""
+    out = dict(env)
+    for new, old in OMP_PAIRS:
+        if value := out.get(new) or out.get(old):
+            out[new] = out[old] = value
+    return out
+
+
 def _env() -> dict[str, str]:
     """The child's environment.
 
     `PRONIS_TOKEN` is deliberately *not* set here. It is the composition's bearer
     secret, and this process must never read it out of the file that holds it —
-    the unit supplies it the way `hai-gateway.service` supplies
+    the unit supplies it the way `pronis-gateway.service` supplies
     `LLAMACPP_API_KEY`, as a shell assignment in `ExecStart` so it is never an
     argument. If it is absent the hook fails closed on the first tool call,
     which is the correct behaviour for a lane whose gate cannot authenticate.
     """
     env = dict(os.environ)
     env["OMP_SKIP_SETUP"] = "1"
-    env.setdefault("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
+    env.setdefault("PRONIS_POLICY_URL", env.get("HAI_POLICY_URL") or "http://127.0.0.1:8000")
+    env = omp_env(env)
     path = [str(d) for d in USER_BIN] + (env.get("PATH") or os.defpath).split(os.pathsep)
     env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in path if p))
     return env
@@ -433,7 +448,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     omp's profile directory holds auth, sessions and caches as well as the
     catalogue, so binding the owner's own would put every other run's transcript
     inside the sandbox. The catalogue is the only part a run needs, and omp
-    routes by a name only it carries (`hai-surface/omp-hai-models.yml`).
+    routes by a name only it carries (`surface/omp-hai-models.yml`).
 
     The setting is the guard against a turn that ends without a tool call. An
     open model says "I will now read the file" and stops, and a harness that
@@ -459,14 +474,14 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     model can be picked, and async is off so the agent waits for the subagent's answer
     instead of editing while it runs.
 
-    `web` adds the omp tabs' MCP servers (`hai-surface/omp-mcp.json`: context7, which needs
+    `web` adds the omp tabs' MCP servers (`surface/omp-mcp.json`: context7, which needs
     no key), so a run with the internet can look up a library's current documentation."""
     agent = root / "profiles" / PROFILE / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
     # so a box keeps whatever its first install wrote, and a lane tier only ever
     # names a `hai` model, which the template is the record of (D.43).
-    models = REPO / "hai-surface" / "omp-hai-models.yml"
+    models = REPO / "surface" / "omp-hai-models.yml"
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     text = models.read_text(encoding="utf-8")
@@ -495,9 +510,9 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
         encoding="utf-8",
     )
     (agent / "APPEND_SYSTEM.md").write_text(
-        (REPO / "hai-surface" / "omp-hai-APPEND_SYSTEM.md").read_text(encoding="utf-8"), encoding="utf-8")
+        (REPO / "surface" / "omp-hai-APPEND_SYSTEM.md").read_text(encoding="utf-8"), encoding="utf-8")
     if web:
-        (agent / "mcp.json").write_text((REPO / "hai-surface" / "omp-mcp.json").read_text(encoding="utf-8"),
+        (agent / "mcp.json").write_text((REPO / "surface" / "omp-mcp.json").read_text(encoding="utf-8"),
                                         encoding="utf-8")
     return root
 
@@ -579,6 +594,7 @@ def sandbox_argv(
     passed = {key: value for key in SANDBOX_ENV if (value := pronis_env(key))}
     passed["OMP_SKIP_SETUP"] = "1"
     passed.setdefault("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
+    passed = omp_env(passed)
     # Confined, so the gate judges it against the engine's `sandboxed` bar: the
     # owner is not asked about a call that can reach nothing but this repo.
     passed["PRONIS_POLICY_CONTEXT"] = "sandboxed"
@@ -964,7 +980,7 @@ class Tier:
     #: reaches a friend's computer only in a run he set up for it (D.141).
     bench_only: bool = False
     #: A cloud model (`hai/...`) an omp agent on this tier may ask through omp's `task` tool, for
-    #: what is beyond a local model (`hai-surface/omp-hai-APPEND_SYSTEM.md`); empty, it asks none.
+    #: what is beyond a local model (`surface/omp-hai-APPEND_SYSTEM.md`); empty, it asks none.
     helper: str = ""
 
 
@@ -1195,7 +1211,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
 
 #: Where this box keeps what an unattended coder must never read. The Bash sandbox
 #: reads the whole home by default, and the owner's login shell, which the Bash tool
-#: snapshots, sources `~/.config/hai/context7.env` (measured 2026-09-15).
+#: snapshots, sources `~/.config/pronis/context7.env` (measured 2026-09-15).
 # ponytail: a deny list of known places; a secret kept anywhere else is readable. The
 # upgrade is denying all of $HOME and re-allowing the repo and the toolchain.
 SECRET_PATHS = (
@@ -1209,7 +1225,7 @@ SECRET_PATHS = (
 
 #: Exported by the owner's shell rc rather than this process, so never seen in os.environ
 #: when the lane runs from a unit.
-KNOWN_SECRET_ENV = ("PRONIS_TOKEN", "CONTEXT7_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY",
+KNOWN_SECRET_ENV = ("PRONIS_TOKEN", "HAI_TOKEN", "CONTEXT7_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY",
                     "GITHUB_TOKEN", "GH_TOKEN", "GEMINI_API_KEY", "OPENAI_API_KEY")
 
 
@@ -3213,7 +3229,7 @@ def _run_task(
 #: Where a goal run started from the CLI or the cockpit keeps its worktree, its
 #: sessions and its `result.json`, one directory per run. Not `RUNS`, the spend record
 #: the trust panel reads: that name was reused here once and every run went unrecorded.
-GOAL_RUNS = Path.home() / ".local" / "state" / "hai" / "coder" / "runs"
+GOAL_RUNS = pronis_home("state") / "coder" / "runs"
 #: A run's branch, so the owner can list and delete them together.
 BRANCH_PREFIX = "hai-coder/"
 
@@ -3398,7 +3414,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--session-dir",
         type=Path,
-        default=Path.home() / ".local" / "state" / "hai" / "coder",
+        default=pronis_home("state") / "coder",
         help="where omp writes its session JSONL",
     )
     parser.add_argument("--max-time", type=int, default=DEFAULT_MAX_TIME_S, help="seconds per level")

@@ -124,7 +124,7 @@ def _headers(root: Path) -> dict:
 def test_an_omp_run_profile_sends_code_through_its_provider_headers(tmp_path: Path):
     assert "x-hai-kind" not in _headers(coder.sandbox_profile(tmp_path / "plain"))
     assert _headers(coder.sandbox_profile(tmp_path / "lane", kind="code"))["x-hai-kind"] == "code"
-    shipped = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text()
+    shipped = (coder.REPO / "surface" / "omp-hai-models.yml").read_text()
     assert "x-hai-kind" not in shipped
 
 

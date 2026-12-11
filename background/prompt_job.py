@@ -8,7 +8,7 @@ caps, the ledger and `runs.jsonl` see it like any lane run. A `ctx` tier (one
 completion, no tools) can read only the files the prompt names in that folder,
 which are put in the prompt whole; an agent tier (claude, omp) looks around itself.
 
-The whole answer is kept in `~/.local/state/hai/jobs/answers/<job>.md`, newest
+The whole answer is kept in `~/.local/state/pronis/jobs/answers/<job>.md`, newest
 run only; its opening goes to the runner's report file, which the runner posts
 as a quiet Activity notice.
 """
@@ -16,7 +16,7 @@ as a quiet Activity notice.
 from __future__ import annotations
 
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import sys
 import tempfile
 from pathlib import Path
@@ -27,8 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import coder  # noqa: E402
 from machine.name import NAME  # noqa: E402
 
-ANSWERS = Path.home() / ".local" / "state" / "hai" / "jobs" / "answers"
-SESSIONS = Path.home() / ".local" / "state" / "hai" / "jobs" / "sessions"
+ANSWERS = pronis_home("state") / "jobs" / "answers"
+SESSIONS = pronis_home("state") / "jobs" / "sessions"
 #: How much of the answer the Activity notice carries; the file has the rest.
 NOTICE_CHARS = 400
 
