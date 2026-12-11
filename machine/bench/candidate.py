@@ -262,7 +262,7 @@ class HarnessCandidate:
         if claude is None:
             raise RuntimeError(f"{argv[0]!r} is not on PATH: nothing to mount into the sandbox")
         argv = [CLAUDE_BIN_TARGET, *argv[1:]]
-        tmp = Path(tempfile.mkdtemp(prefix="hai-bench-cfg-"))
+        tmp = Path(tempfile.mkdtemp(prefix="pronis-bench-cfg-"))
         try:
             cfg, target = prepare_config(self.variant, tmp / "cfg")
             env = {"CLAUDE_CONFIG_DIR": target}
@@ -305,7 +305,7 @@ BACKGROUND = Path(__file__).resolve().parents[2] / "background"
 
 
 def _coder():
-    """`background/coder.py`, imported the way its own tests reach it (hai-os python
+    """`background/coder.py`, imported the way its own tests reach it (pronis python
     is scripts, not a package) and only when a lane cell needs it, so a plan of
     claude variants never loads the lane."""
     if str(BACKGROUND) not in sys.path:
@@ -370,7 +370,7 @@ def lane_environment(cell: Path, *, setup: bool):
         "USAGE": cell / "usage",
         "GOAL_RUNS": cell / "goal-runs",
         "PAGES": cell / "memoryfield" / "pages",
-        "PRONIS_RESEARCH": cell / "no-hai-research",
+        "PRONIS_RESEARCH": cell / "no-research",
         "_memory_search": search,
     }
     if not setup:
@@ -411,7 +411,7 @@ def _add_plan(path: Path, goal: str, tasks) -> None:
 
 @dataclass(frozen=True)
 class LaneCandidate:
-    """The HAI coding lane as a candidate: `coder.orchestrate` on the repo copy.
+    """The Pronis coding lane as a candidate: `coder.orchestrate` on the repo copy.
 
     Not sandboxed by the bench: omp runs in its own bwrap and a claude tier in its
     own sandbox, so wrapping the cell again would nest them, and no claude login is
@@ -422,7 +422,7 @@ class LaneCandidate:
     the end state in `run.score`, identically for every candidate.
 
     `turns` counts the lane's agent steps (planning, attempts, clean-up), not model
-    turns. `cost_usd` is what hai-context's ledger says this month's spend grew by
+    turns. `cost_usd` is what context's ledger says this month's spend grew by
     during the cell, plus the `claude` tiers' own figure (the ledger never sees
     them): an omp tier's own estimate overstated the ledger by about half in a live
     run (2026-10-22). With no ledger answer it falls back to the lane's estimate."""
@@ -472,7 +472,7 @@ class LaneCandidate:
             _add_plan(written, prompt, result.tasks)
         steps = len(result.planning) + sum(len(t.attempts) for t in result.tasks) + bool(result.cleanup)
         after = self.spent()
-        # shortcut: anything else spending through hai-context during the cell (a dream
+        # shortcut: anything else spending through context during the cell (a dream
         # tick) is counted too; a per-cell session key would separate it if that matters.
         if before is None or after is None or after < before:
             print(f"bench: {self.name}: no ledger figure, using the lane's own estimate", file=sys.stderr)
@@ -489,7 +489,7 @@ class LaneCandidate:
 class AgentCandidate:
     """One agent run on one tier of `background/tiers.toml`, with no lane around it: no
     planner, judge, clean-up, skills, memory hits or ENGINEERING rules. On an omp tier
-    (`any-local`) this is bare omp on the model hai-context answers with, the control
+    (`any-local`) this is bare omp on the model context answers with, the control
     that says what the lane adds over the plain agent on the same model.
 
     It goes through `coder.run_tier`, so the run is fenced, monitored and recorded in
@@ -511,7 +511,7 @@ class AgentCandidate:
     skill: str = ""
     #: The skill follows the sandbox text instead of preceding it (run W: does its place cost passes?).
     skill_after: bool = False
-    #: The internet for the agent (`coder.run_tier`'s `web`), hai-context still bridged.
+    #: The internet for the agent (`coder.run_tier`'s `web`), context still bridged.
     web: bool = False
 
     @property
@@ -620,7 +620,7 @@ LEDGER_URL = "http://127.0.0.1:18701/v1/cloud/ledger"
 
 
 def ledger_spent() -> float | None:
-    """This month's spend in hai-context's ledger, or None when it does not answer."""
+    """This month's spend in context's ledger, or None when it does not answer."""
     token = pronis_env("PRONIS_TOKEN")
     if not token:
         return None

@@ -1,6 +1,6 @@
-"""Rebuild each bench cell's conversation from hai-context's exchange log, to see why it passed or failed.
+"""Rebuild each bench cell's conversation from context's exchange log, to see why it passed or failed.
 
-hai-context stores every request and reply it serves (`transcripts.sqlite3`, table `exchanges`),
+context stores every request and reply it serves (`transcripts.sqlite3`, table `exchanges`),
 so a cell's whole run is already on disk: its calls fall between the row's `ts - wall_clock_s` and
 `ts`, under the principal the bench ran as, and one of their user messages holds the task prompt.
 Each call carries the conversation so far, so the last one plus its reply is the whole run. Only
@@ -34,7 +34,7 @@ DB = pronis_home("share") / "context/transcripts.sqlite3"
 #: its copy is checked out, and the row is written after the grade.
 SLACK_BEFORE, SLACK_AFTER = 30, 5
 GUEST_CALL_S = 30.0  # a guest agent's call on the Tiiny, 2026-11-20: 10 to 40 s
-TEST_RE = re.compile(r"pytest|run_tests|hai-tests|unittest|conductor-check|cargo test|npm test")
+TEST_RE = re.compile(r"pytest|run_tests|pronis-tests|unittest|conductor-check|cargo test|npm test")
 LINT_RE = re.compile(r"\bruff\b|flake8|pylint|mypy|conductor-check")
 OUTCOME_RE = re.compile(r"(\d+ failed(?:, \d+ passed)?|\d+ passed(?:, \d+ failed)?|\d+ errors?)(?= in |\b)")
 PATH_KEYS = ("path", "file_path", "filePath", "absolute_path")
@@ -168,7 +168,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
                 held += hold(started, finished)
             continue
         mine.append(started)
-        # hai-context cut it for the owner's request (owner_first): the agent may read that as the end
+        # context cut it for the owner's request (owner_first): the agent may read that as the end
         cut += error == "owner_first"
         # the box answered 404 "is not loaded": its model was swapped out under the run (owner_swap)
         unloaded += status == 404

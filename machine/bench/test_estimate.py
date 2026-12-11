@@ -1,5 +1,5 @@
 """estimate.py: cost numbers, start's refusal, and a whole run against a fake research command and a
-fake model call. Nothing here reaches hai-context, a box, systemd, the network or a real token."""
+fake model call. Nothing here reaches context, a box, systemd, the network or a real token."""
 
 import json
 import os
@@ -115,7 +115,7 @@ def test_start_writes_running_then_launches_a_unit(monkeypatch):
 
 
 def test_start_hands_the_unit_the_research_settings_by_name_only(monkeypatch):
-    """The unit started with the user manager's environment, without hai-surface's
+    """The unit started with the user manager's environment, without surface's
     PRONIS_RESEARCH_SEARXNG_URL, so every search went to duckduckgo alone and came back
     'No results found.' behind its CAPTCHA (2026-11-23)."""
     seen = []
@@ -137,7 +137,7 @@ def test_start_refuses_while_the_running_unit_is_active(monkeypatch):
 
 @pytest.mark.parametrize("queue, said", [
     ({"tiiny": {"running": None, "busy_until": 2e9}}, "declared busy"),
-    (est.EstimateError("hai-context answered 401"), "cannot tell"),
+    (est.EstimateError("context answered 401"), "cannot tell"),
 ])
 def test_start_refuses_a_judge_on_a_box_a_job_holds(monkeypatch, queue, said):
     # every step runs on the judge, and would take a peer's benchmark's cache (2026-11-23)
@@ -210,7 +210,7 @@ def test_the_research_env_follows_the_estimator(isolated, monkeypatch):
     assert json.loads(out)["esc"] == "cheap"
 
 
-def test_local_estimator_is_named_to_hai_context_and_does_not_escalate(isolated, monkeypatch):
+def test_local_estimator_is_named_to_context_and_does_not_escalate(isolated, monkeypatch):
     fake_research(isolated, monkeypatch, OK_BODY)
     calls = model_seam(monkeypatch, json.dumps(GOOD))
     assert run("local")[0] == 0

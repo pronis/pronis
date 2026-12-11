@@ -8,7 +8,7 @@ The bench's plans grade a fix to an existing repository with hidden tests; a pro
 nothing has no golden tests, so this only runs the arms and keeps what each one built for a person
 (or a later grader) to judge. Each arm gets `<out>/<arm>/repo`, a fresh git repository, and the
 same prompt: the task, then `ENVIRONMENT` and the tier's time budget. Every arm runs in the bench's
-bwrap sandbox with the internet open (`web`) and hai-context bridged, on one tier
+bwrap sandbox with the internet open (`web`) and context bridged, on one tier
 (`tiiny-greenfield` by default), so the model, window, reply cap and clock are held fixed and the
 harness is what differs. `omp` is bare omp through the lane (`AgentCandidate`: run monitor and
 tool-call gate included); the others are `cli_agent.CliAgentCandidate`. `<out>/<arm>/result.json`
@@ -34,7 +34,7 @@ from candidate import AgentCandidate, _coder  # noqa: E402
 from cli_agent import BINARIES, CliAgentCandidate  # noqa: E402
 
 ARMS = ("omp", *BINARIES)
-#: hai-context's answer when the owner's own request cuts a background one on the model box
+#: context's answer when the owner's own request cuts a background one on the model box
 #: (`boxes.py`, `owner_first`): what the arm met was the owner, not the model.
 OWNER_CUT = "the owner needs the box now"
 #: The run stopped at a void arm; rerunning the same `--out` retries it.
@@ -65,7 +65,7 @@ that says how to build and run it."""
 
 def make_repo(path: Path) -> None:
     path.mkdir(parents=True)
-    git = ["git", "-c", "user.name=bench", "-c", "user.email=bench@hai.invalid"]
+    git = ["git", "-c", "user.name=bench", "-c", "user.email=bench@pronis.invalid"]
     subprocess.run([*git, "init", "-q"], cwd=path, check=True)
     (path / ".gitignore").write_text("build/\n", encoding="utf-8")
     subprocess.run([*git, "add", ".gitignore"], cwd=path, check=True)
