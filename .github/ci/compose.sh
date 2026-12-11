@@ -37,7 +37,7 @@ if [ ! -x "$BIN/uv" ]; then
   rm -r "$tmp"
 fi
 
-# Each under its GitHub name, with the old name as a link, as a box has them (D.180). A pull request is
+# Each under its GitHub name (engine also as EvolveJarvis, as a box has it). A pull request is
 # checked against the sidecar branch of the same name when there is one (a change spanning repos), else main.
 for repo in engine context surface research senses voice hands; do
   url="https://github.com/pronis/$repo.git"
