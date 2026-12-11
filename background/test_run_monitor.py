@@ -276,6 +276,75 @@ def test_an_omp_that_fails_three_times_in_a_row_is_stopped_at_the_third(tmp_path
     assert proc.poll() is not None
 
 
+def dropped(message: str) -> dict:
+    # The row omp 19.1.0 wrote when lane run 28's third attempt was cut (2026-12-11).
+    return {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "All the crit"}],
+                                           "stopReason": "error", "errorMessage": message}}
+
+
+OWNER_CUT = "503 service unavailable: the owner needs the box now; retry in a minute (owner_first)"
+
+
+def run_resumed_omp(tmp_path: Path, runs: list[list[dict]], limits: MonitorLimits, monkeypatch, max_time_s: int = 30):
+    """Each launch of omp appends the next of `runs` to the one session file; the last exits 0."""
+    asked: list[dict] = []
+    monkeypatch.setattr(coder, "sandbox_argv", lambda prompt, **k: asked.append({"prompt": prompt, **k}) or ["bwrap"])
+    monkeypatch.setattr(coder, "sandbox_profile", lambda root, **k: root)
+    monkeypatch.setattr(coder, "bridged_ports", lambda root: ())
+    session_dir = tmp_path / "s"
+
+    def spawn(argv, **kwargs):
+        rows = runs[min(len(asked), len(runs)) - 1]
+        cut = rows[-1]["message"].get("stopReason") == "error"
+        script = (f"import sys; open(sys.argv[1],'a').write({''.join(json.dumps(r) + chr(10) for r in rows)!r});"
+                  f" sys.exit({int(cut)})")
+        return subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+
+    step = coder.run_step("go", session_dir=session_dir, cwd=tmp_path, max_time_s=max_time_s,
+                          monitor=RunMonitor(limits), spawn=spawn)
+    return step, asked
+
+
+REPORT = {"type": "message", "message": {"role": "assistant", "stopReason": "stop",
+                                         "content": [{"type": "text", "text": "all done"}]}}
+
+
+def test_an_omp_whose_model_call_was_cut_goes_on_in_the_same_session(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "RESUME_WAIT_S", 0)
+    step, asked = run_resumed_omp(tmp_path, [
+        [omp_start("a", "read", path="x"), omp_result("a", "read"), dropped(OWNER_CUT)],
+        [omp_start("b", "read", path="y"), omp_result("b", "read"), dropped("ECONNRESET: The socket connection was closed")],
+        [REPORT]], MonitorLimits(step_budget=2), monkeypatch)
+    # Two calls in all: a resume that counted the first again would pass the budget of 2.
+    assert step.ok and step.text == "all done" and step.trigger is None
+    assert [a["resume"] for a in asked] == ["", "/sessions/run.jsonl", "/sessions/run.jsonl"]
+    assert asked[0]["prompt"] == "go" and asked[1]["prompt"] == coder.RESUME_PROMPT
+
+
+def test_a_resumed_omp_is_still_held_to_its_budget(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "RESUME_WAIT_S", 0)
+    step, _ = run_resumed_omp(tmp_path, [
+        [omp_start("a", "read", path="x"), omp_result("a", "read"), dropped(OWNER_CUT)],
+        [omp_start("b", "read", path="y"), omp_result("b", "read"), REPORT]], MonitorLimits(step_budget=1), monkeypatch)
+    assert step.trigger == {"kind": "step_budget", "detail": "2 > 1"}
+
+
+@pytest.mark.parametrize("message, launches", [
+    (OWNER_CUT, 3),  # the box never came back: the first run, then two resumes that got nowhere
+    ("422 model_not_cleared: no model on this route is cleared for code", 1),
+])
+def test_a_call_that_keeps_failing_or_was_refused_ends_the_run(message: str, launches: int, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "RESUME_WAIT_S", 0)
+    monkeypatch.setattr(coder, "RESUME_TRIES", 2)
+    step, asked = run_resumed_omp(tmp_path, [[dropped(message)]], MonitorLimits(), monkeypatch)
+    assert not step.ok and len(asked) == launches
+
+
+def test_a_cut_omp_with_no_time_left_is_not_resumed(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_resumed_omp(tmp_path, [[dropped(OWNER_CUT)]], MonitorLimits(), monkeypatch, max_time_s=30)
+    assert not step.ok and len(asked) == 1  # the wait alone is 60 s
+
+
 def test_an_omp_command_that_ran_and_exited_nonzero_is_not_a_tool_failure() -> None:
     # The fourth PBR lane agent was stopped 94 minutes in while debugging its own segfaulting
     # program: gdb, strace and the program itself exited nonzero five times running, and the

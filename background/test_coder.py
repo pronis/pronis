@@ -1741,9 +1741,9 @@ def test_python_bytecode_caches_stay_out_of_every_commit(tmp_path: Path) -> None
     assert not [path for path in committed if "__pycache__" in path], committed
 
 
-def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, monkeypatch) -> None:
-    # Lane run 17 (2026-12-05): the third attempt, continuing two attempts' work, was stopped at
-    # five failed reads and undone to the task's empty start, so the fourth wrote it all again.
+def test_a_retry_cut_off_on_failing_work_keeps_it_and_the_judges_open_defects(tmp_path: Path, monkeypatch) -> None:
+    # The owner, 2026-12-11: another request on the model box ends an agent's stream, and the work
+    # it had in progress must not be thrown away because its check fails.
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
     seen: list[tuple[str, bool]] = []
@@ -1760,6 +1760,7 @@ def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, mo
             (cwd / "junk.txt").write_text("x\n")
         else:
             app.write_text("app with the timer fixed\n")
+            (cwd / "junk.txt").unlink()
         return "worked on app.txt"
 
     def judge(prompt, cwd):
@@ -1770,8 +1771,6 @@ def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, mo
 
     def crashed_second(tier, prompt, **kw):
         step = run_tier(tier, prompt, **kw)
-        # An agent that did not finish and was not stopped by a limit: its work is undone (a failed check
-        # alone keeps it, since lane run 20).
         return dataclasses.replace(step, ok=False) if len(seen) == 2 and not kw.get("read_only") else step
 
     monkeypatch.setattr(coder, "run_tier", crashed_second)
@@ -1780,10 +1779,11 @@ def test_an_undone_retry_puts_back_the_work_it_was_continuing(tmp_path: Path, mo
     result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
                                runner=runner, check=check)
     assert result.tasks[0].status == "done", result.as_dict()
-    assert seen[2] == ("app with a wrapping timer\n", False), "the undone retry did not put the earlier work back"
+    assert seen[2] == ("broken\n", True), "the cut-off attempt's work was undone"
     retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
              and "the clean-up" not in p][-1]
-    assert "undone" in retry and "work from before it is back in the repository" in retry
+    assert "still in the repository" in retry and "undone" not in retry
+    assert "the timer wraps" in retry and "The repository check fails on this work" in retry
 
 
 def test_a_retry_after_a_monitor_stop_keeps_its_work_and_the_judges_open_defects(tmp_path: Path, monkeypatch) -> None:
@@ -1839,7 +1839,7 @@ def test_a_retry_after_a_monitor_stop_keeps_its_work_and_the_judges_open_defects
 def test_an_attempt_cut_off_on_work_that_passes_the_check_is_judged(
         tmp_path: Path, monkeypatch, says: str | None, attempts: int, told: str) -> None:
     # Lane run 24 (2026-12-09): a restart of the model proxy closed the second attempt's stream after its
-    # work passed the check, and the work was undone. Lane run 28 (2026-12-11): the owner's own request cut
+    # work passed the check, and the work was undone. Lane run 28 (2026-12-11): another request cut
     # the third attempt's last reply; kept but never judged, its passing work was broken by the fourth.
     # With no answer from the judge, the retry carries on from the stop.
     root = repo(tmp_path)
@@ -1907,7 +1907,7 @@ def test_an_attempt_whose_check_failed_keeps_its_work_on_a_same_tier_retry(tmp_p
     assert "check failed" in retry and "still in the repository" in retry and "undone" not in retry
 
 
-def test_work_kept_after_a_failed_check_is_put_back_when_the_next_retry_is_undone(tmp_path: Path, monkeypatch) -> None:
+def test_each_unfinished_attempt_goes_on_from_the_one_before(tmp_path: Path, monkeypatch) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
     seen: list[str] = []
@@ -1929,7 +1929,7 @@ def test_work_kept_after_a_failed_check_is_put_back_when_the_next_retry_is_undon
     result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=2),
                                runner=fake_claude(plan, act=act), check=check)
     assert result.tasks[0].status == "done", result.as_dict()
-    assert seen[:3] == ["", "work 1\n", "work 1\n"], "the undone retry did not put the failed-check work back"
+    assert seen[:3] == ["", "work 1\n", "work 2\n"], "a retry did not start from the work before it"
 
 
 def test_a_failed_check_retried_on_another_tier_still_resets(tmp_path: Path) -> None:

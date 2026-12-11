@@ -398,6 +398,7 @@ def argv_for(
     hook: str | Path = HOOK,
     thinking: str = "",
     tools: str = OMP_TOOLS,
+    resume: str = "",
 ) -> list[str]:
     """The command one level runs. Separate from running it so a test can assert
     the gate is actually in the argv — a lane that quietly dropped `--hook` would
@@ -427,6 +428,7 @@ def argv_for(
         "--max-time",
         str(max_time_s),
         *([f"--thinking={thinking}"] if thinking else []),
+        *([f"--resume={resume}"] if resume else []),
         instruction,
     ]
 
@@ -550,6 +552,7 @@ def sandbox_argv(
     mounts: Sequence[tuple[Path, str]] = (),
     web: bool = False,
     tools: str = "",
+    resume: str = "",
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -580,6 +583,7 @@ def sandbox_argv(
         thinking=thinking,
         tools=tools or (OMP_READER_TOOLS if read_only
                         else OMP_TOOLS + (",web_search" if web else "") + (",task" if helper else "")),
+        resume=resume,
     )
     inner = [*head, *inner[1:]]
     passed = {key: value for key in SANDBOX_ENV if (value := pronis_env(key))}
@@ -613,6 +617,34 @@ def _newest_session(session_dir: Path, before: set[Path]) -> Path | None:
     if not made:
         return None
     return max(made, key=lambda p: p.stat().st_mtime)
+
+
+#: A model call that failed on its way, not for what it asked: hai-context cutting it for the owner's
+#: request (`owner_first`), a proxy restarting, a box that went away.
+DROPPED_CALL = re.compile(r"owner_first|\b50[0234]\b|ECONN|ETIMEDOUT|socket|fetch failed|network", re.I)
+RESUME_WAIT_S = 60
+#: Resumes in a row that add no finished tool call before the run ends as failed.
+RESUME_TRIES = 10
+RESUME_PROMPT = ("The connection to your model dropped and is back. Nothing you did was lost: carry on with the"
+                 " task from where you were, and end with your report.")
+
+
+def _dropped_at(path: Path | None) -> int | None:
+    """How many tool calls the omp session at `path` had finished when a dropped model call ended it;
+    None when it ended any other way."""
+    finished, last = 0, {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if path else ():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        message = row.get("message") if isinstance(row, dict) else None
+        if not isinstance(message, dict):
+            continue
+        finished += message.get("role") == "toolResult"
+        last = message
+    dropped = last.get("stopReason") == "error" and DROPPED_CALL.search(str(last.get("errorMessage")))
+    return finished if dropped else None
 
 
 def run_step(
@@ -649,7 +681,12 @@ def run_step(
     the model on its own. With a `monitor` and the real `runner`, omp is instead
     started with `spawn` and its session file is followed while it writes it: a
     trigger stops the process by PID. An injected `runner` is a double with no
-    process to watch, so it runs as it always did."""
+    process to watch, so it runs as it always did.
+
+    omp ends its run when a model call drops after part of the answer was shown. The same
+    session is then resumed with its whole history, inside the same time limit and under the
+    same monitor: lane run 28 lost a finished attempt to one cut reply (2026-12-11)."""
+    deadline = time.monotonic() + max_time_s
     session_dir.mkdir(parents=True, exist_ok=True)
     before = set(session_dir.rglob("*.jsonl"))
     # The profile copy lives exactly as long as the run that writes into it.
@@ -658,60 +695,77 @@ def run_step(
             tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model,
             helper=helper, kind=kind, web=web)
         ports = bridged_ports(profile_root)
-        argv = sandbox_argv(
-            instruction,
-            session_dir=session_dir,
-            cwd=cwd,
-            max_time_s=max_time_s,
-            model=model,
-            profile_root=profile_root,
-            thinking=thinking,
-            read_only=read_only,
-            bridge=(scope.enter_context(port_bridge(ports)), ports),
-            helper=helper,
-            mounts=mounts,
-            web=web,
-            tools=tools,
-        )
+        bridge = (scope.enter_context(port_bridge(ports)), ports)
+        found: list[Path] = []
+
+        def session_file() -> Path | None:
+            # The session file appears after the process starts; once it does it is fixed.
+            if not found and (made := _newest_session(session_dir, before)):
+                found.append(made)
+            return found[0] if found else None
+
+        # One reader for the whole run: a resumed session appends to its file, and calls already counted stay counted.
+        tail, events = Tail(session_file), OmpEvents()
         trigger: Trigger | None = None
-        if monitor is not None and runner is subprocess.run:
-            found: list[Path] = []
-
-            def session_file() -> Path | None:
-                # The session file appears after the process starts; once it does it is fixed.
-                if not found and (made := _newest_session(session_dir, before)):
-                    found.append(made)
-                return found[0] if found else None
-
-            watched = run_watched(
-                spawn, argv, monitor=monitor, events=OmpEvents(), log=lambda _out: Tail(session_file),
-                timeout=max_time_s + 60, env=_env(), cwd=str(cwd),
+        resume, left_s, finished, stuck = "", max_time_s, -1, 0
+        while True:
+            argv = sandbox_argv(
+                RESUME_PROMPT if resume else instruction,
+                session_dir=session_dir,
+                cwd=cwd,
+                max_time_s=left_s,
+                model=model,
+                profile_root=profile_root,
+                thinking=thinking,
+                read_only=read_only,
+                bridge=bridge,
+                helper=helper,
+                mounts=mounts,
+                web=web,
+                tools=tools,
+                resume=resume,
             )
-            if watched.timed_out:
-                path = _newest_session(session_dir, before)
-                return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
-            proc = subprocess.CompletedProcess(argv, watched.returncode, watched.stdout, "")
-            trigger = watched.trigger
-        else:
-            try:
-                proc = runner(
-                    argv,
-                    capture_output=True,
-                    text=True,
-                    env=_env(),
-                    cwd=str(cwd),
-                    # Measured 2026-09-18: with an inherited stdin omp blocks in its
-                    # `readPipedInput` phase waiting for an EOF that never comes, and
-                    # spends the run's whole budget before the first token. The
-                    # instruction is an argument, so the child has nothing to read.
-                    stdin=subprocess.DEVNULL,
-                    # The wall clock is omp's own --max-time plus slack: killing the
-                    # process ourselves first would orphan the session file half-written.
-                    timeout=max_time_s + 60,
+            if monitor is not None and runner is subprocess.run:
+                watched = run_watched(
+                    spawn, argv, monitor=monitor, events=events, log=lambda _out: tail,
+                    timeout=left_s + 60, env=_env(), cwd=str(cwd),
                 )
-            except subprocess.TimeoutExpired:
-                path = _newest_session(session_dir, before)
-                return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
+                if watched.timed_out:
+                    path = _newest_session(session_dir, before)
+                    return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
+                proc = subprocess.CompletedProcess(argv, watched.returncode, watched.stdout, "")
+                trigger = watched.trigger
+            else:
+                try:
+                    proc = runner(
+                        argv,
+                        capture_output=True,
+                        text=True,
+                        env=_env(),
+                        cwd=str(cwd),
+                        # Measured 2026-09-18: with an inherited stdin omp blocks in its
+                        # `readPipedInput` phase waiting for an EOF that never comes, and
+                        # spends the run's whole budget before the first token. The
+                        # instruction is an argument, so the child has nothing to read.
+                        stdin=subprocess.DEVNULL,
+                        # The wall clock is omp's own --max-time plus slack: killing the
+                        # process ourselves first would orphan the session file half-written.
+                        timeout=left_s + 60,
+                    )
+                except subprocess.TimeoutExpired:
+                    path = _newest_session(session_dir, before)
+                    return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
+            path = _newest_session(session_dir, before)
+            now_finished = None if trigger or proc.returncode == 0 else _dropped_at(path)
+            if now_finished is None:
+                break
+            stuck = 1 if now_finished > finished else stuck + 1
+            finished = now_finished
+            left_s = int(deadline - time.monotonic() - RESUME_WAIT_S)
+            if stuck > RESUME_TRIES or left_s <= 0:
+                break
+            time.sleep(RESUME_WAIT_S)
+            resume = f"{SANDBOX_SESSIONS}/{path.relative_to(session_dir)}"
 
     path = _newest_session(session_dir, before)
     summary = read_session(path) if path else None
@@ -4036,7 +4090,7 @@ def _run_task(
             stopped = f"{MONITOR_STOPPED}: {step.trigger['kind']}, {step.trigger['detail']}"
         elif not step.ok:
             stopped = f"{NOT_FINISHED} ({step.exit_code}): {step.text[-800:]}"
-        # Lane run 28's third attempt passed every test and the owner's own request on the model box cut
+        # Lane run 28's third attempt passed every test and another request on the model box cut
         # its last reply: unjudged, it went to a fourth attempt that broke it. A check says it is worth judging.
         judge_anyway = (check and checked.ok and not step.not_cleared and not QUOTA_EXHAUSTED.search(step.text)
                         and git(cwd, "status", "--porcelain").strip())
@@ -4109,9 +4163,6 @@ def _run_task(
         catalogue.attempts(task.tier), task.tier, task.klass, tier_records or {}, catalogue.selection)
     refused: list[str] = []
     retry = ""
-    # The kept work a retry is continuing, put back when that retry is undone (lane run 17's
-    # third attempt, stopped at five failed reads, was undone to the task's empty start).
-    carried = ""
     # The judge's last list for the work in the repository: a retry after a stop keeps that work,
     # so it still has to fix what the list names (lane run 19's fourth attempt was never told).
     judged = ""
@@ -4147,11 +4198,12 @@ def _run_task(
             return
         ran_out = _ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s)
         still = f" The judge's last verdict on this work still stands; fix what it names: {judged}" if judged else ""
+        left_work = git(cwd, "status", "--porcelain").strip()
         if n < len(climb) and not graded and (
-                ran_out or ((step.trigger or (not step.ok and checked.ok)) and climb[n] == tier_name)):
-            # Lane run 24: an agent cut off before it finished (its model stream reset by a proxy
-            # restart) left work that passed the check, and its 165 minutes were undone. A crash on
-            # work that fails the check is still undone.
+                ran_out or ((step.trigger or (not step.ok and left_work)) and climb[n] == tier_name)):
+            # An agent that did not finish keeps its work, passing the check or not: another request
+            # on the model box ends the stream and reads like any other error (lane runs 24
+            # and 28), and undoing it costs hours (the owner, 2026-12-11).
             # The owner, 2026-12-03: a limit is a checkpoint, and the retry keeps going from the
             # work; the sixth lane run lost four hours of a building program to the reset. A stop by
             # the run monitor is one too: lane run 19 lost 190 minutes of fixes to a repeated call.
@@ -4166,7 +4218,6 @@ def _run_task(
                                 if looked.ok and looked.text.strip() else ""))
             retry = ("\nAn earlier attempt at this task was stopped before it finished, not judged wrong;"
                      f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}{still}{diagnosis}\n")
-            carried = task.attempts[-1].kept or carried
             continue
         if n < len(climb) and ((graded and (ran_out or climb[n] == tier_name))
                                or (climb[n] == tier_name and step.ok and not step.trigger and checked.ok)):
@@ -4177,7 +4228,7 @@ def _run_task(
                      f" what is right. The judge said: {why}\n")
             if step.trigger:
                 retry += f"The run monitor also stopped that attempt: {step.trigger['kind']}, {step.trigger['detail']}\n"
-            carried, judged = task.attempts[-1].kept or carried, why
+            judged = why
             continue
         if n < len(climb) and climb[n] == tier_name and step.ok and not step.trigger and not checked.ok:
             # Lane run 20 (2026-12-07): a check the planner names fails on early attempts, and undoing a
@@ -4185,18 +4236,10 @@ def _run_task(
             retry = ("\nAn earlier attempt at this task finished but the repository check failed after it;"
                      " its work is still in the repository. Read it and fix what the check shows, keeping"
                      f" what is right. The check said: {why}{still}\n")
-            carried = task.attempts[-1].kept or carried
             continue
         _undo(cwd, head)
         retry = f"\nAn earlier attempt at this task was rejected and undone, because: {why}\n"
-        if carried and n < len(climb) and climb[n] == tier_name:
-            # Back as uncommitted work, as it was when that attempt started on it.
-            git(cwd, "read-tree", "-u", "--reset", carried)
-            git(cwd, "reset", "-q")
-            retry = retry.rstrip("\n") + (" The work from before it is back in the repository, as the attempt"
-                                          f" before it left it; read it and carry on from there.{still}\n")
-        else:
-            carried = judged = ""
+        judged = ""
     task.status = "failed"
     if refused and not task.attempts:
         # Else a failed task with no attempt says nothing to the person reviewing the run.
