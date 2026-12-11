@@ -1510,7 +1510,7 @@ def test_every_ledger_lane_with_a_pid_is_read_and_held_on(monkeypatch):
         "surface_runs", git_sync.ROOT / "surface" / "src" / "surface" / "runs.py")
     runs = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runs)
-    state = Path.home() / ".local" / "state" / "hai"
+    state = Path.home() / ".local" / "state" / "pronis"
     assert git_sync.LEDGERS
     # `coder` is one row per finished agent step: no pid, nothing in flight to see.
     assert {lane: state / rel for lane, rel in git_sync.LEDGERS.items()} == {

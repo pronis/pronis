@@ -40,7 +40,9 @@ def tracked(repo: Path, *pathspec: str) -> list[str]:
 
 def sidecars() -> list[Path]:
     """Nested git repos on this box; one missing here is skipped, not failed."""
-    return [d for d in sorted(ROOT.glob("hai-*")) if (d / ".git").exists()]
+    repos = {d.parent.resolve(): d.parent for d in sorted(ROOT.glob("*/.git"), reverse=True)}
+    repos.pop((ROOT / "engine").resolve(), None)  # an upstream fork: only its Android sources are walked
+    return sorted(repos.values())
 
 
 def offenders(repo: Path, rel_prefix: str, files: list[str]) -> list[str]:

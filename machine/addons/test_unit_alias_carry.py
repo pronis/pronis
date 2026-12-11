@@ -298,8 +298,9 @@ def test_systemd_loads_each_unit_once(box, tmp_path, pulled):
     run.mkdir(mode=0o700)
     env = {**os.environ, "HOME": str(box.home), "XDG_CONFIG_HOME": str(box.home / ".config"),
            "XDG_RUNTIME_DIR": str(run)}
-    out = subprocess.run([str(SYSTEMD), "--user", "--test", "--unit=hai.target"], env=env, capture_output=True,
-                         text=True, timeout=60).stdout
-    loaded = {line.split("Unit ", 1)[1].rstrip(":") for line in out.splitlines()
-              if line.strip().startswith("→ Unit ") and line.split("Unit ", 1)[1].startswith(("hai-", "pronis-"))}
-    assert loaded == {n.replace("@", "@", 1) for n in NEW_ACTIVE}, loaded
+    done = subprocess.run([str(SYSTEMD), "--user", "--test", "--unit=hai.target"], env=env, capture_output=True,
+                          text=True, timeout=60)
+    # The arrow is `->` outside a UTF-8 locale.
+    loaded = {line.split("Unit ", 1)[1].rstrip(":") for line in done.stdout.splitlines()
+              if line.strip().startswith(("→ Unit ", "-> Unit ")) and line.split("Unit ", 1)[1].startswith(("hai-", "pronis-"))}
+    assert loaded == set(NEW_ACTIVE), (done.returncode, done.stderr[-2000:], done.stdout[:500])
