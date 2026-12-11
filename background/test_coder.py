@@ -1629,11 +1629,15 @@ def test_a_written_test_the_work_fails_is_reviewed_once_and_kept_when_right(tmp_
         (cwd / "app.txt").write_text("broken\n")
         return "wrote app.txt"
 
+    runner = fake_claude(plan, act=act)
     result = coder.orchestrate(
-        "g", cwd=root, session_dir=tmp_path / "s", runner=fake_claude(plan, act=act),
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner,
         check=[sys.executable, "-c", "pass"], catalogue=dataclasses.replace(catalogue(same_tier_retries=2), test_writer="opus"))
     assert result.tasks[0].status == "failed" and len(result.tasks[0].attempts) > 1
     assert len(revisions) == 1, "the writer was asked again about a test it had kept"
+    # Lane run 28 (2026-12-11): the writer named the work's two bugs and the next attempt never saw it.
+    retry = [p for p in runner.prompts if "Your task, number 1" in p][1]
+    assert "the test is right; the work is wrong" in retry and "task 1: not fixed" in retry
     assert "revisions" not in result.written
 
 
@@ -1683,7 +1687,11 @@ def test_earlier_runs_blocking_defects_reach_the_writer_and_every_agent(tmp_path
             {"at": "2026-12-08T10:01:00+00:00", "goal": "another goal", "task": "t", "check": "pass",
              "verdict": "reject", "reason": "a defect of another goal", "control": False},
             {"at": "2026-12-08T10:02:00+00:00", "goal": "g", "task": "t", "check": "fail", "verdict": "reject",
-             "reason": "a check that failed, not a reviewer", "control": False}]
+             "reason": "a check that failed, not a reviewer", "control": False},
+            {"at": "2026-12-08T10:03:00+00:00", "goal": "g", "task": "t", "check": "pass", "verdict": "reject",
+             "reason": "the agent did not finish (1): let me look at the stream", "control": False},
+            {"at": "2026-12-08T10:04:00+00:00", "goal": "g", "task": "t", "check": "pass", "verdict": "reject",
+             "reason": "the run monitor stopped the agent: step_budget, 400", "control": False}]
     (coder.USAGE / "box.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
 
     def act(model, prompt, cwd):
@@ -1704,6 +1712,7 @@ def test_earlier_runs_blocking_defects_reach_the_writer_and_every_agent(tmp_path
     for prompt in (writer, task):
         assert "the exponent is off by one in shade()" in prompt
         assert "a defect of another goal" not in prompt and "a check that failed" not in prompt
+        assert "let me look at the stream" not in prompt and "step_budget, 400" not in prompt
 
 
 def test_python_bytecode_caches_stay_out_of_every_commit(tmp_path: Path) -> None:
@@ -1822,22 +1831,33 @@ def test_a_retry_after_a_monitor_stop_keeps_its_work_and_the_judges_open_defects
     assert "names no build step" in retry, "the retry lost the judge's open defects"
 
 
-def test_an_attempt_cut_off_before_it_finished_keeps_its_work_on_a_same_tier_retry(tmp_path: Path, monkeypatch) -> None:
-    # Lane run 24 (2026-12-09): the second attempt passed the written tests after 165 minutes, then a
-    # restart of the model proxy closed its stream (ECONNRESET) and omp exited 1, well inside its time
-    # limit and with no monitor stop; the lane undid that work and the third attempt started over.
+@pytest.mark.parametrize("says, attempts, told", [
+    ("VERDICT: pass\nBLOCKING: none\nFOLLOW-UP: none", 1, ""),
+    ("VERDICT: fail\nBLOCKING: app.txt names no version\nFOLLOW-UP: none", 2, "app.txt names no version"),
+    (None, 2, "ECONNRESET"),
+])
+def test_an_attempt_cut_off_on_work_that_passes_the_check_is_judged(
+        tmp_path: Path, monkeypatch, says: str | None, attempts: int, told: str) -> None:
+    # Lane run 24 (2026-12-09): a restart of the model proxy closed the second attempt's stream after its
+    # work passed the check, and the work was undone. Lane run 28 (2026-12-11): the owner's own request cut
+    # the third attempt's last reply; kept but never judged, its passing work was broken by the fourth.
+    # With no answer from the judge, the retry carries on from the stop.
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
     seen: list[str] = []
+    judged: list[str] = []
 
     def act(model, prompt, cwd):
         if "the clean-up" in prompt:
             return "nothing to tidy"
         app = cwd / "app.txt"
         seen.append(app.read_text() if app.exists() else "")
-        if len(seen) == 1:
-            app.write_text("app that passes the check\n")
+        app.write_text("app that passes the check\n" if len(seen) == 1 else "app, version 2\n")
         return "worked on app.txt"
+
+    def judge(prompt, cwd):
+        judged.append(prompt)
+        return says if says and len(seen) == 1 else "VERDICT: pass\nBLOCKING: none\nFOLLOW-UP: none"
 
     run_tier = coder.run_tier
 
@@ -1846,18 +1866,22 @@ def test_an_attempt_cut_off_before_it_finished_keeps_its_work_on_a_same_tier_ret
         if len(seen) == 1 and not kw.get("read_only"):
             step = dataclasses.replace(step, ok=False, exit_code=1, trigger=None,
                                        text="ECONNRESET: The socket connection was closed unexpectedly.")
+        elif len(seen) == 1 and says is None:
+            step = dataclasses.replace(step, ok=False, exit_code=1, text="no answer")
         return step
 
     monkeypatch.setattr(coder, "run_tier", cut_first)
-    runner = fake_claude(plan, act=act)
+    runner = fake_claude(plan, act=act, judge=judge)
     result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(same_tier_retries=1),
                                runner=runner, check=[sys.executable, "-c", "pass"])
-    assert len(seen) == 2, result.as_dict()
-    assert seen[1] == "app that passes the check\n", "the cut-off attempt's work was thrown away"
-    retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
-             and "the clean-up" not in p][1]
-    assert "ECONNRESET" in retry and "still in the repository" in retry and "undone" not in retry
     assert result.tasks[0].status == "done", result.as_dict()
+    assert len(seen) == attempts, result.as_dict()
+    assert "stopped before its report" in judged[0] and "ECONNRESET" in judged[0]
+    if attempts == 2:
+        assert seen[1] == "app that passes the check\n", "the cut-off attempt's work was thrown away"
+        retry = [p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
+                 and "the clean-up" not in p][1]
+        assert told in retry and "still in the repository" in retry and "undone" not in retry
 
 
 def test_an_attempt_whose_check_failed_keeps_its_work_on_a_same_tier_retry(tmp_path: Path) -> None:

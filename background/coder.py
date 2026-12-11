@@ -3028,7 +3028,9 @@ def earlier_defects(goal: str, *, max_chars: int = 6000) -> str:
     for row in track_record.load_rows(USAGE):
         reason = str(row.get("reason") or "").strip()
         if (row.get("goal") == first and row.get("check") == "pass" and row.get("verdict") == "reject"
-                and not row.get("control") and reason and not reason.startswith(JUDGE_SILENT)
+                and not row.get("control") and reason
+                # Only a judge's words: run 28's agents were shown 800 characters of an earlier agent's musing.
+                and not reason.startswith((JUDGE_SILENT, MONITOR_STOPPED, NOT_FINISHED))
                 and reason not in seen):
             seen.append(reason)
     kept: list[str] = []
@@ -3051,10 +3053,11 @@ def commit_written(cwd: Path, result: OrchestraResult) -> str:
 
 
 def revise_tests(result: OrchestraResult, index: int, why: str, *, cwd: Path, catalogue: Catalogue,
-                 run: Callable[..., StepResult], prepared: str, max_time_s: int, web: bool) -> bool:
+                 run: Callable[..., StepResult], prepared: str, max_time_s: int, web: bool) -> tuple[bool, str]:
     """The test writer revises its own tests over the work in the tree, which is left exactly as it was.
 
-    Returns whether the tests changed; a change becomes the written commit later attempts are put back to.
+    Returns whether the tests changed, and what the writer said of the work; a change becomes the written
+    commit later attempts are put back to.
     The owner, 2026-12-09: the smaller model never questions a test, the model that wrote it updates it.
 
     shortcut: two fanned-out tasks revising at once keep only the later revision; merge them if fan-out
@@ -3078,7 +3081,7 @@ def revise_tests(result: OrchestraResult, index: int, why: str, *, cwd: Path, ca
         result.written["commit"] = revised
         result.written.setdefault("revisions", []).append({"task": index, "commit": revised, "step": step_dict(step)})
     put_back(cwd, result.written["commit"], WRITTEN_TESTS)
-    return changed
+    return changed, step.handover.strip() if step.ok else ""
 
 
 TASK_JUDGE_PROMPT = """You are reviewing one task of an automated coding run. You did not do
@@ -3536,6 +3539,9 @@ def ledger_row(
 
 
 JUDGE_SILENT = "the judge did not answer"
+#: How the reason of an attempt no judge graded begins, by what stopped it.
+MONITOR_STOPPED = "the run monitor stopped the agent"
+NOT_FINISHED = "the agent did not finish"
 
 
 def parse_verdict(step: StepResult) -> tuple[str, str]:
@@ -3991,8 +3997,9 @@ def _run_task(
         if t.status == "done"
     )
 
-    def attempt(tier_name: str, skill_block: str, retry: str) -> tuple[str, StepResult, CheckResult, str, str]:
-        """One run of the task on a tier, checked and judged; the tree is left as the agent left it."""
+    def attempt(tier_name: str, skill_block: str, retry: str) -> tuple[str, StepResult, CheckResult, str, str, bool]:
+        """One run of the task on a tier, checked and judged; the tree is left as the agent left it.
+        The last value says whether a judge graded the work."""
         head = commit_written(cwd, result) if written else git(cwd, "rev-parse", "HEAD").strip()
         prompt = TASK_PROMPT.format(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
@@ -4013,21 +4020,34 @@ def _run_task(
         if written:
             put_back(cwd, result.written["commit"], WRITTEN_TESTS)
         checked = run_check(check, cwd)
+        review = ""
         if (written and not checked.ok and step.ok and not step.trigger and not reviewed
                 and (own_check is None or run_check(own_check, cwd).ok)):
             # Lane run 23: a locked test that could not pass sank four attempts; its writer looks first.
             reviewed.append(index)
-            if revise_tests(result, index, REVISE_FAILED.format(tail=checked.tail), cwd=cwd, catalogue=catalogue,
-                            run=run, prepared=prepared, max_time_s=max_time_s, web=web):
+            changed, review = revise_tests(
+                result, index, REVISE_FAILED.format(tail=checked.tail), cwd=cwd, catalogue=catalogue, run=run,
+                prepared=prepared, max_time_s=max_time_s, web=web)
+            if changed:
                 head = commit_written(cwd, result)
                 checked = run_check(check, cwd)
-        verdict = "fail"
+        verdict, graded, stopped = "fail", False, ""
         if step.trigger:
-            why = f"the run monitor stopped the agent: {step.trigger['kind']}, {step.trigger['detail']}"
+            stopped = f"{MONITOR_STOPPED}: {step.trigger['kind']}, {step.trigger['detail']}"
         elif not step.ok:
-            why = f"the agent did not finish ({step.exit_code}): {step.text[-800:]}"
+            stopped = f"{NOT_FINISHED} ({step.exit_code}): {step.text[-800:]}"
+        # Lane run 28's third attempt passed every test and the owner's own request on the model box cut
+        # its last reply: unjudged, it went to a fourth attempt that broke it. A check says it is worth judging.
+        judge_anyway = (check and checked.ok and not step.not_cleared and not QUOTA_EXHAUSTED.search(step.text)
+                        and git(cwd, "status", "--porcelain").strip())
+        if stopped and not judge_anyway:
+            why = stopped
         elif not checked.ok:
             why = f"`{check_text}` failed after it:\n{checked.tail}"
+            if review:
+                # Lane run 28's writer named both bugs in the work; the retry, shown only the output,
+                # spent 158 minutes and stopped with the same two failures.
+                why += f"\nThe model that wrote the tests read this work, and says:\n{review}"
         else:
             stage(cwd)
             diff = git(cwd, "diff", "--cached", head)
@@ -4045,7 +4065,8 @@ def _run_task(
                     cut=cut,
                     diff=diff[:DIFF_MAX_CHARS] or "(no change at all)",
                     **check_lines(check),
-                    handover=step.handover or "(it said nothing)",
+                    handover=(f"(stopped before its report; grade the change as it stands) {stopped}" if stopped
+                              else step.handover or "(it said nothing)"),
                     # This system's rules are its own house style; a judge of another project held its code
                     # to them and failed work the task asked for (lane runs 20 and 22).
                     rules=("\nAnd does it keep to these rules?\n" + engineering("Build")
@@ -4054,8 +4075,11 @@ def _run_task(
                 read_only=True,
             )
             verdict, why = parse_verdict(judged)
+            graded = judged.ok
+            if stopped and not graded and not QUOTA_EXHAUSTED.search(why):
+                why = stopped  # no judge answered: the retry carries on from the stop, as before
             task.follow_ups = (_judge_list(judged.text, "FOLLOW-UP") or "") if judged.ok else ""
-        return head, step, checked, verdict, why
+        return head, step, checked, verdict, why, graded
 
     if task.needs_skill and not task.skill:
         drafted = draft_skill(task)
@@ -4069,7 +4093,7 @@ def _run_task(
     if _control_due(task, catalogue.skills):
         # The same task without its skill, on the tier the plan chose: what the skill is
         # measured against. It is judged and recorded like any run, then always undone.
-        head, step, checked, verdict, why = attempt(task.tier, "", "")
+        head, step, checked, verdict, why, _ = attempt(task.tier, "", "")
         record_attempt(ledger_row(task, goal, catalogue.tier(task.tier), step, checked, verdict, why, control=True))
         task.control = {"tier": task.tier, "check_ok": checked.ok, "verdict": verdict, "why": why,
                         "cost_usd": step.cost_usd, "session": str(step.session_path or "")}
@@ -4092,7 +4116,7 @@ def _run_task(
     # so it still has to fix what the list names (lane run 19's fourth attempt was never told).
     judged = ""
     for n, tier_name in enumerate(climb, 1):
-        head, step, checked, verdict, why = attempt(tier_name, skill_block, retry)
+        head, step, checked, verdict, why, graded = attempt(tier_name, skill_block, retry)
         if step.not_cleared:
             # No model on this route may take code: nothing was tried, so no attempt, no ledger row.
             _undo(cwd, head)
@@ -4109,8 +4133,7 @@ def _run_task(
             _undo(cwd, head)
             task.status = "blocked"
             return
-        if (written and verdict == "fail" and checked.ok and step.ok and not step.trigger
-                and not why.startswith(JUDGE_SILENT) and n < len(climb)):
+        if written and verdict == "fail" and graded and n < len(climb):
             # Each blocking defect becomes a test the next attempt must pass, written while the work shows it.
             revise_tests(result, index, REVISE_BLOCKING.format(blocking=why), cwd=cwd, catalogue=catalogue,
                          run=run, prepared=prepared, max_time_s=max_time_s, web=web)
@@ -4122,9 +4145,10 @@ def _run_task(
             task.commit = commit(cwd, f"task {index}: {task.title} [{tier_name}]")
             task.status, task.handover = "done", step.handover
             return
+        ran_out = _ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s)
         still = f" The judge's last verdict on this work still stands; fix what it names: {judged}" if judged else ""
-        if n < len(climb) and (_ran_out(step, catalogue.tier(tier_name).max_time_s or max_time_s)
-                               or ((step.trigger or (not step.ok and checked.ok)) and climb[n] == tier_name)):
+        if n < len(climb) and not graded and (
+                ran_out or ((step.trigger or (not step.ok and checked.ok)) and climb[n] == tier_name)):
             # Lane run 24: an agent cut off before it finished (its model stream reset by a proxy
             # restart) left work that passed the check, and its 165 minutes were undone. A crash on
             # work that fails the check is still undone.
@@ -4144,12 +4168,15 @@ def _run_task(
                      f" its work is still in the repository. Read it and carry on from there. It was stopped because: {why}{still}{diagnosis}\n")
             carried = task.attempts[-1].kept or carried
             continue
-        if n < len(climb) and climb[n] == tier_name and step.ok and not step.trigger and checked.ok:
+        if n < len(climb) and ((graded and (ran_out or climb[n] == tier_name))
+                               or (climb[n] == tier_name and step.ok and not step.trigger and checked.ok)):
             # Judged wrong after its check passed: the same model fixes what the judge names rather
             # than writing it all again (lane run 13 rewrote a built program and made new mistakes).
             retry = ("\nAn earlier attempt at this task passed the repository check but was judged wrong;"
                      " its work is still in the repository. Read it, fix what the judge names and keep"
                      f" what is right. The judge said: {why}\n")
+            if step.trigger:
+                retry += f"The run monitor also stopped that attempt: {step.trigger['kind']}, {step.trigger['detail']}\n"
             carried, judged = task.attempts[-1].kept or carried, why
             continue
         if n < len(climb) and climb[n] == tier_name and step.ok and not step.trigger and not checked.ok:
