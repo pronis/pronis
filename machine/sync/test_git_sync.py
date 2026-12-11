@@ -1934,7 +1934,7 @@ def _link_step(home: Path, unit_file: Path) -> list[str]:
         (units / "hai-git-sync.service").symlink_to(unit_file)
     done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10)
     assert done.returncode == 0, done.stderr
-    return sorted(p.name for p in (home / ".local" / "share" / "hai").iterdir())
+    return sorted(p.name for p in (home / ".local" / "share" / "pronis").iterdir())
 
 
 def test_the_unit_makes_the_link_once_and_repairs_a_directory(tmp_path):
@@ -1946,7 +1946,7 @@ def test_the_unit_makes_the_link_once_and_repairs_a_directory(tmp_path):
     unit = checkout / "machine" / "boot" / "units" / "hai-git-sync.service"
     unit.parent.mkdir(parents=True)
     unit.write_text("")
-    link = home / ".local" / "share" / "hai" / "root"
+    link = home / ".local" / "share" / "pronis" / "root"
     assert _link_step(home, unit) == ["root"]
     assert os.readlink(link) == str(checkout)
     os.utime(link, (500, 500), follow_symlinks=False)
@@ -1988,8 +1988,9 @@ def test_no_unit_creates_a_directory_through_a_missing_link():
     assert units
     for unit in units:
         for line in unit.read_text().splitlines():
-            if "mkdir" in line and ".local/share/hai/root/" in line:
-                assert "test -L %h/.local/share/hai/root &&" in line, f"{unit.name}: {line}"
+            for name in ("hai", "pronis"):
+                if "mkdir" in line and f".local/share/{name}/root/" in line:
+                    assert f"test -L %h/.local/share/{name}/root &&" in line, f"{unit.name}: {line}"
 
 
 def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(composition, no_real_units, monkeypatch):

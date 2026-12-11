@@ -1528,7 +1528,7 @@ def _spawn_setup(root: Path, line: str) -> None:
 def setup_started_for(root: Path) -> bool:
     """Whether `setup_by_itself` already started install.sh for the root's current commit."""
     try:
-        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
+        return _unmoved(SETUP_ATTEMPT).read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
     except OSError:
         return False
 
