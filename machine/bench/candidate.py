@@ -411,7 +411,7 @@ def _add_plan(path: Path, goal: str, tasks) -> None:
 
 @dataclass(frozen=True)
 class LaneCandidate:
-    """The Pronis coding lane as a candidate: `coder.orchestrate` on the repo copy.
+    """The coding lane as a candidate: `coder.orchestrate` on the repo copy.
 
     Not sandboxed by the bench: omp runs in its own bwrap and a claude tier in its
     own sandbox, so wrapping the cell again would nest them, and no claude login is
