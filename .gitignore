@@ -33,10 +33,10 @@ background/jobs.local.toml.lock
 
 # The sidecar repos live inside this one since 2026-09-08 — one directory, one
 # Syncthing folder, one zip — but each keeps its own `.git` and its own history.
-# Ignored here so they never count as content of hai-os: this repo tracks the
+# Ignored here so they never count as content of this repo: it tracks the
 # composition, not the components.
 /engine/
-# Every sidecar and every installed addon (hai-money, hai-prospects, ...).
+# Every sidecar and every installed addon (money, prospects, ...).
 /hai-*/
 # The same checkouts under their GitHub names (D.180), and their old names, now links that `/hai-*/` does not match.
 /hai-*
