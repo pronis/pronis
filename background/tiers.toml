@@ -4,14 +4,14 @@
 # 30B open model, is an edit here and nothing else. `use_for` is what the planner
 # reads when it picks a tier for a task, so write it as advice to a planner.
 #
-# runner = "ctx"         no harness at all: one completion through hai-context with the
+# runner = "ctx"         no harness at all: one completion through context with the
 #                        task's files inlined, whole files back. The model's whole window
 #                        goes to the task instead of to a tool loop, so this is the rung a
 #                        small model can use — and the one that cannot look anything up,
-#                        so the plan must name the files. `model` is a name hai-context
+#                        so the plan must name the files. `model` is a name context
 #                        routes on ("local", or a cloud slug it forwards).
 # runner = "omp"         a model omp's `door` profile can reach: the local one through
-#                        hai-context and the HAI policy hook, or a provider omp calls
+#                        context and the policy hook, or a provider omp calls
 #                        itself (`~/.omp/profiles/door/agent/models.yml`)
 # runner = "claude"      Claude Code headless on the owner's subscription, in its own
 #                        sandbox, with the owner's plugins, hooks and skills switched off
@@ -104,7 +104,7 @@ runner = "omp"
 model = "hai/own-local"
 use_for = "a small task on the local model where the agent genuinely has to look around the repository first; slower and far tighter on context than ctx-local, so prefer that unless the exploring is the point"
 
-# "Whichever local model is loaded": hai-context's `any-local` answers on the chat model
+# "Whichever local model is loaded": context's `any-local` answers on the chat model
 # running on the owner's inference box (the Tiiny) when one runs there, the larger model,
 # else on this box's own. What a background job picks when it should run free and local and
 # does not mind which model. The ladder's bottom rung since 2026-11-12, though the model and
@@ -134,7 +134,7 @@ step_budget = 400
 # The Tiiny's chat model and only it, at its own window: `any-local` must declare the laptop
 # model's 32768 because that one answers the same name when the box is off, and omp compacts
 # by what it is told. The Tiiny reports 131072 for Qwen3.6 and took a 59,877-token prompt
-# (2026-11-09). `box/<name>/<model>` goes to that box alone (hai-context boxes.py): unplugged,
+# (2026-11-09). `box/<name>/<model>` goes to that box alone (context boxes.py): unplugged,
 # the run fails instead of overflowing the laptop. Bench-only until a bench shows it beats
 # `any-local`; a box with another model box or model edits `model` and `window` here.
 [tiers.tiiny]
@@ -199,7 +199,7 @@ bench_only = true
 [tiers.tiiny-greenfield.omp_model]
 maxTokens = 16384
 
-# Whichever model a friend lends right now through his sharing door (hai-context resolves
+# Whichever model a friend lends right now through his sharing door (context resolves
 # `any-shared` to the first remote in remotes.json with a model). Bench-only: never offered to
 # a planner or a picker, so the owner's code reaches a friend's computer only in a bench plan
 # that names it (D.141). A guest door clamps each answer to 4096 tokens and caps the day.
@@ -229,7 +229,7 @@ model = "opus"
 max_usd = 10.0
 use_for = "design-heavy or subtle work: data model changes, tricky edge cases, cross-cutting refactors"
 
-# A cloud model, reached through hai-context like every other: the proxy recognises the
+# A cloud model, reached through context like every other: the proxy recognises the
 # slug and forwards the agent's own body to OpenRouter under the caps, the secrets pass,
 # the egress descriptor and the ledger (DECISIONS.md D.43). Off the ladder all the same,
 # so nothing climbs onto the owner's credit by itself — a plan has to name it.
@@ -250,7 +250,7 @@ model = "hai/qwen/qwen3.8-27b"
 thinking = "medium"
 use_for = "a planned task on the largest model a single machine can serve; slower than openrouter-coder and no more capable, so pick it only when self-hostability is the point"
 
-# Harness-free, on a large cloud model through hai-context — the same metering, redaction
+# Harness-free, on a large cloud model through context — the same metering, redaction
 # and ledger as any other cloud call (D.43). Off the ladder: it spends OpenRouter credit,
 # so a plan has to name it.
 [tiers.ctx-coder]

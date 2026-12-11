@@ -3,7 +3,7 @@
 BG1 (dream-tick, registered inline in `dream.toml`) is one hardcoded job;
 BG2 (`dream_tick.check_gates`, `trust.daily_budget_mode`) is the gate
 substrate it calls. Nothing let a second job — one whose entrypoint needs
-real dependencies (hai-voice V2's onnx-asr) that `background/`'s
+real dependencies (voice V2's onnx-asr) that `background/`'s
 stdlib-only environment can never hold even in principle — reuse that
 substrate without copying its gate-calls inline.
 
@@ -16,7 +16,7 @@ subprocess-invokes the entrypoint inside the job's own repo and venv — it
 never imports the job's code, so the job's real dependencies never touch
 this environment.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ KNOWN_TRIGGERS = frozenset({"idle", "event"})
 
 # The sidecars are peers of background/ inside the composition root since the
 # 2026-09-08 relocation, and dream.toml's gates name them by directory
-# ("hai-senses:adapters/dream_gate.sh"). Derived from this file rather than
+# ("senses:adapters/dream_gate.sh"). Derived from this file rather than
 # written as a home path, so it cannot point at the pre-relocation copies still
 # on disk as a rollback (DECISIONS.md B.15).
 DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
@@ -130,7 +130,7 @@ class Job:
     #: for a job that calls no model, or one that has not been taught to read it.
     model: str = ""
     #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-pronis-kind` so
-    #: hai-context serves them only from a model cleared for it. Empty sends none.
+    #: context serves them only from a model cleared for it. Empty sends none.
     kind: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
     #: `jobs.local.toml` (`[jobs.<id>.env]`) for a setting that differs per box,
@@ -319,7 +319,7 @@ def coding_sessions(
     return None if panes is None else len(panes)
 
 
-#: hai-context's own token meter (README: "The token meter"), env-overridable
+#: context's own token meter (README: "The token meter"), env-overridable
 #: the way `machine/doctor` overrides its own endpoints and token file.
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
 TOKEN_METER_URL = pronis_env("PRONIS_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
@@ -333,16 +333,16 @@ TOKEN_DIR = Path(pronis_env("PRONIS_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
 GATED_ENV = "PRONIS_RUNNER_JOB"
 #: One line per job run for the cockpit's run ledger: `running` when the
 #: entrypoint starts, then `done` or `failed` under the same id (the reader keeps
-#: the last line per id). hai-surface's `runs.py` names this path.
+#: the last line per id). surface's `runs.py` names this path.
 JOB_RUNS = pronis_home("state") / "jobs" / "runs.jsonl"
 #: The run id handed to the entrypoint, so a coder or research run it starts
-#: records the job as its parent (`coder.record_run`, hai-research's `cmd_ask`).
+#: records the job as its parent (`coder.record_run`, research's `cmd_ask`).
 PARENT_ENV = "PRONIS_RUN_PARENT"
 #: The job's picked tier name (`Job.model`), set only when the manifest names one.
 MODEL_ENV = "PRONIS_JOB_MODEL"
 #: The job's `kind`, which `dream_ports.ask_model` sends as `x-pronis-kind`.
 KIND_ENV = "PRONIS_RUNNER_KIND"
-#: hai-context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
+#: context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
 JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 #: A file the child may write what it did into. A run that leaves text there is
 #: announced as finished on Activity, quietly; one that leaves it empty did
@@ -350,7 +350,7 @@ JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 REPORT_ENV = "PRONIS_JOB_REPORT"
 #: Read off the module per call, so the suite's conftest can replace it.
 NOTIFY = notify.send
-#: This job runner's own principal. It reads hai-context's meter and nothing else,
+#: This job runner's own principal. It reads context's meter and nothing else,
 #: so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
 
@@ -363,7 +363,7 @@ DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 def _read_meter(
     url: str, key: str, label: str, *, urlopen: Callable | None, timeout: float
 ) -> float:
-    """GET one of hai-context's meters and pull `key` out of the body.
+    """GET one of context's meters and pull `key` out of the body.
 
     Both budget readers fail closed the same way -- unknown spend must read as
     "spent everything", never as "spent nothing" -- so any failure (no token,
@@ -612,7 +612,7 @@ def _launch(job: Job) -> None:
     started = datetime.now(UTC)
     run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
     row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
-    fd, report_name = tempfile.mkstemp(prefix=f"hai-job-{job.id}-", suffix=".txt")
+    fd, report_name = tempfile.mkstemp(prefix=f"pronis-job-{job.id}-", suffix=".txt")
     os.close(fd)
     report = Path(report_name)
     env = {**os.environ, **dict(job.env), GATED_ENV: job.id, PARENT_ENV: run_id, REPORT_ENV: str(report)}

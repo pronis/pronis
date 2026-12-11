@@ -3,7 +3,7 @@ id = "dream"
 name = "Dream Operator"
 version = "0.1.0"
 description = "Background slot: briefing, anneal wrap, reflection on its own failures — while the owner is away, inside budgets."
-author = "hai-os"
+author = "pronis"
 metrics = ["briefings_written", "episodes_recorded", "proposals_staged", "conductor_lines"]
 
 # Blueprint slot 13's default: OpenJarvis's own TaskScheduler drives this, not a
@@ -14,13 +14,13 @@ type = "interval"
 value = "3600"
 
 [operator.gates]
-# Order is cost order, not the order the slot lists them: hai-senses C6's shell
+# Order is cost order, not the order the slot lists them: senses C6's shell
 # gate answers off a stat() before any network call, so a quiet tick never pays
 # for the AFK round trip. `away = null` from C6 means "AW cannot answer" and
 # blocks the tick — never a guessed True. battery_gate/signed_in_gate are the
 # same shape of cheap local read (upower/loginctl) and run beside change_gate,
 # before the AFK round trip.
-change_gate = "hai-senses:adapters/dream_gate.sh"
+change_gate = "senses:adapters/dream_gate.sh"
 # The senses queue moves only while the owner works, so on it alone the coding
 # sessions waiting to be harvested sat through his absences (19 through an hour
 # away, 2026-11-10). With this on, a finished session past the harvest's
@@ -28,7 +28,7 @@ change_gate = "hai-senses:adapters/dream_gate.sh"
 change_on_sessions = true
 battery_gate = "upower"
 signed_in_gate = "loginctl"
-afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"
+afk_gate = "senses:adapters.dream_gate.away_for_at_least"
 afk_minutes = 10.0
 # Every gated job waits while more than this many cockpit coding sessions are at
 # work (an agent mid-turn, or its subagents still running): each holds gigabytes
