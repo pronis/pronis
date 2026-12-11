@@ -451,7 +451,9 @@ def run_arm(arm: str, cases: dict, out: Path, *, chat=context_chat, route=contex
                                      {"role": "user", "content": case["text"]}], "max_tokens": 200}
                 payload, seconds, why = ask(lambda body=body: chat(arm, body))
                 got = (None, None) if why else parse_sort(_text(payload))
+                # The reply as it came (synthetic cases only), so an unreadable one can be read again.
                 row = _row(arm, case, payload, seconds, why, set="sorter", predicted=list(got),
+                           reply=None if why else _text(payload)[:300],
                            kind_ok=got[0] == case["kind"], weight_ok=got[1] == case["weight"])
             write(row)
             spent += float(row["usd"] or 0)

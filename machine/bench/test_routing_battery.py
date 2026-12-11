@@ -612,3 +612,11 @@ def test_a_gguf_arm_with_no_file_is_failed_not_run(tmp_path, monkeypatch):
     arm = json.loads((out / "status.json").read_text())["arms"]["gguf/absent"]
     assert arm["state"] == "failed" and "absent.gguf" in arm["why"]
     assert not (out / "results.jsonl").exists() or not rb.read_rows(out)
+
+
+def test_an_unreadable_sorter_reply_is_kept_as_it_came(tmp_path):
+    def chat(model, body, timeout=600.0):
+        return reply("4" if "2+2" in body["messages"][-1]["content"] else "Code"), 0.1
+    rows, _ = run_with(chat, tmp_path)
+    sorter = next(r for r in rows if r["set"] == "sorter")
+    assert sorter["predicted"] == [None, None] and sorter["reply"] == "Code"
