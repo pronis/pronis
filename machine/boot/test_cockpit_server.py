@@ -73,9 +73,9 @@ def test_data_needs_the_token(served):
     assert get(served, "/index.html")[0] == 200
 
 
-def test_data_takes_the_token_under_the_new_header_spelling(served):
-    assert get(served, "/data/snapshot.json", token=SECRET, header="x-hai-token") == (200, b'{"board": 1}')
-    assert get(served, "/data/snapshot.json", token="wrong", header="x-hai-token")[0] == 401
+def test_data_takes_only_the_pronis_header_spelling(served):
+    assert get(served, "/data/snapshot.json", token=SECRET, header="x-pronis-token") == (200, b'{"board": 1}')
+    assert get(served, "/data/snapshot.json", token="wrong", header="x-pronis-token")[0] == 401
 
 
 def test_a_missing_token_file_refuses_data(tmp_path):
@@ -90,10 +90,8 @@ def test_a_missing_token_file_refuses_data(tmp_path):
 
 
 @mock.patch.dict(sys.modules)  # the copied package must not stay imported for the tests after it
-@pytest.mark.parametrize("pkg", ["surface", "hai_surface"])
-def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monkeypatch, pkg):
-    """`/addons/` goes through hai-surface's addon_routes.py against the real addons.py (D.152),
-    under the package's name before and after rename R2."""
+def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monkeypatch):
+    """`/addons/` goes through surface's addon_routes.py against the real addons.py (D.152)."""
     import json
     import shutil
     from pathlib import Path
@@ -103,22 +101,22 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
     for rel in ("machine/addons/addons.py", "machine/install/companions.py", "machine/pronis_env.py"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(real / rel, root / rel)
-    source = next(d for d in (real / "surface/src/surface", real / "surface/src/hai_surface")
-                  if (d / "addon_routes.py").is_file())
-    (root / "surface/src" / pkg).mkdir(parents=True)
+    source = real / "surface/src/surface"
+    assert (source / "addon_routes.py").is_file()
+    (root / "surface/src/surface").mkdir(parents=True)
     for name in ("addon_routes.py", "addon_seam.py", "pronis_env.py"):
         if (source / name).is_file():  # pronis_env.py arrived with the PRONIS_* readers
-            shutil.copy(source / name, root / "surface/src" / pkg / name)
+            shutil.copy(source / name, root / "surface/src/surface" / name)
     (root / "surface/cockpit").mkdir()
-    addon = tmp_path / "repos/hai-demo"
+    addon = tmp_path / "repos/demo-addon"
     (addon / "cockpit").mkdir(parents=True)
     (addon / "cockpit/demo.js").write_text("console.log(1)")
     (addon / "cockpit/secret.js").write_text("undeclared")
-    (addon / "hai-addon.toml").write_text(
+    (addon / "addon.toml").write_text(
         'id = "demo"\ncore_api = 1\nname = "Demo"\nslots = ["surface"]\ntier = "supported"\n'
         '[[panels]]\nid = "demo"\ncategory = "world"\njs = "cockpit/demo.js"\n')
     catalogue = tmp_path / "catalogue.toml"
-    catalogue.write_text('[addons.demo]\nrepo = "https://x/demo.git"\ncommit = ""\ndir = "hai-demo"\ndefault = true\n')
+    catalogue.write_text('[addons.demo]\nrepo = "https://x/demo.git"\ncommit = ""\ndir = "demo-addon"\ndefault = true\n')
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(catalogue))
     monkeypatch.setenv("PRONIS_REPOS", str(tmp_path / "repos"))
@@ -135,7 +133,7 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
                                      "js": "/addons/demo/demo.js", "css": None}]
         assert get(port, "/addons/demo/demo.js") == (200, b"console.log(1)")
         assert get(port, "/addons/demo/secret.js")[0] == 404
-        assert get(port, "/addons/demo/..%2fhai-addon.toml")[0] == 404
+        assert get(port, "/addons/demo/..%2faddon.toml")[0] == 404
         assert get(port, "/addons/demo/demo.js", host="evil.example:1")[0] == 403
     finally:
         server.shutdown()

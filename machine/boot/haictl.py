@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""``pronis status`` — one line per HAI OS service, degraded state visible,
+"""``pronis status`` — one line per Pronis service, degraded state visible,
 never silent (PRD R12). ``systemctl --user`` gives process state; a short GET
 against each service's own health path (or, for a WS-only endpoint with none,
 plain reachability) catches a process that is running but wedged — a state
@@ -9,7 +9,7 @@ listing them anyway, flagged, is the point of R12 — an unbuilt piece stays
 visible rather than dropping out of the picture.
 
 The first `status` after install also prints a one-line suggestion to run
-the `hai-scientist` interview (hai-research), gated on a marker file so it
+the `pronis-scientist` interview (research), gated on a marker file so it
 shows exactly once; the interview itself is never built or run from here,
 and stays invocable by hand at any time regardless of the marker.
 
@@ -21,7 +21,7 @@ unit's cgroup and killed six live terminals with it on 2026-09-17
 (memory: surface-restart-killed-the-terminals). `stop` says how many terminal
 sessions it is about to close; it does not spare pronis-surface.service.
 
-stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+stdlib only (RULES.md: the root's python is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -64,10 +64,9 @@ DEFAULT_SLEEP: Callable = time.sleep
 
 # Same state dir as the shared token (machine/doctor/doctor.py,
 # machine/install/install.sh) — one place, not a second convention.
-# The config folder is looked up per call: a box that has not run setup still has `~/.config/hai`.
 DEFAULT_SCIENTIST_MARKER = None
 
-# boot/haictl.py -> machine -> hai-os: the composition root, same depth
+# boot/haictl.py -> machine -> the composition root, same depth
 # install.sh's own $ROOT resolves from (machine/boot/install.sh's HERE/../..).
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -105,7 +104,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
     ServiceCheck(
         "mcp servers",
         None,
-        gap="`jarvis mcp serve` / `hai-hands` speak JSON-RPC over stdio for one caller "
+        gap="`jarvis mcp serve` / `pronis-hands` speak JSON-RPC over stdio for one caller "
         "per process — a client spawns it, so there is no persistent listener to hold up",
     ),
 )
@@ -114,7 +113,7 @@ SERVICES: tuple[ServiceCheck, ...] = (
 def systemctl_state(unit: str, *, run: Callable = DEFAULT_RUN) -> str:
     """``active`` / ``inactive`` / ``failed`` / ... straight from systemd; never raises."""
     result = run(
-        ["systemctl", "--user", "is-active", linked_name(unit)],
+        ["systemctl", "--user", "is-active", unit],
         capture_output=True,
         text=True,
         check=False,
@@ -126,7 +125,7 @@ def turned_off(svc: ServiceCheck, *, run: Callable = DEFAULT_RUN) -> str | None:
     """Why a stopped unit is this box's choice rather than a fault: masked on purpose
     (as the doctor reads it), or its optional companion app not installed."""
     result = run(
-        ["systemctl", "--user", "show", "-p", "UnitFileState", "-p", "ExecMainStatus", linked_name(svc.unit)],
+        ["systemctl", "--user", "show", "-p", "UnitFileState", "-p", "ExecMainStatus", svc.unit],
         capture_output=True,
         text=True,
         check=False,
@@ -186,17 +185,17 @@ def render(rows: list[dict]) -> str:
 
 
 def scientist_suggestion(*, marker: Path | None = DEFAULT_SCIENTIST_MARKER) -> str | None:
-    """One-line nudge toward the `hai-scientist` interview, shown once. The
+    """One-line nudge toward the `pronis-scientist` interview, shown once. The
     marker is the dismissal: present it here, write it, and every later call
     (this status check or the interview itself, run any number of times by
-    hand) sees it and stays quiet. Never gates `hai-scientist` on anything —
+    hand) sees it and stays quiet. Never gates `pronis-scientist` on anything —
     it is always invocable, marker or not."""
     marker = Path(pronis_env("PRONIS_SCIENTIST_MARKER") or marker or pronis_home("config") / "scientist-suggested").expanduser()
     if marker.exists():
         return None
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("suggested\n")
-    return "hai-os: no profile yet — run `hai-scientist` when you have a minute (won't ask again; re-run it anytime)."
+    return "pronis: no profile yet — run `pronis-scientist` when you have a minute (won't ask again; re-run it anytime)."
 
 
 def note(msg: str) -> str:
@@ -227,20 +226,10 @@ def has_sync_remote(root: Path, *, run: Callable = DEFAULT_RUN) -> bool:
 def start_commands(root: Path, *, run: Callable = DEFAULT_RUN) -> list[list[str]]:
     """Every systemctl call `start` will make, decided up front so a
     `--dry-run` and the real run share one source of truth."""
-    commands = [["systemctl", "--user", "enable", "--now", linked_name("pronis.target")]]
+    commands = [["systemctl", "--user", "enable", "--now", "pronis.target"]]
     if has_sync_remote(root, run=run):
-        commands.append(["systemctl", "--user", "enable", "--now", linked_name("pronis-git-sync.timer")])
+        commands.append(["systemctl", "--user", "enable", "--now", "pronis-git-sync.timer"])
     return commands
-
-
-def linked_name(unit: str) -> str:
-    """The name this box knows `unit` by. A root unit is a `pronis` file; once setup has linked it, the old
-    `hai` name is only an alias of it (`systemctl enable` refuses an alias), and a box that has not run
-    setup has only the old name (docs/plans/2026-12-04-pronis-rename.md, R3). A unit setup never renamed
-    (a sidecar's) comes back as given."""
-    if not unit.startswith("pronis"):
-        return unit
-    return unit if (git_sync._user_units() / unit).is_symlink() else "hai" + unit.removeprefix("pronis")
 
 
 #: Stderr fragments that mean "already in the state we asked for", not a
@@ -323,9 +312,9 @@ def cmd_start(
 
 
 # Reverse of the After= chain pronis.target and each unit encode (README.md's
-# "Ordering" paragraph, the units themselves): hai-context/hai-gateway/
-# hai-surface/hai-cockpit/hai-window each `After=`/`Wants=` the thing before
-# it here, and the three senses adapters `After=`/`Requires=` hai-senses.
+# "Ordering" paragraph, the units themselves): context/gateway/
+# surface/cockpit/window each `After=`/`Wants=` the thing before
+# it here, and the three senses adapters `After=`/`Requires=` pronis-senses.
 # Reversed so nothing's Restart=on-failure races the teardown by finding its
 # dependency already gone. Not a `systemctl stop pronis.target`: every unit here
 # is `PartOf=pronis.target`, so a target stop would stop them all at once, with no
@@ -335,24 +324,24 @@ def cmd_start(
 # checkouts' daily sync running.
 # The messages addon's units and the activity sync are PartOf the target too (owner,
 # 2026-10-24: down stops all of pronis.target); a Messages entry is a no-op on a box
-# without the addon, like hai-wake for voice. The wake-restarter goes first so it cannot
+# without the addon, like pronis-wake for voice. The wake-restarter goes first so it cannot
 # restart a bridge being stopped; bridges (a template, stopped by glob) go before
 # the Tuwunel they run against, Cinny and aw-sync depend on nothing here.
 STOP_ORDER: tuple[str, ...] = (
-    "hai-bridges-resume.service",
-    "hai-bridge@*.service",
-    "hai-cinny.service",
-    "hai-cinny-other.service",
-    "hai-tuwunel.service",
+    "pronis-bridges-resume.service",
+    "pronis-bridge@*.service",
+    "pronis-cinny.service",
+    "pronis-cinny-other.service",
+    "pronis-tuwunel.service",
     "pronis-aw-sync.service",
-    "hai-senses-activitywatch.service",
-    "hai-senses-watchdog.service",
+    "pronis-senses-activitywatch.service",
+    "pronis-senses-watchdog.service",
     "pronis-senses-machine.service",
-    "hai-senses-dbus-notify.service",
+    "pronis-senses-dbus-notify.service",
     "pronis-scheduler.timer",
     "pronis-tiiny-login.timer",
     "pronis-night-light.service",
-    "hai-wake.service",  # the voice addon's unit: stopped here when linked, a no-op when not
+    "pronis-wake.service",  # the voice addon's unit: stopped here when linked, a no-op when not
     "pronis-window.service",
     "pronis-cockpit.service",
     "pronis-senses.service",
@@ -413,10 +402,10 @@ def stop_commands() -> list[list[str]]:
     is still watching would be recorded as legitimately empty and there would
     be nothing left to restore.
     """
-    commands = [["systemctl", "--user", "stop", linked_name(unit)] for unit in STOP_ORDER]
+    commands = [["systemctl", "--user", "stop", unit] for unit in STOP_ORDER]
     # Then the target itself: by now it reaches only a box's own units, made PartOf it by a
     # drop-in and absent from STOP_ORDER (README.md, "A unit of your own").
-    commands.append(["systemctl", "--user", "stop", linked_name("pronis.target")])
+    commands.append(["systemctl", "--user", "stop", "pronis.target"])
     commands += [["tmux", "-L", socket, "kill-server"] for socket in SURFACE_TMUX_SOCKETS]
     return commands
 
