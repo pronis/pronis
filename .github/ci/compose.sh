@@ -55,9 +55,7 @@ for repo in engine context surface research senses voice hands; do
     fi
     git clone -q --depth 1 --branch "$branch" "$url" "$repo"
   fi
-  old="hai-$repo"
-  [ "$repo" != engine ] || old=EvolveJarvis
-  ln -sfn "$repo" "$old"
+  [ "$repo" != engine ] || ln -sfn "$repo" EvolveJarvis
   echo "$repo at $(git -C "$repo" rev-parse --short HEAD) ($(git -C "$repo" rev-parse --abbrev-ref HEAD))"
 done
 ln -sfn "$ROOT" "$HOME/.local/share/pronis/root"
