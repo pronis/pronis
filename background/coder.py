@@ -908,7 +908,7 @@ def run_levels(
         summary = read_session(step.session_path) if step.session_path else None
         try:
             verdict = judge(step, summary, ask=ask) if ask else ""
-        except OSError as exc:  # no judge is no reason to lose a level that ran
+        except (OSError, ValueError, LookupError) as exc:  # no judge is no reason to lose a level that ran
             verdict = f"Not graded: {exc}"
         result.verdicts.append(verdict)
 
