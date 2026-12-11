@@ -207,7 +207,7 @@ def test_index_answers_from_the_docs_and_carries_the_repo(tmp_path):
         assert hits, "the docs must answer a 'how do I change X' query about the system"
         repos = {r[0] for r in store._conn.execute(
             "select json_extract(metadata, '$.repo') from knowledge_chunks")}
-        assert repos == {"hai-os", "hai-voice"}
+        assert repos == {"hai-os", "voice"}
     finally:
         store.close()
 
