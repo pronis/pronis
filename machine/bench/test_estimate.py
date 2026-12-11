@@ -301,3 +301,10 @@ def test_the_judge_is_told_untested_is_not_worse_and_the_owners_picks_stand():
     system = est.verdict_messages(IDS, {}, {})[0]["content"]
     for rule in ("untested, not worse", 'source is "yours"', "an id starting local/", "A variant of a base model"):
         assert rule in system
+
+
+def test_the_judge_is_told_a_small_model_earns_its_place_only_in_its_narrow_job():
+    """The owner, 2026-12-11: a model this small is good only at the one job it was built for (sorting, grading,
+    research, embedding); a zero-shot Qwen3.5-0.8B read 5% of turns right as a sorter."""
+    system = est.verdict_messages(IDS, {}, {})[0]["content"]
+    assert "only for the one narrow job it was built or trained for" in system
