@@ -180,7 +180,7 @@ def main(argv: list[str]) -> int:
     busy = holders(src, dst)
     if apply and busy:
         print("refusing: these processes hold files in a home: " + "; ".join(busy)
-              + " (stop hai-gateway and anything else running the engine)")
+              + " (stop pronis-gateway and anything else running the engine)")
         return 1
     dst.mkdir(parents=True, exist_ok=True)
     for line in merge(src, dst, apply) or ["nothing to merge"]:
