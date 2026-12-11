@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -153,3 +154,97 @@ def test_service_status_comes_from_the_start_up_window_when_the_last_30m_has_non
     since = window[window.index("--since") + 1]
     assert since == "1795680000"  # 2026-11-26T08:00:00Z
     assert int(window[window.index("--until") + 1]) - int(since) == myst.STARTUP_S
+
+
+def _stamp(hms: str, text: str) -> str:
+    return f"2026-12-11T{hms}.100000000Z {text}"
+
+
+def _ping(hms: str, session: str) -> str:
+    return _stamp(hms, f"DBG Received p2p keepalive ping with SessionID={session}-4b9e-48af from {ADDR}")
+
+
+SESSIONS = [_ping(f"07:{m:02d}:{s:02d}", who) for m in range(34, 64 - 4) for s in (0, 30)
+            for who in ("8f78d0c0", "5310b8de")]
+
+
+class Logs(Docker):
+    """Answers `docker logs --timestamps` with `lines`, anything else as `Docker` does."""
+
+    def __init__(self, lines):
+        super().__init__()
+        self.lines = lines
+
+    def __call__(self, cmd, timeout):
+        if "--timestamps" in cmd:
+            self.calls.append(cmd)
+            return _done(0, "", "\n".join(self.lines))
+        return super().__call__(cmd, timeout)
+
+
+@pytest.fixture
+def brussels(monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/Brussels")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_a_time_gets_what_the_log_says_around_it(brussels) -> None:
+    # 2026-12-11: "why was the node interrupted at 8:49" had no answer: the tool only knew now.
+    lines = sorted([*SESSIONS, _stamp("07:36:18", "WRN NATS: disconnected error=EOF"),
+                    _stamp("07:36:21", "WRN NATS: reconnected")])
+    docker = Logs(lines)
+    out = myst.MystStatusTool(run=docker).execute(at="2026-12-11 08:49").content
+    assert "08:34 to 09:04" in out
+    assert "Interruption on this computer: none seen" in out
+    assert "Client sessions seen: 2" in out and "8f78d0c0" in out
+    assert "lost at 08:36:18, back at 08:36:21" in out
+    assert ADDR not in out
+    call = next(c for c in docker.calls if "--timestamps" in c and "--until" in c)
+    assert call[call.index("--since") + 1] == "1796974440"  # 08:34 in Brussels
+
+
+def test_a_silence_in_the_log_is_an_interruption(brussels) -> None:
+    lines = [x for x in SESSIONS if not "2026-12-11T07:45" <= x[:16] <= "2026-12-11T07:50"]
+    out = myst.MystStatusTool(run=Logs(lines)).execute(at="2026-12-11 08:49").content
+    assert "Interruption on this computer: yes" in out and "08:44:30 to 08:51:00" in out
+
+
+def test_no_log_for_that_time_is_unknown_never_fine(brussels) -> None:
+    out = myst.MystStatusTool(run=Logs([])).execute(at="2026-12-11 08:49").content
+    # The fake node started on 2026-11-26: up ever since, so it was not stopped then.
+    assert "not restarted, the node has been up since 2026-11-26 09:00" in out and "unknown" in out
+    assert "none seen" not in out
+    early = myst.MystStatusTool(run=Logs([])).execute(at="2026-11-20 08:49").content
+    assert "Interruption on this computer: unknown" in early
+
+
+def test_a_log_that_starts_inside_the_window_says_what_it_misses(brussels) -> None:
+    late = [x for x in SESSIONS if x[11:16] >= "07:45"]
+    out = myst.MystStatusTool(run=Logs(late)).execute(at="2026-12-11 08:49").content
+    assert "Before 08:45:00: unknown" in out
+
+
+def test_a_start_no_longer_in_the_log_is_not_a_node_without_services() -> None:
+    out = myst.MystStatusTool(run=Docker(log="")).execute().content
+    assert "no longer kept" in out and "no service status line" not in out
+
+
+def test_a_bad_time_is_refused_with_the_form_to_use() -> None:
+    result = myst.MystStatusTool(run=Docker()).execute(at="this morning")
+    assert not result.success and "HH:MM" in result.content
+
+
+def test_the_clients_connected_now_are_counted() -> None:
+    out = myst.MystStatusTool(run=Logs(SESSIONS)).execute().content
+    assert "Client sessions connected now: 2" in out
+    assert "Client sessions connected now: none" in myst.MystStatusTool(run=Logs([])).execute().content
+
+
+def test_the_last_half_hour_is_read_whole() -> None:
+    # The node writes over 100 lines a minute: a 400-line tail was its last 3 minutes.
+    docker = Docker()
+    myst.MystStatusTool(run=docker).execute()
+    assert not any("--tail" in c for c in docker.calls)
