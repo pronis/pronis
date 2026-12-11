@@ -12,14 +12,17 @@ the `evals` token, so the ledger and the caps hold:
     rules            sorter only: hai-context's own rules (`POST /v1/route` with the text)
 
     routing_battery.py cost ARM... [--cases PATH]
-    routing_battery.py run ARM... [--out DIR] [--box tiiny] [--only tasks|sorter]
-    routing_battery.py fold DIR
+    routing_battery.py run ARM... [--out DIR] [--only tasks|sorter] [--max-usd N]
+    routing_battery.py fold DIR [--cases PATH]
 
 `run` waits until each box an arm names is idle, declares it busy, loads a box model that is not
 running, and in a `finally` clears the declaration and puts the box's models back (the clearance
-bench's helpers, not a copy). A cloud arm spends under hai-context's own caps (the trust dial's). `fold`
-prints, per arm and per kind/weight, the pass rate and seconds, the sorters ranked, and the order
-it would propose for `capabilities.json`'s `prefer`; the owner applies it, nothing here writes it.
+bench's helpers, not a copy). A cloud arm spends under hai-context's own caps (the trust dial's) and
+stops at `--max-usd`. A call that errored (HTTP error, timeout, cut off, an unfinished think) is retried
+once and then stored `errored`, never counted a wrong answer. `run --out DIR` on an existing DIR resumes:
+it asks again only what has no error-free row. `fold` prints, per arm and per kind/weight, the pass rate
+over the rows that answered (with n and the errors), the sorters ranked, and the order it would propose
+for `capabilities.json`'s `prefer`; the owner applies it, nothing here writes it.
 """
 
 from __future__ import annotations
@@ -28,9 +31,11 @@ import argparse
 import json
 import math
 import re
+import signal
 import statistics
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
@@ -57,12 +62,28 @@ SORT_PROMPT = (
     "Example answer: research light"
 )
 EMBED_URL = "http://127.0.0.1:18706"
+#: A cell with more than this share of errored rows is not ranked.
+MAX_ERROR_SHARE = 0.2
+#: What `cost` assumes one cloud call costs; an assumption, not a measurement.
+ASSUMED_USD_PER_CALL = 0.01
+#: The default cap on one cloud arm's summed spend.
+MAX_USD = 2.0
+#: How long one box arm is declared busy (renewed per arm).
+ARM_SECONDS = 3 * 3600
 
 
 class BatteryError(SystemExit):
     def __init__(self, reason: str) -> None:
         super().__init__(f"routing_battery: {reason}")
         self.code = 2
+
+
+class ArmSkipped(Exception):
+    """An arm that cannot run here, with the reason `status.json` records."""
+
+
+class Terminated(BaseException):
+    """SIGTERM, raised so the `finally` that puts a box back runs; not an Exception, so no arm swallows it."""
 
 
 def check_arm(arm: str) -> str:
@@ -86,14 +107,81 @@ def check_cases(cases: dict) -> dict:
 
 # ---- grading --------------------------------------------------------------------------------
 
+_QUOTES = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'",
+                         "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u2033": '"'})
+_THOUSANDS = re.compile(r"(?<![\d.,])\d{1,3}(?:[ ,.]\d{3})+(?!\d)")
+_NEGATION = re.compile(r"(?<!\w)(?:not|no|never|pas|niet|geen|non|without)(?!\w)|n't")
+
 
 def _message(payload: dict) -> dict:
     return ((payload.get("choices") or [{}])[0] or {}).get("message") or {}
 
 
+def _strip_think(text: str) -> str:
+    """The answer without the reasoning: closed blocks, a lone `</think>`'s lead-in, an unfinished `<think>` to the end."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    if "</think>" in text:
+        text = text.rsplit("</think>", 1)[1]
+    return re.sub(r"<think>.*\Z", "", text, flags=re.DOTALL).strip()
+
+
 def _text(payload: dict) -> str:
-    text = _message(payload).get("content") or ""
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+    return _strip_think(_message(payload).get("content") or "")
+
+
+def call_error(payload: dict) -> str | None:
+    """Why this reply is no answer (so it is never graded wrong), or None."""
+    if payload.get("error"):
+        status = payload.get("status")
+        return f"{str(payload['error'])[:200]}" + (f" (HTTP {status})" if status else "")
+    status = payload.get("status")
+    if isinstance(status, int) and status >= 400:
+        return f"HTTP {status}"
+    choice = (payload.get("choices") or [None])[0]
+    if not choice:
+        return "no choices in the reply"
+    if choice.get("finish_reason") == "length":
+        return "finish_reason length: cut off before the end"
+    message = choice.get("message") or {}
+    if not message.get("tool_calls") and "<think>" in (message.get("content") or "") and not _text(payload):
+        return "unclosed think, no answer after it"
+    return None
+
+
+def canon(text: str) -> str:
+    """One spelling for what a model may write differently: NFKC (no-break spaces), straight quotes,
+    lower case, no accents, no `*` or backticks, `KEY = value` as `key=value`, a bracketed, quoted or
+    comma-separated value as plain words, and `48,000` / `48 000` / `48.000` as 48000."""
+    text = unicodedata.normalize("NFKC", text).translate(_QUOTES).lower()
+    text = "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
+    text = re.sub(r"[*`]", "", text)
+    text = re.sub(r"\s*=\s*", "=", text)
+    text = re.sub(r"=[\[({'\"]+([^\])}'\"\n]*)[\])}'\"]*", lambda m: "=" + re.sub(r",\s*", " ", m.group(1)), text)
+    text = re.sub(r"=(-?\d+(?:,\s*-?\d+)+)", lambda m: "=" + re.sub(r",\s*", " ", m.group(1)), text)
+    return _THOUSANDS.sub(lambda m: re.sub(r"[ ,.]", "", m.group()), text)
+
+
+def _has(pattern: str, text: str) -> bool:
+    """`re:` patterns are regexes on the canonical text; any other is a literal that must not sit
+    inside a longer word or number ("result=20" is not in "result=200", "9 euro" not in "19 euros")."""
+    if pattern.startswith("re:"):
+        return re.search(pattern[3:], text) is not None
+    want = canon(pattern)
+    before = r"(?<![\w.,])" if want[:1].isdigit() else r"(?<!\w)" if want[:1].isalnum() else ""
+    after = (r"(?![.,]\d)" if want[-1:].isdigit() else "") + (r"(?!\w)" if want[-1:].isalnum() else "")
+    return re.search(before + re.escape(want) + after, text) is not None
+
+
+def _choice(options: list[str], text: str) -> str | None:
+    """The first option the reply names that it does not negate ("not ignore" is not ignore)."""
+    flat = re.sub(r"[-_ ]+", " ", text)
+    hits = sorted((m.start(), o) for o in options
+                  for m in re.finditer(r"(?<!\w)" + re.escape(re.sub(r"[-_ ]+", " ", canon(o))) + r"(?!\w)", flat))
+    for start, option in hits:
+        clause = re.split(r"[.;:!?,()\n]|\s-\s", flat[:start])[-1]
+        if not _NEGATION.search(" ".join(clause.split()[-3:])):
+            return option
+    return None
 
 
 def _json_in(text: str):
@@ -112,14 +200,13 @@ def grade(spec: dict, payload: dict) -> bool:
         raise ValueError(f"unknown grader {kind!r}")
     if "error" in payload or "choices" not in payload:
         return False
-    text = _text(payload).lower()
+    text = canon(_text(payload))
     if kind == "contains":
-        return any(a.lower() in text for a in spec["any"])
+        return any(_has(a, text) for a in spec["any"])
     if kind == "all":
-        return all(m.lower() in text for m in spec["must"]) and not any(n.lower() in text for n in spec.get("none", []))
+        return all(_has(m, text) for m in spec["must"]) and not any(_has(n, text) for n in spec.get("none", []))
     if kind == "choice":
-        hits = [(m.start(), o) for o in spec["options"] for m in re.finditer(re.escape(o.lower()), text)]
-        return bool(hits) and max(hits)[1] == spec["answer"]
+        return _choice(spec["options"], text) == spec["answer"]
     if kind == "json":
         data = _json_in(_text(payload))
         if not isinstance(data, dict):
@@ -128,16 +215,21 @@ def grade(spec: dict, payload: dict) -> bool:
         return all(k in data and (want is None or norm(data[k]) == norm(want)) for k, want in spec["required"].items())
     calls = _message(payload).get("tool_calls") or []
     first = (calls[0].get("function") or {}).get("name") if calls else None
-    return first is None if not spec["expect"] else first in spec["expect"]
+    # No tool wanted: the model must say something, silence is no answer.
+    return bool(_text(payload)) and first is None if not spec["expect"] else first in spec["expect"]
 
 
 def parse_sort(text: str) -> tuple[str | None, str | None]:
-    """The kind and weight a sorter named, only from the fixed words; else (None, None)."""
-    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).lower()
-    words = re.findall(r"[a-z]+", text)
-    kind = next((w for w in words if w in KINDS), None)
-    weight = next((w for w in words if w in WEIGHTS), None)
-    return (kind, weight) if kind and weight else (None, None)
+    """The kind and weight a sorter named, only from the fixed words: a `kind: x weight: y` form, else
+    the last line. A reply naming two kinds or two weights is unreadable, (None, None)."""
+    low = _strip_think(text or "").lower()
+    labelled = [re.findall(rf"{label}\s*[:=]\s*\W*([a-z]+)", low) for label in ("kind", "weight")]
+    if labelled[0] and labelled[1] and labelled[0][-1] in KINDS and labelled[1][-1] in WEIGHTS:
+        return labelled[0][-1], labelled[1][-1]
+    last = next((ln for ln in reversed(low.splitlines()) if ln.strip()), "")
+    words = re.findall(r"[a-z]+", last)
+    kinds, weights = {w for w in words if w in KINDS}, {w for w in words if w in WEIGHTS}
+    return (next(iter(kinds)), next(iter(weights))) if len(kinds) == 1 and len(weights) == 1 else (None, None)
 
 
 def knn_sort(rows: list[dict], vectors: dict[str, list[float]], k: int = 3) -> dict[str, tuple[str, str]]:
@@ -202,20 +294,44 @@ def embed(texts: list[str], url: str = EMBED_URL) -> list[list[float]]:
     return [row["embedding"] for row in sorted(data, key=lambda r: r["index"])]
 
 
-def _row(arm: str, case: dict, payload: dict, seconds: float, **extra) -> dict:
+def _row(arm: str, case: dict, payload: dict, seconds: float, why: str | None = None, **extra) -> dict:
     usage = payload.get("usage") or {}
     tokens = usage.get("completion_tokens")
     return {"arm": arm, "id": case["id"], "kind": case["kind"], "weight": case["weight"],
             "lang": case.get("lang"), "seconds": seconds, "completion_tokens": tokens,
             "tok_s": round(tokens / seconds, 1) if tokens and seconds else None,
             "usd": usage.get("cost"), "answered_by": payload.get("model"),
-            "error": str(payload["error"])[:300] if "error" in payload else None,
+            "errored": why is not None, "error": why,
             "at": datetime.now().astimezone().isoformat(timespec="seconds"), **extra}
 
 
+def route_error(payload: dict) -> str | None:
+    """`call_error` for a `/v1/route` answer, which carries no chat choices."""
+    return call_error(payload) if "error" in payload or "status" in payload else None
+
+
+def ask(call, check=call_error) -> tuple[dict, float, str | None]:
+    """`call()` once, and once more if it errored; the last payload, seconds and the error (or None)."""
+    for _ in range(2):
+        payload, seconds = call()
+        why = check(payload)
+        if why is None:
+            break
+    return payload, seconds, why
+
+
+def _probe_rules(route) -> None:
+    """An older hai-context has no `/v1/route` (404) or answers its fallback: skip the arm, once."""
+    payload, _ = route({"text": "ping", "image": False})
+    if payload.get("sorted_by") != "rules":
+        raise ArmSkipped("this hai-context has no sorter: " + str(payload.get("error") or "no sorted_by rules in the answer")[:120])
+
+
 def run_arm(arm: str, cases: dict, out: Path, *, chat=context_chat, route=context_route,
-            only: str | None = None) -> None:
-    """Every case of `cases` on one arm, a JSON row each, appended to `out` as it goes."""
+            only: str | None = None, done=frozenset(), max_usd: float | None = None,
+            spent: float = 0.0) -> str | None:
+    """Every case of `cases` not in `done` on one arm, a JSON row each, appended to `out` as it goes.
+    A cloud arm stops once its summed `usd` reaches `max_usd`; the reason is returned."""
     with out.open("a", encoding="utf-8") as sink:
         def write(row: dict) -> None:
             sink.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -229,41 +345,79 @@ def run_arm(arm: str, cases: dict, out: Path, *, chat=context_chat, route=contex
                 each = round((time.monotonic() - started) / len(rows), 3)
                 sorted_ = knn_sort(rows, vectors)
                 for row in rows:
-                    got = sorted_[row["id"]]
-                    write(_row(arm, row, {}, each, set="sorter", predicted=list(got),
-                               kind_ok=got[0] == row["kind"], weight_ok=got[1] == row["weight"]))
-            return
+                    if (arm, row["id"]) not in done:
+                        got = sorted_[row["id"]]
+                        write(_row(arm, row, {}, each, set="sorter", predicted=list(got),
+                                   kind_ok=got[0] == row["kind"], weight_ok=got[1] == row["weight"]))
+            return None
         if arm == "rules":
-            for row in cases["sorter"] if only != "tasks" else []:
-                payload, seconds = route({"text": row["text"], "image": bool(row.get("image"))})
-                # A hai-context from before the sorter answers its fallback: never counted a hit.
-                if payload.get("sorted_by") == "rules":
-                    got = (payload.get("kind"), payload.get("weight"))
-                else:
-                    got = (None, None)
-                    payload = {"error": payload.get("error") or "this hai-context has no sorter"}
-                write(_row(arm, row, payload, seconds, set="sorter", predicted=list(got),
+            if only == "tasks":
+                return None
+            _probe_rules(route)
+            for row in cases["sorter"]:
+                if (arm, row["id"]) in done:
+                    continue
+                request = {"text": row["text"], "image": bool(row.get("image"))}
+                payload, seconds, why = ask(lambda request=request: route(request), route_error)
+                got = (None, None) if why or payload.get("sorted_by") != "rules" else (payload.get("kind"), payload.get("weight"))
+                write(_row(arm, row, payload, seconds, why, set="sorter", predicted=list(got),
                            kind_ok=got[0] == row["kind"], weight_ok=got[1] == row["weight"]))
-            return
+            return None
         plan = ([("task", c) for c in cases["tasks"]] if only != "sorter" else []) + \
                ([("sorter", c) for c in cases["sorter"]] if only != "tasks" else [])
         for which, case in plan:
+            if (arm, case["id"]) in done:
+                continue
             if which == "task":
                 body = {"messages": case["messages"], "max_tokens": case.get("max_tokens", 600)}
                 if case.get("tools"):
                     body["tools"] = case["tools"]
-                payload, seconds = chat(arm, body)
-                write(_row(arm, case, payload, seconds, set="task", passed=grade(case["grade"], payload)))
+                payload, seconds, why = ask(lambda body=body: chat(arm, body))
+                row = _row(arm, case, payload, seconds, why, set="task",
+                           passed=False if why else grade(case["grade"], payload))
             else:
                 body = {"messages": [{"role": "system", "content": SORT_PROMPT},
                                      {"role": "user", "content": case["text"]}], "max_tokens": 200}
-                payload, seconds = chat(arm, body)
-                got = parse_sort(_text(payload)) if "error" not in payload else (None, None)
-                write(_row(arm, case, payload, seconds, set="sorter", predicted=list(got),
-                           kind_ok=got[0] == case["kind"], weight_ok=got[1] == case["weight"]))
+                payload, seconds, why = ask(lambda body=body: chat(arm, body))
+                got = (None, None) if why else parse_sort(_text(payload))
+                row = _row(arm, case, payload, seconds, why, set="sorter", predicted=list(got),
+                           kind_ok=got[0] == case["kind"], weight_ok=got[1] == case["weight"])
+            write(row)
+            spent += float(row["usd"] or 0)
+            if arm.startswith("cloud/") and max_usd is not None and spent >= max_usd:
+                return f"spend cap reached: ${spent:.2f} of --max-usd {max_usd}"
+    return None
 
 
 # ---- fold -----------------------------------------------------------------------------------
+
+
+def _answerer_mismatch(row: dict) -> str | None:
+    """A fixed-model arm whose reply names another model (a box that fell back) is that model's, not this arm's."""
+    arm, got = row["arm"], row.get("answered_by")
+    if not got or not arm.startswith(("box/", "shared/", "cloud/")) or arm == "cloud/openrouter/auto":
+        return None
+    want = arm.split("/", 2)[2].split("/")[-1].lower()
+    have = str(got).split("/")[-1].lower()
+    return None if want in have or have in want else f"answered by {got}"
+
+
+def _stats(group: list[dict], expected: int) -> dict:
+    """n answered, errors, seconds and spend for one arm's rows of a cell, and whether it may be ranked."""
+    good = [g for g in group if not g.get("errored")]
+    errors = len(group) - len(good)
+    secs = [g["seconds"] for g in good if isinstance(g.get("seconds"), int | float)]
+    status = "ok"
+    if group and errors / len(group) > MAX_ERROR_SHARE:
+        status = f"inconclusive: {errors} of {len(group)} errored"
+    elif len(good) < expected:
+        status = f"incomplete: {len(good)} of {expected} answered"
+    elif len(good) < MIN_ROWS:
+        status = f"too few rows: {len(good)}"
+    return {"n": len(good), "errors": errors, "status": status,
+            "seconds_p50": round(statistics.median(secs), 2) if secs else None,
+            "seconds_p95": _p(secs, 0.95),
+            "usd": round(sum(float(g.get("usd") or 0) for g in group), 4)}
 
 
 def _p(values: list[float], q: float) -> float | None:
@@ -271,29 +425,59 @@ def _p(values: list[float], q: float) -> float | None:
     return round(values[min(len(values) - 1, int(q * len(values)))], 2) if values else None
 
 
-def fold(rows: list[dict]) -> dict:
+def fold(rows: list[dict], cases: dict | None = None) -> dict:
+    """Per arm and cell: pass rate over the rows that answered, with n and errors. The last row of an
+    (arm, id) wins; errored rows stay out of rates and latency; only an arm that answered every case of
+    a cell with at most MAX_ERROR_SHARE errors is ranked."""
+    last, loose = {}, []
+    for r in rows:
+        (last.__setitem__((r["arm"], r["id"]), r) if r.get("id") is not None else loose.append(r))
+    reasons: dict[str, Counter] = defaultdict(Counter)
+    seen = []
+    for r in [*last.values(), *loose]:
+        why = _answerer_mismatch(r)
+        r = {**r, "errored": True, "error": why} if why and not r.get("errored") else r
+        if r.get("errored"):
+            reasons[r["arm"]][str(r.get("error"))[:80]] += 1
+        seen.append(r)
     arms: dict[str, dict] = defaultdict(lambda: {"tasks": {}, "sorter": None})
     cells: dict[tuple, list[dict]] = defaultdict(list)
     sorts: dict[str, list[dict]] = defaultdict(list)
-    for r in rows:
+    usd: Counter = Counter()
+    for r in seen:
+        usd[r["arm"]] += float(r.get("usd") or 0)
         if r.get("set") == "task":
             cells[(r["arm"], f"{r['kind']}/{r['weight']}")].append(r)
         elif r.get("set") == "sorter":
             sorts[r["arm"]].append(r)
+    for arm in {a for a, _ in cells} | set(sorts):
+        arms[arm]["error_reasons"] = dict(reasons[arm])
+    size = Counter()
+    for (_, cell), group in cells.items():
+        size[cell] = max(size[cell], len(group))
+    if cases:
+        for t in cases.get("tasks") or []:
+            size[f"{t['kind']}/{t['weight']}"] = max(size[f"{t['kind']}/{t['weight']}"], 0)
+        by = Counter(f"{t['kind']}/{t['weight']}" for t in cases.get("tasks") or [])
+        size = Counter({c: by[c] or size[c] for c in size})
     for (arm, cell), group in cells.items():
-        secs = [g["seconds"] for g in group if isinstance(g.get("seconds"), int | float)]
-        arms[arm]["tasks"][cell] = {
-            "rows": len(group), "rate": round(sum(bool(g["passed"]) for g in group) / len(group), 2),
-            "seconds_p50": _p(secs, 0.5), "usd": round(sum(float(g.get("usd") or 0) for g in group), 4)}
+        entry = _stats(group, size[cell])
+        n = entry["n"]
+        entry["rate"] = round(sum(bool(g["passed"]) for g in group if not g.get("errored")) / n, 2) if n else None
+        entry["rows"] = n
+        arms[arm]["tasks"][cell] = entry
+    sorter_size = max([len(g) for g in sorts.values()] + [len(cases["sorter"]) if cases and cases.get("sorter") else 0], default=0)
     sorters = []
     for arm, group in sorts.items():
-        secs = [g["seconds"] for g in group if isinstance(g.get("seconds"), int | float)]
-        entry = {"arm": arm, "rows": len(group),
-                 "both": round(sum(g["kind_ok"] and g["weight_ok"] for g in group) / len(group), 2),
-                 "kind": round(sum(bool(g["kind_ok"]) for g in group) / len(group), 2),
-                 "weight": round(sum(bool(g["weight_ok"]) for g in group) / len(group), 2),
-                 "unreadable": sum(g.get("predicted") in ([None, None], None) for g in group),
-                 "seconds_p50": _p(secs, 0.5), "seconds_p95": _p(secs, 0.95)}
+        good = [g for g in group if not g.get("errored")]
+        entry = {"arm": arm, **_stats(group, sorter_size)}
+        n = entry["n"] or 1
+        entry.update({"rows": entry["n"],
+                      "both": round(sum(bool(g["kind_ok"] and g["weight_ok"]) for g in good) / n, 2),
+                      "kind": round(sum(bool(g["kind_ok"]) for g in good) / n, 2),
+                      "weight": round(sum(bool(g["weight_ok"]) for g in good) / n, 2),
+                      "unreadable": sum(g.get("predicted") in ([None, None], None) for g in good),
+                      "usd": round(sum(float(g.get("usd") or 0) for g in group), 4)})
         arms[arm]["sorter"] = entry
         sorters.append(entry)
     prefer = {}
@@ -301,7 +485,7 @@ def fold(rows: list[dict]) -> dict:
         for weight in WEIGHTS:
             cell = f"{kind}/{weight}"
             judged = [(a, d["tasks"][cell]) for a, d in arms.items()
-                      if cell in d["tasks"] and d["tasks"][cell]["rows"] >= MIN_ROWS]
+                      if cell in d["tasks"] and d["tasks"][cell]["status"] == "ok"]
             if not judged:
                 prefer[cell] = None
                 continue
@@ -310,8 +494,9 @@ def fold(rows: list[dict]) -> dict:
             key = (lambda x: (x[1]["seconds_p50"] or 1e9, -x[1]["rate"])) if weight == "light" else \
                   (lambda x: (-x[1]["rate"], x[1]["seconds_p50"] or 1e9))
             prefer[cell] = [a for a, _ in sorted(good, key=key)]
-    sorters.sort(key=lambda s: (-s["both"], s["seconds_p50"] or 1e9))
-    return {"arms": dict(arms), "sorters": sorters, "prefer": prefer, "bar": BAR, "min_rows": MIN_ROWS}
+    sorters.sort(key=lambda s: (s["status"] != "ok", -s["both"], s["seconds_p50"] or 1e9))
+    return {"arms": dict(arms), "sorters": sorters, "prefer": prefer, "bar": BAR, "min_rows": MIN_ROWS,
+            "usd_total": {a: round(v, 4) for a, v in usd.items() if v}}
 
 
 def read_rows(directory: Path) -> list[dict]:
@@ -323,14 +508,14 @@ def read_rows(directory: Path) -> list[dict]:
 
 
 def state_dir() -> Path:
-    import os
+    from openjarvis.core import pronis
 
-    return Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser() / "hai" / "bench"
+    return pronis.home("state") / "bench"
 
 
 def cost(arms: list[str], cases: dict, *, base: Path | None = None) -> dict:
     """Calls the run makes, and the hours earlier runs measured for them; an unmeasured number is
-    null and named under `absent`, never guessed."""
+    null and named under `absent`, never guessed. Cloud calls get a price line, labelled an assumption."""
     for arm in arms:
         check_arm(arm)
     per_arm = len(cases["tasks"]) + len(cases["sorter"])
@@ -339,55 +524,101 @@ def cost(arms: list[str], cases: dict, *, base: Path | None = None) -> dict:
     for path in sorted((base or state_dir()).glob("routing-*/results.jsonl")):
         seconds += [r["seconds"] for r in read_rows(path) if isinstance(r.get("seconds"), int | float)]
     median = statistics.median(seconds) if seconds else None
+    cloud = [a for a in arms if a.startswith("cloud/")]
     return {"arms": arms, "calls": calls, "calls_per_arm": per_arm, "seconds_per_call": median,
             "hours": round(calls * median / 3600, 2) if median else None,
+            "cloud": {"arms": cloud, "calls": per_arm * len(cloud),
+                      "assumed_usd": round(per_arm * len(cloud) * ASSUMED_USD_PER_CALL, 2),
+                      "note": f"an assumption of ${ASSUMED_USD_PER_CALL} a call, not a measurement; "
+                              f"`run` stops each cloud arm at --max-usd"} if cloud else None,
             "absent": [] if median else ["seconds_per_call: no earlier routing run on this computer"],
             "not_counted": ["loading each box model (a minute or two each)", "the box's rest between calls"]}
 
 
-def run(arms: list[str], cases: dict, out: Path, *, only: str | None) -> int:
-    """Each arm in turn; a box is waited for, declared busy and put back by the clearance bench's
-    helpers. A box that never goes idle skips its arms, recorded in `status.json`."""
+def _raise_terminated(*_) -> None:
+    raise Terminated("SIGTERM")
+
+
+def run(arms: list[str], cases: dict, out: Path, *, only: str | None, max_usd: float = MAX_USD) -> int:
+    """Each arm in turn; a box is waited for, declared busy per arm and put back by the clearance
+    bench's helpers. An arm that fails or cannot run is recorded in `status.json` and the run goes on;
+    SIGTERM unwinds through the `finally` that puts the box back. Rows already in `results.jsonl`
+    without an error are not asked again."""
     import clearance_bench as cb
     import tiiny_bench
 
     out.mkdir(parents=True, exist_ok=True)
     results, status = out / "results.jsonl", {"arms": {}, "started_at": datetime.now().isoformat(timespec="seconds")}
     save = lambda: cb.write_json(out / "status.json", status)  # noqa: E731
+    prior = {(r["arm"], r["id"]): r for r in read_rows(results) if r.get("id") is not None} if results.exists() else {}
+    done = {k for k, r in prior.items() if not r.get("errored")}
+    spent: Counter = Counter()
+    for (arm, _), r in prior.items():
+        spent[arm] += float(r.get("usd") or 0)
+
+    def one(arm: str) -> None:
+        status["arms"][arm] = {"state": "running"}
+        save()
+        started = time.monotonic()
+        try:
+            note = run_arm(arm, cases, results, only=only, done=done, max_usd=max_usd, spent=spent[arm])
+        except ArmSkipped as exc:
+            status["arms"][arm] = {"state": "skipped", "why": str(exc)}
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - one arm's failure must not end the run
+            detail = str(exc) if isinstance(exc, SystemExit) else f"{type(exc).__name__}: {exc}"
+            status["arms"][arm] = {"state": "failed", "why": f"failed: {detail}"}
+        else:
+            status["arms"][arm] = {"state": "done", "minutes": round((time.monotonic() - started) / 60, 1),
+                                   **({"stopped": note} if note else {})}
+        save()
+
+    def skip(group: list[str], state: str, why: str) -> None:
+        status["arms"].update({a: {"state": state, "why": why} for a in group})
+        save()
+
     by_box: dict[str | None, list[str]] = defaultdict(list)
     for arm in arms:
         by_box[arm.split("/")[1] if arm.startswith("box/") else None].append(arm)
-    for box, group in by_box.items():
-        handle = found = None
-        try:
-            if box is not None:
-                reason = cb.wait_until_idle(box)
-                if reason:
-                    status["arms"].update({a: {"state": "skipped", "why": reason} for a in group})
-                    continue
-                handle = cb.open_box(box)
-                found = tiiny_bench.running(handle)
-                cb.declare(box, 6 * 3600, label="routing battery")
-            for arm in group:
-                status["arms"][arm] = {"state": "running"}
-                save()
-                if box is not None:
+    previous = signal.signal(signal.SIGTERM, _raise_terminated)
+    try:
+        for box, group in by_box.items():
+            if box is None:
+                for arm in group:
+                    one(arm)
+                continue
+            reason = cb.wait_until_idle(box)
+            if reason:
+                skip(group, "skipped", reason)
+                continue
+            handle = cb.open_box(box)
+            found = tiiny_bench.running(handle)
+            if not found:
+                skip(group, "skipped", "nothing runs on the box: locked, or the key is wrong")
+                continue
+            wanted = list(dict.fromkeys([a.split("/", 2)[2] for a in group] + [r["model_id"] for r in found]))
+            try:
+                for arm in group:
+                    declared = cb.declare(box, ARM_SECONDS, label="routing battery", models=wanted)
+                    if not (declared or {}).get("declared"):
+                        skip([arm], "skipped", f"the box did not take the busy declaration: {declared}")
+                        continue
                     model = arm.split("/", 2)[2]
                     if model not in {r["model_id"] for r in tiiny_bench.running(handle)}:
-                        status["arms"][arm]["load"] = tiiny_bench.load(handle, box, model)
-                started = time.monotonic()
-                run_arm(arm, cases, results, only=only)
-                status["arms"][arm] = {**status["arms"][arm], "state": "done",
-                                       "minutes": round((time.monotonic() - started) / 60, 1)}
-                save()
-        finally:
-            if box is not None and handle is not None:
+                        load = tiiny_bench.load(handle, box, model)
+                        if not load.get("loaded"):
+                            skip([arm], "failed", f"failed: the box did not load {model}")
+                            continue
+                    one(arm)
+            finally:
                 cb.declare(box, None)
                 try:
-                    status[f"put_back:{box}"] = tiiny_bench.put_back(handle, found or [], box)
+                    status[f"put_back:{box}"] = tiiny_bench.put_back(handle, found, box)
                 except Exception as exc:  # noqa: BLE001 - recorded: the box state is the owner's to check
                     status[f"put_back:{box}"] = {"error": f"{type(exc).__name__}: {exc}"}
-            save()
+                save()
+    finally:
+        signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)
+        save()
     print(json.dumps({"dir": str(out), "status": status}, indent=1))
     return 0
 
@@ -402,11 +633,15 @@ def main(argv: list[str] | None = None) -> int:
         if verb == "run":
             p.add_argument("--out", type=Path)
             p.add_argument("--only", choices=("tasks", "sorter"))
-    sub.add_parser("fold").add_argument("dir", type=Path)
+            p.add_argument("--max-usd", type=float, default=MAX_USD, help="stop a cloud arm at this summed spend")
+    fold_p = sub.add_parser("fold")
+    fold_p.add_argument("dir", type=Path)
+    fold_p.add_argument("--cases", type=Path, default=CASES)
     args = parser.parse_args(argv)
     sys.path[:0] = [str(HERE), str(ROOT / "machine" / "scripts")]
     if args.verb == "fold":
-        print(json.dumps(fold(read_rows(args.dir)), indent=1, ensure_ascii=False))
+        cases = json.loads(args.cases.read_text(encoding="utf-8")) if args.cases.exists() else None
+        print(json.dumps(fold(read_rows(args.dir), cases), indent=1, ensure_ascii=False))
         return 0
     cases = check_cases(json.loads(args.cases.read_text(encoding="utf-8")))
     if args.verb == "cost":
@@ -415,7 +650,7 @@ def main(argv: list[str] | None = None) -> int:
     for arm in args.arms:
         check_arm(arm)
     out = args.out or state_dir() / f"routing-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    return run(args.arms, cases, out, only=args.only)
+    return run(args.arms, cases, out, only=args.only, max_usd=args.max_usd)
 
 
 if __name__ == "__main__":
