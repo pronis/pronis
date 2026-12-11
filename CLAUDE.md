@@ -57,7 +57,7 @@ Composition root of Pronis: this repo, the `hai-*` sidecars inside it (one git r
 - A hai-gateway or hai-surface restart first checks for an open Talk exchange and a running lane run (a live process whose cwd is under `~/.local/state/pronis/coder/runs/*/repo`; a run killed midway leaves its worktree without `result.json` forever), and `machine/sync/git_sync.py --restart-only --dry-run` names nothing it "would cut off"; an EvolveJarvis or hai-research commit restarts the gateway on git_sync's next daily pass, so the check comes before that pass.
 - Whether to restart a service is asked in the chat, never with an AskUserQuestion prompt; a watcher then waits for the restart, which the owner often does himself.
 - The desktop guest app runs its tools in its own engine and uses the door's `/v1/chat/completions` for the model only; a door test of a guest tool goes through `/agent/`.
-- Launching, stopping or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
+- Launching, stopping, downloading (a store download was loaded the moment it landed, evicting the running model, 2026-12-11) or stressing a model on a model box (the Tiiny) waits until neither the owner nor a peer's job is using it; afterwards, every model that ran is running again (a near-full load evicts the small ones silently; `tiiny_bench.put_back`).
 - A long job on a model box is sized first (calls × seconds per call on an idle box) and runs only in a window the owner picks; its calls evict the box's single cache between everyone else's.
 
 ## Other boxes
