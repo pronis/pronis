@@ -13,7 +13,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - A choice someone else could make differently is a setting with a safe default, never a constant.
 - Nothing personal in a tracked file: no hostname, username, home path, key or real name, except the owner's own name (D.177). A list of people or their ids is the owner's config, read when needed; the code holds only the mechanism.
 - A change to the machine lands in `machine/install/install.sh`, idempotent, so another box gets it by re-running it.
-- Model calls and agent runs go through hai-context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
+- Model calls and agent runs go through context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
 - An AI the system runs is told its context and its limits in its prompt: where it runs, what it can reach, what it cannot do (network, installs, tools), and how to check its work. A limit it finds by failing costs its whole budget.
 - A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.
 - Work a small local model carries is cut by code into small steps: each distinct item judged once and cached, against a fixed list it must pick from, its answer checked by code; group and overall steps read numbers the code computed, never compute them. A length or count is asked as a number, never "more" or "short". One document that fits the model's window is handed whole, never split into halves merged blind.
@@ -29,5 +29,5 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
 - A step a person must run is documented in the same change.
 - What a person sees is explained in the same change: the panel's `?` page (`docs/*.md`, named in `library.py`), and `docs/pronis.html` for a new system. A change its page does not describe is not done.
-- A new documentation page names its hub in `surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; hai-surface's `tests/test_library.py` fails either half.
+- A new documentation page names its hub in `surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; surface's `tests/test_library.py` fails either half.
 - The intent outlives the code: why goes in the commit or `DECISIONS.md`.
