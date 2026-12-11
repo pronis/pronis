@@ -1,8 +1,8 @@
 [Unit]
-Description=HAI OS local model backend (llama.cpp llama-server)
+Description=Pronis local model backend (llama.cpp llama-server)
 # Skips cleanly (not a failure) when llama.cpp hasn't been built yet — B5/TIINY.md's recipe.
 ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
-PartOf=hai.target
+PartOf=pronis.target
 # The proxy is the only unit that requires this one, and with "load when needed" on it
 # exits after idle (--exit-idle-time). This stops the server with it: asleep, the model
 # is unloaded but the process still keeps the NVIDIA card out of runtime D3 (measured
@@ -13,14 +13,14 @@ StopWhenUnneeded=yes
 Type=exec
 # Not :8080: OpenJarvis's mlx engine defaults to http://localhost:8080, so
 # discovery finds llama-server there as a second engine and MultiEngine's
-# model map hands it the model — inference then skips hai-context entirely
+# model map hands it the model — inference then skips context entirely
 # (machine/contracts/test_engine_reaches_the_proxy.py).
 # RULES.md's decided default local model (2026-09-04), installed 2026-09-08.
 # The 0.6B plumbing GGUF beside it is kept: it is what the R10 benchmark and
 # the model-backend dry run are sized against, and it loads in a second.
 Environment=LLAMA_MODEL=%h/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf
 Environment=LLAMA_PORT=18703
-# llama-server itself listens here. `hai-llama-proxy.socket` owns :18703 and
+# llama-server itself listens here. `pronis-llama-proxy.socket` owns :18703 and
 # starts this unit on the first connection, so the model is not loaded at login:
 # `--sleep-idle-seconds` only unloads after idle, it never defers the first load.
 Environment=LLAMA_BACKEND_PORT=18713
@@ -38,13 +38,13 @@ Environment=LLAMA_CTX_SIZE=32768
 # `-ngl` on a box with no device offloads nothing rather than failing.
 Environment=LLAMA_NGL=99
 # Nemotron's template thinks by default and can leave `content` empty with the
-# whole answer in `reasoning_content`. Off by default for every caller; hai-context
+# whole answer in `reasoning_content`. Off by default for every caller; context
 # turns it on per request for the lanes the owner switched on (D.110). `--reasoning off`, not
 # `--chat-template-kwargs '{"enable_thinking":false}'`, which this build warns is deprecated.
 Environment=LLAMA_ARG_REASONING=off
 # The name every caller routes by. llama-server ignores the `model` field of a
 # request (measured 2026-09-18: a bogus name answers normally), so this alias
-# exists for the callers: omp routes a turn by model name, and hai-context's
+# exists for the callers: omp routes a turn by model name, and context's
 # ledger compares the name requested against the name answered. Without it that
 # name is the model's absolute path, which differs on every box — one alias and
 # `background/tiers.toml`, `background/coder.py`, `surface/terminals.toml`
@@ -64,7 +64,7 @@ Environment=LLAMA_SLEEP_ARGS=
 # placed on those hai-rpc-worker boxes; every caller still reaches it as `hai-local`.
 Environment=LLAMA_RPC_ARGS=
 # Every caller but /health and /v1/models presents this key (machine/boot/llama-key.sh,
-# which mints it on a box that has none yet). hai-context sends it on each forward.
+# which mints it on a box that has none yet). context sends it on each forward.
 Environment=PRONIS_LLAMA_KEY_FILE=%h/.config/pronis/credentials/llama
 # A deleted GGUF (the picker's drop-in still naming it) skips the start like a missing
 # binary: a failed one restart-loops through the 180 s health wait below, and every
@@ -79,7 +79,6 @@ ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh h
 Restart=on-failure
 RestartSec=2
 
-# No [Install]: hai-llama-proxy.socket starts this, so it is not wanted at login.
+# No [Install]: pronis-llama-proxy.socket starts this, so it is not wanted at login.
 
 [Install]
-Alias=hai-llama-server.service

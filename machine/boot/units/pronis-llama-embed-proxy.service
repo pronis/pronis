@@ -1,11 +1,11 @@
 [Unit]
-Description=HAI OS embedder endpoint proxy (:18706 -> llama-server)
-# As hai-llama-proxy.service: Wants pulls the embedder up when the socket's first
+Description=Pronis embedder endpoint proxy (:18706 -> llama-server)
+# As pronis-llama-proxy.service: Wants pulls the embedder up when the socket's first
 # connection starts this, Wants (not Requires) so a missing GGUF refuses callers rather
 # than hanging them, and nothing starts this unit but the socket.
-Wants=hai-llama-embed.service
-PartOf=hai-llama-embed.service
-After=hai-llama-embed.service
+Wants=pronis-llama-embed.service
+PartOf=pronis-llama-embed.service
+After=pronis-llama-embed.service
 
 [Service]
 # Empty: never exits. "Load when needed" (install.sh, the cockpit) sets
@@ -15,4 +15,3 @@ Environment=LLAMA_PROXY_ARGS=
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:18716
 
 [Install]
-Alias=hai-llama-embed-proxy.service

@@ -1,12 +1,11 @@
 [Unit]
-Description=HAI OS: check each minute whether the Tiiny needs unlocking (drives hai-tiiny-login.service)
-PartOf=hai.target
+Description=Pronis: check each minute whether the Tiiny needs unlocking (drives pronis-tiiny-login.service)
+PartOf=pronis.target
 
 [Timer]
 OnStartupSec=30
 OnUnitActiveSec=60
-Unit=hai-tiiny-login.service
+Unit=pronis-tiiny-login.service
 
 [Install]
-Alias=hai-tiiny-login.timer
-WantedBy=hai.target
+WantedBy=pronis.target

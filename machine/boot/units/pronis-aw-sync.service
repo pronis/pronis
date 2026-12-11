@@ -1,9 +1,9 @@
 [Unit]
-Description=HAI OS: ActivityWatch sync between boxes (aw-sync)
+Description=Pronis: ActivityWatch sync between boxes (aw-sync)
 # Each box writes only its own folder under .hai-shared/activitywatch/<hostname>/,
 # which Syncthing carries; every 5 minutes the daemon pushes this box's window and
 # afk buckets there and imports the other boxes' as *-synced-from-<host> (D.93).
-PartOf=hai.target
+PartOf=pronis.target
 
 [Service]
 Type=exec
@@ -20,5 +20,4 @@ RestartSec=60
 RestartPreventExitStatus=127
 
 [Install]
-Alias=hai-aw-sync.service
-WantedBy=hai.target
+WantedBy=pronis.target

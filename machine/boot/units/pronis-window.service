@@ -1,10 +1,10 @@
 [Unit]
-Description=HAI OS avatar window (native GTK overlay, top-right)
+Description=Pronis avatar window (native GTK overlay, top-right)
 # The window has nothing to show until the cockpit's static root is serving
 # avatar/index.html on :18704.
-After=hai-cockpit.service
-Wants=hai-cockpit.service
-PartOf=hai.target
+After=pronis-cockpit.service
+Wants=pronis-cockpit.service
+PartOf=pronis.target
 ConditionPathExists=%h/.config/pronis/token
 
 [Service]
@@ -15,7 +15,7 @@ WorkingDirectory=%h/.local/share/pronis/root/surface/window
 # No PRONIS_WINDOW_SIZE: the idle orb is the monitor's logical width over 12.8
 # (window.py's idle_size), the same share of any screen: 120 on a 1536-wide
 # desktop, 150 on a 1920 one. Only the orb scales; the dashboard size is fixed.
-# Speech is spawned per utterance from hai-voice's own virtualenv, so nothing
+# Speech is spawned per utterance from voice's own virtualenv, so nothing
 # here loads a model; a box without it simply shows no microphone.
 ExecStart=/usr/bin/python3 %h/.local/share/pronis/root/surface/window/window.py
 Restart=on-failure
@@ -29,5 +29,4 @@ WatchdogSignal=SIGKILL
 NotifyAccess=main
 
 [Install]
-Alias=hai-window.service
-WantedBy=hai.target
+WantedBy=pronis.target

@@ -1,8 +1,8 @@
 [Unit]
-Description=HAI OS gateway (EvolveJarvis, jarvis serve, :8000)
-After=hai-llama-proxy.socket hai-context.service
-Wants=hai-llama-proxy.socket hai-context.service
-PartOf=hai.target
+Description=Pronis gateway (EvolveJarvis, jarvis serve, :8000)
+After=pronis-llama-proxy.socket pronis-context.service
+Wants=pronis-llama-proxy.socket pronis-context.service
+PartOf=pronis.target
 # The installer points the engine at the context proxy, and that port refuses
 # every unauthenticated call — so the shared token has to exist here too.
 ConditionPathExists=%h/.config/pronis/token
@@ -12,9 +12,9 @@ Type=exec
 WorkingDirectory=%h/.local/share/pronis/root/engine
 # Both sidecars' plugin modules live in their own checkouts, never installed
 # into this venv — it has silently lost packages before. This line replaces the
-# hand-applied hai-gateway.service.d/sidecars.conf drop-in of 2026-09-07, which
+# hand-applied pronis-gateway.service.d/sidecars.conf drop-in of 2026-09-07, which
 # existed only on this box and so could not reach the other one.
-# The hai-os root joined on 2026-09-14 for the actuation tools (`notify`, `code`),
+# The root checkout joined on 2026-09-14 for the actuation tools (`notify`, `code`),
 # the root rather than `background/` because the plugin module is `background.plugin` and imports its
 # sibling `coder` as a package member.
 Environment=PYTHONPATH=%h/.local/share/pronis/root/senses/src:%h/.local/share/pronis/root/context/src:%h/.local/share/pronis/root
@@ -36,7 +36,7 @@ Environment=OPENJARVIS_GOOGLE_CLIENT_FILE=%h/.config/pronis/google-client.json
 # per-box at PRONIS_MEMORYFIELD_INDEX_ROOT's default (unset here on purpose —
 # `~/.local/state/pronis/memoryfield`, never synced, is a live SQLite file).
 Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/pronis/root/.hai-shared/memoryfield
-# Learned pages (no `generated_by:`) go to the `hai-memoryfield` checkout instead,
+# Learned pages (no `generated_by:`) go to the `memoryfield` checkout instead,
 # committed and pushed on write so every instance on the GitHub remote reads
 # them (D.52). Until it is cloned they stay under the root above.
 Environment=PRONIS_MEMORYFIELD_SHARED_ROOT=%h/.local/share/pronis/root/memoryfield
@@ -51,8 +51,7 @@ ExecStartPre=/bin/sh -c 'test -f %h/.local/state/pronis/anneal/memory.db || { mk
 # disabled with only docker.socket on: the daemon, and so the container, then stays down
 # after boot until something touches the socket (2026-11-20, research fell to ddgs).
 # This touch starts both; `-` so a box without Docker starts anyway. The container is
-# `searxng`, or `hai-searxng` on a box whose setup has not renamed it yet (D.195, until R7).
-ExecStartPre=-/bin/sh -c 'command -v docker >/dev/null && { timeout 30 docker start searxng || timeout 30 docker start hai-searxng; } >/dev/null'
+ExecStartPre=-/bin/sh -c 'command -v docker >/dev/null && { timeout 30 docker start searxng; } >/dev/null'
 # The per-principal store the installer writes, one secret per caller. `jarvis
 # serve` reads it here (OPENJARVIS_TOKEN_DIR, else [server.auth] token_dir) and
 # authenticates each caller by the file its secret came from, so an approval
@@ -63,19 +62,18 @@ Environment=OPENJARVIS_TOKEN_DIR=%h/.config/pronis/tokens
 # LlamaCppEngineConfig has no api_key field: the engine reads the bearer for
 # its base_url from LLAMACPP_API_KEY. Read from the gateway's own token file at
 # start — an assignment, never an argument, so the secret is never in argv.
-# `gateway` is the one principal hai-context lets drive the cloud escalation lane.
+# `gateway` is the one principal context lets drive the cloud escalation lane.
 # The `||` is the pre-migration path: a box that has not re-run install.sh has only
-# ~/.config/pronis/token, and hai-context authenticates that secret as the gateway.
+# ~/.config/pronis/token, and context authenticates that secret as the gateway.
 # -e pins the engine this composition wires: left to itself the gateway
 # picks by recommend_engine() (ollama on this box), not llamacpp-via-proxy.
-# HAI_TOKEN carries the same value until F7b: surface's omp-hai-models.yml still reads that name and goes live by symlink before any unit restarts.
 # PRONIS_TOKEN is the omp agents' own secret (principal `omp`), for a different
 # reader: the `code` tool starts omp children from inside this process, and
 # `omp_hook.js` fails closed without it ("PRONIS_TOKEN is unset, so the gate cannot
 # be authenticated to"). It was the gateway's until 2026-10-21, which let an
 # agent answer its own parked calls; empty until install.sh mints the file, and
 # then the gate blocks rather than borrowing the gateway's secret.
-ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/pronis/tokens/gateway 2>/dev/null || cat %h/.config/pronis/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" PRONIS_TOKEN="$(cat %h/.config/pronis/tokens/omp 2>/dev/null)"; export HAI_TOKEN="$PRONIS_TOKEN"; exec %h/.local/share/pronis/root/engine/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp --allow-engine-down'
+ExecStart=/bin/sh -c 'SECRET="$(cat %h/.config/pronis/tokens/gateway 2>/dev/null || cat %h/.config/pronis/token)"; export LLAMACPP_API_KEY="$SECRET" PRONIS_TOKEN="$(cat %h/.config/pronis/tokens/omp 2>/dev/null)"; exec %h/.local/share/pronis/root/engine/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp --allow-engine-down'
 # /livez, not /health: /health asks the engine, and the engine's first connection
 # starts the chat model (D.63), so the gate would load it at every login (D.66).
 # --allow-engine-down: a local model is optional (a friend's model, an own model box or a
@@ -89,5 +87,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-Alias=hai-gateway.service
-WantedBy=hai.target
+WantedBy=pronis.target
