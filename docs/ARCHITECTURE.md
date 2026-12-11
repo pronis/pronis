@@ -42,7 +42,7 @@ It writes the engine's config and does not load into it. On a fresh config, `mac
 | `machine/alignment/` | constitution proposals (`proposals/SOUL.md`) and the seed |
 | `machine/evals/` | three Inspect-AI-shaped alignment tasks |
 | `machine/bench/` | measured facts (sandbox escape, `bwrap`) |
-| `machine/self-change/` | the `hai-self-change` skill and its change proposer |
+| `machine/self-change/` | the `pronis-self-change` skill and its change proposer |
 | `machine/scripts/profile_hardware.py` | generates `machine/PROFILE.md` |
 | `background/runner.py`, `dream_tick.py`, `trust.py` | the operator: `jobs.toml` off `pronis-scheduler.timer`, `dream.toml` off the engine's own `TaskScheduler` |
 | `background/observe.py` | the observability snapshot: every store this box holds, read read-only into one JSON file the cockpit's board fetches |

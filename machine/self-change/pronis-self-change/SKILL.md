@@ -1,5 +1,5 @@
 ---
-name: hai-self-change
+name: pronis-self-change
 description: Change Pronis's own code — mechanics unattended, merge with the owner. Use when a
   reflection pass, an eval, or an owner request asks for a change to a Pronis repo, and when
   reviewing a proposal already parked in the conductor note. Not for changes to a contract
@@ -11,7 +11,7 @@ tags:
 allowed-tools:
 - filesystem:write
 metadata:
-  budget: 2500 tokens (hai-research skills.SKILL_TOKEN_BUDGET)
+  budget: 2500 tokens (research skills.SKILL_TOKEN_BUDGET)
 ---
 
 # Changing Pronis from inside Pronis
