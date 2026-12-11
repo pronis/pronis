@@ -3157,3 +3157,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** OpenRouter's auto router as the router: it chooses among cloud models only, cannot see the owner's boxes, and its choice is not measured yet (the battery measures it as one arm). Re-picking on every model call of an agent turn: the tool loop would hop models and lose the cache. A model's own opinion of which model fits: D.150's reason stands. Applying the battery's order automatically: D.151's pattern, the owner applies it.
 
 **Who:** the owner, 2026-12-11; the split into sorter and ranking, the defaults and the stickiness are Claude's.
+
+## D.201 — An account on another Matrix server is a bridge in Messages, and the second Cinny goes
+
+**Date:** 2026-12-11 · **Files:** texting `src/texting/bridges.toml`, `cockpit/messages.js`, `bin/addon-install.sh`; surface `window/messages.py`, `cockpit/setup.js`; https://github.com/Hurleveur/matrix-matrix
+
+**Decision.** The owner's matrix.org account joins the one Cinny as the `matrix` network, through our fork of `Gooder24/matrix-matrix`. The second Cinny (`:18709`), its unit, its window view, the account switcher and setup's "Do you already have a Matrix account?" are removed. A box that had answered yes is told on its setup card where that account goes, and the old copy is deleted by the install step, which says so.
+
+**Why.** Cinny holds one account. The second copy cost a web view of its own and stayed outside everything built for bridged chats: the unread dot, quiet groups, the Inbox and the message's text in Activity.
+
+**Rejected.** Teaching Cinny several accounts: one client and one store run through the whole app, so it would be a fork to carry forever. Another Matrix client with several accounts: it would replace the panel and its patches for one feature. The upstream bridge as it was: it did not verify its device, showed no history or invitations and published no binaries.
+
+**Known limit.** The bridge is young, its author and Claude are its only reviewers, and it holds the account's keys. It is pinned by sha256, listens on loopback only and is updated by hand.
