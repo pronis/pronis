@@ -59,6 +59,6 @@ Both Messages views start with the window, even if you never open them, so that 
 
 ## Still open
 
-- **The orb with no face**, as of 2026-11-30: fix applied above, effect unverified on the desktop. The next time the screen switches off with the orb showing, `~/.local/state/hai/orbsample.tsv` (`machine/scripts/orbsample.sh`, one row a minute: time, process, MB, CPU ticks, screens, screen power, locked and idle) should stay flat, and the orb should keep its face when the screen comes back.
+- **The orb with no face**, as of 2026-11-30: fix applied above, effect unverified on the desktop. The next time the screen switches off with the orb showing, `~/.local/state/pronis/orbsample.tsv` (`machine/scripts/orbsample.sh`, one row a minute: time, process, MB, CPU ticks, screens, screen power, locked and idle) should stay flat, and the orb should keep its face when the screen comes back.
 - The window's memory group holds 600 to 800 MB of graphics buffers (see "Graphics memory" above), most of it the cockpit page's. Swapped out, they move from `shmem` to `swap`, which is why the window's swap read about 2 GB overnight while its processes' own swap was far lower.
 - Whether to start the Messages views only when first opened, or unload them after a while hidden, is undecided: it would save 140 to 400 MB each, but an unloaded view sends no notifications.

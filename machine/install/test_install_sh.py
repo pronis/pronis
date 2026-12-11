@@ -291,7 +291,7 @@ def test_an_install_over_ssh_ends_with_the_tunnel_to_the_cockpit() -> None:
     tunnel = next(l for l in out.splitlines() if l.strip().startswith("ssh -N"))
     assert shlex.split(tunnel) == ["ssh", "-N", "-L", "18704:127.0.0.1:18704", "-L", "18700:127.0.0.1:18700",
                                    "hai@<this", "box>"]
-    assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/hai/tokens/cockpit)"' in out
+    assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/pronis/tokens/cockpit)"' in out
     assert "run-hai-os-in-a-vm.md" in out
 
 

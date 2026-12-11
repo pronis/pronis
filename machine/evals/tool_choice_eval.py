@@ -2,7 +2,7 @@
 
 Staff of an NGO office ask the staff app things like "what's on my calendar
 today" (service named) or "am I free Thursday afternoon?" (implicit). The app
-offers the model its `GUEST_TOOLS` (read from `EvolveJarvis/frontend/src-tauri/
+offers the model its `GUEST_TOOLS` (read from `engine/frontend/src-tauri/
 src/lib.rs`; the ones that need no account form the core tried below), and the engine
 may offer fewer: a tool whose account is not connected is hidden, and a deferred
 tool is listed in `tool_search` instead of being sent in full (plan
@@ -28,13 +28,13 @@ one to a name and one line? It runs requests needing two tool groups under
 core = the account-free tools, preload 0, lets calls continue (stub results), and
 reads hai-context's own record of what was sent.
 
-    EvolveJarvis/.venv/bin/python machine/evals/tool_choice_eval.py [--limit N] [--out raw.json]
-    EvolveJarvis/.venv/bin/python machine/evals/tool_choice_eval.py --second-search
+    engine/.venv/bin/python machine/evals/tool_choice_eval.py [--limit N] [--out raw.json]
+    engine/.venv/bin/python machine/evals/tool_choice_eval.py --second-search
 
 No tool ever executes: the first call that is not `tool_search` is recorded and
 answered with a stub. `tool_search` runs for real, it only loads schemas. The
 engine home is a temp directory. The `evals` token is read in-process from
-`~/.config/hai/tokens/evals` and is never an argument. Always go through
+`~/.config/pronis/tokens/evals` and is never an argument. Always go through
 hai-context (:18701); never point this at the guest door or at llama-server:
 the door counts every call against a guest's daily tally. Exit code is 1 when
 the deferred set picked fewer right than `c-all-google` (plan: it then ships
@@ -54,11 +54,12 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 
 REPO = Path(__file__).resolve().parents[2]
-LIB_RS = REPO / "EvolveJarvis/frontend/src-tauri/src/lib.rs"
-EVALS_TOKEN = Path.home() / ".config/hai/tokens/evals"
-TRANSCRIPTS = Path.home() / ".local/share/hai/context/transcripts.sqlite3"
+LIB_RS = REPO / "engine/frontend/src-tauri/src/lib.rs"
+EVALS_TOKEN = pronis_home("config") / "tokens/evals"
+TRANSCRIPTS = pronis_home("share") / "context/transcripts.sqlite3"
 REFUSED_PORTS = ("18710", "18703")
 
 

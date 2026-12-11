@@ -48,10 +48,10 @@ Four failures worth recognising on sight:
 
 | What you see | What it is |
 | --- | --- |
-| `Server dependencies not installed.` in `hai-gateway.service`, crash-looping | EvolveJarvis was synced without `--extra server`. `uv sync --locked --extra server` in `EvolveJarvis/`. |
-| `Requested engine 'llamacpp' is unavailable` | The `[engine.llamacpp] host` went into a config file OpenJarvis does not read. Ask the engine which one it reads: `EvolveJarvis/.venv/bin/python -c 'from openjarvis.core.paths import get_config_path; print(get_config_path())'` |
-| `research impaired — No module named 'openjarvis'` | The doctor ran under a python without the engine venv. It re-execs itself under `EvolveJarvis/.venv/bin/python` when it can find one, so this line means it could not. |
-| `No model available on engine.` from `jarvis ask`, after `Default engine 'llamacpp' is unavailable; using 'vllm'` | `LLAMACPP_API_KEY` is not exported in your shell. `env LLAMACPP_API_KEY="$(cat ~/.config/hai/tokens/gateway)" …/jarvis ask "…"` |
+| `Server dependencies not installed.` in `pronis-gateway.service`, crash-looping | EvolveJarvis was synced without `--extra server`. `uv sync --locked --extra server` in `engine/`. |
+| `Requested engine 'llamacpp' is unavailable` | The `[engine.llamacpp] host` went into a config file OpenJarvis does not read. Ask the engine which one it reads: `engine/.venv/bin/python -c 'from openjarvis.core.paths import get_config_path; print(get_config_path())'` |
+| `research impaired — No module named 'openjarvis'` | The doctor ran under a python without the engine venv. It re-execs itself under `engine/.venv/bin/python` when it can find one, so this line means it could not. |
+| `No model available on engine.` from `jarvis ask`, after `Default engine 'llamacpp' is unavailable; using 'vllm'` | `LLAMACPP_API_KEY` is not exported in your shell. `env LLAMACPP_API_KEY="$(cat ~/.config/pronis/tokens/gateway)" …/jarvis ask "…"` |
 
 ## 4. If a part is silently missing rather than failing
 
@@ -70,8 +70,8 @@ Two more parts have no unit at all, on purpose. They are flagged `--` with the r
 ## 5. Only then read the journal
 
 ```sh
-journalctl --user -u hai-context.service -n 50 --no-pager
-systemctl --user status hai.target
+journalctl --user -u pronis-context.service -n 50 --no-pager
+systemctl --user status pronis.target
 ```
 
 Read it last because it tells you what a process said on its way down, and by then you already know which process to ask.

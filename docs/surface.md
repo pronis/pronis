@@ -10,13 +10,13 @@ An assistant that lives in a browser tab disappears when the tab does, and an as
 
 ## Four processes
 
-The surface is four systemd user units, all under `hai.target`:
+The surface is four systemd user units, all under `pronis.target`:
 
 | unit | what runs | port |
 | --- | --- | --- |
-| `hai-surface.service` | the gateway | `127.0.0.1:18700`, WebSocket |
-| `hai-cockpit.service` | a static file server over the cockpit's files | `127.0.0.1:18704`, HTTP |
-| `hai-window.service` | the native window (GTK and WebKitGTK) | none |
+| `pronis-surface.service` | the gateway | `127.0.0.1:18700`, WebSocket |
+| `pronis-cockpit.service` | a static file server over the cockpit's files | `127.0.0.1:18704`, HTTP |
+| `pronis-window.service` | the native window (GTK and WebKitGTK) | none |
 | `hai-cinny.service` | the Matrix web client the Messages view embeds (a unit of the messages addon) | its own |
 
 The cockpit server only serves files. The avatar's pages are reached through a symlink inside the cockpit directory, so one origin (`:18704`) serves both. A page loaded from there opens a WebSocket to `:18700`, and from then on every piece of live data and every action the owner takes travels over that socket.
@@ -25,7 +25,7 @@ The cockpit server only serves files. The avatar's pages are reached through a s
 
 The gateway is a client of many services and a plugin of none:
 
-- **The engine** (EvolveJarvis, behind `hai-gateway.service`): the event bus, chat, approvals and the agents' sessions. An approval is relayed, never granted: the owner's click is forwarded to the engine, which makes the decision.
+- **The engine** (EvolveJarvis, behind `pronis-gateway.service`): the event bus, chat, approvals and the agents' sessions. An approval is relayed, never granted: the owner's click is forwarded to the engine, which makes the decision.
 - **hai-context**: the model list and model switch the page offers, and the local model unit the switch restarts.
 - **hai-voice**: the microphone. The page streams 16 kHz audio over the socket it already holds; the gateway runs `hai-voice` and returns a growing partial transcript and then the final one. The recording is deleted when the call ends and never reaches the session log.
 - **tmux**: each cockpit terminal is a session on a tmux server of the surface's own, launched only from the allowlist in `terminals.toml`. A session outlives a closed tab and a gateway restart, and the gateway reattaches it on the next connect.
@@ -40,7 +40,7 @@ The gateway is a client of many services and a plugin of none:
 - **Tailscale**: the two dots under the face say whether the server (green) and anyone else (blue) are on the tailnet. The green dot is not a link; pointing at it names the server and its last commit. Pointing at the blue dot shows everyone else on the tailnet once each, under the machine they used last, with the other people's latest commits below. A click on the dot keeps the list open until you click elsewhere.
   - Clicking a person offers **Message**, which opens your chat with them in Messages.
   - Message works once your server knows their Matrix account: a chat you already have with them, or anyone their machines' servers share a room with you. Otherwise it says so, and you start the first chat in Messages with their full address.
-  - A tailnet login does not name a Matrix account, so you can name it once in `~/.config/hai/people.json`, one entry per person keyed by their tailnet login (with or without the part after `@`): `{"people": {"name@github": {"matrix": "@name:their-machine.tailnet.ts.net"}}}`. A Matrix address named there is the chat Message opens. The list reads the file again on every refresh.
+  - A tailnet login does not name a Matrix account, so you can name it once in `~/.config/pronis/people.json`, one entry per person keyed by their tailnet login (with or without the part after `@`): `{"people": {"name@github": {"matrix": "@name:their-machine.tailnet.ts.net"}}}`. A Matrix address named there is the chat Message opens. The list reads the file again on every refresh.
 
 Everything the model saw is also written to the session log, so any run can be replayed and audited later.
 
@@ -52,7 +52,7 @@ The window carries the desktop knowledge the pages cannot have: which compositor
 
 **Zoom.** With the cockpit open, Ctrl + and Ctrl − make it larger or smaller in steps, as in a browser (50% to 300%), and Ctrl 0 goes back to the default. This works over a terminal too.
 
-The level you pick is saved for this computer only, in `~/.local/state/hai/window.json`, so each machine keeps its own, and it applies to F11 fullscreen as well. F11 itself is remembered the same way: the cockpit reopens fullscreen until F11 is pressed again.
+The level you pick is saved for this computer only, in `~/.local/state/pronis/window.json`, so each machine keeps its own, and it applies to F11 fullscreen as well. F11 itself is remembered the same way: the cockpit reopens fullscreen until F11 is pressed again.
 
 Until you pick a level, the cockpit chooses a default from the window's width and the screen's density. A window more than 1280 CSS pixels wide is scaled up to fill it instead of laying out more columns, never past 150%. A narrower window stays at 100%.
 
@@ -87,7 +87,7 @@ Reading is done in one overlay, the reader, for past coding sessions, logged run
 
 The library's Documentation tab lists one main page per subject (**By subject**: the box first, where a newcomer starts, then messaging and mail, talk and models, memory and learning, agents and coding, your day) and the reference files beside them; every other page is reached from its subject's page, and a panel's **?** button still opens that panel's own page directly. The page and the **?** are the same file.
 
-A document the library lists opens as its entry, with its Edit button. Edit shows the file as plain text, with the way back, the character count and **Save** in one row above it, so Save stays on screen however long the file is. Any other document opens read-only, with no Edit button, and only if git tracks it inside the composition root: a gitignored file such as `USER.md` is never reached by path. Each Save first copies the text it replaces to `~/.local/state/hai/library-history/<entry>/`, newest 50 per entry, because `USER.md` and `SOUL.md` have no git history to fall back on: to undo a save, open the newest copy there and paste it back.
+A document the library lists opens as its entry, with its Edit button. Edit shows the file as plain text, with the way back, the character count and **Save** in one row above it, so Save stays on screen however long the file is. Any other document opens read-only, with no Edit button, and only if git tracks it inside the composition root: a gitignored file such as `USER.md` is never reached by path. Each Save first copies the text it replaces to `~/.local/state/pronis/library-history/<entry>/`, newest 50 per entry, because `USER.md` and `SOUL.md` have no git history to fall back on: to undo a save, open the newest copy there and paste it back.
 
 A document written as a page, the handbook first, opens in the cockpit's own colours with its sections listed on its left: click one to go to it, and the one you are reading is marked as you scroll. Its links to other documents open them in the reader, and its links to the web open in your browser. Such a page is an HTML file in a small fixed vocabulary (`docs/plans/2026-11-25-native-doc-pages.md` lists it); the cockpit rebuilds it from that vocabulary, so a script or a style inside it never runs. A page written as a whole HTML document of its own, such as the guest guide, still opens in a closed frame, with its own look.
 
@@ -103,10 +103,10 @@ The handbook and the blueprint have a **Share** button, on the reader's top row 
 
 A tour walks you through the cockpit while the box narrates. The welcome tour starts at the face, which opens the library, and stays there for the guides under How-to, the main document and `CONTRIBUTING.md` before pointing at the library's Close. Then come the four pages, with the model menu in the header and its options and lending and borrowing models in the Sharing panel while it is on Setup; the window menu; edit mode (moving, resizing and removing a panel, adding one on an empty cell, the page strip, fit and restore, and leaving it through the pencil); the Marketplace's three tabs and its Close; the engine underneath; closing the cockpit with a right click; how to replay tours; and the **?** and play buttons on a panel's heading. It ends in Talk, in about eight minutes.
 
-- **It never starts by itself.** Until the welcome tour has been taken or dismissed on a box, a gold ring turns around the face in every cockpit that opens there, and a chip under it reads "New here? Take the tour". Clicking the face or the chip starts the tour, and the chip's × puts it away. The tour's first step then rings the face, and clicking it opens the library, as it does outside the tour. Either one writes `~/.config/hai/tour-done` (or the file `HAI_TOUR_FILE` names), and the cue stops lighting in every browser on that box. Each page asks the gateway on connect (`tour.state`), so a reload, a second browser or the always-on window never takes the cue from the person who has not seen it yet. When the desktop asks for reduced motion, the ring holds still.
+- **It never starts by itself.** Until the welcome tour has been taken or dismissed on a box, a gold ring turns around the face in every cockpit that opens there, and a chip under it reads "New here? Take the tour". Clicking the face or the chip starts the tour, and the chip's × puts it away. The tour's first step then rings the face, and clicking it opens the library, as it does outside the tour. Either one writes `~/.config/pronis/tour-done` (or the file `PRONIS_TOUR_FILE` names), and the cue stops lighting in every browser on that box. Each page asks the gateway on connect (`tour.state`), so a reload, a second browser or the always-on window never takes the cue from the person who has not seen it yet. When the desktop asks for reduced motion, the ring holds still.
 - **Each step** rings what it is about, dims the rest unless the step is about the page behind, and shows a card beside it. A step can act on the page: switch to a page, open the library or a document, open the window menu, turn edit mode on, or open a Marketplace tab. Next never just moves you somewhere: before any step that changes the page, or opens or closes the library, the Marketplace, the menu or edit mode, the step before rings the control that does it (a tab, Close, the pencil), and clicking it or Next goes on. The tour also leaves edit mode and closes what it opened when it ends. **Next** (or → and Enter) goes on, **Back** (or ←) goes back, a dot jumps to any step, and Escape or the × ends the tour.
 - **Click it, or press Next.** When a step rings a control you would use yourself (the face, the name, the window menu button, the pencil, the +), its card says so in gold. Clicking that control moves on, and the next step does what the control does, so the handbook, the library, the menu, edit mode or the Marketplace opens the same way whichever you pressed. Other steps leave the page's clicks alone.
-- **The narration** is fixed text, written in `hai-surface/cockpit/tour-steps.js` and never generated by a model. Each step's words are written into the live talk as the box's own message, so you can ask about them afterwards; a talk nobody had written in yet is listed under the tour's name ("The tour of Pronis", or "Tour of" and the panel's name) instead of as untitled, and keeps that name when you ask something in it. The steps are also read aloud while Talk's **speak** switch is on. The speaker button on the card stops the reading for tours only.
+- **The narration** is fixed text, written in `surface/cockpit/tour-steps.js` and never generated by a model. Each step's words are written into the live talk as the box's own message, so you can ask about them afterwards; a talk nobody had written in yet is listed under the tour's name ("The tour of Pronis", or "Tour of" and the panel's name) instead of as untitled, and keeps that name when you ask something in it. The steps are also read aloud while Talk's **speak** switch is on. The speaker button on the card stops the reading for tours only.
 - **Only in the window.** The step about the right click (a right click anywhere in the cockpit closes it back to the orb, and a right click on a notification card puts it away) is shown only in the desktop window, where the right click does that; a browser tab skips it.
 - **It ends in Talk.** The last step rings Talk, where every step was written. Its card has two buttons instead of Back and Next: **Ask here** ends the tour with the cursor in Talk's box, and **Keep discovering** ends it and outlines the play button under the face for a few seconds.
 - **Panel tours.** Terminal (its launchers in depth: claude, omp and omp-hai, coder and the coding lane, openjarvis), Trust, Talk, Local model, Sharing, Background and Memory each have a tour of their own, started by the play button left of the panel's **?**.
@@ -123,7 +123,7 @@ The power button in the cockpit's header has two daily times, and on a box that 
   - The desktop is read from the compositor's idle clock (KWin and Hyprland). Where none answers, the terminals alone decide.
   - A box switched on after that time stays up for the evening, and the time fires once a day.
   - While the shutdown is armed, whatever holds it is written to the gateway's log (`shutdown: held by claude-1`) each time that changes, and `system_status` names it, so the assistant can answer "why is the computer still on?".
-  - A tab waiting on a permission prompt or a question holds the shutdown for one hour at most. After that the box powers off, and the prompt is still there in the morning. Change the hour with `HAI_SHUTDOWN_WAITING_MINUTES` in pronis's `local.env` (read at every check, no restart needed).
+  - A tab waiting on a permission prompt or a question holds the shutdown for one hour at most. After that the box powers off, and the prompt is still there in the morning. Change the hour with `PRONIS_SHUTDOWN_WAITING_MINUTES` in pronis's `local.env` (read at every check, no restart needed).
 - **Auto turn on** is off until you switch it on. The box is woken by the clock's RTC alarm, which the gateway writes just before the shutdown and which only root may write by default. The field says so while the one-time setup is missing, and `machine/install/install.sh` prints the exact command.
 - **Soft shutdown** is the evening hour after which every Claude Code session winds down instead of stopping: it finishes the step it is on, stores what it learned, updates its plan, starts nothing new and ends with the line to resume from in the morning. Nothing powers off. The hook counts whole hours, so 21:30 is kept as 21:00, and the wind-down lasts until 05:00. Off keeps its hour in the file, so it comes back at the same hour on either box.
 
@@ -133,17 +133,17 @@ Both times are kept per machine. Every automatic shutdown, idle or scheduled, fi
 
 ## Technical details
 
-**The surface.** The per-module reference is `hai-surface/docs/ARCHITECTURE.md`; the rules a coding agent follows there are `hai-surface/CLAUDE.md`.
+**The surface.** The per-module reference is `surface/docs/ARCHITECTURE.md`; the rules a coding agent follows there are `surface/CLAUDE.md`.
 
-**Four processes.** The gateway is `hai-surface/src/surface/gateway.py`, the static file server is `machine/boot/cockpit_server.py` over `hai-surface/cockpit/`, and the native window is `hai-surface/window/window.py`. The port split is deliberate. The engine's model registry probes some ports for inference servers, and it never probes `:18704`. The gateway is WebSocket-only, so a stray GET gets a 4xx, which the boot health check still counts as alive.
+**Four processes.** The gateway is `surface/src/surface/gateway.py`, the static file server is `machine/boot/cockpit_server.py` over `surface/cockpit/`, and the native window is `surface/window/window.py`. The port split is deliberate. The engine's model registry probes some ports for inference servers, and it never probes `:18704`. The gateway is WebSocket-only, so a stray GET gets a 4xx, which the boot health check still counts as alive.
 
-**What the surface connects to.** Approvals go through `/v1/approvals/...`, and hai-context is at `:18701`. The tmux server uses socket `cockpit` (`hai` on a box that has not run setup since the rename, read until R7) and config `terminal.tmux.conf`. `dbus_daemon.py` owns `org.freedesktop.Notifications`. The background jobs are in `pronis/background/`: the observability board (`snapshot.js`) reads `snapshot.json`, which `background/observe.py` writes. The doctor's report is `machine/doctor/last.json`, which `hai-cockpit.service` links in as `data/doctor.json`, read with the cockpit's token. The session log is `sessionlog.py`.
+**What the surface connects to.** Approvals go through `/v1/approvals/...`, and hai-context is at `:18701`. The tmux server uses socket `cockpit` (`hai` on a box that has not run setup since the rename, read until R7) and config `terminal.tmux.conf`. `dbus_daemon.py` owns `org.freedesktop.Notifications`. The background jobs are in `pronis/background/`: the observability board (`snapshot.js`) reads `snapshot.json`, which `background/observe.py` writes. The doctor's report is `machine/doctor/last.json`, which `pronis-cockpit.service` links in as `data/doctor.json`, read with the cockpit's token. The session log is `sessionlog.py`.
 
 **The window.** The two views are the orb's page (`avatar/index.html`) and the cockpit (`cockpit/index.html`).
 
-**The cockpit page.** The layout is `layout.js`, saved through `layout.save`, and `cockpit/layout-default.json` ships the pages. The header's steps are in `header.js` `fitHeader`, and the window menu is described in `window-options.md`. The format of the Page panel is in `hai-surface/cockpit/PAGE_FORMAT.md`. The reader is `reader.js`, and the path rule is `library._linked`.
+**The cockpit page.** The layout is `layout.js`, saved through `layout.save`, and `cockpit/layout-default.json` ships the pages. The header's steps are in `header.js` `fitHeader`, and the window menu is described in `window-options.md`. The format of the Page panel is in `surface/cockpit/PAGE_FORMAT.md`. The reader is `reader.js`, and the path rule is `library._linked`.
 
-**Shutting down and turning on by the clock.** The idle clock is Wayland `ext-idle-notify-v1`. The soft shutdown's hook is `hai-memoryfield/claude/hooks/context-rules.sh`, which injects `claude/rules/pack-up.md`. Both times are kept per machine in `~/.config/hai/shutdown.json`.
+**Shutting down and turning on by the clock.** The idle clock is Wayland `ext-idle-notify-v1`. The soft shutdown's hook is `memoryfield/claude/hooks/context-rules.sh`, which injects `claude/rules/pack-up.md`. Both times are kept per machine in `~/.config/pronis/shutdown.json`.
 
 ### How a page talks to the box
 
@@ -155,12 +155,12 @@ The gateway speaks two things over one socket.
 
 **Requests in.** Everything else the page does is a typed message on the same socket: `library`, `jobs`, `dial`, `layout.save`, `morning`, `inbox.draft`, `research.run`, `transcript`, `voice` and several dozen more, each dispatched in `gateway.py` to one module under `src/surface/` (one module per panel: `library.py`, `jobs.py`, `inbox.py`, `morning.py`, `research.py` and so on). Each module reads or writes the file or service that owns the data and answers only the client that asked. The page never reads a file itself and never names a command line: it names a key, and the gateway decides what that key means.
 
-**Authentication.** Every socket presents the shared local token, as a header or, from a browser that cannot set one, as its first message. Without it the socket closes with code 1008. The token is read from `~/.config/hai/tokens/`; the gateway passes its own token (`surface`) upstream, and only that principal may write long-term memory.
+**Authentication.** Every socket presents the shared local token, as a header or, from a browser that cannot set one, as its first message. Without it the socket closes with code 1008. The token is read from `~/.config/pronis/tokens/`; the gateway passes its own token (`surface`) upstream, and only that principal may write long-term memory.
 
 ### Checks
 
-`hai-surface/.conductor-check` is the gate. It runs every leg in parallel: the Python tests and lint, and a headless-browser check for the avatar, the cockpit, the cross-surface integration and the window (the window under a virtual X display, never the real desktop). A leg whose inputs have not changed since its last pass is not run again. When other work keeps the computer busy, the gate waits for free processor time. If a browser check still fails while it was starved, the gate ends with `BUSY` instead of `FAIL`. That result says nothing about the code, so run it again when the computer is quieter. If a new commit lands while the gate runs, such as a sync from your other computer, it ends with `MOVED`: the checks read some files from before the commit and some from after it, so run it again.
+`surface/.conductor-check` is the gate. It runs every leg in parallel: the Python tests and lint, and a headless-browser check for the avatar, the cockpit, the cross-surface integration and the window (the window under a virtual X display, never the real desktop). A leg whose inputs have not changed since its last pass is not run again. When other work keeps the computer busy, the gate waits for free processor time. If a browser check still fails while it was starved, the gate ends with `BUSY` instead of `FAIL`. That result says nothing about the code, so run it again when the computer is quieter. If a new commit lands while the gate runs, such as a sync from your other computer, it ends with `MOVED`: the checks read some files from before the commit and some from after it, so run it again.
 
 ### Decisions
 
-The contract is Spec 1 (`machine/SPEC1-OPEN-ITEMS.md`). The surface's own design calls are in `hai-surface/cockpit/PAGE_FORMAT.md`, `hai-surface/avatar/BODY-PLAN.md` and `hai-surface/BATCH.md`; the composition's are in `DECISIONS.md` (for example D.65 for the local model unit, D.81 for the Messages view).
+The contract is Spec 1 (`machine/SPEC1-OPEN-ITEMS.md`). The surface's own design calls are in `surface/cockpit/PAGE_FORMAT.md`, `surface/avatar/BODY-PLAN.md` and `surface/BATCH.md`; the composition's are in `DECISIONS.md` (for example D.65 for the local model unit, D.81 for the Messages view).

@@ -32,14 +32,14 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
 2. Give the worker that address in a drop-in:
 
    ```sh
-   systemctl --user edit hai-rpc-worker.service
+   systemctl --user edit pronis-rpc-worker.service
    ```
 
    and write:
 
    ```ini
    [Service]
-   Environment=HAI_RPC_HOST=100.x.y.z
+   Environment=PRONIS_RPC_HOST=100.x.y.z
    ```
 
 3. Start it now and at every login: `systemctl --user enable --now pronis-rpc-worker.service`.
@@ -50,7 +50,7 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
 1. Name the workers in a drop-in:
 
    ```sh
-   systemctl --user edit hai-llama-server.service
+   systemctl --user edit pronis-llama-server.service
    ```
 
    ```ini
@@ -59,7 +59,7 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
    Environment=LLAMA_RPC_ARGS=--rpc 100.x.y.z:50052,100.a.b.c:50052
    ```
 
-2. Restart it: `systemctl --user restart hai-llama-server.service`. The first load sends each worker its layers and takes minutes over gigabit.
+2. Restart it: `systemctl --user restart pronis-llama-server.service`. The first load sends each worker its layers and takes minutes over gigabit.
 3. Check the split: `~/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server --rpc 100.x.y.z:50052 --list-devices` lists each worker as `RPC0`, `RPC1`, … with its free memory. The model server's journal names the buffers placed on each.
 
 By default llama.cpp divides the layers by free memory across this laptop's GPU and every worker. To make one laptop carry less, set `--tensor-split` in the same `LLAMA_RPC_ARGS`.

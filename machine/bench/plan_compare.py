@@ -3,7 +3,7 @@
 Reads the `plans` files a `write_plans` lane variant wrote (goal to planner reply) and the task
 set they were planned from, and prints one TSV row per task and planner:
 
-    EvolveJarvis/.venv/bin/python machine/bench/plan_compare.py TASKSET opus=plansN-opus.json tiiny=plansN-tiiny.json
+    engine/.venv/bin/python machine/bench/plan_compare.py TASKSET opus=plansN-opus.json tiiny=plansN-tiiny.json
 
 Columns: the plan's task count, its instructions' total length, the repository files it names
 (a path in the task's start commit), how many of the golden commit's

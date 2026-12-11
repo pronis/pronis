@@ -20,4 +20,4 @@ Each change is marked `hai-os fork` in the source, and `../test_omp_hooks_fork.p
 
 ## Updating it
 
-Unpack a newer tarball (`npm pack omp-hooks@<version>`) over `src/`, re-apply the three changes, update the version and integrity above, and run `EvolveJarvis/.venv/bin/python -m pytest machine/policy/test_omp_hooks_fork.py`.
+Unpack a newer tarball (`npm pack omp-hooks@<version>`) over `src/`, re-apply the three changes, update the version and integrity above, and run `engine/.venv/bin/python -m pytest machine/policy/test_omp_hooks_fork.py`.

@@ -47,8 +47,8 @@ Environment=LLAMA_ARG_REASONING=off
 # exists for the callers: omp routes a turn by model name, and hai-context's
 # ledger compares the name requested against the name answered. Without it that
 # name is the model's absolute path, which differs on every box — one alias and
-# `background/tiers.toml`, `background/coder.py`, `hai-surface/terminals.toml`
-# and `hai-surface/omp-hai-models.yml` all name the same string everywhere.
+# `background/tiers.toml`, `background/coder.py`, `surface/terminals.toml`
+# and `surface/omp-hai-models.yml` all name the same string everywhere.
 Environment=LLAMA_ARG_ALIAS=hai-local
 # The host-RAM prompt cache defaults to 8192 MiB, and with Nemotron one entry is
 # ~460 MiB, so it filled to ~6 GB resident and pushed the box into swap
@@ -56,7 +56,7 @@ Environment=LLAMA_ARG_ALIAS=hai-local
 Environment=LLAMA_ARG_CACHE_RAM=2048
 # Empty: never sleeps, and the command line is what any llama.cpp build accepts.
 # The cockpit's "load when needed" sets `--sleep-idle-seconds N` in a sleep.conf
-# drop-in (hai-surface/models.py): the model unloads after N idle seconds and
+# drop-in (surface/models.py): the model unloads after N idle seconds and
 # reloads on the next request; /health answers without waking it.
 Environment=LLAMA_SLEEP_ARGS=
 # Empty: the model runs on this box alone. Pooling (D.149, docs/how-to/pool-laptops.md)
@@ -65,17 +65,17 @@ Environment=LLAMA_SLEEP_ARGS=
 Environment=LLAMA_RPC_ARGS=
 # Every caller but /health and /v1/models presents this key (machine/boot/llama-key.sh,
 # which mints it on a box that has none yet). hai-context sends it on each forward.
-Environment=HAI_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
+Environment=PRONIS_LLAMA_KEY_FILE=%h/.config/pronis/credentials/llama
 # A deleted GGUF (the picker's drop-in still naming it) skips the start like a missing
 # binary: a failed one restart-loops through the 180 s health wait below, and every
 # caller on the socket waits behind it.
 ExecCondition=/bin/sh -c 'test -f "$LLAMA_MODEL"'
-ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh
+ExecStartPre=/bin/sh %h/.local/share/pronis/root/machine/boot/llama-key.sh
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server -m "$LLAMA_MODEL" --host 127.0.0.1 --port "$LLAMA_BACKEND_PORT" -c "$LLAMA_CTX_SIZE" -ngl "$LLAMA_NGL" -np 1 --slots -t "$(nproc)" --api-key-file "$${PRONIS_LLAMA_KEY_FILE:-$$HAI_LLAMA_KEY_FILE}" $LLAMA_SLEEP_ARGS $LLAMA_RPC_ARGS'
 # 180 s: loading the model took over 60 s on a busy box (2026-10-07). The
 # start timeout must outlast this wait, or systemd kills the start first.
 TimeoutStartSec=210
-ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 180 strict
+ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh http://127.0.0.1:${LLAMA_BACKEND_PORT}/health 180 strict
 Restart=on-failure
 RestartSec=2
 

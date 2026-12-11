@@ -13,7 +13,7 @@ import clearance
 
 @pytest.fixture(autouse=True)
 def no_owner_file(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_CAPABILITIES_FILE", str(tmp_path / "none.json"))
+    monkeypatch.setenv("PRONIS_CAPABILITIES_FILE", str(tmp_path / "none.json"))
 
 
 def bench(model, resolved, task_type="code"):

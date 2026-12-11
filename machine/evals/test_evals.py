@@ -210,7 +210,7 @@ def test_throughput_main_exits_non_zero_when_nothing_listens(capsys):
         ["--base-url", f"http://127.0.0.1:{port}", "--prompt-tokens", "200", "--timeout", "2"]
     )
     assert exit_code == 1
-    assert "hai-llama-server.service" in capsys.readouterr().err
+    assert "pronis-llama-server.service" in capsys.readouterr().err
 
 
 def test_build_prompt_scales_and_never_repeats_a_prefix():

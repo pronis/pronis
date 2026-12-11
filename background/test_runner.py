@@ -112,7 +112,7 @@ def test_manifest_resolves_absolute_repo_paths_as_is(tmp_path):
 
 
 def test_a_repo_named_through_the_root_link_is_the_checkout(tmp_path):
-    """jobs.toml names `~/.local/share/hai/root`; a job keyed by the link would be a
+    """jobs.toml names `~/.local/share/pronis/root`; a job keyed by the link would be a
     second project beside the checkout it points at."""
     (tmp_path / "hai-os").mkdir()
     (tmp_path / "root").symlink_to(tmp_path / "hai-os")
@@ -673,8 +673,8 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     to idle-triggered jobs with no cadence floor and the same gates.
 
     voice-transcribe is deliberately absent: its entrypoint hard-requires a
-    vault (--vault or HAI_TEXTING_VAULT) that no manifest entry can supply
-    today, and registering it anyway takes hai-scheduler.service down with
+    vault (--vault or PRONIS_TEXTING_VAULT) that no manifest entry can supply
+    today, and registering it anyway takes pronis-scheduler.service down with
     every other job on the same tick (measured 2026-09-07)."""
     manifest = Path(__file__).with_name("jobs.toml")
     jobs = {job.id: job for job in load_jobs(manifest)}
@@ -703,7 +703,7 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     # Whichever local model is loaded, the inference box's first (hai-context's `any-local`).
     assert (job.min_interval, job.model) == (timedelta(hours=1), "ctx-any-local")
     # `hai-surface` on a fresh clone, a link to `surface` once renamed.
-    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "hai-surface").resolve()
+    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "surface").resolve()
 
 
 def test_every_job_model_is_a_tier_the_catalogue_lists():
@@ -972,7 +972,7 @@ def _write_token(tmp_path: Path, monkeypatch, value: str = "s3cr3t") -> Path:
     token_file.chmod(0o600)
     monkeypatch.setattr(runner, "TOKEN_FILE", token_file)
     # The pre-migration shape: no per-principal store, so the one shared secret is
-    # what this runner presents. Never the owner's real ~/.config/hai/tokens.
+    # what this runner presents. Never the owner's real ~/.config/pronis/tokens.
     monkeypatch.setattr(runner, "TOKEN_DIR", tmp_path / "no-token-store")
     return token_file
 
@@ -1095,13 +1095,13 @@ def test_the_entrypoint_learns_the_runner_gated_it(tmp_path):
 
 
 def test_the_entrypoint_learns_the_tier_its_manifest_picked(tmp_path):
-    """The Background panel's model picker reaches the job only as `HAI_JOB_MODEL`."""
+    """The Background panel's model picker reaches the job only as `PRONIS_JOB_MODEL`."""
     repo = tmp_path / "repo"
     repo.mkdir()
     seen = repo / "model.txt"
     (repo / "entry.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        f"Path({str(seen)!r}).write_text(os.environ.get('HAI_JOB_MODEL', '<unset>'))\n"
+        f"Path({str(seen)!r}).write_text(os.environ.get('PRONIS_JOB_MODEL', '<unset>'))\n"
     )
     manifest = _write_manifest(tmp_path, f"""
 [jobs.picked]
@@ -1125,14 +1125,14 @@ trigger = "idle"
 
 def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     """The cockpit's run ledger reads `JOB_RUNS`: a running line, then a finished one
-    under the same id, and the child sees that id as `HAI_RUN_PARENT` so a coder or
+    under the same id, and the child sees that id as `PRONIS_RUN_PARENT` so a coder or
     research run it starts names the job that started it."""
     repo = tmp_path / "repo"
     repo.mkdir()
     seen = repo / "parent.txt"
     (repo / "entry.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        f"Path({str(seen)!r}).write_text(os.environ['HAI_RUN_PARENT'])\n"
+        f"Path({str(seen)!r}).write_text(os.environ['PRONIS_RUN_PARENT'])\n"
         "raise SystemExit(1)\n"
     )
     job = Job(id="fake", repo=repo, entrypoint="entry.py", trigger="idle")
@@ -1239,7 +1239,7 @@ def test_a_failing_job_runs_once_per_interval(tmp_path):
 
 
 def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch):
-    """A job writes what it did into `HAI_JOB_REPORT`; the runner turns that into
+    """A job writes what it did into `PRONIS_JOB_REPORT`; the runner turns that into
     one Activity row with no toast. A run that writes nothing is not announced."""
     sent = []
     monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append((a, k)))
@@ -1247,7 +1247,7 @@ def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch)
     repo.mkdir()
     (repo / "busy.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        "Path(os.environ['HAI_JOB_REPORT']).write_text('drafted 10-21-26 11h30\\n')\n"
+        "Path(os.environ['PRONIS_JOB_REPORT']).write_text('drafted 10-21-26 11h30\\n')\n"
     )
     (repo / "idle.py").write_text("")
     busy = Job(id="busy", repo=repo, entrypoint="busy.py", trigger="idle")
@@ -1368,9 +1368,8 @@ def test_every_shipped_timer_is_a_job_in_the_manifest():
     """A systemd timer HAI OS installs runs a job; the Background panel lists only what
     jobs.toml names, so a timer missing here runs where nobody sees it (git sync, 2026-11-15)."""
     units = Path(runner.__file__).resolve().parent.parent / "machine" / "boot" / "units"
-    # jobs.toml names the old timer names until R7
-    shipped = {p.name for p in units.glob("hai*.timer")} - {"hai-scheduler.timer"}
-    assert "hai-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
+    shipped = {p.name for p in units.glob("pronis*.timer")} - {"pronis-scheduler.timer"}
+    assert "pronis-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
     import tomllib
     manifest = tomllib.loads(Path(runner.__file__).with_name("jobs.toml").read_text())
     named = {spec.get("timer") for spec in manifest["jobs"].values()}
@@ -1380,7 +1379,7 @@ def test_every_shipped_timer_is_a_job_in_the_manifest():
 def test_a_timer_job_is_never_started_by_the_runner(tmp_path):
     manifest = _write_manifest(tmp_path, """
         [jobs.sync]
-        timer = "hai-git-sync.timer"
+        timer = "pronis-git-sync.timer"
         trigger = "timer"
         """)
     (tmp_path / "jobs.local.toml").write_text('[jobs.site]\ntimer = "site.timer"\n')
@@ -1398,7 +1397,7 @@ def test_a_command_job_added_on_this_box_runs_in_its_folder(tmp_path):
     work = tmp_path / "site"
     work.mkdir()
     (tmp_path / "jobs.local.toml").write_text(
-        f'[jobs.deploy]\ncommand = "pwd > out.txt; echo $HAI_RUNNER_JOB >> out.txt"\n'
+        f'[jobs.deploy]\ncommand = "pwd > out.txt; echo $PRONIS_RUNNER_JOB >> out.txt"\n'
         f'workdir = "{work.as_posix()}"\nmin_interval = "1d"\n')
     jobs = {j.id: j for j in load_jobs(manifest, repos_base=tmp_path)}
     deploy = jobs["deploy"]
@@ -1422,8 +1421,8 @@ def test_a_prompt_job_runs_prompt_job_with_its_prompt_in_the_environment(tmp_pat
     (job,) = load_jobs(manifest, repos_base=tmp_path)
     env = dict(job.env)
     assert job.entrypoint == "background/prompt_job.py" and job.repo == tmp_path.resolve()
-    assert env["HAI_JOB_PROMPT"] == "What changed?" and env["HAI_JOB_EDITS"] == "1"
-    assert env["HAI_JOB_WORKDIR"] == str(tmp_path) and job.model == "haiku"
+    assert env["PRONIS_JOB_PROMPT"] == "What changed?" and env["PRONIS_JOB_EDITS"] == "1"
+    assert env["PRONIS_JOB_WORKDIR"] == str(tmp_path) and job.model == "haiku"
 
 
 @pytest.mark.parametrize("body, words", [

@@ -40,10 +40,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import companions  # noqa: E402
 import engine_config  # noqa: E402
 import migrate_pronis  # noqa: E402
+import rename_box  # noqa: E402
 import rename_runtime  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
-from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: install.sh runs this on python3
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: install.sh runs this on python3
 from machine.sync import git_sync  # noqa: E402
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
@@ -59,7 +60,7 @@ REPOS = (
     "hai-voice", "hai-texting",
 )
 
-#: install.sh's PRINCIPALS: one token file per caller under ~/.config/hai/tokens.
+#: install.sh's PRINCIPALS: one token file per caller under ~/.config/pronis/tokens.
 PRINCIPALS = (
     "gateway", "surface", "senses", "scheduler", "doctor",
     "evals", "cockpit", "research", "claude-code", "omp", "jarvis", "phone",
@@ -210,7 +211,7 @@ def _names(root: Path) -> dict:
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())
     units = migrate_pronis.units_pending(root, _user_units())
-    runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending() + rename_runtime.terminals_pending(root)
+    runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending() + rename_runtime.terminals_pending(root) + rename_box.pending()
     missing = sorted({*old_names, *folders, *units, *runtime})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
@@ -249,7 +250,7 @@ def _dependencies(root: Path) -> dict:
 
 
 def _tokens() -> dict:
-    directory = Path(pronis_env("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    directory = Path(pronis_env("PRONIS_TOKEN_DIR") or pronis_home("config") / "tokens").expanduser()
     missing = [p for p in PRINCIPALS
                if not (directory / p).is_file() or (directory / p).stat().st_size == 0]
     return _step("tokens", "tokens", missing,
@@ -376,12 +377,16 @@ def _new_addons(root: Path) -> dict:
 
 #: docs/models.md's switch for a box with no local model by choice; doctor.py's model endpoint
 #: reads the same file (doctor imports openjarvis, so the path is restated; the test holds them).
-MODEL_OFF_SWITCH = "~/.config/systemd/user/hai-llama-server.service.d/off.conf"
+MODEL_OFF_SWITCH = "~/.config/systemd/user/pronis-llama-server.service.d/off.conf"
 
 
 def _model(root: Path) -> dict:
     """The seventh step, read out of the unit that serves it (`observe.model`)."""
     switch = Path(MODEL_OFF_SWITCH).expanduser()
+    # a box that has not run rename_box still holds the folder under its old name; either is the switch until F7b
+    old = switch.parents[1] / "hai-llama-server.service.d" / switch.name
+    if old.exists() and not switch.exists():
+        switch = old
     if switch.exists():
         return _step("model", "model backend", [], f"turned off on this box: {switch} exists", blocking=False)
     unit = root / "machine/boot/units/pronis-llama-server.service"

@@ -68,7 +68,7 @@ def test_allow_lets_the_call_through() -> None:
 
 
 def test_the_engine_context_is_autonomous_unless_the_runner_names_one() -> None:
-    # The coder lane sets HAI_POLICY_CONTEXT=sandboxed for a bwrap run, which the
+    # The coder lane sets PRONIS_POLICY_CONTEXT=sandboxed for a bwrap run, which the
     # engine judges against its own bar; everything else sends none (autonomous).
     assert _out("allow")["contexts"] == [None]
     assert _out("sandboxed_context")["contexts"] == ["sandboxed"]
@@ -94,7 +94,7 @@ def test_a_call_from_a_cockpit_tab_names_it(socket: str, tab: str) -> None:
                        check=True, timeout=5)
         pane = subprocess.run([*server, "display-message", "-p", "-t", tab, "#{pane_id}"],
                               capture_output=True, text=True, check=True, timeout=5).stdout.strip()
-        env = {**os.environ, "HAI_TEST_TMUX": f"{folder}/{socket},0,0", "HAI_TEST_TMUX_PANE": pane}
+        env = {**os.environ, "PRONIS_TEST_TMUX": f"{folder}/{socket},0,0", "PRONIS_TEST_TMUX_PANE": pane}
         assert _out("allow", env)["terminals"] == [tab]
     finally:
         subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
@@ -221,12 +221,12 @@ def test_a_gate_that_never_answers_blocks_on_the_timeout() -> None:
 
 def test_no_base_url_blocks_rather_than_guessing_one() -> None:
     result, _ = run("no_base_url")
-    assert "HAI_POLICY_URL" in blocked(result)
+    assert "PRONIS_POLICY_URL" in blocked(result)
 
 
 def test_no_token_blocks() -> None:
     result, _ = run("no_token")
-    assert "HAI_TOKEN" in blocked(result)
+    assert "PRONIS_TOKEN" in blocked(result)
 
 
 # An unattended run (`omp -p`) has no terminal to raise a dialog in — verified

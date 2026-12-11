@@ -141,7 +141,7 @@ You do not have to remember all of this. The rules live in the project's [`CLAUD
 
 ## Work with the same setup: claude-hai
 
-We advise running Claude Code through the **claude-hai** launcher in the cockpit's Terminal panel, so that you work with the same setup the owner uses. It starts your own Claude Code, on your own login, with the shared setup kept in `hai-memoryfield/claude` (its instructions, rules, hooks and plugins) in place of your personal settings, which stay untouched for the plain **claude** launcher ([The terminal](docs/terminal.md)). The same setup also exists as a separate profile for a desktop terminal, built by `hai-memoryfield/claude/install-profile.sh` (see the [`hai-memoryfield` README](hai-memoryfield/README.md)). The setup is meant to:
+We advise running Claude Code through the **claude-hai** launcher in the cockpit's Terminal panel, so that you work with the same setup the owner uses. It starts your own Claude Code, on your own login, with the shared setup kept in `memoryfield/claude` (its instructions, rules, hooks and plugins) in place of your personal settings, which stay untouched for the plain **claude** launcher ([The terminal](docs/terminal.md)). The same setup also exists as a separate profile for a desktop terminal, built by `memoryfield/claude/install-profile.sh` (see the [`hai-memoryfield` README](memoryfield/README.md)). The setup is meant to:
 
 - **Do what you asked, test first.** The `writing-code` skill runs each change as test-driven, intentional development: the smallest change that does the job, a test written before the code, and evidence before calling it done. It does what you asked and nothing beside it.
 - **Be checked by using it.** The agent's tests are half the check. The other half is you testing what it made, the way a person would use it.
@@ -155,9 +155,9 @@ Pronis is meant to survive being restarted, at any moment, without anyone tidyin
 
 ## Made for different ways of working
 
-People use Pronis differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `HAI_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
+People use Pronis differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `PRONIS_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
 
-Feel free to add panels just for yourself. An addon is the way to do it: it can stay on your box only, and a manifest tried with `HAI_ADDONS_CATALOGUE` needs no row in the shared catalogue ([Writing an addon](docs/addons.md)). If it turns out useful to others, it can become a supported addon later.
+Feel free to add panels just for yourself. An addon is the way to do it: it can stay on your box only, and a manifest tried with `PRONIS_ADDONS_CATALOGUE` needs no row in the shared catalogue ([Writing an addon](docs/addons.md)). If it turns out useful to others, it can become a supported addon later.
 
 ## Tell us what you hit
 

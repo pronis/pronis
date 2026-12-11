@@ -3,7 +3,7 @@ spelled the same in four repos that cannot import each other (D.84).
 
 `hai-context` composes the constitution for the audience a request names, and
 two lanes name one — the coding judge (`background/plugin.py`) and the research
-synthesiser (`hai-research/synth.py`). Neither can import hai-context: the judge
+synthesiser (`research/synth.py`). Neither can import hai-context: the judge
 runs under the engine's venv and the synthesiser under its own, so both restate
 the constant, which is the house pattern (`CLAUDE.md`: constants a plugin needs
 from a heavy sibling are restated and pinned by a test in the repo whose venv
@@ -25,9 +25,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-IDENTITY = ROOT / "hai-context" / "src" / "context" / "identity.py"
+IDENTITY = ROOT / "context" / "src" / "context" / "identity.py"
 JUDGE = ROOT / "background" / "plugin.py"
-SYNTH = ROOT / "hai-research" / "src" / "research" / "synth.py"
+SYNTH = ROOT / "research" / "src" / "research" / "synth.py"
 COMPOSE = ROOT / "machine" / "alignment" / "compose.py"
 
 HEADER = re.compile(r'^AUDIENCE_HEADER = "([^"]+)"$', re.MULTILINE)

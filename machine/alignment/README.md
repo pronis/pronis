@@ -22,7 +22,7 @@ The kinds of work are `Code`, `Research`, `Reasoning`, `Human` (whether the work
 
 `--check` is what the cockpit's editor runs before a save reaches disk. `test_compose.py` composes the real shipped files for every reader and kind.
 
-The lanes name their reader with the `x-hai-audience` header and their work with `x-hai-kind` (the coding judge sends trusted and reasoning, the research synthesiser trusted and research: both read text they did not write, so neither gets the owner-only blocks), which `hai-context/identity.py` resolves and injects; `machine/contracts/test_audience_seam.py` pins both headers and both vocabularies across the repos that restate them.
+The lanes name their reader with the `x-pronis-audience` header and their work with `x-pronis-kind` (the coding judge sends trusted and reasoning, the research synthesiser trusted and research: both read text they did not write, so neither gets the owner-only blocks), which `context/identity.py` resolves and injects; `machine/contracts/test_audience_seam.py` pins both headers and both vocabularies across the repos that restate them.
 
 `config.example.toml` raises the `[system_prompt]` budgets the drafts need (SOUL 12000, USER 3000; upstream 4000 / 1500). `test_alignment.py` loads it with the fork's `load_config`, builds the prompt with the real `SystemPromptBuilder`, and asserts both drafts land untruncated — and that they would be truncated under upstream's defaults, which is why the config exists.
 

@@ -44,7 +44,7 @@ Pronis has a background coding lane: an agent takes a goal, edits a copy of the 
 - **The agent.** By default the omp coding agent (`@oh-my-pi/pi-coding-agent`), given seven tools (read, bash, edit, eval, glob, grep, write). Other harnesses, each run the same way: Pi (`@earendil-works/pi-coding-agent` 1.5.2), Qwen Code (`@qwen-code/qwen-code` 0.27.4), little-coder 1.20.0 and Villani Code 0.1.5. Why these: `docs/research/2026-11-16-local-coding-harnesses.md` checks the published claims about each against their primary sources.
 - **The sandbox.** Each run edits a fresh clone inside bubblewrap, with no network except the gateway's port. The repository's Python dependencies are already installed in its `.venv`. A run has 30 minutes (one variant has 60) and is stopped by a run monitor after 150 tool calls or after 5 failed commands in a row.
 - **What the agent knows about the project.** Only the repository itself. omp, Pi and little-coder put the repository's `CLAUDE.md` into the model's prompt on their own; in the traces Qwen Code (which looks for `QWEN.md`) never did and Villani Code almost never, so the harness comparison also differs in what each agent was told about the project. Agents opened any other Markdown file in 11 of 78 traced runs. No agent could reach the project's shared memory (the memoryfield) or the documentation pages of the main repository: the sandbox holds only the task's repository, and the coding lane's memory search happens in its planner, which the bench's agent variants skip.
-- **The note.** From run E on, omp appends a short text to its system prompt when its model is local (`hai-surface/omp-hai-APPEND_SYSTEM.md`): what was measured about local models in runs A to D, that it should reproduce a symptom before fixing it, and that it reports "not verified" unless its test command ran and passed.
+- **The note.** From run E on, omp appends a short text to its system prompt when its model is local (`surface/omp-hai-APPEND_SYSTEM.md`): what was measured about local models in runs A to D, that it should reproduce a symptom before fixing it, and that it reports "not verified" unless its test command ran and passed.
 
 ## Tasks
 
@@ -217,7 +217,7 @@ What the Ornith clearance run shows: whether Ornith-1.5-35B-A3B-Turbo, the faste
 
 - **It passed none of the 5 tasks that can be graded** (the sixth, 9b85248, already passes at its start state). Run G's `told` agent on Qwen3.6 passed 3 of the same 5 (14c31b0, 92d22cb, 4e33b87).
 - **It rarely edited anything.** Four of its five cells ended with no change to the repository. Two reached the 30-minute limit while still reading and explaining the code (14c31b0, cadce0f), one ended on its own after 12 minutes in the middle of its reasoning (4e33b87), and the run monitor stopped one for repeating the same `glob` call (9a5bf5d). The only edit, 12 lines on 92d22cb after 28 minutes, failed the golden tests.
-- **One run on five tasks is a small sample**, and a gap of three tasks is below this bench's noise floor of four. Because four of the five cells ended without any edit, the result counts against Ornith as the coding agent, but it is not a measured ranking. The rows stay in the run's own directory (`~/.local/state/hai/bench/clearance-20261125-111743/`) and are not in the published data, whose export reads the bench's numbered plans only.
+- **One run on five tasks is a small sample**, and a gap of three tasks is below this bench's noise floor of four. Because four of the five cells ended without any edit, the result counts against Ornith as the coding agent, but it is not a measured ranking. The rows stay in the run's own directory (`~/.local/state/pronis/bench/clearance-20261125-111743/`) and are not in the published data, whose export reads the bench's numbered plans only.
 
 ## Noise
 
@@ -427,10 +427,10 @@ The repositories the tasks come from are this project's own sidecars, so every s
 
 The bench and its documentation are in `machine/bench` (`README.md`, "Measuring a whole setup"). In short:
 
-1. Build a task set from commits: `EvolveJarvis/.venv/bin/python machine/bench/taskset.py --from-commits --out taskset.json`. A task set whose records carry a `prompt` field replaces the commit message with that prompt; that is how the test-shown and symptom sets were made.
+1. Build a task set from commits: `engine/.venv/bin/python machine/bench/taskset.py --from-commits --out taskset.json`. A task set whose records carry a `prompt` field replaces the commit message with that prompt; that is how the test-shown and symptom sets were made.
 2. Write a plan (`machine/bench/plan.example.toml`): one `[variants.<name>]` per configuration. An `agent` variant names a tier from `background/tiers.toml`; `harness = "pi" | "qwen-code" | "little-coder" | "villani"` swaps the agent; `test_by = "<tier>"` has that tier write the failing test first; an omp agent is given the lane's description of its sandbox unless the variant sets `context = false` (the bare control; plans before 2026-11-27 defaulted to false and now name it). `skill = "<name>"` inlines one of the lane's skills, such as `test-driven-development`, as the lane inlines it for its coder. `self_comparison = true` adds a twin of the first variant.
 3. Grade the start and golden states first, free: `plan.py plan.toml --checks-only`.
-4. Run it: `EvolveJarvis/.venv/bin/python machine/bench/plan.py plan.toml`. It resumes where it stopped and writes a report with pass rates, spreads and a verdict that names a winner only when the gap beats the twin's noise.
+4. Run it: `engine/.venv/bin/python machine/bench/plan.py plan.toml`. It resumes where it stopped and writes a report with pass rates, spreads and a verdict that names a winner only when the gap beats the twin's noise.
 5. Rebuild each cell's conversation: `machine/bench/cells.py plan.toml > cells.tsv`.
 
 A different model box or model is a tier's `model` and `window` in `background/tiers.toml`.

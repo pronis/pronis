@@ -66,7 +66,7 @@ def test_the_gateway_start_and_status_checks_never_reach_the_engine():
 
     gate = re.search(r"wait-healthy\.sh (\S+)", read("hai-gateway.service")).group(1)
     assert gate == "http://127.0.0.1:8000/livez"
-    gateway = next(s for s in haictl.SERVICES if s.unit == "hai-gateway.service")
+    gateway = next(s for s in haictl.SERVICES if s.unit == "pronis-gateway.service")
     assert gateway.health_url == gate
 
 

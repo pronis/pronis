@@ -93,7 +93,7 @@ def world(monkeypatch, tmp_path):
     """No network, no clone, no bwrap: a recorded fake of each, and the real argv builder."""
     calls = []
     state = types.SimpleNamespace(calls=calls, passes=True)
-    monkeypatch.setenv("HAI_PROPOSALS_DIR", str(tmp_path / "proposals"))
+    monkeypatch.setenv("PRONIS_PROPOSALS_DIR", str(tmp_path / "proposals"))
     monkeypatch.setattr(scout, "github_search", lambda q, token: [repo("a"), repo("b")])
     monkeypatch.setattr(scout, "ask_critic", lambda *a, **k: json.dumps(
         {"ranked": [{"full_name": "o/a", "why": "fits", "ecosystem": "python"}]}))

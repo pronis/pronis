@@ -6,11 +6,11 @@ Install, boot and policy for the box. The composition's own rules are in `../CLA
 
 - Registering a tool does not offer it: `[tools] enabled` is what the agent is handed, and with no such section `cli/serve.py` falls back to `{think, calculator, web_search}`.
 - That list replaces the engine's defaults rather than extending them, so name the defaults again in it.
-- `require_auth = true` without `OPENJARVIS_TOKEN_DIR` on `hai-gateway.service` makes every `/v1/*` path 401, the engine's own callers included.
+- `require_auth = true` without `OPENJARVIS_TOKEN_DIR` on `pronis-gateway.service` makes every `/v1/*` path 401, the engine's own callers included.
 - The engine routes chat by model name, so a request must carry a name its `MultiEngine` owns; `/v1/info` answers with the running backend, `/v1/models` leaves it out.
 - A heading whose whole text is a comma list of tags (`### Code`, `### Owner`) marks the block under it in SOUL.md and USER.md; untagged reaches every kind and everyone (D.84).
 - `alignment/compose.py` writes `~/.openjarvis/personas/<audience>/` (the engine's `persona_name` seam) and `<audience>/<kind>/` for the loopless lanes; `install.sh` runs it, and git_sync after a pull that changes its inputs.
-- Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/hai/tokens/<principal>`; a box with only the legacy `~/.config/hai/token` authenticates it as `gateway`.
+- Sidecar auth is per principal: `auth.principal()` names the caller from `~/.config/pronis/tokens/<principal>`; a box with only the legacy `~/.config/pronis/token` authenticates it as `gateway`.
 
 ## Agent config
 
@@ -31,7 +31,7 @@ Install, boot and policy for the box. The composition's own rules are in `../CLA
 
 ## The installer
 
-- `install.sh`'s dial write is its only write outside `$HOME`, and `$ROOT` is the script's own checkout whatever the environment says; it goes through `$HAI_DREAM_TOML` so a test box can point it elsewhere.
+- `install.sh`'s dial write is its only write outside `$HOME`, and `$ROOT` is the script's own checkout whatever the environment says; it goes through `$PRONIS_DREAM_TOML` so a test box can point it elsewhere.
 - `setup_state.py` restates `install.sh`'s `REPO_LIST` and `PRINCIPALS`; `test_setup_state.py` reads both back out of the script, so the two never drift apart silently.
 - A new engine-config key goes in `install/engine_config.py`'s `keys()` table, never as a grep in `install.sh`; the notes, the setup grade and the cockpit's tick all read that table.
 - `--trust` accepts exactly the positions `background/trust.py`'s `Dial` defines, `experimental` included.

@@ -110,7 +110,7 @@ When your own work is a job of many requests (a meeting transcribed and drafted 
 
 That switch only helps when the box runs the model you asked for. When it runs another model, whether a job's (a bench) or one picked earlier, your request stops that model and loads yours, which takes a minute or two; a job's calls fail meanwhile. Once you have not used that box for the friends' restore time (`swap_restore_s`, 5 minutes by default), what ran there before is loaded again. This is the switch "your requests swap out whatever model a model box runs", on by default: nothing outranks your own request. Turned off, your request is refused with "is not loaded" instead. A background request never swaps.
 
-After a long request the Tiiny rests as long as it worked, so after a 26-minute job the next request would wait 26 minutes. A person (you, or a friend you lend the box to) can be set to wait only part of that rest: `person_rest_ratio` of it, at most `person_rest_max_s` seconds, in the box's entry in `~/.config/hai/boxes.json`. The part they skip is added to the rest after their answer, so the box still rests the whole time in total and background jobs wait it out. The next person does not wait for that skipped part again, only for a share of the rest the last answer itself earned. Without the two keys everyone waits the whole rest. The Tiiny page (`machine/TIINY.md`, section 5) has the details.
+After a long request the Tiiny rests as long as it worked, so after a 26-minute job the next request would wait 26 minutes. A person (you, or a friend you lend the box to) can be set to wait only part of that rest: `person_rest_ratio` of it, at most `person_rest_max_s` seconds, in the box's entry in `~/.config/pronis/boxes.json`. The part they skip is added to the rest after their answer, so the box still rests the whole time in total and background jobs wait it out. The next person does not wait for that skipped part again, only for a share of the rest the last answer itself earned. Without the two keys everyone waits the whole rest. The Tiiny page (`machine/TIINY.md`, section 5) has the details.
 
 The same holds on a box of your own: it answers one request at a time, and your request to it goes before a friend's, by the same policy. A game on the laptop's graphics card does not hold back a friend using the box, since the box has its own chip.
 
@@ -179,9 +179,9 @@ A friend's laptop searches the web with the keyless engines the app ships with, 
 
 A search query is as private as a prompt, so nothing records it: the container runs with Docker's `none` log driver, so `docker logs` and the journal never see a line; the settings file turns off statistics and autocomplete; and a contract test sends a unique query and looks for it in the container log, the journal and every file the service could write. Every search still leaves from your internet address, to the public search engines SearXNG asks.
 
-The version is pinned in one place in the installer. Re-running the installer changes nothing when the tag and the settings are the same, and replaces the container when either changed. Without Docker the installer says which package to install and carries on. The secret key SearXNG needs is made on the box the first time, in `~/.config/hai/searxng/env` (mode 600), and is never tracked.
+The version is pinned in one place in the installer. Re-running the installer changes nothing when the tag and the settings are the same, and replaces the container when either changed. Without Docker the installer says which package to install and carries on. The secret key SearXNG needs is made on the box the first time, in `~/.config/pronis/searxng/env` (mode 600), and is never tracked.
 
-Wikipedia, Wikidata and the map engine stay off until the box has a contact address, because Wikimedia's User-Agent policy asks every client for one and SearXNG sends it with each of their requests. Each box sets its own once, with `HAI_SEARXNG_CONTACT_URL=https://… ./machine/install/install.sh` (a web page or a `mailto:` address). The installer stores it in that same env file and recreates the container, and later runs keep it.
+Wikipedia, Wikidata and the map engine stay off until the box has a contact address, because Wikimedia's User-Agent policy asks every client for one and SearXNG sends it with each of their requests. Each box sets its own once, with `PRONIS_SEARXNG_CONTACT_URL=https://… ./machine/install/install.sh` (a web page or a `mailto:` address). The installer stores it in that same env file and recreates the container, and later runs keep it.
 
 ## The phone app
 
@@ -205,7 +205,7 @@ From 1.0.20 the desktop app behaves the same way. It opens even while your compu
 
 While the app runs, a finished answer raises an Android notification if the friend has switched to another app. Inside the app, a friend gets one kind of notice only: that the app cannot reach its engine. Agent runs, approvals and the other sources stay quiet unless they turn on Settings → "Show advanced pages". Every notice, the pop-up and its row in the list, has a × that closes it, and a closed notice does not come back for the same outage.
 
-An assistant unused for 30 minutes stops, and the next request starts it again, which takes some seconds. At most 4 run at once; when a fifth person arrives, the one idle longest is stopped, and if all 4 are mid-answer the newcomer is told to try again shortly. Your own phone gets an assistant too, even with sharing off. These are settings of the door: `HAI_GUEST_ENGINE_IDLE_S`, `HAI_GUEST_ENGINES`, `HAI_GUEST_ENGINE_START_S`, `HAI_GUEST_ENGINE_ROOT` and `HAI_GUEST_ENGINE_COMMAND`.
+An assistant unused for 30 minutes stops, and the next request starts it again, which takes some seconds. At most 4 run at once; when a fifth person arrives, the one idle longest is stopped, and if all 4 are mid-answer the newcomer is told to try again shortly. Your own phone gets an assistant too, even with sharing off. These are settings of the door: `PRONIS_GUEST_ENGINE_IDLE_S`, `PRONIS_GUEST_ENGINES`, `PRONIS_GUEST_ENGINE_START_S`, `PRONIS_GUEST_ENGINE_ROOT` and `PRONIS_GUEST_ENGINE_COMMAND`.
 
 The app installed by default is the simplified staff app, without upstream's "Share your savings" prompt. `scripts/android/build-apk.sh` in EvolveJarvis builds it for your door (`OPENJARVIS_GUEST_DOOR`); `OPENJARVIS_FULL_APP=1` builds the full app for your own phone. The door must be served on your tailnet at its port (`tailscale serve --bg --https=18710 http://127.0.0.1:18710`) for a phone to reach it.
 
@@ -215,7 +215,7 @@ With the Messages addon on, the bottom of the panel lists the people besides you
 
 To let someone in, type a name for them and their Matrix id (in Messages, click their name or picture on one of their messages, not the chat's name at the top, and choose Copy User ID; it looks like `@whatsapp_lid-…:your-server`) and press Add. A new person may call `@jarvis` only; tick more words on their line. A tick takes effect on their next message, with no restart. Remove asks for a second press before it takes the person out.
 
-The list is the `[people]` part of `~/.config/hai/jarvis.toml`, which you can still edit by hand: the panel changes only the lines a change names and leaves your comments where they are, and your own edits show in the panel within a minute. A change the file would not accept, or a file the panel cannot safely edit (a person written on one line, a tools list spread over several), is refused with a note under the list, and the file is left as it was. People in the older `trusted` list are shown but can only be changed in the file.
+The list is the `[people]` part of `~/.config/pronis/jarvis.toml`, which you can still edit by hand: the panel changes only the lines a change names and leaves your comments where they are, and your own edits show in the panel within a minute. A change the file would not accept, or a file the panel cannot safely edit (a person written on one line, a tools list spread over several), is refused with a note under the list, and the file is left as it was. People in the older `trusted` list are shown but can only be changed in the file.
 
 ## Not built yet
 
@@ -230,7 +230,7 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 
 | What | Where | Default |
 | --- | --- | --- |
-| On or off, policy, shared models, friends and their daily limits | `~/.config/hai/sharing.json` (`HAI_SHARING_FILE`), written by the Sharing panel | off, finish, nobody |
+| On or off, policy, shared models, friends and their daily limits | `~/.config/pronis/sharing.json` (`PRONIS_SHARING_FILE`), written by the Sharing panel | off, finish, nobody |
 | The longest answer a friend gets, in tokens | **longest answer** in the panel (`max_tokens` in `sharing.json`) | 4096 |
 | The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
 | How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
@@ -241,40 +241,40 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 | How long a friend may wait in the queue | **longest wait for a friend**, in minutes, in the panel (`queue_wait_s`, in seconds) | 10 minutes |
 | How many web searches one friend may run a day | `daily_searches` in `sharing.json` | 200 |
 | Which memoryfield pages friends may search and read | `pages` in `sharing.json`, a list of categories; `[]` lends none | `skills/hai-write`, `skills/hai-think`, `skills/hai-research` |
-| The search service friends search through, or none | `HAI_SEARXNG_URL` on `hai-context` (empty turns friends' search off) | `http://127.0.0.1:18711` |
+| The search service friends search through, or none | `PRONIS_SEARXNG_URL` on `hai-context` (empty turns friends' search off) | `http://127.0.0.1:18711` |
 | Whether another program on the graphics card holds friends back | `gpu_yield` in `sharing.json` (`false` turns it off) | on |
 | Whether another program on the graphics card unloads the model | `gpu_unload` in `sharing.json` (`false` turns it off) | on |
 | Programs that never count as using the graphics card | `gpu_ignore` in `sharing.json`, a list of program names as `ps -o comm` shows them | none (Pronis's own model server never counts) |
-| The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
-| The folder the guest app's updates are served from | `HAI_GUEST_UPDATES` on `hai-context` | `~/.local/share/hai/context/guest-updates` |
-| The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | the home box `hai`, written once by the installer while the file is absent (never on the home box itself; `HAI_HOME_DOOR=` skips it, or names another door) |
-| Which of your own boxes are lent | `boxes` in `sharing.json`, a list of the names in `~/.config/hai/boxes.json`; written by the panel's tick | none until sharing is switched on |
+| The port of the door | `PRONIS_GUEST_PORT` on `hai-context` | 18710 |
+| The folder the guest app's updates are served from | `PRONIS_GUEST_UPDATES` on `hai-context` | `~/.local/share/pronis/context/guest-updates` |
+| The friends' boxes you use, each a name and its address | `~/.config/pronis/remotes.json` (`PRONIS_REMOTES_FILE`), written by the Sharing panel | the home box `hai`, written once by the installer while the file is absent (never on the home box itself; `PRONIS_HOME_DOOR=` skips it, or names another door) |
+| Which of your own boxes are lent | `boxes` in `sharing.json`, a list of the names in `~/.config/pronis/boxes.json`; written by the panel's tick | none until sharing is switched on |
 | Whether friends may have images drawn on your box (`POST /v1/images/generations`, Z-Image-Turbo on the Tiiny only, never a cloud model) | `images` in `sharing.json` (`true` turns it on; also needs the box in `boxes`); an image holds the box for seconds, so chats wait for it. It decides only for friends: your own pictures, from any of your computers, are always drawn (`docs/models.md`) | off |
 
 ## Technical details
 
-**Introduction.** The cockpit side is `hai-surface/src/surface/handlers/sharing.py` and `hai-surface/cockpit/sharing.js`. The door a friend's request arrives at lives in `hai-context` (`guests.py`); the plan and its reasons are in `docs/plans/2026-10-30-sharing-inference.md`.
+**Introduction.** The cockpit side is `surface/src/surface/handlers/sharing.py` and `surface/cockpit/sharing.js`. The door a friend's request arrives at lives in `hai-context` (`guests.py`); the plan and its reasons are in `docs/plans/2026-10-30-sharing-inference.md`.
 
 **What a friend can and cannot do.**
 
 - The door serves the memoryfield pages at `POST /mcp`, the standard MCP protocol, with two tools, `pages_search` and `pages_read`.
 - The research method is a third tool at the same address, `research`.
-- The updater key of a guest app is documented in `EvolveJarvis/docs/desktop-auto-update.md`; the door serves its updates at `GET /updates/<file>`, and logs each check in `hai-context`'s journal.
+- The updater key of a guest app is documented in `engine/docs/desktop-auto-update.md`; the door serves its updates at `GET /updates/<file>`, and logs each check in `hai-context`'s journal.
 - The same `pages_read` tool serves the two app guides, `docs/guest-guide.html` and `docs/borrowed-ai.html`.
 - The desktop guest app's assistant saves what a friend asks it to remember with its `remember` tool, into `memory_facts.jsonl` in the engine's folder. The app writes `[memory] extract = false`.
 
 **Who goes first.**
 
 - The app's busy check is `GET /queue?model=…` (counts only).
-- The drain time when the door restarts is `HAI_GUEST_DRAIN_S`.
+- The drain time when the door restarts is `PRONIS_GUEST_DRAIN_S`.
 - Before 2026-11-13 a friend's turn request joined the end of the Tiiny's own line, so a friend let in on their turn still waited behind every request of yours queued at the box.
 - Since 2026-11-13 the door sends a message carrying a picture to the box lent to that friend whatever model the app named. With no box lent it refuses the message with `no_vision`.
 - The app keeps pictures on the friend's device in IndexedDB (from 1.0.16).
 
-**What you can see of a friend's work.** The model server's monitoring page is `/slots`. Feedback chats are stored in one pool, `~/.local/share/hai/context/guest-reviews.sqlite3`.
+**What you can see of a friend's work.** The model server's monitoring page is `/slots`. Feedback chats are stored in one pool, `~/.local/share/pronis/context/guest-reviews.sqlite3`.
 
-**Using a friend's model.** The context window is `context_length`, kept in `~/.local/state/hai/door-windows.json`.
+**Using a friend's model.** The context window is `context_length`, kept in `~/.local/state/pronis/door-windows.json`.
 
-**Web search.** SearXNG is the official Docker image as the container `searxng` (D.100; a box whose setup has not renamed it still has `hai-searxng`, and the setup step replaces it on the same settings, removing the old one only after the new one answers, D.195), started and kept current by `machine/install/install.sh` and brought up at each boot by `hai-gateway.service` (Docker's daemon may start only on demand), listening on `127.0.0.1:18711` and nowhere else. Friends reach it through the door's `GET /v1/search`. The contract test is `machine/contracts/test_searxng_keeps_no_query_log.py`. The version is pinned as `SEARXNG_TAG` in `install.sh`.
+**Web search.** SearXNG is the official Docker image as the container `searxng` (D.100; a box whose setup has not renamed it still has `hai-searxng`, and the setup step replaces it on the same settings, removing the old one only after the new one answers, D.195), started and kept current by `machine/install/install.sh` and brought up at each boot by `pronis-gateway.service` (Docker's daemon may start only on demand), listening on `127.0.0.1:18711` and nowhere else. Friends reach it through the door's `GET /v1/search`. The contract test is `machine/contracts/test_searxng_keeps_no_query_log.py`. The version is pinned as `SEARXNG_TAG` in `install.sh`.
 
-**The phone app.** Each person's assistant keeps its files in `~/.local/state/hai/guest-engines/`. The Image chip's turn offers the model only `image_generate` and requires it, and if the model still answers in words the engine calls the tool with the friend's own words. The document tool is `document_write`. Before 1.0.20 the desktop app stopped at "Could not reach your custom inference server" after 15 seconds when the computer was off; its own engine now starts with `jarvis serve --allow-engine-down`, whose `/health` answers 503 until the door is back.
+**The phone app.** Each person's assistant keeps its files in `~/.local/state/pronis/guest-engines/`. The Image chip's turn offers the model only `image_generate` and requires it, and if the model still answers in words the engine calls the tool with the friend's own words. The document tool is `document_write`. Before 1.0.20 the desktop app stopped at "Could not reach your custom inference server" after 15 seconds when the computer was off; its own engine now starts with `jarvis serve --allow-engine-down`, whose `/health` answers 503 until the door is back.

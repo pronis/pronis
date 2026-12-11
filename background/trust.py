@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from machine.pronis_env import env as pronis_env  # noqa: E402
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402
 
 T = TypeVar("T")
 
@@ -57,7 +57,7 @@ class Dial(Enum):
     PARTNER = "partner"
     #: Above Partner, not beside it: the gateway's approval bars are unchanged
     #: (still Partner's), and the one thing this dial position adds is that
-    #: `hai-surface/terminal.py` drops `--dangerously-skip-permissions` into
+    #: `surface/terminal.py` drops `--dangerously-skip-permissions` into
     #: `[terminals.claude]`'s argv — the owner's own Claude Code, on this box
     #: only. It never touches the cloud lane: `hai-context`'s `escalate()` gate
     #: (app.py) still refuses every principal but `gateway`, dial or no dial.
@@ -195,9 +195,9 @@ def unsafe_flag() -> Path:
     """The flag file a terminal command writes to unlock the unsafe dial.
 
     Off on every box until its owner runs `pronis trust unlock-unsafe` there;
-    `hai-surface/sources.py` restates this path (its venv has no hai-os package).
+    `surface/sources.py` restates this path (its venv has no hai-os package).
     """
-    return Path(pronis_env("HAI_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()
+    return Path(pronis_env("PRONIS_UNSAFE_UNLOCK_FILE", str(pronis_home("config") / "unsafe-unlocked"))).expanduser()
 
 
 def unsafe_unlocked() -> bool:
@@ -223,7 +223,7 @@ def claude_acts_flag() -> Path:
     Written from a terminal, like the unsafe unlock, so no page or chat can turn it on. The
     messages addon's `jarvis_live.py` restates this path (its venv has no pronis package).
     """
-    return Path(pronis_env("HAI_CLAUDE_ACTS_FILE", "~/.config/hai/claude-acts")).expanduser()
+    return Path(pronis_env("PRONIS_CLAUDE_ACTS_FILE", str(pronis_home("config") / "claude-acts"))).expanduser()
 
 
 def set_claude_acts(on: bool) -> None:

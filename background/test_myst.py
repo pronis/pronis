@@ -59,7 +59,7 @@ class Docker:
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     myst._available_cache.clear()
-    monkeypatch.delenv("HAI_MYST_CONTAINER", raising=False)
+    monkeypatch.delenv("PRONIS_MYST_CONTAINER", raising=False)
     monkeypatch.setattr(myst.shutil, "which", lambda name: "/usr/bin/docker")
 
 
@@ -92,7 +92,7 @@ def test_stopped_and_missing_container() -> None:
 
 def test_container_name_is_read_per_call(monkeypatch) -> None:
     docker = Docker()
-    monkeypatch.setenv("HAI_MYST_CONTAINER", "other")
+    monkeypatch.setenv("PRONIS_MYST_CONTAINER", "other")
     myst.MystStatusTool(run=docker).execute()
     assert docker.calls[0] == ["docker", "inspect", "other"]
 

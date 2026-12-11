@@ -1,5 +1,5 @@
 """How long a model takes to read a long prompt, and whether it still finds a fact inside it.
-Usage: EvolveJarvis/.venv/bin/python machine/scripts/long_prompt_probe.py MODEL TOKENS [TOKENS ...]
+Usage: engine/.venv/bin/python machine/scripts/long_prompt_probe.py MODEL TOKENS [TOKENS ...]
        (unsandboxed; MODEL as hai-context routes it, e.g. box/tiiny/Qwen/Qwen3.6-35B-A3B)
 
 For each size: a made-up report of about TOKENS tokens, different for every size so no size

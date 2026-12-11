@@ -13,7 +13,7 @@ everything fails: problems come first, parts that are fine collapse to one line,
 long lists end in "and N more". A reader that fails becomes one sentence, so the
 tool always answers.
 
-    EvolveJarvis/.venv/bin/python machine/system/status.py
+    engine/.venv/bin/python machine/system/status.py
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # None of these directories is a package; the readers are imported the way
 # their other callers do (engine_config.py puts background/ on the path, git_sync.py the root).
 for _dir in (ROOT, ROOT / "machine/sync", ROOT / "machine/install", ROOT / "machine/doctor",
-             ROOT / "background", ROOT / "hai-senses/src"):
+             ROOT / "background", ROOT / "senses/src"):
     if str(_dir) not in sys.path:
         sys.path.insert(0, str(_dir))
 
@@ -40,7 +40,7 @@ import doctor  # noqa: E402
 import git_sync  # noqa: E402
 import observe  # noqa: E402
 import setup_state  # noqa: E402
-from hai_senses import context_files  # noqa: E402
+from senses import context_files  # noqa: E402
 from machine import notify  # noqa: E402
 from machine.name import NAME  # noqa: E402
 
@@ -50,7 +50,7 @@ LIMIT = 1500
 DOCTOR = ROOT / "machine/doctor/hai-doctor"
 DOCTOR_TIMEOUT_S = 30
 #: hai-surface's interpreter: the tab row and the card are read with the cockpit's own code.
-SURFACE_PY = ROOT / "hai-surface/.venv/bin/python"
+SURFACE_PY = ROOT / "surface/.venv/bin/python"
 SURFACE_TIMEOUT_S = 10
 #: Lines per list before "and N more".
 MAX_ITEMS = 4
@@ -120,7 +120,7 @@ def _repo_state(repo: Path) -> tuple[bool, str]:
 
 def _last_sync() -> str:
     try:
-        done = git_sync.systemctl("show", "hai-git-sync.service", "-p", "ExecMainExitTimestamp",
+        done = git_sync.systemctl("show", "pronis-git-sync.service", "-p", "ExecMainExitTimestamp",
                                   "--value")
     except (OSError, subprocess.SubprocessError):
         return "The last git sync run could not be read (systemctl is not available)."
@@ -269,7 +269,7 @@ def _surface(module: str, flag: str) -> object | None:
 
 
 def _machine() -> list[str]:
-    """The senses adapter's last poll (`hai-senses/adapters/machine.py`), then the card."""
+    """The senses adapter's last poll (`senses/adapters/machine.py`), then the card."""
     vitals = dict(context_files.read_context()).get("machine")
     if not vitals or not {"cpu_temp_c", "cpu_pct"} <= vitals.keys():
         line = "The machine's readings (temperature, load) are not available."
@@ -279,7 +279,7 @@ def _machine() -> list[str]:
         age = time.time() - float(vitals.get("written_at") or 0)
         if age > 60:
             line += f" (Read {_ago(age)}.)"
-    gpu = _surface("hai_surface.gpu", "--now")
+    gpu = _surface("surface.gpu", "--now")
     if not isinstance(gpu, dict) or "card" not in gpu:
         return [line, "The GPU could not be read."]
     if gpu["card"] != "active":
@@ -301,7 +301,7 @@ def _program(tab: dict) -> str:
 
 
 def _tabs_now() -> tuple[list[str], list[dict]]:
-    tabs = _surface("hai_surface.terminals.records", "--tabs")
+    tabs = _surface("surface.terminals.records", "--tabs")
     if not isinstance(tabs, list):
         return ["The agent tabs could not be read."], []
     if not tabs:
@@ -323,10 +323,10 @@ def _tabs_now() -> tuple[list[str], list[dict]]:
 
 
 def _shutdown(tabs: list[dict]) -> list[str]:
-    """Whether a shutdown is armed and what holds it (`hai_surface.shutdown --now`);
+    """Whether a shutdown is armed and what holds it (`surface.shutdown --now`);
     unarmed with a daily time, which tabs would hold it if it came now, since a small
     model told only "none armed" answers "nothing holds it" while tabs are working."""
-    state = _surface("hai_surface.shutdown", "--now")
+    state = _surface("surface.shutdown", "--now")
     if not isinstance(state, dict) or "armed" not in state:
         return ["Whether a shutdown is armed could not be read."]
     if not state["armed"]:

@@ -37,7 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import signal
 import sqlite3
 import subprocess
@@ -73,7 +73,7 @@ URGENCIES = ("low", "normal", "critical")
 
 #: Where omp writes the session JSONL the judge reads back, matching
 #: `coder.main`'s own default so a hand-run and a tool-run share a trail.
-SESSION_DIR = Path.home() / ".local" / "state" / "hai" / "coder"
+SESSION_DIR = pronis_home("state") / "coder"
 #: The context proxy the gateway already talks to, and this composition's own
 #: principal file. The judge is a model call like any other and is metered there.
 PROXY = "http://127.0.0.1:18701"
@@ -81,9 +81,9 @@ PROXY = "http://127.0.0.1:18701"
 #: model is loaded, like `coder.MODEL`, never this box's own alone.
 JUDGE_MODEL = "any-local"
 #: This composition's own principal, with the pre-migration shared file behind
-#: it — the same pair `hai-gateway.service` falls back through.
-TOKEN_FILE = Path.home() / ".config" / "hai" / "tokens" / "gateway"
-LEGACY_TOKEN_FILE = Path.home() / ".config" / "hai" / "token"
+#: it — the same pair `pronis-gateway.service` falls back through.
+TOKEN_FILE = pronis_home("config") / "tokens" / "gateway"
+LEGACY_TOKEN_FILE = pronis_home("config") / "token"
 JUDGE_TIMEOUT_S = 120.0
 
 #: One run at a time. Taken by the tool, released by the thread it started.
@@ -94,14 +94,14 @@ send = notify.send
 
 #: The composition root: the repository holding this file, and the sidecars and engine inside it.
 ROOT = Path(__file__).resolve().parents[1]
-#: The sidecar that owns the agenda readers, and its venv: the engine's has no `hai_surface`.
-SURFACE = ROOT / "hai-surface"
+#: The sidecar that owns the agenda readers, and its venv: the engine's has no `surface`.
+SURFACE = ROOT / "surface"
 #: Where the surface unit's settings live, and the only ones `today` takes from it.
-SURFACE_ENV = Path.home() / ".config" / "hai" / "surface.env"
-SURFACE_KEYS = ("HAI_TASKS_FILE", "HAI_BRIEF_FILES", "HAI_THUNDERBIRD_PROFILE")
+SURFACE_ENV = pronis_home("config") / "surface.env"
+SURFACE_KEYS = ("PRONIS_TASKS_FILE", "PRONIS_BRIEF_FILES", "PRONIS_THUNDERBIRD_PROFILE")
 TODAY_TIMEOUT_S = 25
 #: The chat reader lives in hai-texting but runs in hai-surface's venv, like the agenda readers.
-CHAT_READER = ROOT / "hai-texting" / "scripts" / "chat_messages.py"
+CHAT_READER = ROOT / "texting" / "scripts" / "chat_messages.py"
 CHAT_TIMEOUT_S = 25
 CHAT_DEFAULT, CHAT_MAX = 20, 100
 #: The mail reader parses the newest messages of every offline inbox: 7 s live on six accounts.
@@ -113,8 +113,8 @@ ENGINE_MAIL_SCAN = 50
 #: hai-context's own header and audience name (`identity.py`), restated rather
 #: than imported: this module runs under the engine's venv, which carries no
 #: sidecar's package.
-AUDIENCE_HEADER = "x-hai-audience"
-KIND_HEADER = "x-hai-kind"
+AUDIENCE_HEADER = "x-pronis-audience"
+KIND_HEADER = "x-pronis-kind"
 #: The judge grades work for the owner but reads text a model wrote, so it gets
 #: the trusted reader's sections, never the owner-only ones (D.84).
 JUDGE_AUDIENCE = "trusted"
@@ -149,7 +149,7 @@ def ask_proxy(prompt: str) -> str:
             # prepends them (hai-context `identity.py`).
             AUDIENCE_HEADER: JUDGE_AUDIENCE,
             KIND_HEADER: JUDGE_KIND,
-            "x-hai-task": "coder-judge",
+            "x-pronis-task": "coder-judge",
         },
     )
     try:
@@ -297,7 +297,7 @@ class NotifyTool(BaseTool):
         title = str(params.get("title") or "").strip()
         if not title:
             return _fail(self.tool_id, "a notification with no title is not readable")
-        # A talk is set only for the cockpit's own Talk (`x-hai-talk`), where he reads the
+        # A talk is set only for the cockpit's own Talk (`x-pronis-talk`), where he reads the
         # reply as it comes: a notification there repeats it on every surface he has open.
         if talk_scope.current() and not talk_scope.asker():
             return _fail(self.tool_id, "this turn is in the owner's Talk, where he reads your"
@@ -549,7 +549,7 @@ class RecentCommitsTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
-#: A pass's ceiling, as `hai-git-sync.service`'s `TimeoutStartSec`.
+#: A pass's ceiling, as `pronis-git-sync.service`'s `TimeoutStartSec`.
 GIT_SYNC_TIMEOUT_S = 600
 
 
@@ -672,7 +672,7 @@ _places_cache: tuple[list[str], float] | None = None
 
 def _terminal_tables() -> tuple[Path, ...]:
     """The launcher table and the owner's custom one beside it (hai-surface's `table.py`)."""
-    main = Path(pronis_env("HAI_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
+    main = Path(pronis_env("PRONIS_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
     return main, main.with_name("user_terminals.toml")
 
 
@@ -704,7 +704,7 @@ def _records(*args: str) -> list:
     """The JSON list hai-surface's terminal records print for `args`; raises when it cannot."""
     python = SURFACE / ".venv" / "bin" / "python"
     done = subprocess.run(
-        [str(python), "-m", "hai_surface.terminals.records", *args], capture_output=True,
+        [str(python), "-m", "surface.terminals.records", *args], capture_output=True,
         text=True, timeout=LAUNCHERS_TIMEOUT_S, env=_surface_env(), cwd=str(SURFACE), check=False,
     )
     listing = json.loads(done.stdout)
@@ -828,7 +828,7 @@ def run_ask(task: str, cwd: Path, *, runner: Stoppable, act: bool = False) -> co
 
 def guest_dir() -> Path:
     """The only folder a run for someone other than the owner may read; holds none of his files."""
-    path = Path.home() / ".local/share/hai/claude-guest"
+    path = pronis_home("share") / "claude-guest"
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     return path
 
@@ -1095,7 +1095,7 @@ def run_learn(need: str, *, notify: Callable[..., None] = send, runner: Stoppabl
     path = TOKEN_FILE if TOKEN_FILE.exists() else LEGACY_TOKEN_FILE
     runner = runner or Stoppable()
     try:
-        env = {**os.environ, "HAI_TOKEN": path.read_text().strip()}
+        env = coder.omp_env({**os.environ, "PRONIS_TOKEN": path.read_text().strip()})
         proc = runner([sys.executable, str(LEARN), "--need", need], env=env, timeout=LEARN_TIMEOUT_S)
         lines = [line for line in proc.stdout.splitlines() if line.startswith("{")]
         result = json.loads(lines[-1]) if lines else {"error": proc.stderr.strip()[-300:]}
@@ -1193,7 +1193,7 @@ class LearnTool(BaseTool):
 class TodayTool(BaseTool):
     """The owner's day as the Morning page shows it: calendar, tasks due, direction.
 
-    hai-surface owns the readers (`hai_surface/today.py`) and lives in another venv, so
+    hai-surface owns the readers (`surface/today.py`) and lives in another venv, so
     this runs its script and repeats the text; a second calendar reader here would drift.
     Read only. An invite is a stranger's text, so the result is marked external
     (`is_local = False`): the executor stamps it EXTERNAL, scans it for injected
@@ -1266,7 +1266,7 @@ def _with_unread(newest: dict, unread: dict) -> dict:
 class MailTool(BaseTool):
     """The owner's inboxes as the Morning page reads them: the IMAP accounts connected to the
     engine (`engine_mail`), then Thunderbird's offline cache for the others
-    (`hai_surface/mail_text.py`), read only. Mail is strangers' text, so the result is external
+    (`surface/mail_text.py`), read only. Mail is strangers' text, so the result is external
     (`is_local = False`), as `today`'s invites: the executor fences an injection and gates the
     external sinks. Drafting stays `imap_draft`."""
 

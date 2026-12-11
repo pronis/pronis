@@ -3,7 +3,7 @@
 
     scripts/addon_card_images.py [--only id,id] [--out DIR] [--list]
 
-Each picture is the real cockpit page (hai-surface/cockpit, served by its own selftest harness) with
+Each picture is the real cockpit page (surface/cockpit, served by its own selftest harness) with
 a fake gateway and FIXTURE data written below, never the owner's: Ada, example.org addresses and
 invented numbers. Headless Chrome with a throwaway profile, no window. A picture is 640x360 and at
 most 150 KB, the bound of a manifest `image` (machine/addons/addons.py), written to the path that
@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SURFACE = ROOT / "hai-surface"
+SURFACE = ROOT / "surface"
 sys.path.insert(0, str(SURFACE / "cockpit"))
 import selftest as st  # noqa: E402  (the cockpit's own browser harness: its fake gateway and CDP client)
 
@@ -42,7 +42,7 @@ TARGETS = {
     "research": ("hai-research", "docs/marketplace-card.png"),
     "messages": ("hai-texting", "docs/marketplace-card.png"),
     "voice": ("hai-voice", "docs/marketplace-card.png"),
-    "morning": ("hai-surface/addons/morning", "docs/marketplace-card.png"),
+    "morning": ("surface/addons/morning", "docs/marketplace-card.png"),
     "senses-sources": ("hai-senses-sources", "docs/marketplace-card.png"),
 }
 

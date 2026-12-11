@@ -31,32 +31,32 @@ def run(tmp: Path, **env: str) -> tuple[dict, Path]:
         [sys.executable, str(OBSERVE)],
         env={
             **os.environ,
-            "HAI_HOME_OVERRIDE": str(tmp / "home"),
-            # The jobs table merges the addons ~/.config/hai/addons turns on: the defaults here.
+            "PRONIS_HOME_OVERRIDE": str(tmp / "home"),
+            # The jobs table merges the addons ~/.config/pronis/addons turns on: the defaults here.
             "HOME": str(tmp / "home"),
             "OPENJARVIS_HOME": str(tmp / "home/.openjarvis"),
-            "HAI_DOCTOR_JSON": str(tmp / "missing-doctor.json"),
-            "HAI_VAULT": str(tmp / "missing-vault"),
-            "HAI_SURFACE_SESSION_LOG": str(tmp / "missing-sessions.db"),
+            "PRONIS_DOCTOR_JSON": str(tmp / "missing-doctor.json"),
+            "PRONIS_VAULT": str(tmp / "missing-vault"),
+            "PRONIS_SURFACE_SESSION_LOG": str(tmp / "missing-sessions.db"),
             # Port 1 refuses instantly: an unreachable ActivityWatch without a
             # three-second timeout in every test.
-            "HAI_AW_BASE": "http://127.0.0.1:1",
-            "HAI_CONTEXT_DB": str(tmp / "missing-context.sqlite3"),
-            "HAI_SENSES_QUEUE": str(tmp / "missing-queue.db"),
+            "PRONIS_AW_BASE": "http://127.0.0.1:1",
+            "PRONIS_CONTEXT_DB": str(tmp / "missing-context.sqlite3"),
+            "PRONIS_SENSES_QUEUE": str(tmp / "missing-queue.db"),
             # Not the repo's real jobs.toml: a test that reads the running box
             # measures the box, not the code.
-            "HAI_JOBS_TOML": str(tmp / "missing-jobs.toml"),
-            "HAI_LLAMA_UNIT": str(tmp / "missing-llama.service"),
+            "PRONIS_JOBS_TOML": str(tmp / "missing-jobs.toml"),
+            "PRONIS_LLAMA_UNIT": str(tmp / "missing-llama.service"),
             # Unset, not pointed at a file: "this box has not said where its
             # anneal store is" is the state the memory tile has to report.
-            "HAI_ANNEAL_DB": "",
-            "HAI_ANNEAL_MCP_COMMAND": "",
-            "HAI_MEMORYFIELD_ROOT": "",
-            "HAI_MEMORYFIELD_SHARED_ROOT": str(tmp / "missing-shared-memoryfield"),
-            "HAI_SNAPSHOT": str(out),
+            "PRONIS_ANNEAL_DB": "",
+            "PRONIS_ANNEAL_MCP_COMMAND": "",
+            "PRONIS_MEMORYFIELD_ROOT": "",
+            "PRONIS_MEMORYFIELD_SHARED_ROOT": str(tmp / "missing-shared-memoryfield"),
+            "PRONIS_SNAPSHOT": str(out),
             # Never the repository's own: a test that publishes into the synced
             # directory hands the other box a snapshot of a box that does not exist.
-            "HAI_BOXES": str(tmp / "boxes"),
+            "PRONIS_BOXES": str(tmp / "boxes"),
             **env,
         },
         capture_output=True, text=True, timeout=120,
@@ -114,7 +114,7 @@ def test_the_doctor_board_is_read_in_the_shape_D5_writes(tmp_path):
             {"name": "senses", "status": "absent", "wired": False, "output": "no unit"},
         ],
     }))
-    data, _ = run(tmp_path, HAI_DOCTOR_JSON=str(board))
+    data, _ = run(tmp_path, PRONIS_DOCTOR_JSON=str(board))
     doctor = data["doctor"]
     assert doctor["generated"] == "2026-09-08T09:00:00+00:00"
     assert (doctor["up"], doctor["wired"], doctor["total"]) == (1, 1, 2)
@@ -142,7 +142,7 @@ def test_a_gateway_run_is_measured_beyond_its_own_budget_poll(tmp_path):
     con.commit()
     con.close()
 
-    data, _ = run(tmp_path, HAI_SURFACE_SESSION_LOG=str(log))
+    data, _ = run(tmp_path, PRONIS_SURFACE_SESSION_LOG=str(log))
     surface = data["surface"]
     newest = surface["runs"][0]
     assert newest["run"] == "run-new", surface["runs"]
@@ -174,7 +174,7 @@ def test_a_queue_payload_never_reaches_the_snapshot(tmp_path):
     con.commit()
     con.close()
 
-    data, out = run(tmp_path, HAI_SENSES_QUEUE=str(queue))
+    data, out = run(tmp_path, PRONIS_SENSES_QUEUE=str(queue))
     senses = data["senses"]
     assert (senses["events"], senses["acked"], senses["pending"]) == (3, 2, 1)
     assert senses["by_source"] == [{"name": "watchdog", "events": 2},
@@ -243,7 +243,7 @@ def test_a_trace_is_priced_by_its_own_columns(tmp_path):
 
 def no_addons(tmp: Path) -> None:
     """An empty state file: the addons' own jobs (the morning brief's, on by default) stay out of an exact job list."""
-    state = tmp / "home/.config/hai/addons"
+    state = tmp / "home/.config/pronis/addons"
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text("")
 
@@ -256,7 +256,7 @@ def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
         '[jobs.observe]\ntrigger = "idle"\ngates = []\n'
         '[jobs.dream-tick]\ntrigger = "idle"\ngates = ["afk", "change"]\nenabled = false\n'
     )
-    data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
+    data, _ = run(tmp_path, PRONIS_JOBS_TOML=str(manifest))
     never = data["operator"]
     assert never["ever_run"] is False
     assert [j["job"] for j in never["jobs"]] == ["dream-tick", "observe"]
@@ -269,7 +269,7 @@ def test_the_operator_says_never_run_rather_than_going_quiet(tmp_path):
         "observe": {"status": "ran", "at": "2025-09-04T10:00:00+00:00", "ran_at": "2025-09-04T10:00:00+00:00"},
         "dream-tick": {"status": "skipped (disabled)", "at": "2025-09-04T10:00:00+00:00", "ran_at": None},
     }))
-    data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
+    data, _ = run(tmp_path, PRONIS_JOBS_TOML=str(manifest))
     ran = data["operator"]
     assert ran["ever_run"] is True
     assert ran["jobs"][1]["last"].startswith("2025-09-04")
@@ -283,7 +283,7 @@ def test_the_operator_reads_this_machines_job_overlay_and_skips_orphans(tmp_path
     manifest.write_text('[jobs.observe]\ntrigger = "idle"\ngates = []\n')
     (tmp_path / "jobs.local.toml").write_text(
         '[jobs.observe]\nenabled = false\n[jobs.gone]\nenabled = true\n')
-    data, _ = run(tmp_path, HAI_JOBS_TOML=str(manifest))
+    data, _ = run(tmp_path, PRONIS_JOBS_TOML=str(manifest))
     assert [(j["job"], j["enabled"]) for j in data["operator"]["jobs"]] == [("observe", False)]
 
 
@@ -306,10 +306,10 @@ def test_the_dial_is_read_from_what_the_gateway_published(tmp_path, monkeypatch)
     con.commit()
     con.close()
 
-    monkeypatch.setenv("HAI_SURFACE_SESSION_LOG", str(log))
+    monkeypatch.setenv("PRONIS_SURFACE_SESSION_LOG", str(log))
     assert observe.dial_the_gateway_last_set() == "researcher"
 
-    monkeypatch.setenv("HAI_SURFACE_SESSION_LOG", str(tmp_path / "gone.db"))
+    monkeypatch.setenv("PRONIS_SURFACE_SESSION_LOG", str(tmp_path / "gone.db"))
     assert observe.dial_the_gateway_last_set() is None, "a box that never ran has no dial"
 
 
@@ -323,7 +323,7 @@ def test_the_model_tile_reads_the_unit_rather_than_a_second_copy(tmp_path):
     models.mkdir()
     (models / "Served-4B.gguf").write_bytes(b"GGUF" + b"\0" * 4096)
     (models / "Older-0.6B.gguf").write_bytes(b"GGUF")
-    unit = tmp_path / "hai-llama-server.service"
+    unit = tmp_path / "pronis-llama-server.service"
     unit.write_text(
         "[Unit]\n"
         f"ConditionPathExists={tmp_path}/bin/llama-server\n"
@@ -331,7 +331,7 @@ def test_the_model_tile_reads_the_unit_rather_than_a_second_copy(tmp_path):
         f"Environment=LLAMA_MODEL={models}/Served-4B.gguf\n"
         "Environment=LLAMA_CTX_SIZE=32768\n"
     )
-    data, _ = run(tmp_path, HAI_LLAMA_UNIT=str(unit))
+    data, _ = run(tmp_path, PRONIS_LLAMA_UNIT=str(unit))
     m = data["model"]
     assert m["model"] == "Served-4B.gguf", m
     # `Environment=LLAMA_MODEL=` has two `=`; splitting on the first kept the
@@ -346,7 +346,7 @@ def test_a_box_with_no_model_says_so_rather_than_reporting_a_window(tmp_path):
     """The empty state the page turns into an instruction — it has to be true."""
     unit = tmp_path / "unit.service"
     unit.write_text(f"Environment=LLAMA_MODEL={tmp_path}/nothing/absent.gguf\n")
-    data, _ = run(tmp_path, HAI_LLAMA_UNIT=str(unit))
+    data, _ = run(tmp_path, PRONIS_LLAMA_UNIT=str(unit))
     assert data["model"]["present"] is False
     assert data["model"]["gigabytes"] is None
     assert data["model"]["context_tokens"] is None, "no LLAMA_CTX_SIZE line is not a window of 0"
@@ -403,7 +403,7 @@ def test_the_anneal_store_is_never_guessed_at(tmp_path):
     decoy.parent.mkdir(parents=True)
     decoy.write_bytes(b"y" * 999_999)
 
-    data, _ = run(tmp_path, HAI_ANNEAL_MCP_COMMAND=f"anneal-memory --db {store} serve --stdio")
+    data, _ = run(tmp_path, PRONIS_ANNEAL_MCP_COMMAND=f"anneal-memory --db {store} serve --stdio")
     anneal = next(t for t in data["memory"]["tiers"] if t["tier"] == "anneal")
     assert anneal["store"] == str(store), "the declared store was not the one reported"
     assert anneal["count"] == 4, "size on disk in KB, not a row count"
@@ -612,7 +612,7 @@ def test_activity_reads_every_box_aw_sync_brought_here(tmp_path):
     server = ThreadingHTTPServer(("127.0.0.1", 0), AW)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        data, _ = run(tmp_path, HAI_AW_BASE=f"http://127.0.0.1:{server.server_port}")
+        data, _ = run(tmp_path, PRONIS_AW_BASE=f"http://127.0.0.1:{server.server_port}")
     finally:
         server.shutdown()
     activity = data["activity"]
@@ -650,7 +650,7 @@ def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
     root = tmp_path / "field"
     (root / "pages").mkdir(parents=True)
     (root / "pages" / "generated-00000001.md").write_text("---\n---\n")
-    shared = tmp_path / "hai-memoryfield"
+    shared = tmp_path / "memoryfield"
     (shared / ".git").mkdir(parents=True)
     (shared / "pages").mkdir()
     (shared / "pages" / "learned-00000002.md").write_text("---\n---\n")
@@ -660,7 +660,7 @@ def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
     (shared / "pages" / "measurements").mkdir()
     (shared / "pages" / "measurements" / "learned-00000004.md").write_text("---\n---\n")
 
-    data, _ = run(tmp_path, HAI_MEMORYFIELD_ROOT=str(root), HAI_MEMORYFIELD_SHARED_ROOT=str(shared))
+    data, _ = run(tmp_path, PRONIS_MEMORYFIELD_ROOT=str(root), PRONIS_MEMORYFIELD_SHARED_ROOT=str(shared))
     tiers = {t["tier"]: t for t in data["memory"]["tiers"]}
     assert tiers["memoryfield"]["count"] == 4
 
@@ -708,7 +708,7 @@ def _wired(tmp_path, modules: str) -> bool:
     home = tmp_path / "home/.openjarvis"
     home.mkdir(parents=True)
     (home / "config.toml").write_text(f"[plugins]\nmodules = [{modules}]\n")
-    data, _ = run(tmp_path, HAI_ANNEAL_DB=str(tmp_path / "anneal.db"))
+    data, _ = run(tmp_path, PRONIS_ANNEAL_DB=str(tmp_path / "anneal.db"))
     return {t["tier"]: t for t in data["memory"]["tiers"]}["anneal"]["wired"]
 
 

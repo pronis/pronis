@@ -16,6 +16,7 @@ Legs:
 
 import json
 import os
+from machine.pronis_env import home as pronis_home
 import pathlib
 import signal
 import subprocess
@@ -27,10 +28,10 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HOOK = ROOT / "machine/policy/claude_permission_hook.py"
-PY = ROOT / "EvolveJarvis/.venv/bin/python"
+PY = ROOT / "engine/.venv/bin/python"
 ENGINE = "http://127.0.0.1:8000"
 GATEWAY = "ws://127.0.0.1:18700"
-TOKENS = pathlib.Path.home() / ".config/hai/tokens"
+TOKENS = pronis_home("config") / "tokens"
 
 failures = []
 
@@ -66,7 +67,7 @@ def start_hook(tool="Bash", command="touch /tmp/hai-relay-check"):
         "session_id": "live-check",
         "cwd": str(ROOT),
     }
-    env = dict(os.environ, HAI_APPROVAL_POLL_S="0.4", HAI_APPROVAL_WAIT_S="60")
+    env = dict(os.environ, PRONIS_APPROVAL_POLL_S="0.4", PRONIS_APPROVAL_WAIT_S="60")
     proc = subprocess.Popen(
         [str(PY), str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, env=env,

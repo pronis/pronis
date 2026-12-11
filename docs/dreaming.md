@@ -99,13 +99,13 @@ To keep a candidate page, open a coding session and ask it to promote the dream 
 To judge dreaming before switching it on, run one tick by hand with every output sent to a scratch directory:
 
 ```
-cd ~/.local/share/hai/root/background
+cd ~/.local/share/pronis/root/background
 S=$(mktemp -d)
-HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
+PRONIS_RUNNER_JOB=1 ../engine/.venv/bin/python dream_tick.py \
   --vault "$S/vault" --conductor-path "$S/Conductor.md" --review-dir "$S/review"
 ```
 
-`HAI_RUNNER_JOB=1` skips the presence gates, as the runner does after asking them itself; the budget still applies.
+`PRONIS_RUNNER_JOB=1` skips the presence gates, as the runner does after asking them itself; the budget still applies.
 
 ## Seeing and stopping a run
 
@@ -151,6 +151,6 @@ The owner's own values live in `background/dream.local.toml`, which is not track
 - The memory policy is `memory/memory_policy.py`.
 - On 200 of the first 1,586 staged candidates, half scored that close, and nearly all of those read restated a rule or a note; across all of them, with repeats between sessions counted, about a third were kept.
 
-**Seeing and stopping a run.** The runner writes the process's number beside the run in `~/.local/state/hai/jobs/runs.jsonl`, and the panel signals it only while that process still has the command line the runner started.
+**Seeing and stopping a run.** The runner writes the process's number beside the run in `~/.local/state/pronis/jobs/runs.jsonl`, and the panel signals it only while that process still has the command line the runner started.
 
 **Not covered yet.** Both jobs have been switched off since 2026-09-16, until the owner has seen enough of their output to trust it. Two steps exist in `dream_tick.py` but have nothing connected to them when the job runs: the spec search (suggested configuration edits, meant for every sixth tick) and parked lines for `Conductor.md` (work that would change a repository, meant to be queued rather than done).

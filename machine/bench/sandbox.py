@@ -245,9 +245,9 @@ def bwrap_argv(
         argv += ["--setenv", "__EGL_VENDOR_LIBRARY_FILENAMES", str(MESA_EGL)]
     if allowlist:
         # Read by the egress proxy the child is pointed at, not by bwrap.
-        argv += ["--setenv", "HAI_BENCH_EGRESS_ALLOWLIST", ",".join(allowlist)]
+        argv += ["--setenv", "PRONIS_BENCH_EGRESS_ALLOWLIST", ",".join(allowlist)]
     if bridge is not None and env:
-        # argv is world-readable in /proc, and env carries HAI_TOKEN: the bridge's
+        # argv is world-readable in /proc, and env carries PRONIS_TOKEN: the bridge's
         # private directory hands it to the child instead (bridge.ENV_FILE).
         # A bridge with no ports is how `bwrap_run` hands over env alone.
         (Path(bridge[0]) / ENV_FILE).write_text(json.dumps(dict(env)), encoding="utf-8")

@@ -5,7 +5,7 @@
 # first: an apt box's nodejs (Ubuntu 24.04 ships 18) is too old for the build,
 # and a systemd unit never loads a version manager's shell hook.
 # Usage: machine/boot/modern-node.sh   (prints e.g. ~/.nvm/versions/node/v24.17.0/bin)
-PKG="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis/frontend/package.json"
+PKG="$(cd "$(dirname "$0")/../.." && pwd)/engine/frontend/package.json"
 ok() {
   "$1/node" -e '
     const want = require(process.argv[1]).engines.node.replace(/[^0-9.]/g, "").split(".").map(Number);
