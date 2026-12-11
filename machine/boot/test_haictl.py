@@ -776,7 +776,7 @@ def test_main_down_alias_routes_to_stop(monkeypatch):
 
 def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monkeypatch, capsys):
     flag = tmp_path / "hai" / "unsafe-unlocked"
-    monkeypatch.setenv("HAI_UNSAFE_UNLOCK_FILE", str(flag))
+    monkeypatch.setenv("PRONIS_UNSAFE_UNLOCK_FILE", str(flag))
     assert haictl.main(["trust", "unlock-unsafe"]) == 0
     assert flag.exists()
     assert haictl.main(["trust", "lock-unsafe"]) == 0

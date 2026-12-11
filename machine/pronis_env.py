@@ -30,3 +30,18 @@ def env(name: str, default: str | None = None) -> str | None:
         if key in os.environ:
             return os.environ[key]
     return default
+
+
+_BASES = {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}
+
+
+def home(kind: str):
+    """`<base>/pronis` if it exists, else `<base>/hai`: the box's folder under either name.
+
+    A copy of `home()` in the engine's `openjarvis/core/pronis.py`. A box that has not
+    run the folder move yet still has only `hai`; `migrate_pronis.py` makes the other.
+    """
+    from pathlib import Path
+
+    base = Path.home() / _BASES[kind]
+    return base / "pronis" if (base / "pronis").exists() else base / "hai"

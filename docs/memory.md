@@ -99,10 +99,10 @@ Every write says where it came from: your decision, something a tool observed, s
 
 **Continuity.** The hourly background job is `dream-wrap`, off since 2026-09-16 (see Dreaming). A wrap rewrites the continuity file one calendar day of episodes at a time: each step sends anneal's fixed prompt to the model in a fresh context and saves the whole reply (a reply over anneal's character limit is asked once more, with the shorter target anneal names), and one run lands up to seven steps. Every version is kept in the store, and `anneal-memory revert-wrap` undoes the newest wrap.
 
-**Memoryfield.** `HAI_PRIVATE_WORDS` points the private-words check at another file. Every page an agent writes goes through `memory_write` and shows in the evening review. `memory_write` refuses a page without a `why`. A page filed under `code/` waits for approval and rejecting it drops it (D.83).
+**Memoryfield.** `PRONIS_PRIVATE_WORDS` points the private-words check at another file. Every page an agent writes goes through `memory_write` and shows in the evening review. `memory_write` refuses a page without a `why`. A page filed under `code/` waits for approval and rejecting it drops it (D.83).
 
 **Knowledge store.** The avatar searches it with its `knowledge_search` tool. Reading the documentation in again on each machine from its own copy, so it needs no copying between machines, is decision D.97.
 
-**Correcting it.** An automatic extraction that reads the agent's own replies is D.69. Marking a document deleted so the deletion reaches your other machine is D.96. A row of the document store is forgotten with `background/stores.py forget-document <id>`, and `HAI_SQLITE_MIN_WORDS` sets the number of real words a question must share with a row for the model to be shown it.
+**Correcting it.** An automatic extraction that reads the agent's own replies is D.69. Marking a document deleted so the deletion reaches your other machine is D.96. A row of the document store is forgotten with `background/stores.py forget-document <id>`, and `PRONIS_SQLITE_MIN_WORDS` sets the number of real words a question must share with a row for the model to be shown it.
 
 **Not covered yet.** Indexing your vault into the knowledge store is described in `hai-research/README.md`, "vault wiring".

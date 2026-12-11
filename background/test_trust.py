@@ -319,7 +319,7 @@ def test_a_broken_overlay_yields_the_lowest_caps_not_the_presets(tmp_path, capsy
 
 
 def test_unsafe_is_locked_until_the_flag_is_written_and_locks_again(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_UNSAFE_UNLOCK_FILE", str(tmp_path / "cfg" / "unsafe-unlocked"))
+    monkeypatch.setenv("PRONIS_UNSAFE_UNLOCK_FILE", str(tmp_path / "cfg" / "unsafe-unlocked"))
     assert not unsafe_unlocked()
     assert effective_dial(Dial.EXPERIMENTAL) is Dial.PARTNER
     assert effective_dial(Dial.ASSISTANT) is Dial.ASSISTANT

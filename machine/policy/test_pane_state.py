@@ -50,7 +50,7 @@ class Pane:
             capture_output=True, text=True, check=True, timeout=5,
         ).stdout.strip()
         self.env = {**os.environ, "TMUX": f"{self.dir}/{socket},0,0", "TMUX_PANE": self.id,
-                    "HAI_PANE_STATE_LOG": f"{self.dir}/pane_state.log"}
+                    "PRONIS_PANE_STATE_LOG": f"{self.dir}/pane_state.log"}
 
     def state(self) -> str:
         return subprocess.run(
@@ -124,7 +124,7 @@ def test_a_subagents_answered_approval_gives_the_tab_back(pane: Pane, tmp_path: 
     next call ends its own wait; another subagent's does not, and a question
     the main agent asks is still left alone."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
-    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+    env = {**pane.env, "PRONIS_SUBAGENT_DIR": str(tmp_path)}
 
     def run(event: str, payload: str = "{}") -> None:
         [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
@@ -178,7 +178,7 @@ def test_subagent_hooks_keep_one_file_per_running_agent(pane: Pane, tmp_path: Pa
     """hai-surface's shutdown reads these files (`terminal.has_subagents`): a
     file between an agent's start and stop, none after, none after a new session."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
-    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+    env = {**pane.env, "PRONIS_SUBAGENT_DIR": str(tmp_path)}
 
     def run(event: str, payload: str) -> None:
         command = hooks[event][0]["hooks"][0]["command"]
@@ -200,7 +200,7 @@ def test_a_turn_that_ends_under_a_background_subagent_stays_working(pane: Pane, 
     stays violet until the last one stops, then turns done. A file past
     `SUBAGENT_MAX_S` (a stop that never came) holds nothing."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
-    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+    env = {**pane.env, "PRONIS_SUBAGENT_DIR": str(tmp_path)}
 
     def run(event: str, payload: str = "{}") -> None:
         [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
@@ -384,7 +384,7 @@ def test_the_omp_state_hook_records_the_tab_s_own_session(pane: Pane, tmp_path: 
 
 @pytest.mark.skipif(not HAVE_BUN, reason="bun is the runtime omp runs its hooks on")
 def test_the_omp_state_hook_prefills_a_fresh_main_session_only(pane: Pane, tmp_path: Path) -> None:
-    """A cockpit ask opens an omp tab with `HAI_PREFILL`: the text lands in the
+    """A cockpit ask opens an omp tab with `PRONIS_PREFILL`: the text lands in the
     input box once, for a fresh main session, never a resumed one (its file is
     already on disk), a subagent's, or with no ui or no text to place."""
     driver = tmp_path / "drive.mjs"
@@ -401,9 +401,9 @@ def test_the_omp_state_hook_prefills_a_fresh_main_session_only(pane: Pane, tmp_p
     )
 
     def placed(kind: str, disk: str, ui: str, text: str | None) -> list[str]:
-        env = bun_runtime.env({k: v for k, v in pane.env.items() if k != "HAI_PREFILL"})
+        env = bun_runtime.env({k: v for k, v in pane.env.items() if k != "PRONIS_PREFILL"})
         if text is not None:
-            env["HAI_PREFILL"] = text
+            env["PRONIS_PREFILL"] = text
         out = subprocess.run(bun_runtime.argv(str(driver), kind, disk, ui), env=env,
                              check=True, capture_output=True, text=True, timeout=30)
         return json.loads(out.stdout.splitlines()[-1])
@@ -432,7 +432,7 @@ def test_the_omp_hai_gate_shows_a_parked_ask_as_waiting(pane: Pane) -> None:
     marks it: waiting while nobody has answered, working again after."""
     proc = subprocess.Popen(
         bun_runtime.argv(str(HERE / "omp_hook_cases.mjs"), "ask_nobody_answers"),
-        env={**bun_runtime.env(), "HAI_TEST_TMUX": pane.env["TMUX"], "HAI_TEST_TMUX_PANE": pane.id},
+        env={**bun_runtime.env(), "PRONIS_TEST_TMUX": pane.env["TMUX"], "PRONIS_TEST_TMUX_PANE": pane.id},
         cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
     )
     seen = set()

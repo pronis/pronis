@@ -39,7 +39,7 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
 
    ```ini
    [Service]
-   Environment=HAI_RPC_HOST=100.x.y.z
+   Environment=PRONIS_RPC_HOST=100.x.y.z
    ```
 
 3. Start it now and at every login: `systemctl --user enable --now pronis-rpc-worker.service`.

@@ -13,7 +13,7 @@ To install Zed, open the Marketplace (the **+** in the cockpit's header), go to 
 To use another editor, add a line to `~/.config/hai/surface.env` with `{path}` and `{line}` where the file and the line go:
 
 ```sh
-HAI_EDITOR=kate --line {line} {path}
+PRONIS_EDITOR=kate --line {line} {path}
 ```
 
 Then restart the cockpit's server, which reads the file only when it starts:
@@ -55,7 +55,7 @@ If your `tasks.json` has trailing commas or comments inside lines, the script le
 The **nvim** launcher opens Neovim in a tab, in the folder the heading shows. It is hidden by default, because Neovim can run any shell command (`:!` and `:terminal`), so it counts as a shell. To show it, add this line to `~/.config/hai/surface.env` and restart the cockpit's server as in step 1:
 
 ```sh
-HAI_TERMINAL_SHELL=1
+PRONIS_TERMINAL_SHELL=1
 ```
 
 This also shows the plain **shell** launcher.

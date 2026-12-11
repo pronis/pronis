@@ -364,13 +364,13 @@ def test_checkout_refuses_to_write_a_traversal_overlay_outside_the_copy(fixture,
 def test_no_network_unless_a_host_is_allowlisted(tmp_path):
     argv = sandbox.bwrap_argv(["true"], tmp_path)
     assert "--unshare-net" in argv
-    assert not any(a.startswith("HAI_BENCH_EGRESS") for a in argv)
+    assert not any(a.startswith("PRONIS_BENCH_EGRESS") for a in argv)
 
 
 def test_an_allowlist_opens_the_namespace_and_is_handed_to_the_child(tmp_path):
     argv = sandbox.bwrap_argv(["aider"], tmp_path, ["openrouter.ai", "pypi.org"])
     assert "--unshare-net" not in argv
-    i = argv.index("HAI_BENCH_EGRESS_ALLOWLIST")
+    i = argv.index("PRONIS_BENCH_EGRESS_ALLOWLIST")
     assert argv[i - 1] == "--setenv" and argv[i + 1] == "openrouter.ai,pypi.org"
 
 
@@ -396,15 +396,15 @@ def test_nothing_of_his_is_ever_mounted(tmp_path, denied):
 
 def test_the_configured_vaults_are_never_mounted(tmp_path, monkeypatch):
     """The vaults are the box's config (`vault_paths.denied`), read on every check: the private
-    one from HAI_VAULT, the others from vaults.toml's `[vaults]` and `denied`."""
+    one from PRONIS_VAULT, the others from vaults.toml's `[vaults]` and `denied`."""
     vaults_file = tmp_path / "vaults.toml"
     vaults_file.write_text(f'denied = ["{tmp_path}/company"]\n[vaults]\nteam = "{tmp_path}/team"\n')
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(vaults_file))
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(vaults_file))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "mine"))
     for name in ("mine", "company", "team"):
         with pytest.raises(sandbox.SandboxRefused, match=name):
             sandbox.bwrap_argv(["true"], tmp_path / name / "copy")
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "moved"))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "moved"))
     with pytest.raises(sandbox.SandboxRefused, match="moved"):
         sandbox.bwrap_argv(["true"], tmp_path / "moved")
     sandbox.bwrap_argv(["true"], tmp_path / "mine")  # no longer the vault: read at call time
@@ -417,7 +417,7 @@ def test_an_ancestor_of_a_denied_root_is_refused_too(tmp_path, monkeypatch):
     fake_home = tmp_path / "home"
     (fake_home / "Elsewhere" / "notes").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(fake_home))
-    monkeypatch.setenv("HAI_VAULT", str(fake_home / "Elsewhere" / "notes"))
+    monkeypatch.setenv("PRONIS_VAULT", str(fake_home / "Elsewhere" / "notes"))
     with pytest.raises(sandbox.SandboxRefused, match="notes"):
         sandbox.bwrap_argv(["true"], fake_home / "Elsewhere")
 

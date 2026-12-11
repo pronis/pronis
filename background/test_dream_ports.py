@@ -522,7 +522,7 @@ def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
 
 
 def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
-    """The Background panel's pick (`HAI_JOB_MODEL`) is a tier name; hai-context routes on
+    """The Background panel's pick (`PRONIS_JOB_MODEL`) is a tier name; hai-context routes on
     that tier's model. No pick keeps `local`; an agent tier names an omp slug hai-context
     cannot route, so it is refused before any call."""
     monkeypatch.delenv(dream_ports.JOB_MODEL_ENV, raising=False)
@@ -670,5 +670,5 @@ def test_a_503_that_is_not_a_cut_is_not_asked_again(monkeypatch):
 
 
 def test_the_briefing_note_goes_to_the_vault_the_box_configures(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "mine"))
     assert VaultNotes()._root == tmp_path / "mine"

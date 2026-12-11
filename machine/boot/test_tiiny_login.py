@@ -24,7 +24,7 @@ def _run(tmp_path: Path, status: str, config: str) -> list[str]:
     cli.chmod(0o755)
     conf = tmp_path / "config.json"
     conf.write_text(config)
-    env = {**os.environ, "HAI_TIINY_CLI": str(cli), "HAI_TIINY_CONFIG": str(conf)}
+    env = {**os.environ, "PRONIS_TIINY_CLI": str(cli), "PRONIS_TIINY_CONFIG": str(conf)}
     subprocess.run([SHELL, str(SCRIPT)], env=env, check=True, capture_output=True,
                    stdin=subprocess.DEVNULL)
     return calls.read_text().split() if calls.exists() else []

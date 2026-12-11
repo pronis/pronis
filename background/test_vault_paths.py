@@ -10,9 +10,9 @@ import vault_paths
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    monkeypatch.delenv("HAI_VAULT", raising=False)
+    monkeypatch.delenv("PRONIS_VAULT", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(tmp_path / "vaults.toml"))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(tmp_path / "vaults.toml"))
     return tmp_path
 
 
@@ -23,7 +23,7 @@ def test_default_is_the_neutral_one_when_nothing_is_set(box):
 def test_the_file_names_it_and_the_env_wins(box, monkeypatch):
     (box / "vaults.toml").write_text('private = "~/notes"\n')
     assert vault_paths.private() == box / "notes"
-    monkeypatch.setenv("HAI_VAULT", str(box / "other"))
+    monkeypatch.setenv("PRONIS_VAULT", str(box / "other"))
     assert vault_paths.private() == box / "other"
 
 
@@ -42,19 +42,19 @@ def test_every_vault_obsidian_registered_is_denied(tmp_path, monkeypatch):
     # A box whose vaults.toml names nothing still denies the vaults Obsidian knows about.
     reg = tmp_path / "obsidian.json"
     reg.write_text(json.dumps({"vaults": {"a1": {"path": str(tmp_path / "Notes"), "ts": 1}, "b2": {"ts": 2}}}))
-    monkeypatch.setenv("HAI_OBSIDIAN_JSON", str(reg))
+    monkeypatch.setenv("PRONIS_OBSIDIAN_JSON", str(reg))
     assert tmp_path / "Notes" in vault_paths.denied()
 
 
 def test_a_broken_obsidian_registry_denies_nothing_extra(tmp_path, monkeypatch):
     reg = tmp_path / "obsidian.json"
     reg.write_text("{not json")
-    monkeypatch.setenv("HAI_OBSIDIAN_JSON", str(reg))
+    monkeypatch.setenv("PRONIS_OBSIDIAN_JSON", str(reg))
     assert vault_paths.denied() == [vault_paths.private()]
 
 
 def test_a_flatpak_obsidian_vault_is_denied_too(box, monkeypatch):
-    monkeypatch.delenv("HAI_OBSIDIAN_JSON", raising=False)
+    monkeypatch.delenv("PRONIS_OBSIDIAN_JSON", raising=False)
     reg = box / ".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json"
     reg.parent.mkdir(parents=True)
     reg.write_text(json.dumps({"vaults": {"a1": {"path": str(box / "private"), "ts": 1}}}))
@@ -65,7 +65,7 @@ def _registered(box, monkeypatch, *names, agents=()):
     """Obsidian on this box knows the vaults `names`; those in `agents` hold an AGENTS.md."""
     reg = box / "obsidian.json"
     reg.write_text(json.dumps({"vaults": {f"id{i}": {"path": str(box / n), "ts": i} for i, n in enumerate(names)}}))
-    monkeypatch.setenv("HAI_OBSIDIAN_JSON", str(reg))
+    monkeypatch.setenv("PRONIS_OBSIDIAN_JSON", str(reg))
     for n in names:
         (box / n).mkdir()
         if n in agents:
@@ -93,7 +93,7 @@ def test_detect_never_overrides_a_vault_already_named(box, monkeypatch):
     _registered(box, monkeypatch, "Notes", agents=("Notes",))
     assert vault_paths.detect() == ""
     assert vault_paths.private() == box / "mine"
-    monkeypatch.setenv("HAI_VAULT", str(box / "env"))
+    monkeypatch.setenv("PRONIS_VAULT", str(box / "env"))
     (box / "vaults.toml").unlink()
     assert vault_paths.detect() == "" and not (box / "vaults.toml").exists()
 

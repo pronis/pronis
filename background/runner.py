@@ -126,7 +126,7 @@ class Job:
     #: the order they are offered a turn.
     priority: int = 0
     #: The tier (`tiers.toml`) the job's model calls run on, picked in the
-    #: Background panel and handed to the entrypoint as `HAI_JOB_MODEL`. Empty
+    #: Background panel and handed to the entrypoint as `PRONIS_JOB_MODEL`. Empty
     #: for a job that calls no model, or one that has not been taught to read it.
     model: str = ""
     #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-hai-kind` so
@@ -270,9 +270,9 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
 
 #: The entrypoint every prompt job runs, relative to the composition root.
 PROMPT_ENTRYPOINT = "background/prompt_job.py"
-PROMPT_ENV = "HAI_JOB_PROMPT"
-WORKDIR_ENV = "HAI_JOB_WORKDIR"
-EDITS_ENV = "HAI_JOB_EDITS"
+PROMPT_ENV = "PRONIS_JOB_PROMPT"
+WORKDIR_ENV = "PRONIS_JOB_WORKDIR"
+EDITS_ENV = "PRONIS_JOB_EDITS"
 
 
 def _own_job(job_id: str, entry: dict, repos_base: Path) -> dict:
@@ -322,32 +322,32 @@ def coding_sessions(
 #: hai-context's own token meter (README: "The token meter"), env-overridable
 #: the way `machine/doctor` overrides its own endpoints and token file.
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
-TOKEN_METER_URL = pronis_env("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
+TOKEN_METER_URL = pronis_env("PRONIS_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
 #: The cloud ledger beside it: dollars spent today, which the dial's `daily_usd`
 #: cap is checked against. Derived from the meter URL so one env var moves both.
 CLOUD_LEDGER_URL = TOKEN_METER_URL.removesuffix("/v1/tokens/spent") + "/v1/cloud/ledger"
-TOKEN_FILE = Path(pronis_env("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
-TOKEN_DIR = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+TOKEN_FILE = Path(pronis_env("PRONIS_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+TOKEN_DIR = Path(pronis_env("PRONIS_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
 #: Set in a job's environment to its id, so an entrypoint that can also run by
 #: hand (dream_tick.py) knows the gates jobs.toml names were asked already.
-GATED_ENV = "HAI_RUNNER_JOB"
+GATED_ENV = "PRONIS_RUNNER_JOB"
 #: One line per job run for the cockpit's run ledger: `running` when the
 #: entrypoint starts, then `done` or `failed` under the same id (the reader keeps
 #: the last line per id). hai-surface's `runs.py` names this path.
 JOB_RUNS = Path.home() / ".local" / "state" / "hai" / "jobs" / "runs.jsonl"
 #: The run id handed to the entrypoint, so a coder or research run it starts
 #: records the job as its parent (`coder.record_run`, hai-research's `cmd_ask`).
-PARENT_ENV = "HAI_RUN_PARENT"
+PARENT_ENV = "PRONIS_RUN_PARENT"
 #: The job's picked tier name (`Job.model`), set only when the manifest names one.
-MODEL_ENV = "HAI_JOB_MODEL"
+MODEL_ENV = "PRONIS_JOB_MODEL"
 #: The job's `kind`, which `dream_ports.ask_model` sends as `x-hai-kind`.
-KIND_ENV = "HAI_RUNNER_KIND"
+KIND_ENV = "PRONIS_RUNNER_KIND"
 #: hai-context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
 JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 #: A file the child may write what it did into. A run that leaves text there is
 #: announced as finished on Activity, quietly; one that leaves it empty did
 #: nothing worth a row (observe every five minutes, an empty meeting inbox).
-REPORT_ENV = "HAI_JOB_REPORT"
+REPORT_ENV = "PRONIS_JOB_REPORT"
 #: Read off the module per call, so the suite's conftest can replace it.
 NOTIFY = notify.send
 #: This job runner's own principal. It reads hai-context's meter and nothing else,

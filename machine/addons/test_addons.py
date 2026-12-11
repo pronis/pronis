@@ -17,7 +17,7 @@ REAL_CATALOGUE = SCRIPT.with_name("catalogue.toml")
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    for var in ("HAI_ADDONS_CATALOGUE", "HAI_REPOS", "HAI_COMPANIONS_CATALOGUE", "XDG_CACHE_HOME"):
+    for var in ("PRONIS_ADDONS_CATALOGUE", "PRONIS_REPOS", "PRONIS_COMPANIONS_CATALOGUE", "XDG_CACHE_HOME"):
         monkeypatch.delenv(var, raising=False)
     return tmp_path / "home"
 
@@ -285,7 +285,7 @@ def companion_world(world, monkeypatch, installed=False):
     cats = world.repos.parent / "companions.json"
     cats.write_text(json.dumps([{"id": "big", "label": "Big", "why": "", "version": "1.7 GB", "detect": [str(probe)]},
                                 {"id": "other", "label": "Other", "why": "", "version": "2.0.1", "detect": [str(probe) + "x"]}]))
-    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    monkeypatch.setenv("PRONIS_COMPANIONS_CATALOGUE", str(cats))
     world.add("needy", extra='[requires]\napps = ["big"]\n')
     if installed:
         probe.write_text("")
@@ -334,7 +334,7 @@ def test_an_app_only_sudo_installs_refuses_the_enable_with_its_command(world, mo
     cats = world.repos.parent / "companions.json"
     cats.write_text(json.dumps([{"id": "vpn", "label": "Vpn", "why": "", "version": "1", "detect": [str(probe)],
                                  "command": "curl -fsSL https://vpn.example/install.sh | sh\nsudo vpn up"}]))
-    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    monkeypatch.setenv("PRONIS_COMPANIONS_CATALOGUE", str(cats))
     world.add("chat", extra='[requires]\napps = ["vpn"]\n')
     with pytest.raises(addons.Refused) as refused:
         addons.enable("chat", *world.args(), [])
@@ -462,7 +462,7 @@ def test_cli_end_to_end(world, tmp_path, home):
     (d / "p.js").write_text("")
     cat = tmp_path / "cat.toml"
     cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
-    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(world.repos)}
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
 
     def run(*a):
         return subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
@@ -533,21 +533,21 @@ def test_enable_clones_a_missing_checkout_at_the_pin(world, remote):
 
 
 def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp_path, monkeypatch):
-    """The catalogue names supported addons by repo name; HAI_GIT_BASE wins, else hai-os's origin remote."""
+    """The catalogue names supported addons by repo name; PRONIS_GIT_BASE wins, else hai-os's origin remote."""
     src = Path(remote[0])
     base = tmp_path / "server"
     base.mkdir()
     src.rename(base / "hai-far.git")
     world.catalogue["far"] = {"repo": "hai-far", "commit": remote[1], "dir": "hai-far", "default": False}
-    monkeypatch.setenv("HAI_GIT_BASE", str(base))
+    monkeypatch.setenv("PRONIS_GIT_BASE", str(base))
     assert addons.clone("far", world.catalogue, world.repos) is True
-    monkeypatch.delenv("HAI_GIT_BASE")
+    monkeypatch.delenv("PRONIS_GIT_BASE")
     _REAL_RUN(["git", "init", "-q", str(world.repos)], check=True)
     _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "origin", f"{base}/hai-os.git"], check=True)
     assert addons.repo_url("hai-far", world.repos) == f"{base}/hai-far.git"
     assert addons.repo_url("https://elsewhere/x.git", world.repos) == "https://elsewhere/x.git"
     subprocess.run(["git", "-C", str(world.repos), "remote", "remove", "origin"], check=True)
-    with pytest.raises(addons.CloneFailed, match="no HAI_GIT_BASE and no git remote"):
+    with pytest.raises(addons.CloneFailed, match="no PRONIS_GIT_BASE and no git remote"):
         addons.repo_url("hai-far", world.repos)
 
 
@@ -669,7 +669,7 @@ def test_the_real_catalogue_names_repos_on_the_boxs_server():
 
 
 def test_the_public_organisation_maps_names_private_addons_included(world, monkeypatch):
-    monkeypatch.setenv("HAI_GIT_BASE", "https://github.com/pronis")
+    monkeypatch.setenv("PRONIS_GIT_BASE", "https://github.com/pronis")
     assert addons.repo_url("hai-research", world.repos) == "https://github.com/pronis/research.git"
     assert addons.repo_url("hai-money", world.repos) == "https://github.com/pronis/money.git"
 
@@ -743,7 +743,7 @@ def test_clone_subcommand_clones_every_enabled_missing_addon(world, remote, tmp_
     world.on("far")
     cat = tmp_path / "cat.toml"
     cat.write_text(f'[addons.far]\nrepo = "{remote[0]}"\ncommit = "{remote[1]}"\ndir = "hai-far"\ndefault = false\n')
-    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(world.repos)}
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
     state = home / ".config/hai/addons"
     state.parent.mkdir(parents=True)
     state.write_text("far\n")
@@ -773,7 +773,7 @@ def test_no_scripts_prints_nothing(kind, tmp_path):
     """git_sync runs each line as a script: a blank line once ran python on the home folder every tick."""
     cat = tmp_path / "cat.toml"
     cat.write_text("")
-    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(tmp_path)}
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(tmp_path)}
     ran = subprocess.run([sys.executable, str(SCRIPT), kind], capture_output=True, text=True, env=env)
     assert (ran.returncode, ran.stdout) == (0, "")
 
@@ -900,7 +900,7 @@ def voice_world(world, monkeypatch, installed):
     probe = world.repos.parent / "voice-engine"
     cats = world.repos.parent / "companions.json"
     cats.write_text(json.dumps([{"id": "voice", "label": "Voice", "why": "", "version": "", "detect": [str(probe)]}]))
-    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    monkeypatch.setenv("PRONIS_COMPANIONS_CATALOGUE", str(cats))
     if installed:
         probe.write_text("")
 
@@ -1122,7 +1122,7 @@ def test_cli_dismiss_writes_the_addressed_file_and_refuses_unknown(world, tmp_pa
     world.add("cli")
     cat = tmp_path / "cat.toml"
     cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
-    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "HAI_ADDONS_CATALOGUE": str(cat), "HAI_REPOS": str(world.repos)}
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
     run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
     assert run("dismiss", "nope").returncode == 2
     r = run("dismiss", "cli")
@@ -1223,10 +1223,10 @@ def test_on_the_public_server_an_addon_dropped_from_the_public_copy_is_in_develo
                                "name": "Part", "description": "Its repo is here, its folder was dropped from the public copy."}
     world.add("plain")
     (world.args()[1] / "hai-far2").mkdir()
-    monkeypatch.setenv("HAI_GIT_BASE", "https://github.com/pronis")
+    monkeypatch.setenv("PRONIS_GIT_BASE", "https://github.com/pronis")
     public = {r["id"]: r["unpublished"] for r in addons.rows(*world.args())}
     assert public == {"secret": False, "far": False, "part": True, "plain": False}
-    monkeypatch.setenv("HAI_GIT_BASE", "https://git.example.org/hai")
+    monkeypatch.setenv("PRONIS_GIT_BASE", "https://git.example.org/hai")
     assert not any(r["unpublished"] for r in addons.rows(*world.args()))
 
 
@@ -1303,7 +1303,7 @@ def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world
         {"id": "bundled", "addon": "bare", "label": "Bundled", "why": "", "version": "1", "detect": [str(probe)]},
         {"id": "nice", "label": "Nice", "why": "", "version": "1", "detect": [str(probe) + "x"], "image": "nice.png"},
         {"id": "other", "addon": "elsewhere", "label": "Other", "why": "", "version": "1", "detect": [str(probe) + "x"]}]))
-    monkeypatch.setenv("HAI_COMPANIONS_CATALOGUE", str(cats))
+    monkeypatch.setenv("PRONIS_COMPANIONS_CATALOGUE", str(cats))
     world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "hai-bare", "default": False,
                                "name": "Bare", "description": "d", "suggests_apps": ["nice", "bundled", "gone"],
                                "includes": ["A server"], "uses": ["Docker"]}
@@ -1397,7 +1397,7 @@ def test_a_warning_reaches_the_card_and_the_cli_prints_it_for_enabled_addons_onl
     cat_file = write_rows(tmp_path, 'warning = "It can do a thing."\n')
     (home / ".config/hai").mkdir(parents=True)
     (home / ".config/hai/addons").write_text("x")
-    env = {**os.environ, "HOME": str(home), "HAI_ADDONS_CATALOGUE": str(cat_file), "HAI_REPOS": str(world.repos)}
+    env = {**os.environ, "HOME": str(home), "PRONIS_ADDONS_CATALOGUE": str(cat_file), "PRONIS_REPOS": str(world.repos)}
     out = subprocess.run([sys.executable, str(SCRIPT), "warnings"], env=env, capture_output=True, text=True)
     assert out.stdout.strip().endswith(": It can do a thing."), out
     with pytest.raises(addons.ManifestError, match="warning is a sentence"):

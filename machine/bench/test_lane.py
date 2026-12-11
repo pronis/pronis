@@ -76,7 +76,7 @@ def _fake(seen: dict, *, boom: bool = False):
     def orchestrate(goal, *, cwd, session_dir, catalogue, check, max_time_s=None, runner=None):
         seen.update(
             goal=goal, catalogue=catalogue, check=check, session_dir=session_dir, runner=runner,
-            usage=coder.USAGE, goal_runs=coder.GOAL_RUNS, pages=coder.PAGES, research=coder.HAI_RESEARCH,
+            usage=coder.USAGE, goal_runs=coder.GOAL_RUNS, pages=coder.PAGES, research=coder.PRONIS_RESEARCH,
             runs=coder.RUNS, skills=coder.skill_catalogue(), hits=coder.memory_hits("g"),
             rules=coder.engineering("Build"),
         )
@@ -188,13 +188,13 @@ def test_setup_false_removes_skills_memory_and_rules_for_that_run_only(repo, mon
 
 def test_the_patches_are_undone_when_the_lane_dies(repo, monkeypatch):
     real = (coder.skill_catalogue, coder.memory_hits, coder.engineering, coder.USAGE, coder.PAGES,
-            coder.HAI_RESEARCH, coder.GOAL_RUNS, coder._memory_search)
+            coder.PRONIS_RESEARCH, coder.GOAL_RUNS, coder._memory_search)
     monkeypatch.setattr(coder, "orchestrate", _fake({}, boom=True))
     start = coder.git(repo, "rev-parse", "HEAD").strip()
     with pytest.raises(RuntimeError, match="lane died"):
         LaneCandidate(Lane(coder="sonnet", setup=False)).run(repo, "g")
     assert real == (coder.skill_catalogue, coder.memory_hits, coder.engineering, coder.USAGE, coder.PAGES,
-                    coder.HAI_RESEARCH, coder.GOAL_RUNS, coder._memory_search)
+                    coder.PRONIS_RESEARCH, coder.GOAL_RUNS, coder._memory_search)
     assert coder.git(repo, "rev-parse", "HEAD").strip() == start
 
 
@@ -235,7 +235,7 @@ def test_the_claude_tiers_the_ledger_never_sees_are_added_to_it(repo, monkeypatc
 
 def test_with_no_ledger_answer_a_lane_cell_falls_back_to_its_estimate(repo, monkeypatch, capsys):
     monkeypatch.setattr(coder, "orchestrate", _fake({}))
-    monkeypatch.delenv("HAI_TOKEN", raising=False)
+    monkeypatch.delenv("PRONIS_TOKEN", raising=False)
     assert LaneCandidate(Lane(coder="sonnet")).run(repo, "g").cost_usd == 1.5
     assert "no ledger figure" in capsys.readouterr().err
 

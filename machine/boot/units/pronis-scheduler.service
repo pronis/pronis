@@ -14,8 +14,8 @@ WorkingDirectory=%h/.local/share/hai/root/background
 # ever stats them — the anneal store is held open by the engine's own server,
 # and a second process on it would unlink that server's WAL. Keep both paths
 # identical to hai-gateway.service's, which is what actually writes them.
-Environment=HAI_ANNEAL_DB=%h/.local/state/hai/anneal/memory.db
-Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
+Environment=PRONIS_ANNEAL_DB=%h/.local/state/hai/anneal/memory.db
+Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
 # The hai-surface jobs (week-review, morning-brief) read the journal folder and the brief files from here, as hai-surface.service does.
 EnvironmentFile=-%h/.config/hai/surface.env
 ExecStart=%h/.local/share/hai/root/EvolveJarvis/.venv/bin/python %h/.local/share/hai/root/background/runner.py

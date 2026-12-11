@@ -9,7 +9,7 @@ The jobs the box runs on its own: the dream tick, the observer, the coder lane. 
 - Only a box whose `context.day` is today is added to a total — a box that has been off for a week still carries a `context` block, and its numbers are last week's.
 - Sessions are never totalled across boxes: `~/.claude/projects` syncs, so both boxes count the same files.
 - A file under `.hai-shared/` is written by exactly one box (its own hostname), which is what makes the directory safe to carry over Syncthing; no live SQLite store ever crosses.
-- `HAI_BOXES` moves that directory, and a test that runs `observe.py` must set it, or the suite publishes a phantom box into the synced directory.
+- `PRONIS_BOXES` moves that directory, and a test that runs `observe.py` must set it, or the suite publishes a phantom box into the synced directory.
 - `stores.py` (D.36) carries the same single-writer rule one step further: it dumps `knowledge_chunks`/`documents`/`sessions`/`session_messages` rows (named columns, never the live `.db`, never the FTS5 shadow tables) and a copy of the facts file to `.hai-shared/stores/<hostname>-*`. `stores_import.py` (job `stores-import`) merges the _other_ host's files in through a TEMP staging table, accepting only the exact INSERT form `stores.py` writes; a hard delete does not cross.
 - The owner's fact review crosses as `<hostname>-facts-decisions.json`, written and merged only by hai-surface's `facts.decisions`/`facts.merge` (imported from the composition): the later archive or restore wins, and the import never appends a fact back over this box's archive.
 - A knowledge document is deleted with `stores.py forget <doc_id>` (a `deleted_at` tombstone the import carries, D.96), never a DELETE, which the other box's dump undoes.
@@ -37,7 +37,7 @@ The jobs the box runs on its own: the dream tick, the observer, the coder lane. 
 
 ## Skills and the ledger
 
-- Every attempt, control runs included, appends one row to `coder.USAGE` (`.hai-shared/usage/<hostname>.jsonl`); `background/conftest.py` redirects it, the skill roots, the plugin list, `HAI_MEMORY`, `HAI_RESEARCH`, the pages and the summary for the whole suite.
+- Every attempt, control runs included, appends one row to `coder.USAGE` (`.hai-shared/usage/<hostname>.jsonl`); `background/conftest.py` redirects it, the skill roots, the plugin list, `PRONIS_MEMORY`, `PRONIS_RESEARCH`, the pages and the summary for the whole suite.
 - `track_record.py` writes pages only through a content-hashed id: the memoryfield index heals on a file appearing or disappearing, never on a file changing.
 - The memoryfield and learn-first are reached only by subprocess (`hai-memory search`, `hai-research skill-draft`); a failure of either leaves the task running without a skill, never stops the run.
 - A skill is inlined with only its untagged and `Code`-tagged blocks (`compose.select`, D.84), and `hai-memory search` runs with `--kind code`.

@@ -4,7 +4,7 @@ This guide shows how to find out, from measured results, whether a model you hav
 
 ## What clearance is
 
-hai-context serves a request that names a kind of work (`code`, `research`, `reasoning`, `human`, `memory`) only with a model cleared for that kind. A model the built-in table does not list may do every kind of work except coding, and it may code only when its name gives a size of at least 24B parameters (`Qwen3.8-27B` does, a 4B model or a name with no size does not; `HAI_CODE_MIN_PARAMS_B` moves the line). That default is a guess from size, not a measurement. Clearance is the owner's record of what testing showed, kept in `~/.config/hai/capabilities.json`. You never edit that file by hand: `machine/install/capabilities.py` is the only writer, and the cockpit's Local model panel calls it too.
+hai-context serves a request that names a kind of work (`code`, `research`, `reasoning`, `human`, `memory`) only with a model cleared for that kind. A model the built-in table does not list may do every kind of work except coding, and it may code only when its name gives a size of at least 24B parameters (`Qwen3.8-27B` does, a 4B model or a name with no size does not; `PRONIS_CODE_MIN_PARAMS_B` moves the line). That default is a guess from size, not a measurement. Clearance is the owner's record of what testing showed, kept in `~/.config/hai/capabilities.json`. You never edit that file by hand: `machine/install/capabilities.py` is the only writer, and the cockpit's Local model panel calls it too.
 
 Nothing clears a model on its own. The fold below prints evidence and a suggested line; you decide, and you apply it with `capabilities.py`.
 

@@ -49,7 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: git_sync imports this before the engine is pulled
 
 APP_NAME = "HAI OS"
-SURFACE_URL = pronis_env("HAI_SURFACE_URL") or "ws://127.0.0.1:18700"
+SURFACE_URL = pronis_env("PRONIS_SURFACE_URL") or "ws://127.0.0.1:18700"
 #: This composition's own principal, with the pre-migration shared file behind it.
 TOKEN_FILES = (
     Path.home() / ".config" / "hai" / "tokens" / "gateway",
@@ -59,7 +59,7 @@ TOKEN_FILES = (
 URGENCY = {"low": 0, "normal": 1, "critical": 2}
 #: Per-box, not synced — the same shape as every other per-box state file
 #: under this prefix (background/plugin.py's SESSION_DIR, hai-senses' queue).
-STATE_FILE = Path(pronis_env("HAI_NOTICE_STATE") or "~/.local/state/hai/notices.json").expanduser()
+STATE_FILE = Path(pronis_env("PRONIS_NOTICE_STATE") or "~/.local/state/hai/notices.json").expanduser()
 #: A stuck condition repeats at most this often: often enough that six days of
 #: silence (T12) cannot happen again, rare enough that a laptop asleep
 #: overnight does not toast on every tick.
@@ -142,10 +142,10 @@ def send(
 def report(line: str) -> None:
     """One line a background job writes about the work it finished, which
     ``background/runner.py`` sends as a quiet Activity row once the job exits
-    cleanly (``HAI_JOB_REPORT``). Nothing when the job runs by hand. Only jobs
+    cleanly (``PRONIS_JOB_REPORT``). Nothing when the job runs by hand. Only jobs
     whose work the owner reads (a model wrote something) call this; routine
     housekeeping stays silent."""
-    path = pronis_env("HAI_JOB_REPORT")
+    path = pronis_env("PRONIS_JOB_REPORT")
     if path:
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")

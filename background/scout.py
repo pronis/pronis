@@ -90,9 +90,9 @@ def keep(rows: list[dict], now: datetime, *, min_stars: int, max_age_days: int) 
 
 def ask_critic(prompt: str, run_id: str) -> str:
     """One completion through hai-context, escalated to the pinned reasoning model."""
-    token = pronis_env("HAI_TOKEN")
+    token = pronis_env("PRONIS_TOKEN")
     if token is None:
-        raise KeyError("HAI_TOKEN")
+        raise KeyError("PRONIS_TOKEN")
     body = json.dumps({"model": "local", "stream": False,
                        "messages": [{"role": "user", "content": prompt}],
                        "chat_template_kwargs": {"enable_thinking": False}}).encode()

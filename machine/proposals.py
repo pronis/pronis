@@ -73,17 +73,17 @@ MAX_DIFF = 200_000
 
 
 def proposals_dir() -> Path:
-    return Path(pronis_env("HAI_PROPOSALS_DIR") or ROOT / ".hai-shared" / "proposals")
+    return Path(pronis_env("PRONIS_PROPOSALS_DIR") or ROOT / ".hai-shared" / "proposals")
 
 
 def memoryfield_repo() -> Path:
     """The ``hai-memoryfield`` checkout the ``kit`` marketplace lives in."""
-    return Path(pronis_env("HAI_MEMORYFIELD_REPO") or ROOT / "hai-memoryfield")
+    return Path(pronis_env("PRONIS_MEMORYFIELD_REPO") or ROOT / "hai-memoryfield")
 
 
 def memory_cli() -> list[str]:
     """``hai-memory`` with the field it must open, read when called (never at import)."""
-    cli = pronis_env("HAI_MEMORY_CLI") or str(ROOT / "hai-context" / ".venv" / "bin" / "hai-memory")
+    cli = pronis_env("PRONIS_MEMORY_CLI") or str(ROOT / "hai-context" / ".venv" / "bin" / "hai-memory")
     return [cli]
 
 
@@ -152,8 +152,8 @@ def _apply_files(files: list[dict], side: str) -> None:
 def memory_env() -> dict[str, str]:
     """hai-memory opens only the field it is named. The cockpit runs this file with none
     set, so the default is the one every unit names (as `coder.PAGES` defaults too)."""
-    root = pronis_env("HAI_MEMORYFIELD_ROOT") or str(ROOT / ".hai-shared" / "memoryfield")
-    return {**os.environ, "HAI_MEMORYFIELD_ROOT": root}
+    root = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(ROOT / ".hai-shared" / "memoryfield")
+    return {**os.environ, "PRONIS_MEMORYFIELD_ROOT": root}
 
 
 def _reseed() -> None:
@@ -296,7 +296,7 @@ _GENERIC_NAMES = frozenset({
 def _private_words() -> list[tuple[str, str]]:
     """Mirrors hai-context `memoryfield._private_words` (this file may not import it): the
     hostname, the username and the owner's own list, read on every check."""
-    path = Path(pronis_env("HAI_PRIVATE_WORDS")
+    path = Path(pronis_env("PRONIS_PRIVATE_WORDS")
                 or Path.home() / ".config" / "hai" / "private-words.txt")
     pairs = [(label, word) for label, word in (("the hostname", socket.gethostname()),
                                                ("the username", getpass.getuser()))
@@ -393,7 +393,7 @@ def approve_share(proposal_id: str) -> dict:
 
 def agent_skills() -> Path:
     """Where this box's agents read skills, the folder an approved drafted skill lands in."""
-    return Path(pronis_env("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
+    return Path(pronis_env("PRONIS_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
 
 
 def offer_shared() -> list[dict]:

@@ -21,7 +21,7 @@ what it says. See README.md for the manifest schema.
 
 `~/.config/hai/addons-addressed` holds the ids the owner has switched or dismissed; the rest are "new".
 
-`HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
+`PRONIS_ADDONS_CATALOGUE` replaces the catalogue path and `PRONIS_REPOS` the repos root (tests).
 Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state or manifests.
 """
 
@@ -74,11 +74,11 @@ class Refused(ValueError):
 # --- locations, read when called -------------------------------------------------------------
 
 def catalogue_path() -> Path:
-    return Path(pronis_env("HAI_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
+    return Path(pronis_env("PRONIS_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
 
 
 def repos_root() -> Path:
-    return Path(pronis_env("HAI_REPOS") or HERE.parents[1])
+    return Path(pronis_env("PRONIS_REPOS") or HERE.parents[1])
 
 
 def state_path() -> Path:
@@ -491,14 +491,14 @@ def _git_sync():
 
 
 def repo_url(repo: str, root: Path) -> str:
-    """A catalogue `repo` holding no "/" is a name on the box's own git server: `HAI_GIT_BASE` when set
+    """A catalogue `repo` holding no "/" is a name on the box's own git server: `PRONIS_GIT_BASE` when set
     (install.sh's variable), else the server the hai-os checkout itself pulls from (its sync remote),
     so a box built from one server takes its addons from the same one."""
     if "/" in repo:
         return repo
     base = _companions().git_base(root)
     if not base:
-        raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no git remote on {root} to take the git server from")
+        raise CloneFailed(f"{repo}: no PRONIS_GIT_BASE and no git remote on {root} to take the git server from")
     return f"{base}/{_companions().repo_name(repo, base)}.git"
 
 

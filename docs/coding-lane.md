@@ -52,11 +52,11 @@ The engine's `code` tool, which hands the lane a list of levels rather than a go
 
 That tool can also start a cockpit tab instead of the lane, when it is given a `runner` that is a terminal launcher: the tab opens in the folder with its agent already working on the task, and the lane, its worktree and its branch are not involved. Either way the start puts an approval card in the cockpit, showing the runner, the folder and the task, and nothing runs until you approve it. Talk's page describes the card.
 
-The omp executor reaches its model through hai-context and asks the engine's gate before each tool call, so the command needs a credential in `HAI_TOKEN`. From a shell, that is the gateway principal's token, read inside the command so the secret never lands on a command line. A transient unit also keeps the run alive if the shell goes away:
+The omp executor reaches its model through hai-context and asks the engine's gate before each tool call, so the command needs a credential in `PRONIS_TOKEN`. From a shell, that is the gateway principal's token, read inside the command so the secret never lands on a command line. A transient unit also keeps the run alive if the shell goes away:
 
 ```sh
 systemd-run --user --wait --pipe --quiet --working-directory="$HOME/.local/share/hai/root" \
-  /bin/sh -c 'HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec \
+  /bin/sh -c 'PRONIS_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec \
   EvolveJarvis/.venv/bin/python background/coder.py --goal="…" --cwd … --check="…"' </dev/null
 ```
 
@@ -92,7 +92,7 @@ Before it plans, the runner searches the memoryfield through `hai-memory search`
 
 The planner is handed the skills found this way and every skill still staged for trial, each with where it came from, its description and its track-record line (below). The planner, not a score, decides whether a skill fits: no search score separates a fitting skill from a near miss (`help` scored 0.71 for "command-line interface with argument parsing" and does not fit; `frontend-design` scored 0.64 for "CSS layout that holds at phone width" and does). If the search cannot run (the embedder is down, the binary is missing), the planner is told so and plans without skills from memory.
 
-Both the catalogue and the pages that search finds read skills from one Claude configuration directory, `~/.claude` unless `HAI_CLAUDE_CONFIG_DIR` names another (a separate Claude Code profile such as `~/.claude-hai`; the unattended `claude` child keeps the default config).
+Both the catalogue and the pages that search finds read skills from one Claude configuration directory, `~/.claude` unless `PRONIS_CLAUDE_CONFIG_DIR` names another (a separate Claude Code profile such as `~/.claude-hai`; the unattended `claude` child keeps the default config).
 
 The search only finds what `hai-memory seed` has written, so a fresh box needs the seed once the embedder is up. `install.sh` runs it then, or prints the command when it cannot.
 
@@ -313,7 +313,7 @@ The install then runs inside the bwrap sandbox with the network on, and the repo
 
 The install phase's egress allowlist is advisory, since nothing filters by host, so an install script can reach the whole internet but never a secret. Its network is pasta's own namespace, not the host's: the services on the box's loopback (the cockpit, the model, ActivityWatch) are out of its reach, and DNS goes through pasta to the host's resolver. A service bound to every interface stays reachable through the box's other addresses. Without `pasta` (the `passt` package) the install step refuses to run.
 
-It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's exit code, seconds and output tail, `critic_error`, `proposal`) and saves it as `result.json` in the run directory. The verdict is `adopt` when a candidate's tests passed, otherwise `none` with `next: "build"`, which hands the need to the coder as new code. An `adopt` is recorded as a pending proposal (a `code/github-repo` page) for the owner's evening review, unless `--no-propose` is given. The critic needs `HAI_TOKEN`; `GITHUB_TOKEN` is used for the search when set, which raises GitHub's rate limit.
+It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's exit code, seconds and output tail, `critic_error`, `proposal`) and saves it as `result.json` in the run directory. The verdict is `adopt` when a candidate's tests passed, otherwise `none` with `next: "build"`, which hands the need to the coder as new code. An `adopt` is recorded as a pending proposal (a `code/github-repo` page) for the owner's evening review, unless `--no-propose` is given. The critic needs `PRONIS_TOKEN`; `GITHUB_TOKEN` is used for the search when set, which raises GitHub's rate limit.
 
 ## Measured
 
@@ -361,11 +361,11 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 **4. Execute.**
 
 - The `ctx` rung is D.46. The window is read with `GET /v1/window`.
-- The omp tool gate is `machine/policy/omp_hook.js`. The bridge is `machine/bench/bridge.py`; it carries hai-context's port, read from the profile's `baseUrl`, and the gate's, from `HAI_POLICY_URL`. Before 2026-10-22 it shared the host's network, internet and loopback services included (`docs/plans/2026-10-22-local-model-hardening.md`, F1). The omp context figure of about 4,500 (tokens, from about 6,400) was measured on omp 18.3.4 against a fake server that recorded the request.
+- The omp tool gate is `machine/policy/omp_hook.js`. The bridge is `machine/bench/bridge.py`; it carries hai-context's port, read from the profile's `baseUrl`, and the gate's, from `PRONIS_POLICY_URL`. Before 2026-10-22 it shared the host's network, internet and loopback services included (`docs/plans/2026-10-22-local-model-hardening.md`, F1). The omp context figure of about 4,500 (tokens, from about 6,400) was measured on omp 18.3.4 against a fake server that recorded the request.
 - The hosted Qwen3.8 is metered by hai-context (D.43). The Tiiny setup is in `machine/TIINY.md`.
 - Qwen3.6 on the Tiiny wrote omp's `hashline` patch syntax wrong four times in a row until the run monitor stopped it (2026-11-13).
 - On 2026-11-13 the Tiiny's Qwen finished a whole task, with its tests passing, just as 900 seconds ran out, and the lane undid it.
-- Every lane run sends every omp request with `x-hai-priority: background`, whether or not `HAI_RUNNER_JOB` is set: a run started by hand interleaved with the owner's meeting job one request each on 2026-12-09, being the owner as far as the gate could tell.
+- Every lane run sends every omp request with `x-hai-priority: background`, whether or not `PRONIS_RUNNER_JOB` is set: a run started by hand interleaved with the owner's meeting job one request each on 2026-12-09, being the owner as far as the gate could tell.
 - On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
 - Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
 - The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.

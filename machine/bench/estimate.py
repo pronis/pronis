@@ -13,9 +13,9 @@ Four verbs, one JSON value on stdout (a failure: message on stderr, exit 1; bad 
 
 `run` gathers facts by code (each optional: a failure is recorded as `unknown` with its reason),
 runs `hai-research ask --no-save --where web` once per model (a cloud estimator escalates through
-`HAI_RESEARCH_ESCALATE`, a local one is picked with `HAI_RESEARCH_MODEL`), then asks the estimator
+`PRONIS_RESEARCH_ESCALATE`, a local one is picked with `PRONIS_RESEARCH_MODEL`), then asks the estimator
 once through hai-context for a verdict and each model's kinds as JSON. Code checks that answer and
-retries once. The result goes to `HAI_ESTIMATE_FILE` (default `~/.local/state/hai/model-estimate.json`),
+retries once. The result goes to `PRONIS_ESTIMATE_FILE` (default `~/.local/state/hai/model-estimate.json`),
 atomically. Nothing here changes `capabilities.json`: the owner applies a proposal from the panel.
 
 Stdlib, httpx and hai-context's `src`; runs on `EvolveJarvis/.venv/bin/python`.
@@ -52,7 +52,7 @@ import clearance_bench  # noqa: E402
 from hai_context import boxes, cloud, modeltier  # noqa: E402
 from hai_context.identity import KINDS  # noqa: E402
 
-CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
+CONTEXT = pronis_env("PRONIS_CONTEXT_URL", "http://127.0.0.1:18701")
 PURPOSES = ("reason", "cheap")
 MAX_IDS = 64
 STAMP = re.compile(r"^\d{8}-\d{6}$")
@@ -97,7 +97,7 @@ class UsageError(SystemExit):
 
 
 def state_path() -> Path:
-    return Path(pronis_env("HAI_ESTIMATE_FILE") or "~/.local/state/hai/model-estimate.json").expanduser()
+    return Path(pronis_env("PRONIS_ESTIMATE_FILE") or "~/.local/state/hai/model-estimate.json").expanduser()
 
 
 def read_state() -> dict | None:
@@ -235,7 +235,7 @@ def show() -> dict:
 
 
 def models_dir() -> Path:
-    return Path(pronis_env("HAI_MODELS_DIR") or "~/Documents/models").expanduser()
+    return Path(pronis_env("PRONIS_MODELS_DIR") or "~/Documents/models").expanduser()
 
 
 _QUANT = re.compile(r"(?:-UD)?-(?:I?Q\d[A-Z0-9_]*|BF16|F16|F32)$", re.IGNORECASE)
@@ -344,7 +344,7 @@ def gather_facts(ids: list[str]) -> dict:
 
 
 def research_cli() -> str:
-    return pronis_env("HAI_ESTIMATE_RESEARCH_CLI") or str(ROOT / "hai-research" / ".venv" / "bin" / "hai-research")
+    return pronis_env("PRONIS_ESTIMATE_RESEARCH_CLI") or str(ROOT / "hai-research" / ".venv" / "bin" / "hai-research")
 
 
 def research_one(model: str, model_id: str, params_b: float | None) -> dict:
@@ -354,9 +354,9 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
                 "and what are its weaknesses?")
     env = {k: v for k, v in os.environ.items() if k not in ("HAI_RESEARCH_MODEL", "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_MODEL", "PRONIS_RESEARCH_ESCALATE")}
     if model in PURPOSES:
-        env["HAI_RESEARCH_ESCALATE"] = model
+        env["PRONIS_RESEARCH_ESCALATE"] = model
     else:
-        env["HAI_RESEARCH_MODEL"] = model
+        env["PRONIS_RESEARCH_MODEL"] = model
     timeout = RESEARCH_TIMEOUT_S["cloud" if model in PURPOSES else "local"]
     argv = [research_cli(), "ask", "--no-save", "--where", "web", "--max-sources", "3", "--", question]
     try:
@@ -377,7 +377,7 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
 
 
 def read_token() -> str:
-    base = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser()
+    base = Path(pronis_env("PRONIS_TOKENS_DIR", "~/.config/hai/tokens")).expanduser()
     for path in (base / "research", Path("~/.config/hai/token").expanduser()):
         if path.is_file():
             try:

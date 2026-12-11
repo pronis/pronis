@@ -91,17 +91,17 @@ def token_file(tmp_path: Path) -> Path:
 def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PROMPT,
           path: str = "/usr/bin:/bin", tmux: dict | None = None) -> subprocess.Popen:
     env = {
-        "HAI_POLICY_URL": url,
-        "HAI_CLAUDE_TOKEN_FILE": str(token_file),
-        "HAI_APPROVAL_POLL_S": "0.02",
-        "HAI_APPROVAL_WAIT_S": str(wait_s),
+        "PRONIS_POLICY_URL": url,
+        "PRONIS_CLAUDE_TOKEN_FILE": str(token_file),
+        "PRONIS_APPROVAL_POLL_S": "0.02",
+        "PRONIS_APPROVAL_WAIT_S": str(wait_s),
         "PATH": path,
         # Nothing listens here, so the notice falls back to the fake notify-send
         # rather than reaching a live surface's avatar.
-        "HAI_SURFACE_URL": "ws://127.0.0.1:9",
+        "PRONIS_SURFACE_URL": "ws://127.0.0.1:9",
         "XDG_RUNTIME_DIR": str(token_file.parent),
         # Never the owner's real approvals state or skip log.
-        "HAI_APPROVAL_STATE_DIR": str(token_file.parent / "approvals"),
+        "PRONIS_APPROVAL_STATE_DIR": str(token_file.parent / "approvals"),
         **(tmux or {}),
     }
     proc = subprocess.Popen(
@@ -196,12 +196,12 @@ def test_a_command_an_addon_claims_shows_the_addon_name(token_file: Path, tmp_pa
         "command": "chromium --headless --screenshot=/tmp/a.png https://example.com",
         "description": "Capture the page", "dangerouslyDisableSandbox": True}}
     _, engine = run([{"status": "approved"}], token_file, prompt=shot,
-                    tmux={"HAI_ADDONS_CATALOGUE": str(catalogue)})
+                    tmux={"PRONIS_ADDONS_CATALOGUE": str(catalogue)})
     assert engine.hits[0][2]["preview"] == "Screenshots: Capture the page. Runs outside the sandbox."
     # The same command with no add-on claiming it carries no category.
     plain = {**PROMPT, "tool_input": {"command": "git status", "description": "Show the tree"}}
     _, engine = run([{"status": "approved"}], token_file, prompt=plain,
-                    tmux={"HAI_ADDONS_CATALOGUE": str(catalogue)})
+                    tmux={"PRONIS_ADDONS_CATALOGUE": str(catalogue)})
     assert engine.hits[0][2]["preview"] == "Show the tree."
 
 
@@ -336,7 +336,7 @@ def test_an_answered_question_marks_its_notice_read(token_file: Path, tmp_path: 
                   "session_id": "s1", "tool_use_id": "toolu_q",
                   "tool_input": {"questions": [{"question": "Which?"}]}}
         finish(start(engine.url, token_file, prompt=prompt,
-                     tmux={"HAI_SURFACE_URL": surface.url}))
+                     tmux={"PRONIS_SURFACE_URL": surface.url}))
         assert surface.kinds() == [("notify", "question-s1")]
         answered = {"hook_event_name": "PostToolUse", "session_id": "s1", "tool_use_id": "toolu_q"}
         sweep(engine.url, token_file, tmp_path / "state", answered, surface.url)
@@ -372,9 +372,9 @@ def sweep(url: str, token_file: Path, state: Path, event: dict,
     proc = subprocess.Popen(
         [sys.executable, str(HOOK), "--sweep"], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        env={"HAI_POLICY_URL": url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
-             "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin",
-             "XDG_RUNTIME_DIR": str(token_file.parent), "HAI_SURFACE_URL": surface},
+        env={"PRONIS_POLICY_URL": url, "PRONIS_CLAUDE_TOKEN_FILE": str(token_file),
+             "PRONIS_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin",
+             "XDG_RUNTIME_DIR": str(token_file.parent), "PRONIS_SURFACE_URL": surface},
     )
     proc.stdin.write(json.dumps(event))
     proc.stdin.close()
@@ -391,9 +391,9 @@ def test_a_parked_row_is_remembered_under_its_tool_call(token_file: Path, tmp_pa
         env_proc = subprocess.Popen(
             [sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True,
-            env={"HAI_POLICY_URL": engine.url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
-                 "HAI_APPROVAL_POLL_S": "0.02", "HAI_APPROVAL_WAIT_S": "30",
-                 "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin"},
+            env={"PRONIS_POLICY_URL": engine.url, "PRONIS_CLAUDE_TOKEN_FILE": str(token_file),
+                 "PRONIS_APPROVAL_POLL_S": "0.02", "PRONIS_APPROVAL_WAIT_S": "30",
+                 "PRONIS_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin"},
         )
         env_proc.stdin.write(json.dumps(PARKED))
         env_proc.stdin.close()

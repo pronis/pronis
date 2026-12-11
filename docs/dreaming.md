@@ -101,11 +101,11 @@ To judge dreaming before switching it on, run one tick by hand with every output
 ```
 cd ~/.local/share/hai/root/background
 S=$(mktemp -d)
-HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
+PRONIS_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
   --vault "$S/vault" --conductor-path "$S/Conductor.md" --review-dir "$S/review"
 ```
 
-`HAI_RUNNER_JOB=1` skips the presence gates, as the runner does after asking them itself; the budget still applies.
+`PRONIS_RUNNER_JOB=1` skips the presence gates, as the runner does after asking them itself; the budget still applies.
 
 ## Seeing and stopping a run
 

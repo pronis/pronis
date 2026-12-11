@@ -152,7 +152,7 @@ PARTS: tuple[Part, ...] = (
          unit="hai-senses.service", strict=False, auth=True),
     Part("senses queue", "queue", "~/.local/state/hai-senses/queue.db",
          note="the reported condition is growth without a reader, never raw size: "
-              "depth AND a head that has sat unread ($HAI_SENSES_QUEUE overrides)"),
+              "depth AND a head that has sat unread ($PRONIS_SENSES_QUEUE overrides)"),
     # No port: a WebKit window. It crash-looped unseen on a box where every row here read up (2026-12-08).
     Part("avatar window", "unit", "pronis-window.service",
          note="masked on a box with no desktop session (install.sh), which reads as off"),
@@ -294,7 +294,7 @@ def _body(response) -> str:
 def probe_token(target: str) -> Result:
     """The store as a whole: the per-principal directory if it exists, the single
     pre-migration file otherwise. Names, never secrets."""
-    token_dir = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR).expanduser()
+    token_dir = Path(pronis_env("PRONIS_TOKEN_DIR") or DEFAULT_TOKEN_DIR).expanduser()
     if token_dir.is_dir():
         tokens = read_tokens(token_dir, Path("/nonexistent"))
         loose = sorted(
@@ -307,7 +307,7 @@ def probe_token(target: str) -> Result:
         if loose:
             return Result(IMPAIRED, f"{detail} — readable by other users: {', '.join(loose)}")
         return Result(UP, detail)
-    path = Path(pronis_env("HAI_TOKEN_FILE") or target).expanduser()
+    path = Path(pronis_env("PRONIS_TOKEN_FILE") or target).expanduser()
     try:
         info = path.stat()
     except OSError as exc:
@@ -357,7 +357,7 @@ def probe_queue(
     for a day before anyone noticed (T12).
     """
     now = time.time() if now is None else now
-    path = Path(pronis_env("HAI_SENSES_QUEUE") or target).expanduser()
+    path = Path(pronis_env("PRONIS_SENSES_QUEUE") or target).expanduser()
     if not path.exists():
         return Result(ABSENT, f"{path}: no such path")
     # The -wal is where growth shows first: 4.1 MB of this box's 4.4 MB is WAL.
@@ -606,16 +606,16 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="hai-doctor — verbatim state of the composition")
-    default_json = Path(pronis_env("HAI_DOCTOR_JSON") or DEFAULT_JSON)
+    default_json = Path(pronis_env("PRONIS_DOCTOR_JSON") or DEFAULT_JSON)
     parser.add_argument("--json", dest="json_path", default=str(default_json),
-                        help=f"JSON twin path (default: {DEFAULT_JSON}; $HAI_DOCTOR_JSON overrides)")
+                        help=f"JSON twin path (default: {DEFAULT_JSON}; $PRONIS_DOCTOR_JSON overrides)")
     parser.add_argument("--no-json", action="store_true", help="print the table only")
     parser.add_argument("--require", default="",
                         help="comma-separated part names that must be up (substring match)")
     args = parser.parse_args(argv)
 
-    token_file = Path(pronis_env("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
-    token_dir = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+    token_file = Path(pronis_env("PRONIS_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+    token_dir = Path(pronis_env("PRONIS_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
     rows = collect(token=token_for(read_tokens(token_dir, token_file), DOCTOR))
     color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     print(render(rows, color=color, width=shutil.get_terminal_size((100, 24)).columns))

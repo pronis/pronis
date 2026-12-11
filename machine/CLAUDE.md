@@ -31,7 +31,7 @@ Install, boot and policy for the box. The composition's own rules are in `../CLA
 
 ## The installer
 
-- `install.sh`'s dial write is its only write outside `$HOME`, and `$ROOT` is the script's own checkout whatever the environment says; it goes through `$HAI_DREAM_TOML` so a test box can point it elsewhere.
+- `install.sh`'s dial write is its only write outside `$HOME`, and `$ROOT` is the script's own checkout whatever the environment says; it goes through `$PRONIS_DREAM_TOML` so a test box can point it elsewhere.
 - `setup_state.py` restates `install.sh`'s `REPO_LIST` and `PRINCIPALS`; `test_setup_state.py` reads both back out of the script, so the two never drift apart silently.
 - A new engine-config key goes in `install/engine_config.py`'s `keys()` table, never as a grep in `install.sh`; the notes, the setup grade and the cockpit's tick all read that table.
 - `--trust` accepts exactly the positions `background/trust.py`'s `Dial` defines, `experimental` included.

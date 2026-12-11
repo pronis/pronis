@@ -28,7 +28,7 @@ ENGINE = "http://127.0.0.1:8000"
 PORT, GUEST_PORT = 18799, 18798
 SPARE = f"http://127.0.0.1:{PORT}"
 UPSTREAM = "http://127.0.0.1:18703"
-HAI_CONTEXT = Path(__file__).resolve().parents[2] / "hai-context/.venv/bin/hai-context"
+PRONIS_CONTEXT = Path(__file__).resolve().parents[2] / "hai-context/.venv/bin/hai-context"
 ONE_TOKEN = {"model": "own-local", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
 FORCED = {"model": "own-local", "max_tokens": 700, "ignore_eos": True,
           "messages": [{"role": "user", "content": "Count upward forever."}]}
@@ -74,12 +74,12 @@ def cut() -> None:
         minted = {name: secrets.token_hex(32) for name in ("surface", "gateway")}
         for name, value in minted.items():
             (tokens / name).write_text(value)
-        env = {**os.environ, "HOME": scratch, "HAI_TOKEN_DIR": str(tokens),
-               "HAI_TOKEN_FILE": str(root / "none"), "HAI_CONTEXT_DB": str(root / "context.db"),
-               "HAI_CONTEXT_PORT": str(PORT), "HAI_GUEST_PORT": str(GUEST_PORT),
-               "HAI_CONTEXT_UPSTREAM": UPSTREAM,
-               "HAI_LLAMA_KEY_FILE": str(Path.home() / ".config/hai/credentials/llama")}
-        proxy = subprocess.Popen([HAI_CONTEXT], env=env, cwd=scratch,
+        env = {**os.environ, "HOME": scratch, "PRONIS_TOKEN_DIR": str(tokens),
+               "PRONIS_TOKEN_FILE": str(root / "none"), "PRONIS_CONTEXT_DB": str(root / "context.db"),
+               "PRONIS_CONTEXT_PORT": str(PORT), "PRONIS_GUEST_PORT": str(GUEST_PORT),
+               "PRONIS_CONTEXT_UPSTREAM": UPSTREAM,
+               "PRONIS_LLAMA_KEY_FILE": str(Path.home() / ".config/hai/credentials/llama")}
+        proxy = subprocess.Popen([PRONIS_CONTEXT], env=env, cwd=scratch,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             _wait_for_proxy()

@@ -2,7 +2,7 @@
 
 Two scripts, both stdlib-only, both runnable on a box with nothing started.
 
-- `hai-doctor` — asks every part of the composition and prints its answer **verbatim**: the HTTP status line and the first bytes of the body, the exact `OSError`, the stat of a file. Never a summary; a summary is exactly where the one detail that names the fault goes missing. Writes a JSON twin to `machine/doctor/last.json` by default (gitignored — it is a run artifact); `HAI_DOCTOR_JSON` overrides the path, and `--json` wins over both — the same convention as `HAI_TOKEN_FILE`, and how a test driving `install.sh` (which invokes `hai-doctor` with no flag) keeps its run out of the live file.
+- `hai-doctor` — asks every part of the composition and prints its answer **verbatim**: the HTTP status line and the first bytes of the body, the exact `OSError`, the stat of a file. Never a summary; a summary is exactly where the one detail that names the fault goes missing. Writes a JSON twin to `machine/doctor/last.json` by default (gitignored — it is a run artifact); `PRONIS_DOCTOR_JSON` overrides the path, and `--json` wins over both — the same convention as `PRONIS_TOKEN_FILE`, and how a test driving `install.sh` (which invokes `hai-doctor` with no flag) keeps its run out of the live file.
 - `hai-smoke` — a fresh venv in a temp dir, the networked sidecars installed from their own repos, everything started, then `hai-doctor` asked whether they answer. Nothing it creates outlives the run.
 
 `pronis status` (D4) answers a different question and stays: _is the unit up_. This answers _what did the part say_, including for parts systemd never holds.
@@ -32,7 +32,7 @@ Besides `install.sh`, the chat agent's `system_status` tool (`machine/system/sta
 
 ## The local tokens
 
-Read in-process from `~/.config/hai/tokens/doctor` (`HAI_TOKEN_DIR` overrides the directory, `HAI_TOKEN_FILE` the pre-migration single file, same convention as every sidecar) and sent as `Authorization: Bearer` to `127.0.0.1` only, for the three ports that authenticate. It is never printed, never written to the JSON twin, and never passed on a command line (Spec 2 rule 5) — the token row reports size and mode, and flags anything looser than `0600` as `impaired`. `~/Documents/vault` is probed with `os.access`, an entry count, and `require="AGENTS.md"` — a directory that is readable but does not carry that file (the wrong path, or an empty stand-in) is `impaired`, never a false `up`.
+Read in-process from `~/.config/hai/tokens/doctor` (`PRONIS_TOKEN_DIR` overrides the directory, `PRONIS_TOKEN_FILE` the pre-migration single file, same convention as every sidecar) and sent as `Authorization: Bearer` to `127.0.0.1` only, for the three ports that authenticate. It is never printed, never written to the JSON twin, and never passed on a command line (Spec 2 rule 5) — the token row reports size and mode, and flags anything looser than `0600` as `impaired`. `~/Documents/vault` is probed with `os.access`, an entry count, and `require="AGENTS.md"` — a directory that is readable but does not carry that file (the wrong path, or an empty stand-in) is `impaired`, never a false `up`.
 
 ## voice / texting / research: import and call, not just "the directory exists"
 
@@ -60,7 +60,7 @@ vault               up       — ~/Documents/vault: readable directory, 39 entri
 
 ## `senses queue` — growth without a reader, not a size
 
-The perception queue (`~/.local/state/hai-senses/queue.db`, `$HAI_SENSES_QUEUE` if the sidecar was pointed elsewhere) is the one part with a bound of its own. It is `kind: "queue"`: `probe_queue` opens the file read-only over its own connection — it must never block or disturb the ingest door writing to it — and reports the unacked depth, the bytes on disk including the `-wal`, and how long the head of the queue has waited.
+The perception queue (`~/.local/state/hai-senses/queue.db`, `$PRONIS_SENSES_QUEUE` if the sidecar was pointed elsewhere) is the one part with a bound of its own. It is `kind: "queue"`: `probe_queue` opens the file read-only over its own connection — it must never block or disturb the ingest door writing to it — and reports the unacked depth, the bytes on disk including the `-wal`, and how long the head of the queue has waited.
 
 The condition is `impaired` only when both halves hold: at least `QUEUE_DEPTH_LIMIT` (1000) unacked events **and** a head older than `QUEUE_STALL_S` (3600 s). That is the shape of a queue growing with nothing reading it, which is what T12 records the composition running in for a day. Size alone would have been the wrong control — the queue is allowed to be big. Depth alone reds a burst a healthy consumer is already draining (32 rows per 1 s poll clears 1000 in about half a minute); an old head alone reds one poison row retrying while the rest of the queue drains fine.
 

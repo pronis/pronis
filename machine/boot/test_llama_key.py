@@ -14,7 +14,7 @@ KEYED = ("hai-llama-server.service", "hai-llama-embed.service")
 
 
 def mint(key: Path) -> subprocess.CompletedProcess:
-    env = {"PATH": os.environ["PATH"], "HOME": str(key.parent), "HAI_LLAMA_KEY_FILE": str(key)}
+    env = {"PATH": os.environ["PATH"], "HOME": str(key.parent), "PRONIS_LLAMA_KEY_FILE": str(key)}
     return subprocess.run(["sh", str(MINT)], env=env, capture_output=True, text=True, timeout=10)
 
 
@@ -34,7 +34,7 @@ def test_every_llama_unit_mints_and_asks_for_the_same_key():
     files = set()
     for name in KEYED:
         unit = (UNITS / name).read_text(encoding="utf-8")
-        files |= set(re.findall(r"^Environment=HAI_LLAMA_KEY_FILE=(.+)$", unit, re.M))
+        files |= set(re.findall(r"^Environment=PRONIS_LLAMA_KEY_FILE=(.+)$", unit, re.M))
         assert "ExecStartPre=/bin/sh %h/.local/share/hai/root/machine/boot/llama-key.sh" in unit, name
     assert files == {"%h/.config/hai/credentials/llama"}
     server = (UNITS / "pronis-llama-server.service").read_text(encoding="utf-8")

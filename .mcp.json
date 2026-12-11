@@ -4,8 +4,8 @@
       "command": "${HOME}/.local/share/hai/root/hai-context/.venv/bin/hai-memory",
       "args": ["serve"],
       "env": {
-        "HAI_MEMORYFIELD_ROOT": "${HOME}/.local/share/hai/root/.hai-shared/memoryfield",
-        "HAI_MEMORYFIELD_SHARED_ROOT": "${HOME}/.local/share/hai/root/hai-memoryfield"
+        "PRONIS_MEMORYFIELD_ROOT": "${HOME}/.local/share/hai/root/.hai-shared/memoryfield",
+        "PRONIS_MEMORYFIELD_SHARED_ROOT": "${HOME}/.local/share/hai/root/hai-memoryfield"
       }
     }
   }

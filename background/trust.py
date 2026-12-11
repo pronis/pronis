@@ -195,7 +195,7 @@ def unsafe_flag() -> Path:
     Off on every box until its owner runs `pronis trust unlock-unsafe` there;
     `hai-surface/sources.py` restates this path (its venv has no hai-os package).
     """
-    return Path(pronis_env("HAI_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()
+    return Path(pronis_env("PRONIS_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()
 
 
 def unsafe_unlocked() -> bool:

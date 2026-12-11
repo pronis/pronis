@@ -36,7 +36,7 @@ JOIN_S = 5.0
 
 
 def _store() -> Path:
-    return Path(pronis_env("HAI_SURFACE_SESSION_LOG", STORE)).expanduser()
+    return Path(pronis_env("PRONIS_SURFACE_SESSION_LOG", STORE)).expanduser()
 
 
 def session_names(folder: Path) -> dict[str, str]:

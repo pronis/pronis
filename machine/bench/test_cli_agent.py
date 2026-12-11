@@ -45,7 +45,7 @@ def _tier(name):
 def test_qwen_code_gets_the_tiers_thinking_sampling_cap_and_window():
     gen = cli_agent.qwen_settings(_tier("tiiny-think"), background=True, max_time_s=1800)["modelProviders"]["openai"][0]
     assert gen["id"] == "box/tiiny/Qwen/Qwen3.6-35B-A3B"
-    assert gen["baseUrl"] == "http://127.0.0.1:18701/v1" and gen["envKey"] == "HAI_TOKEN"
+    assert gen["baseUrl"] == "http://127.0.0.1:18701/v1" and gen["envKey"] == "PRONIS_TOKEN"
     config = gen["generationConfig"]
     assert config["contextWindowSize"] == 131072
     assert config["extra_body"] == {"chat_template_kwargs": {"enable_thinking": True}, "temperature": 0.6,
@@ -62,7 +62,7 @@ def test_qwen_code_gets_the_tiers_thinking_sampling_cap_and_window():
 def test_pi_gets_the_same_and_thinks_only_on_a_thinking_tier():
     provider = cli_agent.pi_models(_tier("tiiny-think"), background=True)["providers"]["hai"]
     (model,) = provider["models"]
-    assert provider["apiKey"] == "$HAI_TOKEN" and provider["headers"] == {"x-hai-priority": "background"}
+    assert provider["apiKey"] == "$PRONIS_TOKEN" and provider["headers"] == {"x-hai-priority": "background"}
     assert model["reasoning"] is True and model["compat"] == {"thinkingFormat": "qwen-chat-template"}
     assert (model["contextWindow"], model["maxTokens"]) == (131072, 16384)
     assert model["samplingParams"] == {"temperature": 0.6, "top_p": 0.95, "top_k": 20}
@@ -80,11 +80,11 @@ def test_the_config_lands_where_each_harness_reads_it(tmp_path):
 
 
 def test_a_cell_without_the_token_refuses_before_running(tmp_path, monkeypatch):
-    monkeypatch.delenv("HAI_TOKEN", raising=False)
+    monkeypatch.delenv("PRONIS_TOKEN", raising=False)
     monkeypatch.setattr(cli_agent, "HARNESS_DIR", tmp_path)
     (tmp_path / "pi" / "node_modules" / ".bin").mkdir(parents=True)
     (tmp_path / "pi" / "node_modules" / ".bin" / "pi").write_text("")
-    with pytest.raises(RuntimeError, match="HAI_TOKEN"):
+    with pytest.raises(RuntimeError, match="PRONIS_TOKEN"):
         CliAgentCandidate("pi", "tiiny").run(tmp_path / "repo", "goal")
 
 
@@ -93,7 +93,7 @@ def test_little_coder_reaches_hai_context_with_the_tiers_settings_and_no_gate_or
     provider = data["providers"]["hai"]
     (model,) = provider["models"]
     # little-coder hands apiKey to its Pi unread, and Pi expands only `$NAME`: a bare name was sent as the key (401).
-    assert provider["apiKey"] == "$HAI_TOKEN" and provider["baseUrl"] == "http://127.0.0.1:18701/v1"
+    assert provider["apiKey"] == "$PRONIS_TOKEN" and provider["baseUrl"] == "http://127.0.0.1:18701/v1"
     # It drops provider-level headers, so the priority rides on the model entry.
     assert model["headers"] == {"x-hai-priority": "background"} and "headers" not in provider
     assert model["reasoning"] is True and model["compat"] == {"thinkingFormat": "qwen-chat-template"}
@@ -159,14 +159,14 @@ def test_the_relay_adds_the_key_and_priority_and_keeps_the_key_from_the_harness(
     upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
     threading.Thread(target=upstream.serve_forever, daemon=True).start()
     child = ("import os, urllib.request, sys\n"
-             "assert 'HAI_TOKEN' not in os.environ\n"
+             "assert 'PRONIS_TOKEN' not in os.environ\n"
              "r = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18799/v1/chat/completions',"
              " b'{\"model\": \"m\"}', {'Content-Type': 'application/json'}))\n"
              "sys.exit(0 if r.status == 200 else 3)\n")
     relay = cli_agent.Path(cli_agent.__file__).with_name("header_relay.py")
     proc = subprocess.run([sys.executable, "-I", str(relay), "18799", str(upstream.server_address[1]),
                            '{"chat_template_kwargs": {"enable_thinking": false}}', "1", "--", sys.executable, "-c", child],
-                          env={"HAI_TOKEN": "secret-for-test", "PATH": "/usr/bin"}, capture_output=True, text=True,
+                          env={"PRONIS_TOKEN": "secret-for-test", "PATH": "/usr/bin"}, capture_output=True, text=True,
                           timeout=30, check=False)
     upstream.shutdown()
     assert proc.returncode == 0, proc.stderr
@@ -212,6 +212,6 @@ def test_the_relay_passes_a_streamed_reply_on_as_it_arrives():
     relay = cli_agent.Path(cli_agent.__file__).with_name("header_relay.py")
     proc = subprocess.run([sys.executable, "-I", str(relay), "18798", str(upstream.server_address[1]), "{}", "0",
                            "--", sys.executable, "-c", child],
-                          env={"HAI_TOKEN": "t", "PATH": "/usr/bin"}, capture_output=True, text=True, timeout=30, check=False)
+                          env={"PRONIS_TOKEN": "t", "PATH": "/usr/bin"}, capture_output=True, text=True, timeout=30, check=False)
     upstream.shutdown()
     assert proc.returncode == 0, proc.stderr[-800:]

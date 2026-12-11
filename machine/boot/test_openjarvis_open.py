@@ -40,7 +40,7 @@ def run(tmp_path: Path, browser_exec: str) -> tuple[str, Path]:
         **os.environ,
         "PATH": f"{bin_dir}:/usr/bin:/bin",
         "URL": URL,
-        "HAI_OPENJARVIS_TOKEN_FILE": str(token_file),
+        "PRONIS_OPENJARVIS_TOKEN_FILE": str(token_file),
         "XDG_RUNTIME_DIR": str(runtime),
         "XDG_DATA_HOME": str(tmp_path / "nohome"),
         "XDG_DATA_DIRS": str(data),

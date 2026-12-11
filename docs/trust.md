@@ -114,7 +114,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 | Dial position | Trust panel, saved to `background/dream.local.toml` | assistant |
 | Money caps per position | Trust panel, same file | the table above |
 | Autonomous bar and per-tool rules | Agent gate panel, held by the engine | the dial's bar, no rules |
-| Which model each cloud purpose uses | `HAI_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `hai-context/README.md` |
+| Which model each cloud purpose uses | `PRONIS_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `hai-context/README.md` |
 
 ## Not covered yet
 

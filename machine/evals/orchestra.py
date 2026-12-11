@@ -15,12 +15,12 @@ Arms:
 `--selfcheck` proves the grader before any arm is believed: the untouched fixture must
 fail some acceptance tests, and the reference solution must pass every one.
 
-A `local` tier step needs `HAI_TOKEN` in the environment: the omp profile's key and the
+A `local` tier step needs `PRONIS_TOKEN` in the environment: the omp profile's key and the
 policy hook's credential. Launch from a unit that reads the token itself, so it never
 appears on a command line:
 
     systemd-run --user --wait --pipe --quiet /bin/sh -c \\
-      'HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec <python> machine/evals/orchestra.py --arm solo:local'
+      'PRONIS_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec <python> machine/evals/orchestra.py --arm solo:local'
 """
 
 from __future__ import annotations

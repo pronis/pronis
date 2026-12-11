@@ -12,7 +12,7 @@ meets a measurement. Four verbs, JSON on stdout:
 
 `queue` writes `<state>/hai/bench/clearance-<stamp>/` (`XDG_STATE_HOME` honoured): `meta.json`, a
 `tiers.toml` (the tracked catalogue plus one tier per model it lacks, handed to plan.py through
-`HAI_TIERS_FILE`), one plan per model and the shared `results.jsonl`, then schedules the transient
+`PRONIS_TIERS_FILE`), one plan per model and the shared `results.jsonl`, then schedules the transient
 user unit `tiiny-clearance-<stamp>` (a timer and its service; `git_sync.bench_running` holds service
 restarts while the service runs). `run` waits until the box is unused, declares it busy at
 hai-context, loads and benches each model, and in a `finally` clears the declaration and puts the
@@ -47,7 +47,7 @@ import tiiny_bench  # noqa: E402
 import tiiny_probe  # noqa: E402
 from plan import read_rows  # noqa: E402
 
-CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
+CONTEXT = pronis_env("PRONIS_CONTEXT_URL", "http://127.0.0.1:18701")
 #: The taskset the published `agent/told` rows ran on (run G), so a new model's rows compare with them.
 TASKSET = ROOT / "docs/research/data/2026-11-local-coding-bench/tasks/taskset-symptoms.json"
 SETUP = clearance.JUDGED_SETUP
@@ -182,7 +182,7 @@ def box_models(name: str) -> list[str]:
 
 
 def read_token(name: str) -> str:
-    path = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / name
+    path = Path(pronis_env("PRONIS_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / name
     try:
         return path.read_text(encoding="utf-8").strip()
     except OSError as exc:
@@ -318,7 +318,7 @@ def check_plans(directory: Path, tiers: dict[str, str]) -> None:
     """Load every plan as plan.py will, so a bad one fails now and not at 2 a.m."""
     from plan import PlanError, load_plan
 
-    os.environ["HAI_TIERS_FILE"] = str(directory / "tiers.toml")
+    os.environ["PRONIS_TIERS_FILE"] = str(directory / "tiers.toml")
     try:
         for tier in set(tiers.values()):
             load_plan(directory / f"{tier}.toml")
@@ -347,7 +347,7 @@ def queue(models: list[str], at: str, tasks: int = 20, box: str = "tiiny", *, wi
     try:
         check_plans(directory, chosen)
     finally:
-        os.environ.pop("HAI_TIERS_FILE", None)
+        os.environ.pop("PRONIS_TIERS_FILE", None)
     unit = UNIT_PREFIX + stamp
     write_json(directory / "meta.json", {
         "stamp": stamp, "box": box, "models": chosen, "tasks": estimate["tasks"], "unit": unit,
@@ -483,8 +483,8 @@ def bench_model(handle, box: str, model: str, tier: str, directory: Path, entry:
                 return
             loaded_here = True
         # Its own declared end spans every model; each plan.py leaves it alone.
-        env = {**os.environ, "HAI_TIERS_FILE": str(directory / "tiers.toml"), "HAI_BUSY_DECLARED": "1",
-               "HAI_TOKEN": token}
+        env = {**os.environ, "PRONIS_TIERS_FILE": str(directory / "tiers.toml"), "PRONIS_BUSY_DECLARED": "1",
+               "PRONIS_TOKEN": token}
         with (directory / f"{tier}.log").open("ab") as log:
             code = subprocess.run([sys.executable, str(HERE / "plan.py"), str(directory / f"{tier}.toml")],
                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT).returncode

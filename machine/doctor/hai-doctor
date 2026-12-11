@@ -18,10 +18,10 @@ if "openjarvis" not in sys.modules:
         import openjarvis  # noqa: F401
     except ImportError:
         venv = HERE.parent.parent / "EvolveJarvis" / ".venv" / "bin" / "python"
-        # HAI_DOCTOR_REEXEC stops a venv that still cannot import openjarvis
+        # PRONIS_DOCTOR_REEXEC stops a venv that still cannot import openjarvis
         # from re-execing itself forever.
         if venv.is_file() and not any(os.environ.get(k) for k in ("PRONIS_DOCTOR_REEXEC", "HAI_DOCTOR_REEXEC")):
-            os.environ["HAI_DOCTOR_REEXEC"] = "1"
+            os.environ["PRONIS_DOCTOR_REEXEC"] = "1"
             os.execv(str(venv), [str(venv), str(Path(__file__).resolve()), *sys.argv[1:]])
 
 sys.path.insert(0, str(HERE))

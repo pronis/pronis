@@ -22,9 +22,9 @@ GOOD = {"verdict": "The box does the heavy work. The 4B is a fallback.",
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_ESTIMATE_FILE", str(tmp_path / "state" / "estimate.json"))
-    monkeypatch.setenv("HAI_MODELS_DIR", str(tmp_path / "models"))
-    monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_ESTIMATE_FILE", str(tmp_path / "state" / "estimate.json"))
+    monkeypatch.setenv("PRONIS_MODELS_DIR", str(tmp_path / "models"))
+    monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
     monkeypatch.setattr(est.boxes, "read_boxes", lambda *a, **k: {})
     monkeypatch.setattr(est, "rates", lambda ids: {})
     monkeypatch.setattr(est, "box_queue", lambda: {"tiiny": {"running": None}})
@@ -45,12 +45,12 @@ def fake_research(tmp_path, monkeypatch, body: str) -> Path:
     script = tmp_path / "fake-research"
     script.write_text(f"#!{sys.executable}\nimport json, os, sys\n{body}\n")
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setenv("HAI_ESTIMATE_RESEARCH_CLI", str(script))
+    monkeypatch.setenv("PRONIS_ESTIMATE_RESEARCH_CLI", str(script))
     return script
 
 
 OK_BODY = ('print(json.dumps({"digest": "d of " + sys.argv[-1][:40], "claims": [{"text": "t", "url": "u", "quote": "q"}] * 10,'
-           ' "esc": os.environ.get("HAI_RESEARCH_ESCALATE"), "mdl": os.environ.get("HAI_RESEARCH_MODEL")}))')
+           ' "esc": os.environ.get("PRONIS_RESEARCH_ESCALATE"), "mdl": os.environ.get("PRONIS_RESEARCH_MODEL")}))')
 
 
 def model_seam(monkeypatch, *replies):
@@ -116,15 +116,15 @@ def test_start_writes_running_then_launches_a_unit(monkeypatch):
 
 def test_start_hands_the_unit_the_research_settings_by_name_only(monkeypatch):
     """The unit started with the user manager's environment, without hai-surface's
-    HAI_RESEARCH_SEARXNG_URL, so every search went to duckduckgo alone and came back
+    PRONIS_RESEARCH_SEARXNG_URL, so every search went to duckduckgo alone and came back
     'No results found.' behind its CAPTCHA (2026-11-23)."""
     seen = []
     monkeypatch.setattr(est, "systemd_run", lambda argv: seen.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
-    monkeypatch.setenv("HAI_RESEARCH_SEARXNG_URL", "http://127.0.0.1:18711")
-    monkeypatch.setenv("HAI_SURFACE_UPSTREAM_KEY", "secret-value")
+    monkeypatch.setenv("PRONIS_RESEARCH_SEARXNG_URL", "http://127.0.0.1:18711")
+    monkeypatch.setenv("PRONIS_SURFACE_UPSTREAM_KEY", "secret-value")
     est.start("cheap", IDS)
-    assert "--setenv=HAI_RESEARCH_SEARXNG_URL" in seen[0]
-    assert not any("HAI_SURFACE" in a or "18711" in a or "secret" in a for a in seen[0])
+    assert "--setenv=PRONIS_RESEARCH_SEARXNG_URL" in seen[0]
+    assert not any("PRONIS_SURFACE" in a or "18711" in a or "secret" in a for a in seen[0])
 
 
 def test_start_refuses_while_the_running_unit_is_active(monkeypatch):
@@ -199,14 +199,14 @@ def test_a_good_answer_lands_as_done_with_proposals(isolated, monkeypatch):
 
 def test_the_research_env_follows_the_estimator(isolated, monkeypatch):
     fake_research(isolated, monkeypatch, OK_BODY)
-    monkeypatch.setenv("HAI_RESEARCH_MODEL", "stale")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "stale")
     seen = []
     monkeypatch.setattr(est, "gather_facts", lambda ids: {"models": {}})
     for m in ("reason", "box/tiiny/Qwen/Qwen3.6-35B-A3B"):
         seen.append(est.research_one(m, LOCAL, 4.0))
     assert seen[0]["ok"] and seen[1]["ok"]
     out = subprocess.run([est.research_cli()], capture_output=True, text=True,
-                         env={**os.environ, "HAI_RESEARCH_ESCALATE": "cheap"}, check=False).stdout
+                         env={**os.environ, "PRONIS_RESEARCH_ESCALATE": "cheap"}, check=False).stdout
     assert json.loads(out)["esc"] == "cheap"
 
 

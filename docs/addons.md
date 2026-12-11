@@ -115,12 +115,12 @@ Two more rules come with them. An addon reaches core only through the seams abov
 Put the addon's own tests in its repository and run them with its own gate. To check the manifest against core, point `addons.py` at a throwaway home and a repos folder holding your checkout, then enable it:
 
 ```sh
-HOME=$(mktemp -d) HAI_REPOS=/path/to/folder-with-your-checkout \
-  HAI_ADDONS_CATALOGUE=/path/to/your-catalogue.toml \
+HOME=$(mktemp -d) PRONIS_REPOS=/path/to/folder-with-your-checkout \
+  PRONIS_ADDONS_CATALOGUE=/path/to/your-catalogue.toml \
   machine/addons/addons.py enable weather
 ```
 
-`HAI_ADDONS_CATALOGUE` replaces the catalogue file, so a draft addon can be tried without a row in the real one. A refusal prints `{"error": ...}` and exits 2. An invalid manifest exits 1 and names the file and key. `machine/addons/addons.py contributions` then shows exactly what the addon adds, and `disable` followed by `contributions` must read as before. Finally, run the `machine/addons` tests from the pronis checkout.
+`PRONIS_ADDONS_CATALOGUE` replaces the catalogue file, so a draft addon can be tried without a row in the real one. A refusal prints `{"error": ...}` and exits 2. An invalid manifest exits 1 and names the file and key. `machine/addons/addons.py contributions` then shows exactly what the addon adds, and `disable` followed by `contributions` must read as before. Finally, run the `machine/addons` tests from the pronis checkout.
 
 ## Adding a catalogue row
 

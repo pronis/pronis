@@ -32,7 +32,7 @@ Secret hygiene, deliberate and load-bearing:
     talking to the system, not the system relaying the vault to itself.
   - The shared token is never touched — nothing here authenticates to anything.
 
-Run it: `background/observe.py [--stdout]`. Writes `$HAI_SNAPSHOT`, default
+Run it: `background/observe.py [--stdout]`. Writes `$PRONIS_SNAPSHOT`, default
 `~/.local/state/hai/snapshot.json`.
 """
 
@@ -55,7 +55,7 @@ import vault_paths
 from trust import load_jobs_table  # run as a script from background/, which is on sys.path
 
 REPO = Path(__file__).resolve().parent.parent
-HOME = Path(pronis_env("HAI_HOME_OVERRIDE") or Path.home())
+HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
 DEFAULT_SNAPSHOT = HOME / ".local/state/hai/snapshot.json"
 #: Where each box leaves its own last snapshot for the others to read. One file
@@ -66,8 +66,8 @@ DEFAULT_SNAPSHOT = HOME / ".local/state/hai/snapshot.json"
 #: deliberately per-box, and the stores themselves stay there. None of them
 #: crosses: a live SQLite file cannot, without losing whatever sits in its `-wal`
 #: (`~/.levain/.levain/memory.db` is the standing proof of that).
-BOXES = Path(pronis_env("HAI_BOXES") or REPO / ".hai-shared" / "boxes")
-AW_BASE = pronis_env("HAI_AW_BASE", "http://127.0.0.1:5600")
+BOXES = Path(pronis_env("PRONIS_BOXES") or REPO / ".hai-shared" / "boxes")
+AW_BASE = pronis_env("PRONIS_AW_BASE", "http://127.0.0.1:5600")
 
 #: Long enough to be worth reading, short enough that no row is a document.
 CAP = 90
@@ -113,7 +113,7 @@ def _rows(path: Path, sql: str, args: tuple = ()) -> list[tuple]:
 
 def doctor() -> dict:
     """D5's last board, verbatim. The one section that is already JSON."""
-    path = Path(pronis_env("HAI_DOCTOR_JSON") or REPO / "machine/doctor/last.json")
+    path = Path(pronis_env("PRONIS_DOCTOR_JSON") or REPO / "machine/doctor/last.json")
     report = json.loads(path.read_text())
     # D5 writes `parts` as a list of rows, each already carrying its own name,
     # status and verbatim output — the same order the printed board uses.
@@ -195,15 +195,15 @@ def _anneal_store() -> Path | None:
     developer's box — other tools run their own anneal — and pointing the tile
     at a plausible one would report somebody else's store as the system's
     memory. The only honest sources are the two seams that actually configure
-    it: `HAI_ANNEAL_DB`, or the `--db` of the launch command
+    it: `PRONIS_ANNEAL_DB`, or the `--db` of the launch command
     `context.memory.plugin` reads. Neither set means not configured, which
     is a real answer — and was this box's answer until D.9 closed on
     2026-09-08 and the units started naming `~/.local/state/hai/anneal`.
     """
-    explicit = pronis_env("HAI_ANNEAL_DB")
+    explicit = pronis_env("PRONIS_ANNEAL_DB")
     if explicit:
         return Path(explicit)
-    argv = shlex.split(pronis_env("HAI_ANNEAL_MCP_COMMAND", ""))
+    argv = shlex.split(pronis_env("PRONIS_ANNEAL_MCP_COMMAND", ""))
     if "--db" in argv:
         index = argv.index("--db") + 1
         if index < len(argv):
@@ -235,11 +235,11 @@ def memory() -> dict:
 
     plugins = _engine_plugins()
     anneal_db = _anneal_store()
-    field_root = pronis_env("HAI_MEMORYFIELD_ROOT")
+    field_root = pronis_env("PRONIS_MEMORYFIELD_ROOT")
     pages = Path(field_root) / "pages" if field_root else None
     # Learned pages live in the shared checkout (D.52), under the same default
     # hai-context's memoryfield.DEFAULT_SHARED_ROOT uses; it counts only once cloned.
-    shared = Path(pronis_env("HAI_MEMORYFIELD_SHARED_ROOT") or REPO / "hai-memoryfield")
+    shared = Path(pronis_env("PRONIS_MEMORYFIELD_SHARED_ROOT") or REPO / "hai-memoryfield")
     shared_pages = shared / "pages" if (shared / ".git").exists() else None
     staged = Path(field_root) / "staged" if field_root else None
 
@@ -294,7 +294,7 @@ def memory() -> dict:
             # hai_context.* is the name a box that has not run setup still lists (until R7).
             "wired": bool(anneal_db) and bool({"context.memory.plugin", "hai_context.memory.plugin"} & set(plugins)),
             "enable": 'add "context.memory.plugin" to [plugins] modules in '
-                      "~/.openjarvis/config.toml, and point HAI_ANNEAL_MCP_COMMAND at a "
+                      "~/.openjarvis/config.toml, and point PRONIS_ANNEAL_MCP_COMMAND at a "
                       "store of this deployment's own (hai-gateway.service)",
         },
         {
@@ -310,7 +310,7 @@ def memory() -> dict:
             "without": "The system cannot write anything down for itself — only "
                        "what you index for it.",
             "wired": bool(field_root),
-            "enable": "set HAI_MEMORYFIELD_ROOT and restart the engine",
+            "enable": "set PRONIS_MEMORYFIELD_ROOT and restart the engine",
         },
     ]
     return {
@@ -574,7 +574,7 @@ def surface() -> dict:
     was used; the transcript rows appear once there is a transcript.
     """
     db = Path(
-        pronis_env("HAI_SURFACE_SESSION_LOG")
+        pronis_env("PRONIS_SURFACE_SESSION_LOG")
         or HOME / ".local/state/hai-surface/sessions.db"
     )
     # The poll is a STATE_DELTA writing /budget every 30s. Counting around it in
@@ -710,7 +710,7 @@ def senses() -> dict:
     naming a single file.
     """
     db = Path(
-        pronis_env("HAI_SENSES_QUEUE") or HOME / ".local/state/hai-senses/queue.db"
+        pronis_env("PRONIS_SENSES_QUEUE") or HOME / ".local/state/hai-senses/queue.db"
     )
     total, acked, newest = _rows(
         db, "select count(*), coalesce(sum(acked), 0), max(received_at) from events"
@@ -744,7 +744,7 @@ def dial_the_gateway_last_set() -> str | None:
     proxy on the box.
     """
     log = Path(
-        pronis_env("HAI_SURFACE_SESSION_LOG")
+        pronis_env("PRONIS_SURFACE_SESSION_LOG")
         or HOME / ".local/state/hai-surface/sessions.db"
     )
     try:
@@ -792,7 +792,7 @@ def context() -> dict:
         (since,),
     )[0]
     ledger = Path(
-        pronis_env("HAI_CONTEXT_DB")
+        pronis_env("PRONIS_CONTEXT_DB")
         or HOME / ".local/share/hai/context/transcripts.sqlite3"
     )
     try:
@@ -839,7 +839,7 @@ def operator() -> dict:
     each job's last status and when it last actually ran — so a missing store
     is not an error: it is the answer on a box whose scheduler never fired.
     """
-    manifest = Path(pronis_env("HAI_JOBS_TOML") or REPO / "background/jobs.toml")
+    manifest = Path(pronis_env("PRONIS_JOBS_TOML") or REPO / "background/jobs.toml")
     jobs = load_jobs_table(manifest)
     store = manifest.with_name("jobs_status.json")
     status = json.loads(store.read_text()) if store.is_file() else {}
@@ -867,7 +867,7 @@ def model() -> dict:
     with the composition down — and a box with no model on disk is exactly the
     box whose page has to say so.
     """
-    unit = Path(pronis_env("HAI_LLAMA_UNIT")
+    unit = Path(pronis_env("PRONIS_LLAMA_UNIT")
                 or REPO / "machine/boot/units/pronis-llama-server.service")
     text = unit.read_text()
 
@@ -1044,7 +1044,7 @@ def main(argv: list[str]) -> int:
     # arithmetic over all of them. A published total would be a total of totals.
     _write(BOXES / f"{data['host']}.json", json.dumps(data, indent=1, sort_keys=False))
     data["boxes"] = boxes()
-    path = Path(pronis_env("HAI_SNAPSHOT") or DEFAULT_SNAPSHOT)
+    path = Path(pronis_env("PRONIS_SNAPSHOT") or DEFAULT_SNAPSHOT)
     _write(path, json.dumps(data, indent=1, sort_keys=False))
     live = [n for n in SECTIONS if "error" not in data[n]]
     seen = ", ".join(h["host"] for h in data["boxes"]["hosts"]) or "none"

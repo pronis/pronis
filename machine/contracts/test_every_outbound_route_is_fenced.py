@@ -227,7 +227,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("context/app.py", "create_app.forward"): (
             LOCAL,
             "forwards to config.upstream, the local model server; a non-loopback"
-            " upstream is refused at construction under HAI_CONTEXT_LOCAL_ONLY=1"
+            " upstream is refused at construction under PRONIS_CONTEXT_LOCAL_ONLY=1"
             " (app.py:336-339)",
         ),
         ("context/app.py", "create_app.forward.answer_without_thinking"): (
@@ -276,24 +276,24 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("context/guests.py", "create_guest_app.talk"): (
             LOCAL,
             "the owner's phone on /talk relayed to hai-surface's socket on this box"
-            " (HAI_SURFACE_URL, ws://127.0.0.1:18700/ by default) with the phone token;"
+            " (PRONIS_SURFACE_URL, ws://127.0.0.1:18700/ by default) with the phone token;"
             " only the Talk kinds cross, nothing leaves the box",
         ),
         ("context/gpu_speech.py", "GpuSpeech._post"): (
             LOCAL,
             "a voice clip sent to the hai-whisper worker on this card (127.0.0.1:18714 by"
-            " default, HAI_SPEECH_GPU_URL); the text comes back, nothing leaves the box",
+            " default, PRONIS_SPEECH_GPU_URL); the text comes back, nothing leaves the box",
         ),
         ("context/guests.py", "create_guest_app.search"): (
             LOCAL,
-            "a guest's web search, POSTed as a form to the owner's SearXNG (HAI_SEARXNG_URL,"
+            "a guest's web search, POSTed as a form to the owner's SearXNG (PRONIS_SEARXNG_URL,"
             " loopback on this box). Only the guest's own query, language and page go;"
             " SearXNG then forwards that query to public engines as it does the owner's."
             " Nothing of the owner's is in it, so there is nothing to redact",
         ),
         ("context/memory/anneal_backend.py", "build_backend_class.AnnealMemoryBackend._call"): (
             LOCAL,
-            "the anneal MCP client, a stdio subprocess named by HAI_ANNEAL_MCP_COMMAND"
+            "the anneal MCP client, a stdio subprocess named by PRONIS_ANNEAL_MCP_COMMAND"
             " (RULES.md) — no socket. An MCP server moved to HTTP would be egress and"
             " belongs in the fence, so this entry is the place that would have to change",
         ),
@@ -301,7 +301,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             LOCAL,
             "the local embedding model, http://127.0.0.1:11434 by default; embedding is"
             " the one thing that must see unredacted text, which is why it stays local."
-            " Opt-in since D.42 (HAI_MEMORYFIELD_EMBED_BACKEND=ollama) — llamacpp_embedder"
+            " Opt-in since D.42 (PRONIS_MEMORYFIELD_EMBED_BACKEND=ollama) — llamacpp_embedder"
             " below is the default",
         ),
         ("context/memory/memoryfield.py", "llamacpp_embedder.embed"): (
@@ -340,7 +340,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ),
         ("research/search.py", "_searxng_text"): (
             LOCAL,
-            "GET /search on the owner's SearXNG (HAI_RESEARCH_SEARXNG_URL, loopback on"
+            "GET /search on the owner's SearXNG (PRONIS_RESEARCH_SEARXNG_URL, loopback on"
             " this box). The socket stays on the box; SearXNG then forwards the query to"
             " public engines, which is why web_search runs redact_outbound on it first,"
             " exactly as for ddgs (tests/test_search_searxng.py pins that)",

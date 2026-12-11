@@ -19,12 +19,12 @@ def run(tmp: Path, *args: str, **env: str) -> subprocess.CompletedProcess:
         [sys.executable, str(STORES), *args],
         env={
             **os.environ,
-            "HAI_HOME_OVERRIDE": str(tmp / "home"),
+            "PRONIS_HOME_OVERRIDE": str(tmp / "home"),
             "OPENJARVIS_HOME": str(tmp / "home/.openjarvis"),
             # Never the repository's own: a test that publishes into the real
             # synced directory hands the other box a dump from a box that
             # does not exist.
-            "HAI_STORES_DIR": str(tmp / "stores"),
+            "PRONIS_STORES_DIR": str(tmp / "stores"),
             **env,
         },
         capture_output=True, text=True, timeout=30,

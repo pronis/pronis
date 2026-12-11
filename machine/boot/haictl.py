@@ -189,7 +189,7 @@ def scientist_suggestion(*, marker: Path = DEFAULT_SCIENTIST_MARKER) -> str | No
     (this status check or the interview itself, run any number of times by
     hand) sees it and stays quiet. Never gates `hai-scientist` on anything —
     it is always invocable, marker or not."""
-    marker = Path(pronis_env("HAI_SCIENTIST_MARKER") or marker).expanduser()
+    marker = Path(pronis_env("PRONIS_SCIENTIST_MARKER") or marker).expanduser()
     if marker.exists():
         return None
     marker.parent.mkdir(parents=True, exist_ok=True)

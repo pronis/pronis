@@ -46,8 +46,8 @@ HEAD_JOBS = {"a": {"repo": "hai-os", "entrypoint": "x.py", "trigger": "idle", "g
 def box(tmp_path, monkeypatch):
     """Every path the seams touch lives under HOME or the two env overrides."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("HAI_ADDONS_CATALOGUE", str(tmp_path / "catalogue.toml"))
-    monkeypatch.setenv("HAI_REPOS", str(tmp_path / "repos"))
+    monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(tmp_path / "catalogue.toml"))
+    monkeypatch.setenv("PRONIS_REPOS", str(tmp_path / "repos"))
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     (tmp_path / "repos").mkdir()
     (tmp_path / "catalogue.toml").write_text("[addons]\n")
@@ -416,7 +416,7 @@ def test_apply_sh_restarts_the_gateway_only_on_y(box, answer, restarted):
     fake.mkdir()
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
     (fake / "systemctl").chmod(0o755)
-    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "HAI_ADDONS_CATALOGUE": str(box / "catalogue.toml")}
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "PRONIS_ADDONS_CATALOGUE": str(box / "catalogue.toml")}
     out = subprocess.run(["sh", str(ROOT / "machine/addons/apply.sh")], input=answer, env=env,
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr

@@ -98,7 +98,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SURFACE = ROOT / "hai-surface"
 #: Where the surface unit's settings live, and the only ones `today` takes from it.
 SURFACE_ENV = Path.home() / ".config" / "hai" / "surface.env"
-SURFACE_KEYS = ("HAI_TASKS_FILE", "HAI_BRIEF_FILES", "HAI_THUNDERBIRD_PROFILE")
+SURFACE_KEYS = ("PRONIS_TASKS_FILE", "PRONIS_BRIEF_FILES", "PRONIS_THUNDERBIRD_PROFILE")
 TODAY_TIMEOUT_S = 25
 #: The chat reader lives in hai-texting but runs in hai-surface's venv, like the agenda readers.
 CHAT_READER = ROOT / "hai-texting" / "scripts" / "chat_messages.py"
@@ -672,7 +672,7 @@ _places_cache: tuple[list[str], float] | None = None
 
 def _terminal_tables() -> tuple[Path, ...]:
     """The launcher table and the owner's custom one beside it (hai-surface's `table.py`)."""
-    main = Path(pronis_env("HAI_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
+    main = Path(pronis_env("PRONIS_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
     return main, main.with_name("user_terminals.toml")
 
 
@@ -1059,7 +1059,7 @@ def run_learn(need: str, *, notify: Callable[..., None] = send, runner: Stoppabl
     path = TOKEN_FILE if TOKEN_FILE.exists() else LEGACY_TOKEN_FILE
     runner = runner or Stoppable()
     try:
-        env = {**os.environ, "HAI_TOKEN": path.read_text().strip()}
+        env = {**os.environ, "PRONIS_TOKEN": path.read_text().strip()}
         proc = runner([sys.executable, str(LEARN), "--need", need], env=env, timeout=LEARN_TIMEOUT_S)
         lines = [line for line in proc.stdout.splitlines() if line.startswith("{")]
         result = json.loads(lines[-1]) if lines else {"error": proc.stderr.strip()[-300:]}

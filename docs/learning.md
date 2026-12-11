@@ -25,7 +25,7 @@ From the avatar: ask it to learn something. It calls `learn`, answers at once, a
 By hand, from the `pronis` checkout:
 
 ```sh
-HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" \
+PRONIS_TOKEN="$(cat ~/.config/hai/tokens/gateway)" \
   EvolveJarvis/.venv/bin/python background/learn.py --need "convert HTML to Markdown in Python"
 ```
 
@@ -77,7 +77,7 @@ The drafted mark travels with the skill, so a receiving box's coding lane holds 
 
 **Overview.** The decision behind learning a capability is D.83 in `DECISIONS.md`.
 
-**What a run does.** The similarity score is set with `HAI_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70.
+**What a run does.** The similarity score is set with `PRONIS_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70.
 
 **The skill run.** The search is `hai-research ask --critic`, and the drafting is `hai-research skill-draft --from-page`. A `.hai-drafted` file in the skill's folder makes the coding lane hold it to the drafted threshold.
 

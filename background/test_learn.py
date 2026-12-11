@@ -15,9 +15,9 @@ import proposals  # noqa: E402  (learn put machine/ on the path)
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_PROPOSALS_DIR", str(tmp_path / "proposals"))
-    monkeypatch.setenv("HAI_AGENT_SKILLS", str(tmp_path / "skills"))
-    monkeypatch.setenv("HAI_LEARN_STATE", str(tmp_path / "learn"))
+    monkeypatch.setenv("PRONIS_PROPOSALS_DIR", str(tmp_path / "proposals"))
+    monkeypatch.setenv("PRONIS_AGENT_SKILLS", str(tmp_path / "skills"))
+    monkeypatch.setenv("PRONIS_LEARN_STATE", str(tmp_path / "learn"))
 
 
 def fake_research(tmp_path: Path, monkeypatch, *, ask: dict, staged_name: str = "html-to-md") -> Path:
@@ -36,7 +36,7 @@ def fake_research(tmp_path: Path, monkeypatch, *, ask: dict, staged_name: str = 
         f"    print(json.dumps({{'name': {staged_name!r}, 'path': str(d / 'SKILL.md'), 'sources': ['https://docs.example/x']}}))\n"
     )
     script.chmod(0o755)
-    monkeypatch.setenv("HAI_RESEARCH_CLI", str(script))
+    monkeypatch.setenv("PRONIS_RESEARCH_CLI", str(script))
     return log
 
 
@@ -113,7 +113,7 @@ def fake_memory(tmp_path: Path, monkeypatch, hits: list[dict]) -> None:
     script = tmp_path / "hai-memory"
     script.write_text(f"#!/usr/bin/env python3\nimport json\nprint(json.dumps({hits!r}))\n")
     script.chmod(0o755)
-    monkeypatch.setattr(coder, "HAI_MEMORY", script)
+    monkeypatch.setattr(coder, "PRONIS_MEMORY", script)
 
 
 WEB_TO_MARKDOWN = {"score": 0.788, "skill_name": "web-to-markdown", "title": "skill: web-to-markdown",
@@ -158,7 +158,7 @@ def test_the_bar_for_already_covered_is_a_setting(tmp_path, monkeypatch, capsys)
     fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
     fake_memory(tmp_path, monkeypatch, [WEB_TO_MARKDOWN])
     no_repo_run(monkeypatch)
-    monkeypatch.setenv("HAI_LEARN_EXISTS_SCORE", "0.9")
+    monkeypatch.setenv("PRONIS_LEARN_EXISTS_SCORE", "0.9")
 
     learn.main(["--need", "convert HTML to Markdown"])
 
@@ -177,7 +177,7 @@ def test_draft_anyway_skips_the_look(tmp_path, monkeypatch, capsys):
 
 def test_a_memoryfield_that_cannot_answer_never_stops_the_run(tmp_path, monkeypatch, capsys):
     fake_research(tmp_path, monkeypatch, ask={"slug": "p"})
-    no_repo_run(monkeypatch)  # conftest points coder.HAI_MEMORY at a path that does not exist
+    no_repo_run(monkeypatch)  # conftest points coder.PRONIS_MEMORY at a path that does not exist
 
     learn.main(["--need", "convert HTML to Markdown"])
 

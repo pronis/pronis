@@ -1,8 +1,8 @@
 """Run one prompt job: a prompt someone added in the Background panel, on the tier it names.
 
 `runner.py` starts this for a job whose `jobs.local.toml` entry has a `prompt`
-instead of an entrypoint, with the prompt in `HAI_JOB_PROMPT`, the folder it
-works in in `HAI_JOB_WORKDIR`, the tier in `HAI_JOB_MODEL` and `HAI_JOB_EDITS=1`
+instead of an entrypoint, with the prompt in `PRONIS_JOB_PROMPT`, the folder it
+works in in `PRONIS_JOB_WORKDIR`, the tier in `PRONIS_JOB_MODEL` and `PRONIS_JOB_EDITS=1`
 when it may change files there. The run goes through `coder.run_tier`, so the
 caps, the ledger and `runs.jsonl` see it like any lane run. A `ctx` tier (one
 completion, no tools) can read only the files the prompt names in that folder,
@@ -42,11 +42,11 @@ FRAME = (
 
 
 def main() -> int:
-    job = pronis_env("HAI_RUNNER_JOB", "prompt-job")
-    prompt = pronis_env("HAI_JOB_PROMPT", "").strip()
-    tier_name = pronis_env("HAI_JOB_MODEL", "")
-    workdir = Path(pronis_env("HAI_JOB_WORKDIR") or Path.home())
-    edits = pronis_env("HAI_JOB_EDITS") == "1"
+    job = pronis_env("PRONIS_RUNNER_JOB", "prompt-job")
+    prompt = pronis_env("PRONIS_JOB_PROMPT", "").strip()
+    tier_name = pronis_env("PRONIS_JOB_MODEL", "")
+    workdir = Path(pronis_env("PRONIS_JOB_WORKDIR") or Path.home())
+    edits = pronis_env("PRONIS_JOB_EDITS") == "1"
     if not prompt or not tier_name:
         print(f"{job}: no prompt or no model in the environment", file=sys.stderr)
         return 2
@@ -77,7 +77,7 @@ def main() -> int:
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(text + "\n")
     os.replace(tmp, answer_path)
-    report = pronis_env("HAI_JOB_REPORT")
+    report = pronis_env("PRONIS_JOB_REPORT")
     if report and text:
         short = text if len(text) <= NOTICE_CHARS else text[:NOTICE_CHARS].rstrip() + "…"
         Path(report).write_text(f"{short}\n\nWhole answer: {answer_path}", encoding="utf-8")

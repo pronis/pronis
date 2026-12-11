@@ -32,14 +32,14 @@ def test_only_the_models_loopback_port_the_gate_and_the_embedder_are_bridged(tmp
     (tmp_path / "agent").mkdir()
     (tmp_path / "agent" / "models.yml").write_text(MODELS)
     assert tab_sandbox.ports(tmp_path, {}) == [8000, 18701, 18706]
-    assert tab_sandbox.ports(tmp_path, {"HAI_POLICY_URL": "http://127.0.0.1:8123"}) == [8123, 18701, 18706]
+    assert tab_sandbox.ports(tmp_path, {"PRONIS_POLICY_URL": "http://127.0.0.1:8123"}) == [8123, 18701, 18706]
 
 
 def test_a_key_in_the_tabs_environment_stays_outside():
-    passed = [k for k in ("TERM", "LANG", "LC_ALL", "TMUX_PANE", "HAI_TOKEN", "HAI_POLICY_URL", "HAI_MEMORY_TOOLS",
-                          "OMP_SKIP_SETUP", "HAI_SURFACE_UPSTREAM_KEY", "OPENROUTER_API_KEY", "TMUX", "SSH_AUTH_SOCK")
+    passed = [k for k in ("TERM", "LANG", "LC_ALL", "TMUX_PANE", "PRONIS_TOKEN", "PRONIS_POLICY_URL", "PRONIS_MEMORY_TOOLS",
+                          "OMP_SKIP_SETUP", "PRONIS_SURFACE_UPSTREAM_KEY", "OPENROUTER_API_KEY", "TMUX", "SSH_AUTH_SOCK")
               if tab_sandbox.PASSED.match(k)]
-    assert passed == ["TERM", "LANG", "LC_ALL", "TMUX_PANE", "HAI_TOKEN", "HAI_POLICY_URL", "HAI_MEMORY_TOOLS",
+    assert passed == ["TERM", "LANG", "LC_ALL", "TMUX_PANE", "PRONIS_TOKEN", "PRONIS_POLICY_URL", "PRONIS_MEMORY_TOOLS",
                       "OMP_SKIP_SETUP"]
 
 
@@ -102,7 +102,7 @@ def test_the_embedder_proxy_adds_the_key_outside_and_serves_embeddings_only(tmp_
     upstream = HTTPServer(("127.0.0.1", 0), Embedder)
     threading.Thread(target=upstream.serve_forever, daemon=True).start()
     (tmp_path / "llama").write_text("k3y\n")
-    monkeypatch.setenv("HAI_LLAMA_KEY_FILE", str(tmp_path / "llama"))
+    monkeypatch.setenv("PRONIS_LLAMA_KEY_FILE", str(tmp_path / "llama"))
     port = upstream.server_address[1]
 
     def post(path):
@@ -152,7 +152,7 @@ def test_the_agent_gets_its_folder_and_none_of_the_home(tmp_path):
     probe = 'echo "$HOME"; ls -A "$HOME/.ssh" "$HOME/.config" 2>&1 | head -c 0; [ -e "$HOME/.config/hai" ] && echo SEEN; touch made; env'
     out = subprocess.run([sys.executable, tab_sandbox.__file__, "--", "sh", "-c", probe], cwd=work,
                          capture_output=True, text=True, timeout=60, check=False,
-                         env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "HAI_SURFACE_UPSTREAM_KEY": "k"})
+                         env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "PRONIS_SURFACE_UPSTREAM_KEY": "k"})
     assert out.returncode == 0, out.stderr
-    assert "SEEN" not in out.stdout and "HAI_SURFACE_UPSTREAM_KEY" not in out.stdout
+    assert "SEEN" not in out.stdout and "PRONIS_SURFACE_UPSTREAM_KEY" not in out.stdout
     assert (work / "made").exists()

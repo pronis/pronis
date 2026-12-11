@@ -19,7 +19,7 @@ The tab's working/waiting/done dot is set through tmux, whose socket would let t
 agent type into every other tab; `pane_state.js` writes each call to a relay file
 instead, and this process, outside, runs the allowed ones (`relay`).
 
-`HAI_TAB_SANDBOX=0` runs the command as it is; the cockpit reads the same switch
+`PRONIS_TAB_SANDBOX=0` runs the command as it is; the cockpit reads the same switch
 from its own environment and then leaves this out (`terminals/tmux.py` `_argv_for`).
 Without pasta the tab still runs sandboxed, with no internet, and says so.
 """
@@ -58,12 +58,12 @@ RELAYED = {"working", "waiting", "done", "compact-start", "compact-end", "sessio
            "subagent-start", "subagent-stop"}
 RELAY_INSIDE = "/run/hai-pane"
 #: Passed through to the agent, by name: a tab's environment also holds whatever the
-#: tmux server started with, keys included (`HAI_SURFACE_UPSTREAM_KEY`, measured).
+#: tmux server started with, keys included (`PRONIS_SURFACE_UPSTREAM_KEY`, measured).
 PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|(?:HAI|PRONIS)_(TOKEN|POLICY_URL"
                     r"|POLICY_AGENT|POLICY_CONTEXT|CONTEXT_URL|MEMORY_TOOLS|PREFILL))$")
 #: hai-context, the gate, and the embedder the hai-memory MCP server searches with.
-DEFAULT_PORTS = {"HAI_CONTEXT_URL": 18701, "HAI_POLICY_URL": 8000, "HAI_LLAMACPP_EMBED_URL": 18706}
-EMBED_PORT = DEFAULT_PORTS["HAI_LLAMACPP_EMBED_URL"]
+DEFAULT_PORTS = {"PRONIS_CONTEXT_URL": 18701, "PRONIS_POLICY_URL": 8000, "PRONIS_LLAMACPP_EMBED_URL": 18706}
+EMBED_PORT = DEFAULT_PORTS["PRONIS_LLAMACPP_EMBED_URL"]
 #: hai-context's `config.DEFAULT_BACKEND_KEY_FILE`: the key every local llama-server asks.
 LLAMA_KEY_FILE = "~/.config/hai/credentials/llama"
 
@@ -133,7 +133,7 @@ def embed_proxy(sockets: Path, port: int = EMBED_PORT) -> Iterator[None]:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             headers = {"Content-Type": "application/json"}
             try:
-                key = Path(pronis_env("HAI_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()
+                key = Path(pronis_env("PRONIS_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()
                 headers["Authorization"] = f"Bearer {key}"
             except FileNotFoundError:
                 pass  # a box that mints no key runs its embedder without one
@@ -206,7 +206,7 @@ def main(argv: list[str]) -> int:
         print("usage: tab_sandbox.py -- <command> [args...]", file=sys.stderr)
         return 2
     cmd = argv[argv.index("--") + 1:]
-    if pronis_env("HAI_TAB_SANDBOX") == "0":
+    if pronis_env("PRONIS_TAB_SANDBOX") == "0":
         os.execvp(cmd[0], cmd)
     home, cwd = Path.home(), Path.cwd().resolve()
     problem = pasta_problem()
@@ -229,8 +229,8 @@ def main(argv: list[str]) -> int:
         relay_file = relay_dir / "relay"
         relay_file.touch()
         if env.get("TMUX_PANE"):
-            env["HAI_PANE_RELAY"] = f"{RELAY_INSIDE}/relay"
-            env["HAI_PANE_NAME"] = pane_name(dict(os.environ))
+            env["PRONIS_PANE_RELAY"] = f"{RELAY_INSIDE}/relay"
+            env["PRONIS_PANE_NAME"] = pane_name(dict(os.environ))
             threading.Thread(target=relay, args=(relay_file, dict(os.environ), stop), daemon=True).start()
         open_ports = ports(profile_dir(cmd, home), env)
         sockets = scope.enter_context(port_bridge([p for p in open_ports if p != EMBED_PORT]))

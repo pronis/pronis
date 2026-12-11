@@ -49,4 +49,4 @@ Conversation turns are the exception. They are not written to a file, only held 
 
 **What appears here.** The sync job's wait for a running row is described in `machine/sync/README.md`.
 
-A lane joins the ledger by appending lines `{id, at, status, seconds, cost_usd?, parent?, pid?, argv?}` to its own `runs.jsonl` and getting a line in `runs.SOURCES`. `parent` is the `HAI_RUN_PARENT` that `background/runner.py` hands a job's child. A `running` line carries the working process's `pid` and `/proc` argv; without them a run killed before its closing line reads `running` forever instead of `lost`.
+A lane joins the ledger by appending lines `{id, at, status, seconds, cost_usd?, parent?, pid?, argv?}` to its own `runs.jsonl` and getting a line in `runs.SOURCES`. `parent` is the `PRONIS_RUN_PARENT` that `background/runner.py` hands a job's child. A `running` line carries the working process's `pid` and `/proc` argv; without them a run killed before its closing line reads `running` forever instead of `lost`.

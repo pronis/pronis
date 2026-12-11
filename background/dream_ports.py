@@ -319,11 +319,11 @@ def _write_atomic(target: Path, text: str) -> None:
 
 
 #: The job id `runner.py` exports to the job it launches (`runner.GATED_ENV`).
-RUNNER_JOB_ENV = "HAI_RUNNER_JOB"
+RUNNER_JOB_ENV = "PRONIS_RUNNER_JOB"
 #: The kind of work a scheduler job declared in `jobs.toml` (`kind`), sent as `x-hai-kind`.
-RUNNER_KIND_ENV = "HAI_RUNNER_KIND"
+RUNNER_KIND_ENV = "PRONIS_RUNNER_KIND"
 #: The tier the Background panel picked for the job (`runner.MODEL_ENV`).
-JOB_MODEL_ENV = "HAI_JOB_MODEL"
+JOB_MODEL_ENV = "PRONIS_JOB_MODEL"
 #: Sent by a call made inside a scheduled job: the model's gate holds it behind the
 #: owner's own requests and, as `sharing.json` `background_yield` says, guests'.
 PRIORITY_HEADER = "x-hai-priority"
@@ -364,7 +364,7 @@ def ask_model(
     `escalate` the cloud model hai-context pins to that purpose.
 
     `kind` is `x-hai-kind`: hai-context serves it only from a model cleared for that kind,
-    else with 422 `model_not_cleared`. None sends the running job's kind (`HAI_RUNNER_KIND`)
+    else with 422 `model_not_cleared`. None sends the running job's kind (`PRONIS_RUNNER_KIND`)
     or nothing. `meta`, when given, gains `answered_by`, the model that answered. `background`
     marks the call as background work even outside a scheduled job (a lane run started by hand).
 
@@ -597,8 +597,8 @@ def known_files(*extra_dirs: Path) -> list[Path]:
 
 def embed(texts: Sequence[str], *, url: str | None = None, key_file: Path = EMBED_KEY_FILE,
           urlopen: Callable | None = None) -> list[list[float]]:
-    """One vector per text from the box's llama-server `/v1/embeddings` (`HAI_LLAMACPP_EMBED_URL` moves it)."""
-    url = url or pronis_env("HAI_LLAMACPP_EMBED_URL", EMBED_URL)
+    """One vector per text from the box's llama-server `/v1/embeddings` (`PRONIS_LLAMACPP_EMBED_URL` moves it)."""
+    url = url or pronis_env("PRONIS_LLAMACPP_EMBED_URL", EMBED_URL)
     try:
         key = key_file.read_text(encoding="utf-8").strip()
     except FileNotFoundError:

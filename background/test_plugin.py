@@ -412,15 +412,15 @@ def test_today_reports_a_reader_that_failed_never_an_empty_day(tmp_path: Path, m
 def test_today_takes_only_named_keys_from_the_surface_env(tmp_path: Path, monkeypatch) -> None:
     _surface(tmp_path, monkeypatch)
     (tmp_path / "surface.env").write_text(
-        'HAI_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
-    monkeypatch.delenv("HAI_TASKS_FILE", raising=False)
-    monkeypatch.setenv("HAI_BRIEF_FILES", "/mine.md")
+        'PRONIS_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
+    monkeypatch.delenv("PRONIS_TASKS_FILE", raising=False)
+    monkeypatch.setenv("PRONIS_BRIEF_FILES", "/mine.md")
     env = plugin._surface_env()
-    assert env["HAI_TASKS_FILE"] == "/x/Tasks.md"
-    assert env["HAI_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
+    assert env["PRONIS_TASKS_FILE"] == "/x/Tasks.md"
+    assert env["PRONIS_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
     assert "HAI_SECRET_THING" not in env
     (tmp_path / "surface.env").unlink()
-    assert "HAI_TASKS_FILE" not in plugin._surface_env()
+    assert "PRONIS_TASKS_FILE" not in plugin._surface_env()
 
 
 # --- code -----------------------------------------------------------------
@@ -586,7 +586,7 @@ def _listing(tmp_path: Path, monkeypatch, body: str) -> Path:
     monkeypatch.setattr(plugin, "SURFACE", tmp_path)
     monkeypatch.setattr(plugin, "SURFACE_ENV", tmp_path / "surface.env")
     monkeypatch.setattr(plugin, "_launchers_cache", None)
-    monkeypatch.delenv("HAI_SURFACE_TERMINALS", raising=False)
+    monkeypatch.delenv("PRONIS_SURFACE_TERMINALS", raising=False)
     return tmp_path
 
 

@@ -45,11 +45,11 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedire
 
 
 def boxes_path() -> Path:
-    return Path(pronis_env("HAI_BOXES_FILE", "~/.config/hai/boxes.json")).expanduser()
+    return Path(pronis_env("PRONIS_BOXES_FILE", "~/.config/hai/boxes.json")).expanduser()
 
 
 def key_path(name: str) -> Path:
-    base = Path(pronis_env("HAI_BOX_KEY_DIR", "~/.config/hai/credentials")).expanduser()
+    base = Path(pronis_env("PRONIS_BOX_KEY_DIR", "~/.config/hai/credentials")).expanduser()
     return base / f"box-{name}"
 
 

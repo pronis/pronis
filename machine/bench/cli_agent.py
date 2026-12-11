@@ -31,7 +31,7 @@ from candidate import CandidateResult, _coder
 from sandbox import bwrap_argv, pasta_problem, run_group
 
 #: Where each harness's npm prefix lives on this box.
-HARNESS_DIR = Path(pronis_env("HAI_HARNESS_DIR", "~/.local/share/hai/harnesses")).expanduser()
+HARNESS_DIR = Path(pronis_env("PRONIS_HARNESS_DIR", "~/.local/share/hai/harnesses")).expanduser()
 #: hai-context, the only port a cell reaches.
 CONTEXT_PORT = 18701
 CONTEXT_URL = f"http://127.0.0.1:{CONTEXT_PORT}/v1"
@@ -81,7 +81,7 @@ def qwen_settings(tier, *, background: bool, max_time_s: int) -> dict:
     model_id = _model_id(tier.model)
     return {
         "modelProviders": {"openai": [{"id": model_id, "name": f"{model_id} through hai-context",
-                                       "baseUrl": CONTEXT_URL, "envKey": "HAI_TOKEN",
+                                       "baseUrl": CONTEXT_URL, "envKey": "PRONIS_TOKEN",
                                        "generationConfig": generation}]},
         "security": {"auth": {"selectedType": "openai"}},
         "model": {"name": model_id},
@@ -97,7 +97,7 @@ def pi_models(tier, *, background: bool) -> dict:
     provider = {
         "baseUrl": CONTEXT_URL,
         "api": "openai-completions",
-        "apiKey": "$HAI_TOKEN",
+        "apiKey": "$PRONIS_TOKEN",
         "models": [{
             "id": _model_id(tier.model),
             "reasoning": held["thinking"],
@@ -196,19 +196,19 @@ class CliAgentCandidate:
         prefix = HARNESS_DIR / self.harness
         if not (prefix / BINARIES[self.harness]).exists():
             raise FileNotFoundError(f"{self.harness} is not installed under {prefix} (see cli_agent.py)")
-        token = pronis_env("HAI_TOKEN")
+        token = pronis_env("PRONIS_TOKEN")
         if not token:
             # Without it every model call is refused and the cell grades an untouched tree.
-            raise RuntimeError("HAI_TOKEN is not set; launch the plan from a unit that reads it (README)")
+            raise RuntimeError("PRONIS_TOKEN is not set; launch the plan from a unit that reads it (README)")
         max_time_s = tier.max_time_s or coder.DEFAULT_MAX_TIME_S
         if self.web and (problem := pasta_problem()):
             raise RuntimeError(f"{problem}; without it a web cell would share the host's network")
         coder.prepare_repo(repo_copy)
         home = repo_copy.parent / "harness-home"
-        background = bool(pronis_env("HAI_RUNNER_JOB", "").strip())
+        background = bool(pronis_env("PRONIS_RUNNER_JOB", "").strip())
         write_home(self.harness, tier, home, background=background, max_time_s=max_time_s)
         venv = coder._venv_base(repo_copy)
-        env = {"HAI_TOKEN": token, "HOME": SANDBOX_HOME, **QUIET_ENV, **HARNESS_ENV.get(self.harness, {})}
+        env = {"PRONIS_TOKEN": token, "HOME": SANDBOX_HOME, **QUIET_ENV, **HARNESS_ENV.get(self.harness, {})}
         with port_bridge((CONTEXT_PORT,)) as sockets:
             argv = bwrap_argv(
                 inner_argv(self.harness, tier, prompt, max_time_s=max_time_s, background=background), repo_copy,

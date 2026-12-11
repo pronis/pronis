@@ -37,15 +37,15 @@ CONDUCTOR_PY = Path("~/Documents/GitHub/conductor/conductor.py").expanduser()
 
 
 def vault() -> Path:
-    """The owner's vault, read per call: `HAI_VAULT`, else `private = "..."` in
+    """The owner's vault, read per call: `PRONIS_VAULT`, else `private = "..."` in
     ~/.config/hai/vaults.toml, else ~/Documents/vault. A copy of background/vault_paths.py's
     `private()`, because this skill is copied where nothing of the repo is on the path."""
     try:
-        cfg = tomllib.loads(Path(env("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml")
+        cfg = tomllib.loads(Path(env("PRONIS_VAULTS_FILE") or "~/.config/hai/vaults.toml")
                             .expanduser().read_text(encoding="utf-8"))
     except FileNotFoundError:
         cfg = {}
-    return Path(env("HAI_VAULT") or cfg.get("private") or "~/Documents/vault").expanduser()
+    return Path(env("PRONIS_VAULT") or cfg.get("private") or "~/Documents/vault").expanduser()
 
 
 GATE = "./.conductor-check"

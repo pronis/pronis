@@ -66,7 +66,7 @@ def start_hook(tool="Bash", command="touch /tmp/hai-relay-check"):
         "session_id": "live-check",
         "cwd": str(ROOT),
     }
-    env = dict(os.environ, HAI_APPROVAL_POLL_S="0.4", HAI_APPROVAL_WAIT_S="60")
+    env = dict(os.environ, PRONIS_APPROVAL_POLL_S="0.4", PRONIS_APPROVAL_WAIT_S="60")
     proc = subprocess.Popen(
         [str(PY), str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, env=env,

@@ -4,10 +4,10 @@ The Morning page shows your calendar next to the day's tasks, with a row of link
 
 ## Links under the clock
 
-The Today panel carries a row of links under the greeting. **Calendar** opens the Morning drawer (below) on its Calendar tab. **Tasks** opens your task file (`HAI_TASKS_FILE`) in Obsidian, when it is a note in the vault; the link reads Tasks whatever the note is called. You can add your own in `~/.config/hai/surface.env`:
+The Today panel carries a row of links under the greeting. **Calendar** opens the Morning drawer (below) on its Calendar tab. **Tasks** opens your task file (`PRONIS_TASKS_FILE`) in Obsidian, when it is a note in the vault; the link reads Tasks whatever the note is called. You can add your own in `~/.config/hai/surface.env`:
 
 ```
-HAI_MORNING_LINKS=Calendar|https://calendar.example.org;Notes|obsidian://open?vault=private&file=Notes.md
+PRONIS_MORNING_LINKS=Calendar|https://calendar.example.org;Notes|obsidian://open?vault=private&file=Notes.md
 ```
 
 Only `http`, `https` and `obsidian` links are drawn. With the prospects addon enabled the row also has **Prospects**, **Sources** and **Instructions**.
@@ -42,7 +42,7 @@ The `calendar-mirror` background job makes the copy. It is off by default: turn 
 
 - an invitation you have not answered yet has `(?) ` before its title and is marked tentative;
 - an event you declined, or one that was cancelled, is left out;
-- the past week and everything ahead are copied, older one-off events are not (`HAI_CALENDAR_MIRROR_PAST_DAYS`, default 7);
+- the past week and everything ahead are copied, older one-off events are not (`PRONIS_CALENDAR_MIRROR_PAST_DAYS`, default 7);
 - the guest list and the organizer are never copied as the calendar's own guest fields, because a provider that handles invitations itself (GMX does) could otherwise email every guest of a copied meeting from your personal address. They are written as text at the top of the event's description instead: the meeting link (Google Meet, Teams, Proton), the organizer, and each participant with their answer (accepted, maybe, declined, not answered), followed by the event's own description as plain text, with any formatting Google added removed.
 
 The job writes and deletes only the events it created itself (named `hai-mirror-…`), so events you add to the target calendar by hand stay. A run in which nothing changed writes nothing. When you stop a copy, pick another target or remove the source calendar, the next run deletes the copies it had made there.
@@ -69,8 +69,8 @@ The cloud `ctx-*` tiers (`ctx-flash`, `ctx-coder`, `ctx-reasoner`) do not work f
 
 **The Morning drawer.** Thunderbird's files are `calendar-data/cache.sqlite`, the offline copy of the network calendars, and `local.sqlite`, the local ones ("Home").
 
-**Calendars kept in Pronis itself.** The refresh interval is `HAI_CALENDAR_REFRESH_MINUTES` (30 by default). The list is `~/.local/state/hai/calendars.json` (readable by you only) and each fetched file is kept beside it in `calendars/<id>.ics`; that list is the one place a secret address lives.
+**Calendars kept in Pronis itself.** The refresh interval is `PRONIS_CALENDAR_REFRESH_MINUTES` (30 by default). The list is `~/.local/state/hai/calendars.json` (readable by you only) and each fetched file is kept beside it in `calendars/<id>.ics`; that list is the one place a secret address lives.
 
-**Copying a calendar into another.** GMX refused to subscribe to a Google secret address (on 2026-11-02). The choices are kept per box, in `calendars.json`. Boxes set up before the **Copy into** choice carried `HAI_CALENDAR_MIRROR_*` variables in `background/jobs.local.toml`. A box still carrying them is moved over on its first run: the pairing is written onto the source calendar, so it shows as chosen on Home, and the copies already made are kept as they are. After that the variables are ignored and can be deleted.
+**Copying a calendar into another.** GMX refused to subscribe to a Google secret address (on 2026-11-02). The choices are kept per box, in `calendars.json`. Boxes set up before the **Copy into** choice carried `PRONIS_CALENDAR_MIRROR_*` variables in `background/jobs.local.toml`. A box still carrying them is moved over on its first run: the pairing is written onto the source calendar, so it shows as chosen on Home, and the copies already made are kept as they are. After that the variables are ignored and can be deleted.
 
-**Picking the model for a job.** A job declares its `model` in `background/jobs.toml` (the shipped default; the picker writes a per-machine override to `background/jobs.local.toml`), and the picker lists the tiers of `background/tiers.toml`. The runner hands the pick to the job as `HAI_JOB_MODEL`. A background job talks to hai-context as the `scheduler`, which may not drive a cloud model.
+**Picking the model for a job.** A job declares its `model` in `background/jobs.toml` (the shipped default; the picker writes a per-machine override to `background/jobs.local.toml`), and the picker lists the tiers of `background/tiers.toml`. The runner hands the pick to the job as `PRONIS_JOB_MODEL`. A background job talks to hai-context as the `scheduler`, which may not drive a cloud model.

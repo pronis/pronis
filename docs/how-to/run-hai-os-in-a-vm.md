@@ -119,7 +119,7 @@ The journal saves into a folder you name. With none, the Morning page says "The 
 
 ```sh
 mkdir -p ~/vault/Journal
-echo 'HAI_JOURNAL_DIR=/home/you/vault/Journal' >> ~/.config/hai/surface.env
+echo 'PRONIS_JOURNAL_DIR=/home/you/vault/Journal' >> ~/.config/hai/surface.env
 systemctl --user restart hai-surface.service
 ```
 
@@ -148,7 +148,7 @@ A friend who shares their model over Tailscale does not show up by itself: disco
 
 When a cloud chat fails, the error names the `llamacpp` engine even though the request went out through hai-context to the provider. The status code and the body after it are the provider's: a `429` or `504` is the provider's capacity, not a broken local model or a bad key.
 
-If a coding tier names a model the proxy refuses, look for an `HAI_CLOUD_PASSTHROUGH` override on `hai-context.service` (`systemctl --user cat hai-context.service`). When set, it replaces the built-in allowlist rather than adding to it.
+If a coding tier names a model the proxy refuses, look for an `PRONIS_CLOUD_PASSTHROUGH` override on `hai-context.service` (`systemctl --user cat hai-context.service`). When set, it replaces the built-in allowlist rather than adding to it.
 
 ## 8. Keep the checkouts syncing
 

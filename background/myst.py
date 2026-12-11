@@ -8,7 +8,7 @@ hour's or the one around a given time (read only), and
 `myst_restart` restarts it and reports the state afterwards. A restart is always-ask
 (``approval_policy.ALWAYS_ASK``): a card waits for the owner on every call, whoever
 asked. People he trusts may be given both tools in ``jarvis.toml``; the restart still
-parks its card for him. The container's name is ``HAI_MYST_CONTAINER`` (default `myst`),
+parks its card for him. The container's name is ``PRONIS_MYST_CONTAINER`` (default `myst`),
 read per call. Both tools are hidden from the model while ``docker`` or the container
 is missing (`BaseTool.available`).
 
@@ -56,7 +56,7 @@ _RESTART_WAIT_S = 30.0
 
 
 def container() -> str:
-    return pronis_env("HAI_MYST_CONTAINER", "").strip() or "myst"
+    return pronis_env("PRONIS_MYST_CONTAINER", "").strip() or "myst"
 
 
 def _real_run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess[str]:

@@ -155,9 +155,9 @@ Pronis is meant to survive being restarted, at any moment, without anyone tidyin
 
 ## Made for different ways of working
 
-People use Pronis differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `HAI_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
+People use Pronis differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `PRONIS_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
 
-Feel free to add panels just for yourself. An addon is the way to do it: it can stay on your box only, and a manifest tried with `HAI_ADDONS_CATALOGUE` needs no row in the shared catalogue ([Writing an addon](docs/addons.md)). If it turns out useful to others, it can become a supported addon later.
+Feel free to add panels just for yourself. An addon is the way to do it: it can stay on your box only, and a manifest tried with `PRONIS_ADDONS_CATALOGUE` needs no row in the shared catalogue ([Writing an addon](docs/addons.md)). If it turns out useful to others, it can become a supported addon later.
 
 ## Tell us what you hit
 

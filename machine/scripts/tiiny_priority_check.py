@@ -24,8 +24,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
-TOKEN_FILE = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
+CONTEXT = pronis_env("PRONIS_CONTEXT_URL", "http://127.0.0.1:18701")
+TOKEN_FILE = Path(pronis_env("PRONIS_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
 LONG = "Explain in about 400 words how a refrigerator works."
 SHORT = "Réponds en une phrase : quelle est la capitale de la Belgique ?"
 

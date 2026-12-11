@@ -66,7 +66,7 @@ def main(argv: list[str]) -> int:
             say(error=f"any-local answered on {answered_on}, not {model}")
             return 5
         say(speed=tiiny_bench.speed("any-local"))
-        env = dict(os.environ, HAI_TOKEN=(Path.home() / ".config/hai/tokens/gateway").read_text().strip())
+        env = dict(os.environ, PRONIS_TOKEN=(Path.home() / ".config/hai/tokens/gateway").read_text().strip())
         rc = subprocess.call([str(ROOT / "EvolveJarvis/.venv/bin/python"),
                               str(ROOT / "machine/bench/plan.py"), str(plan)], cwd=ROOT, env=env)
         say(plan_exit=rc)

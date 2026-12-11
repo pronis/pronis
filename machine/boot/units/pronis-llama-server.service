@@ -65,7 +65,7 @@ Environment=LLAMA_SLEEP_ARGS=
 Environment=LLAMA_RPC_ARGS=
 # Every caller but /health and /v1/models presents this key (machine/boot/llama-key.sh,
 # which mints it on a box that has none yet). hai-context sends it on each forward.
-Environment=HAI_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
+Environment=PRONIS_LLAMA_KEY_FILE=%h/.config/hai/credentials/llama
 # A deleted GGUF (the picker's drop-in still naming it) skips the start like a missing
 # binary: a failed one restart-loops through the 180 s health wait below, and every
 # caller on the socket waits behind it.

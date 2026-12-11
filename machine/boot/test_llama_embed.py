@@ -50,7 +50,7 @@ def test_the_embedder_stops_with_its_idle_proxy_and_nothing_starts_it_at_login()
 def test_the_unit_calls_the_launcher_and_hardcodes_no_device():
     embed = read("hai-llama-embed.service")
     assert "machine/boot/llama-embed.sh" in re.search(r"^ExecStart=.*$", embed, re.M).group(0)
-    assert re.search(r"^Environment=HAI_EMBED_DEVICE=auto$", embed, re.M)
+    assert re.search(r"^Environment=PRONIS_EMBED_DEVICE=auto$", embed, re.M)
     assert "VK_LOADER_DRIVERS" not in re.sub(r"(?m)^#.*$", "", embed)
     assert "-ngl" not in re.sub(r"(?m)^#.*$", "", embed)
 
@@ -90,11 +90,11 @@ def launch(tmp_path: Path, sysfs: Path, device: str | None = None) -> dict:
         "LLAMA_EMBED_BACKEND_PORT": "18716",
         "LLAMA_EMBED_CTX_SIZE": "2048",
         "LLAMA_SLEEP_ARGS": "",
-        "HAI_LLAMA_KEY_FILE": "/k",
-        "HAI_EMBED_SYSFS": str(sysfs),
+        "PRONIS_LLAMA_KEY_FILE": "/k",
+        "PRONIS_EMBED_SYSFS": str(sysfs),
     }
     if device is not None:
-        env["HAI_EMBED_DEVICE"] = device
+        env["PRONIS_EMBED_DEVICE"] = device
     done = subprocess.run(["sh", str(LAUNCHER)], env=env, capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr
     got = dict(line.split("=", 1) for line in seen.read_text().splitlines())
@@ -158,7 +158,7 @@ def test_an_unknown_preference_is_an_error_not_a_silent_auto(tmp_path):
     fake = tmp_path / "x"
     done = subprocess.run(
         ["sh", str(LAUNCHER)],
-        env={"PATH": os.environ["PATH"], "HAI_EMBED_DEVICE": "gpu", "HAI_EMBED_SYSFS": str(tmp_path), "LLAMA_EMBED_BIN": str(fake)},
+        env={"PATH": os.environ["PATH"], "PRONIS_EMBED_DEVICE": "gpu", "PRONIS_EMBED_SYSFS": str(tmp_path), "LLAMA_EMBED_BIN": str(fake)},
         capture_output=True, text=True, timeout=30,
     )
-    assert done.returncode == 2 and "HAI_EMBED_DEVICE" in done.stderr
+    assert done.returncode == 2 and "PRONIS_EMBED_DEVICE" in done.stderr

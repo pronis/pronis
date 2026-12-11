@@ -181,7 +181,7 @@ A search query is as private as a prompt, so nothing records it: the container r
 
 The version is pinned in one place in the installer. Re-running the installer changes nothing when the tag and the settings are the same, and replaces the container when either changed. Without Docker the installer says which package to install and carries on. The secret key SearXNG needs is made on the box the first time, in `~/.config/hai/searxng/env` (mode 600), and is never tracked.
 
-Wikipedia, Wikidata and the map engine stay off until the box has a contact address, because Wikimedia's User-Agent policy asks every client for one and SearXNG sends it with each of their requests. Each box sets its own once, with `HAI_SEARXNG_CONTACT_URL=https://… ./machine/install/install.sh` (a web page or a `mailto:` address). The installer stores it in that same env file and recreates the container, and later runs keep it.
+Wikipedia, Wikidata and the map engine stay off until the box has a contact address, because Wikimedia's User-Agent policy asks every client for one and SearXNG sends it with each of their requests. Each box sets its own once, with `PRONIS_SEARXNG_CONTACT_URL=https://… ./machine/install/install.sh` (a web page or a `mailto:` address). The installer stores it in that same env file and recreates the container, and later runs keep it.
 
 ## The phone app
 
@@ -205,7 +205,7 @@ From 1.0.20 the desktop app behaves the same way. It opens even while your compu
 
 While the app runs, a finished answer raises an Android notification if the friend has switched to another app. Inside the app, a friend gets one kind of notice only: that the app cannot reach its engine. Agent runs, approvals and the other sources stay quiet unless they turn on Settings → "Show advanced pages". Every notice, the pop-up and its row in the list, has a × that closes it, and a closed notice does not come back for the same outage.
 
-An assistant unused for 30 minutes stops, and the next request starts it again, which takes some seconds. At most 4 run at once; when a fifth person arrives, the one idle longest is stopped, and if all 4 are mid-answer the newcomer is told to try again shortly. Your own phone gets an assistant too, even with sharing off. These are settings of the door: `HAI_GUEST_ENGINE_IDLE_S`, `HAI_GUEST_ENGINES`, `HAI_GUEST_ENGINE_START_S`, `HAI_GUEST_ENGINE_ROOT` and `HAI_GUEST_ENGINE_COMMAND`.
+An assistant unused for 30 minutes stops, and the next request starts it again, which takes some seconds. At most 4 run at once; when a fifth person arrives, the one idle longest is stopped, and if all 4 are mid-answer the newcomer is told to try again shortly. Your own phone gets an assistant too, even with sharing off. These are settings of the door: `PRONIS_GUEST_ENGINE_IDLE_S`, `PRONIS_GUEST_ENGINES`, `PRONIS_GUEST_ENGINE_START_S`, `PRONIS_GUEST_ENGINE_ROOT` and `PRONIS_GUEST_ENGINE_COMMAND`.
 
 The app installed by default is the simplified staff app, without upstream's "Share your savings" prompt. `scripts/android/build-apk.sh` in EvolveJarvis builds it for your door (`OPENJARVIS_GUEST_DOOR`); `OPENJARVIS_FULL_APP=1` builds the full app for your own phone. The door must be served on your tailnet at its port (`tailscale serve --bg --https=18710 http://127.0.0.1:18710`) for a phone to reach it.
 
@@ -230,7 +230,7 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 
 | What | Where | Default |
 | --- | --- | --- |
-| On or off, policy, shared models, friends and their daily limits | `~/.config/hai/sharing.json` (`HAI_SHARING_FILE`), written by the Sharing panel | off, finish, nobody |
+| On or off, policy, shared models, friends and their daily limits | `~/.config/hai/sharing.json` (`PRONIS_SHARING_FILE`), written by the Sharing panel | off, finish, nobody |
 | The longest answer a friend gets, in tokens | **longest answer** in the panel (`max_tokens` in `sharing.json`) | 4096 |
 | The largest request a friend may send | **largest request**, in MB, in the panel (`max_body_bytes`, in bytes) | 4 MB |
 | How many requests one friend may have running or waiting | **requests at once** in the panel (`requests_per_login`) | 1 |
@@ -241,13 +241,13 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 | How long a friend may wait in the queue | **longest wait for a friend**, in minutes, in the panel (`queue_wait_s`, in seconds) | 10 minutes |
 | How many web searches one friend may run a day | `daily_searches` in `sharing.json` | 200 |
 | Which memoryfield pages friends may search and read | `pages` in `sharing.json`, a list of categories; `[]` lends none | `skills/hai-write`, `skills/hai-think`, `skills/hai-research` |
-| The search service friends search through, or none | `HAI_SEARXNG_URL` on `hai-context` (empty turns friends' search off) | `http://127.0.0.1:18711` |
+| The search service friends search through, or none | `PRONIS_SEARXNG_URL` on `hai-context` (empty turns friends' search off) | `http://127.0.0.1:18711` |
 | Whether another program on the graphics card holds friends back | `gpu_yield` in `sharing.json` (`false` turns it off) | on |
 | Whether another program on the graphics card unloads the model | `gpu_unload` in `sharing.json` (`false` turns it off) | on |
 | Programs that never count as using the graphics card | `gpu_ignore` in `sharing.json`, a list of program names as `ps -o comm` shows them | none (Pronis's own model server never counts) |
-| The port of the door | `HAI_GUEST_PORT` on `hai-context` | 18710 |
-| The folder the guest app's updates are served from | `HAI_GUEST_UPDATES` on `hai-context` | `~/.local/share/hai/context/guest-updates` |
-| The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`HAI_REMOTES_FILE`), written by the Sharing panel | the home box `hai`, written once by the installer while the file is absent (never on the home box itself; `HAI_HOME_DOOR=` skips it, or names another door) |
+| The port of the door | `PRONIS_GUEST_PORT` on `hai-context` | 18710 |
+| The folder the guest app's updates are served from | `PRONIS_GUEST_UPDATES` on `hai-context` | `~/.local/share/hai/context/guest-updates` |
+| The friends' boxes you use, each a name and its address | `~/.config/hai/remotes.json` (`PRONIS_REMOTES_FILE`), written by the Sharing panel | the home box `hai`, written once by the installer while the file is absent (never on the home box itself; `PRONIS_HOME_DOOR=` skips it, or names another door) |
 | Which of your own boxes are lent | `boxes` in `sharing.json`, a list of the names in `~/.config/hai/boxes.json`; written by the panel's tick | none until sharing is switched on |
 | Whether friends may have images drawn on your box (`POST /v1/images/generations`, Z-Image-Turbo on the Tiiny only, never a cloud model) | `images` in `sharing.json` (`true` turns it on; also needs the box in `boxes`); an image holds the box for seconds, so chats wait for it. It decides only for friends: your own pictures, from any of your computers, are always drawn (`docs/models.md`) | off |
 
@@ -266,7 +266,7 @@ One line says what you are lending, for example "Sharing with 2 people; finish p
 **Who goes first.**
 
 - The app's busy check is `GET /queue?model=…` (counts only).
-- The drain time when the door restarts is `HAI_GUEST_DRAIN_S`.
+- The drain time when the door restarts is `PRONIS_GUEST_DRAIN_S`.
 - Before 2026-11-13 a friend's turn request joined the end of the Tiiny's own line, so a friend let in on their turn still waited behind every request of yours queued at the box.
 - Since 2026-11-13 the door sends a message carrying a picture to the box lent to that friend whatever model the app named. With no box lent it refuses the message with `no_vision`.
 - The app keeps pictures on the friend's device in IndexedDB (from 1.0.16).

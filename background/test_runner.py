@@ -673,7 +673,7 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     to idle-triggered jobs with no cadence floor and the same gates.
 
     voice-transcribe is deliberately absent: its entrypoint hard-requires a
-    vault (--vault or HAI_TEXTING_VAULT) that no manifest entry can supply
+    vault (--vault or PRONIS_TEXTING_VAULT) that no manifest entry can supply
     today, and registering it anyway takes hai-scheduler.service down with
     every other job on the same tick (measured 2026-09-07)."""
     manifest = Path(__file__).with_name("jobs.toml")
@@ -1095,13 +1095,13 @@ def test_the_entrypoint_learns_the_runner_gated_it(tmp_path):
 
 
 def test_the_entrypoint_learns_the_tier_its_manifest_picked(tmp_path):
-    """The Background panel's model picker reaches the job only as `HAI_JOB_MODEL`."""
+    """The Background panel's model picker reaches the job only as `PRONIS_JOB_MODEL`."""
     repo = tmp_path / "repo"
     repo.mkdir()
     seen = repo / "model.txt"
     (repo / "entry.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        f"Path({str(seen)!r}).write_text(os.environ.get('HAI_JOB_MODEL', '<unset>'))\n"
+        f"Path({str(seen)!r}).write_text(os.environ.get('PRONIS_JOB_MODEL', '<unset>'))\n"
     )
     manifest = _write_manifest(tmp_path, f"""
 [jobs.picked]
@@ -1125,14 +1125,14 @@ trigger = "idle"
 
 def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     """The cockpit's run ledger reads `JOB_RUNS`: a running line, then a finished one
-    under the same id, and the child sees that id as `HAI_RUN_PARENT` so a coder or
+    under the same id, and the child sees that id as `PRONIS_RUN_PARENT` so a coder or
     research run it starts names the job that started it."""
     repo = tmp_path / "repo"
     repo.mkdir()
     seen = repo / "parent.txt"
     (repo / "entry.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        f"Path({str(seen)!r}).write_text(os.environ['HAI_RUN_PARENT'])\n"
+        f"Path({str(seen)!r}).write_text(os.environ['PRONIS_RUN_PARENT'])\n"
         "raise SystemExit(1)\n"
     )
     job = Job(id="fake", repo=repo, entrypoint="entry.py", trigger="idle")
@@ -1239,7 +1239,7 @@ def test_a_failing_job_runs_once_per_interval(tmp_path):
 
 
 def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch):
-    """A job writes what it did into `HAI_JOB_REPORT`; the runner turns that into
+    """A job writes what it did into `PRONIS_JOB_REPORT`; the runner turns that into
     one Activity row with no toast. A run that writes nothing is not announced."""
     sent = []
     monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append((a, k)))
@@ -1247,7 +1247,7 @@ def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch)
     repo.mkdir()
     (repo / "busy.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        "Path(os.environ['HAI_JOB_REPORT']).write_text('drafted 10-21-26 11h30\\n')\n"
+        "Path(os.environ['PRONIS_JOB_REPORT']).write_text('drafted 10-21-26 11h30\\n')\n"
     )
     (repo / "idle.py").write_text("")
     busy = Job(id="busy", repo=repo, entrypoint="busy.py", trigger="idle")
@@ -1398,7 +1398,7 @@ def test_a_command_job_added_on_this_box_runs_in_its_folder(tmp_path):
     work = tmp_path / "site"
     work.mkdir()
     (tmp_path / "jobs.local.toml").write_text(
-        f'[jobs.deploy]\ncommand = "pwd > out.txt; echo $HAI_RUNNER_JOB >> out.txt"\n'
+        f'[jobs.deploy]\ncommand = "pwd > out.txt; echo $PRONIS_RUNNER_JOB >> out.txt"\n'
         f'workdir = "{work.as_posix()}"\nmin_interval = "1d"\n')
     jobs = {j.id: j for j in load_jobs(manifest, repos_base=tmp_path)}
     deploy = jobs["deploy"]
@@ -1422,8 +1422,8 @@ def test_a_prompt_job_runs_prompt_job_with_its_prompt_in_the_environment(tmp_pat
     (job,) = load_jobs(manifest, repos_base=tmp_path)
     env = dict(job.env)
     assert job.entrypoint == "background/prompt_job.py" and job.repo == tmp_path.resolve()
-    assert env["HAI_JOB_PROMPT"] == "What changed?" and env["HAI_JOB_EDITS"] == "1"
-    assert env["HAI_JOB_WORKDIR"] == str(tmp_path) and job.model == "haiku"
+    assert env["PRONIS_JOB_PROMPT"] == "What changed?" and env["PRONIS_JOB_EDITS"] == "1"
+    assert env["PRONIS_JOB_WORKDIR"] == str(tmp_path) and job.model == "haiku"
 
 
 @pytest.mark.parametrize("body, words", [

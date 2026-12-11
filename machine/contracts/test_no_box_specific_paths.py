@@ -15,7 +15,7 @@ can be `${HOME}/…`: Claude Code expands `${HOME}` in `command` and `env` alike
 measured by connecting a server so configured with nothing else set. What it
 does not expand is a `${VAR}` nested in a `:-` default — `${X:-${HOME}/y}`
 reaches the spawn as `${X}/y}` — which is why the file's old
-`${HAI_MEMORY_BIN:-/home/<author>/…}` could not simply be rewritten in place.
+`${PRONIS_MEMORY_BIN:-/home/<author>/…}` could not simply be rewritten in place.
 """
 
 from __future__ import annotations

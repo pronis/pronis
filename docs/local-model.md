@@ -68,4 +68,4 @@ hai-context serves a request that carries `x-hai-kind` (code, research, reasonin
 
 - The coding lane sends `code` on its `ctx` and `omp` calls.
 - Talk sends nothing new (a chat is `human`).
-- A scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`). The runner hands it to the job as `HAI_RUNNER_KIND` and `dream_ports.ask_model` sends it. An unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.
+- A scheduler job names its kind with an optional `kind = "<kind>"` in `background/jobs.toml` (or the owner's `jobs.local.toml`). The runner hands it to the job as `PRONIS_RUNNER_KIND` and `dream_ports.ask_model` sends it. An unknown kind is refused when the manifest loads. A job with no `kind` sends none and behaves as before.

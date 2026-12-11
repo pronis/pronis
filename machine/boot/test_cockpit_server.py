@@ -119,8 +119,8 @@ def test_addons_route_serves_only_what_an_enabled_addon_declares(tmp_path, monke
     catalogue = tmp_path / "catalogue.toml"
     catalogue.write_text('[addons.demo]\nrepo = "https://x/demo.git"\ncommit = ""\ndir = "hai-demo"\ndefault = true\n')
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("HAI_ADDONS_CATALOGUE", str(catalogue))
-    monkeypatch.setenv("HAI_REPOS", str(tmp_path / "repos"))
+    monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(catalogue))
+    monkeypatch.setenv("PRONIS_REPOS", str(tmp_path / "repos"))
     token_file = tmp_path / "token"
     token_file.write_text(SECRET)
     server = make_server(0, str(root / "hai-surface/cockpit"), token_file)

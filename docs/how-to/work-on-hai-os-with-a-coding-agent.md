@@ -29,14 +29,14 @@ Both paths in the file are written from `${HOME}`, which Claude Code expands, so
 | what | path |
 | --- | --- |
 | the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/.local/share/hai/root/hai-context/.venv/bin/hai-memory` |
-| the pages directory, synced across boxes, passed as `HAI_MEMORYFIELD_ROOT` | `${HOME}/.local/share/hai/root/.hai-shared/memoryfield` |
-| the shared learned pages, a git checkout of `hai-memoryfield`, passed as `HAI_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/hai/root/hai-memoryfield` |
+| the pages directory, synced across boxes, passed as `PRONIS_MEMORYFIELD_ROOT` | `${HOME}/.local/share/hai/root/.hai-shared/memoryfield` |
+| the shared learned pages, a git checkout of `hai-memoryfield`, passed as `PRONIS_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/hai/root/hai-memoryfield` |
 
 `~/.local/share/hai/root` is a link to the composition root wherever it is checked out, made by `install.sh` and by every sync pass. Every systemd unit names the same link (`%h/.local/share/hai/root`).
 
-The disposable vector index is a separate, per-box setting that the code itself defaults (`HAI_MEMORYFIELD_INDEX_ROOT`, unset by default, falling back to `~/.local/state/hai/memoryfield`) rather than a path in this file. It must never sync, so nothing here names it.
+The disposable vector index is a separate, per-box setting that the code itself defaults (`PRONIS_MEMORYFIELD_INDEX_ROOT`, unset by default, falling back to `~/.local/state/hai/memoryfield`) rather than a path in this file. It must never sync, so nothing here names it.
 
-The command has no `HAI_MEMORY_BIN` override in front of it. An override cannot sit alongside `${HOME}`, because Claude Code does not expand a variable nested in a `:-` default: `${X:-${HOME}/y}` reaches the spawn as `${X}/y}` and the server never connects. `claude mcp list` is where to look when the server does not connect.
+The command has no `PRONIS_MEMORY_BIN` override in front of it. An override cannot sit alongside `${HOME}`, because Claude Code does not expand a variable nested in a `:-` default: `${X:-${HOME}/y}` reaches the spawn as `${X}/y}` and the server never connects. `claude mcp list` is where to look when the server does not connect.
 
 ## 3. Fill the field on a new box
 
@@ -56,7 +56,7 @@ Re-run it when you install a skill, clone a repo or add a tool. Pages you or the
 
 The agent's cross-session memory is anneal, not the memoryfield: episodes recorded as the work happens, compressed into one continuity file per wrap at the end of a session. The two are separate on purpose: the memoryfield answers _what is on this box_, anneal answers _what happened and what we decided_.
 
-This composition runs its own anneal store under `~/.local/state/hai/anneal`, named to the engine by `HAI_ANNEAL_MCP_COMMAND` on `hai-gateway.service`. If you also run anneal for yourself, keep the two stores apart. Never point a second process at either file while a server holds it: two servers on one SQLite file unlink each other's write-ahead log, and both keep reporting success.
+This composition runs its own anneal store under `~/.local/state/hai/anneal`, named to the engine by `PRONIS_ANNEAL_MCP_COMMAND` on `hai-gateway.service`. If you also run anneal for yourself, keep the two stores apart. Never point a second process at either file while a server holds it: two servers on one SQLite file unlink each other's write-ahead log, and both keep reporting success.
 
 ## 5. Write the right thing in the right place
 
@@ -68,6 +68,6 @@ Three destinations. Mixing them is how each one rots:
 
 ## Technical details
 
-**2. Approve the memoryfield server.** The pages directory is synced across boxes (D.35). The shared learned pages are a git checkout of `hai-memoryfield` (D.52). An earlier version of the command carried a `HAI_MEMORY_BIN` override with one author's home as its default.
+**2. Approve the memoryfield server.** The pages directory is synced across boxes (D.35). The shared learned pages are a git checkout of `hai-memoryfield` (D.52). An earlier version of the command carried a `PRONIS_MEMORY_BIN` override with one author's home as its default.
 
 **3. Fill the field on a new box.** Pages sync across both boxes (D.35).

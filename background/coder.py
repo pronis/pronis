@@ -129,14 +129,14 @@ SANDBOX_OMP_HOME = "/tmp/.omp"
 #: nothing else: the provider key the tier calls with, and the two the gate needs
 #: to be reachable and authenticated. Taken from the environment the unit
 #: supplied, never read out of the file that holds it.
-SANDBOX_ENV = ("HAI_TOKEN", "HAI_POLICY_URL")
+SANDBOX_ENV = ("PRONIS_TOKEN", "PRONIS_POLICY_URL")
 
 #: The sandbox has no network: an IP address on the internet and every loopback
 #: service that answers without a credential (the cockpit's board, ActivityWatch)
 #: were both reachable while it shared the host's (plans/2026-10-22-local-model-
 #: hardening.md, F1). `machine/bench/bridge.py` hands it back exactly the two
 #: loopback ports a run calls: the model through hai-context, where the profile's
-#: `baseUrl` points (since D.43 the cloud models too), and the gate at `HAI_POLICY_URL`.
+#: `baseUrl` points (since D.43 the cloud models too), and the gate at `PRONIS_POLICY_URL`.
 #: What `web` opens: bwrap cannot filter by host, so the whole internet (`sandbox.py`).
 WEB_EGRESS = ("*",)
 
@@ -186,17 +186,17 @@ REPO = Path(__file__).resolve().parent.parent
 #: `track_record.py` sums every box's file into each skill's record.
 USAGE = REPO / ".hai-shared" / "usage"
 #: The memoryfield's pages, where the fold writes one track-record page per skill.
-PAGES = Path(pronis_env("HAI_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
+PAGES = Path(pronis_env("PRONIS_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
 #: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
-HAI_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
+PRONIS_MEMORY = REPO / "hai-context" / ".venv" / "bin" / "hai-memory"
 #: Where the lane finds a skill it may inline, and where each root's skills came from.
 #: Earlier roots win a name: a staged draft never shadows a skill already in the library
 #: because learn-first refuses a name that exists. Installed plugins' skills are added as
 #: `published` by `skill_catalogue`, read off `INSTALLED_PLUGINS`.
 AGENT_SKILLS = Path.home() / ".agents" / "skills"
 #: hai-research's CLI, in its own venv: learn-first fetches the web and calls a model.
-HAI_RESEARCH = REPO / "hai-research" / ".venv" / "bin" / "hai-research"
+PRONIS_RESEARCH = REPO / "hai-research" / ".venv" / "bin" / "hai-research"
 #: How much of a SKILL.md an instruction carries. A skill is guidance, not a manual;
 #: past this the executor's window pays for text it will not act on.
 SKILL_MAX_CHARS = 12_000
@@ -217,7 +217,7 @@ INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.jso
 #: plugins the catalogue reads instead of ~/.claude's. Named by one setting that hai-context's
 #: `hai-memory seed` reads too; read when called. `claude_settings` ignores it: the headless
 #: child runs on the default ~/.claude config, so its plugin-disable list stays `INSTALLED_PLUGINS`.
-CLAUDE_CONFIG_DIR_ENV = "HAI_CLAUDE_CONFIG_DIR"
+CLAUDE_CONFIG_DIR_ENV = "PRONIS_CLAUDE_CONFIG_DIR"
 #: A whitelist, never a blacklist: a tool Claude Code adds next release is not handed
 #: to an unattended run by default. `Skill`, `Task` and the web tools stay out.
 EXECUTOR_TOOLS = "Read,Edit,Write,Bash,Grep,Glob"
@@ -333,7 +333,7 @@ class LaneResult:
 def _env() -> dict[str, str]:
     """The child's environment.
 
-    `HAI_TOKEN` is deliberately *not* set here. It is the composition's bearer
+    `PRONIS_TOKEN` is deliberately *not* set here. It is the composition's bearer
     secret, and this process must never read it out of the file that holds it —
     the unit supplies it the way `hai-gateway.service` supplies
     `LLAMACPP_API_KEY`, as a shell assignment in `ExecStart` so it is never an
@@ -342,7 +342,7 @@ def _env() -> dict[str, str]:
     """
     env = dict(os.environ)
     env["OMP_SKIP_SETUP"] = "1"
-    env.setdefault("HAI_POLICY_URL", "http://127.0.0.1:8000")
+    env.setdefault("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
     path = [str(d) for d in USER_BIN] + (env.get("PATH") or os.defpath).split(os.pathsep)
     env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in path if p))
     return env
@@ -525,9 +525,9 @@ def bridged_ports(profile_root: Path) -> tuple[int, ...]:
     models = loopback_ports(catalogue.read_text(encoding="utf-8"))
     if not models:
         raise CoderError(f"{catalogue} names no loopback baseUrl, and the sandbox reaches nothing else")
-    gate = urllib.parse.urlsplit(pronis_env("HAI_POLICY_URL", "http://127.0.0.1:8000"))
+    gate = urllib.parse.urlsplit(pronis_env("PRONIS_POLICY_URL", "http://127.0.0.1:8000"))
     if gate.hostname not in ("127.0.0.1", "localhost") or gate.port is None:
-        raise CoderError(f"HAI_POLICY_URL={gate.geturl()} is not a loopback port the sandbox can be bridged to")
+        raise CoderError(f"PRONIS_POLICY_URL={gate.geturl()} is not a loopback port the sandbox can be bridged to")
     return tuple(sorted(models | {gate.port}))
 
 
@@ -578,10 +578,10 @@ def sandbox_argv(
     inner = [*head, *inner[1:]]
     passed = {key: value for key in SANDBOX_ENV if (value := pronis_env(key))}
     passed["OMP_SKIP_SETUP"] = "1"
-    passed.setdefault("HAI_POLICY_URL", "http://127.0.0.1:8000")
+    passed.setdefault("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
     # Confined, so the gate judges it against the engine's `sandboxed` bar: the
     # owner is not asked about a call that can reach nothing but this repo.
-    passed["HAI_POLICY_CONTEXT"] = "sandboxed"
+    passed["PRONIS_POLICY_CONTEXT"] = "sandboxed"
     return bwrap_argv(
         inner,
         cwd,
@@ -1116,9 +1116,9 @@ def is_local_model(model: str) -> bool:
 
 
 def load_catalogue(path: Path | None = None) -> Catalogue:
-    # `HAI_TIERS_FILE` lets one bench run add tiers for models the tracked catalogue lacks
+    # `PRONIS_TIERS_FILE` lets one bench run add tiers for models the tracked catalogue lacks
     # (`machine/bench/clearance_bench.py`) without editing it; unset, the catalogue is `TIERS`.
-    path = path or Path(pronis_env("HAI_TIERS_FILE") or TIERS)
+    path = path or Path(pronis_env("PRONIS_TIERS_FILE") or TIERS)
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as err:
@@ -1209,7 +1209,7 @@ SECRET_PATHS = (
 
 #: Exported by the owner's shell rc rather than this process, so never seen in os.environ
 #: when the lane runs from a unit.
-KNOWN_SECRET_ENV = ("HAI_TOKEN", "CONTEXT7_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY",
+KNOWN_SECRET_ENV = ("PRONIS_TOKEN", "CONTEXT7_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY",
                     "GITHUB_TOKEN", "GH_TOKEN", "GEMINI_API_KEY", "OPENAI_API_KEY")
 
 
@@ -1797,7 +1797,7 @@ def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> Ste
         "at": datetime.now(UTC).isoformat(),
         "status": "done" if step.ok else "failed",
         # The background job that launched this run, if one did (`runner.run_job`).
-        "parent": pronis_env("HAI_RUN_PARENT"),
+        "parent": pronis_env("PRONIS_RUN_PARENT"),
         "tier": tier.name,
         "runner": tier.runner,
         "fenced": tier.runner == "omp",
@@ -2237,9 +2237,9 @@ class MemoryHits:
 
 def _memory_search(query: str, top_k: int) -> list[dict]:
     proc = subprocess.run(
-        [str(HAI_MEMORY), "search", query, "--top-k", str(top_k), "--kind", "code"],
+        [str(PRONIS_MEMORY), "search", query, "--top-k", str(top_k), "--kind", "code"],
         capture_output=True, text=True, timeout=120, check=False,
-        env={**os.environ, "HAI_MEMORYFIELD_ROOT": str(PAGES.parent)},
+        env={**os.environ, "PRONIS_MEMORYFIELD_ROOT": str(PAGES.parent)},
     )
     if proc.returncode:
         raise OSError(proc.stderr.strip()[-300:] or f"exit {proc.returncode}")
@@ -2326,7 +2326,7 @@ def draft_skill(task: TaskRecord) -> SkillRef | None:
     """learn-first (docs/coding-lane.md §2): hai-research reads the docs the planner named
     and drafts a skill into `staged/`. None when it could not, with the reason kept."""
     need = task.needs_skill or {}
-    argv = [str(HAI_RESEARCH), "skill-draft", "--root", str(AGENT_SKILLS), "--task",
+    argv = [str(PRONIS_RESEARCH), "skill-draft", "--root", str(AGENT_SKILLS), "--task",
             f"{need.get('name', '')}: {task.instruction[:2000]}"]
     for url in need.get("docs") or ():
         argv += ["--doc", str(url)]
@@ -3296,7 +3296,7 @@ def run_goal(
     row = {
         "id": run_dir.name, "at": datetime.now(UTC).isoformat(), "status": "running",
         "goal": next((ln.strip() for ln in goal.splitlines() if ln.strip()), "")[:120],
-        "parent": pronis_env("HAI_RUN_PARENT"), "pid": os.getpid(), "argv": sys.orig_argv,
+        "parent": pronis_env("PRONIS_RUN_PARENT"), "pid": os.getpid(), "argv": sys.orig_argv,
     }
     _record_goal(row)
     try:

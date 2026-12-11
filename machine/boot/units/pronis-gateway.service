@@ -26,20 +26,20 @@ EnvironmentFile=-%h/.config/hai/addons.env
 # open: two `serve` processes on one SQLite file unlink each other's WAL and
 # both keep reporting success. Under XDG state, so it is per-box and outside
 # the Syncthing set (D.9, closed 2026-09-08).
-Environment="HAI_ANNEAL_MCP_COMMAND=%h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db serve"
-Environment=HAI_ANNEAL_OPERATOR=hai
+Environment="PRONIS_ANNEAL_MCP_COMMAND=%h/.local/bin/anneal-memory --db %h/.local/state/hai/anneal/memory.db serve"
+Environment=PRONIS_ANNEAL_OPERATOR=hai
 # The owner's own Google app (Desktop client download); absent file = no Google sign-in,
 # the engine behaves as upstream. Read by `oauth.get_client_credentials` at call time.
 Environment=OPENJARVIS_GOOGLE_CLIENT_FILE=%h/.config/hai/google-client.json
 # Pages sync across the two boxes (D.35): the composition root is a Syncthing
 # folder, so pages live under its gitignored `.hai-shared/`. The index stays
-# per-box at HAI_MEMORYFIELD_INDEX_ROOT's default (unset here on purpose —
+# per-box at PRONIS_MEMORYFIELD_INDEX_ROOT's default (unset here on purpose —
 # `~/.local/state/hai/memoryfield`, never synced, is a live SQLite file).
-Environment=HAI_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
+Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/hai/root/.hai-shared/memoryfield
 # Learned pages (no `generated_by:`) go to the `hai-memoryfield` checkout instead,
 # committed and pushed on write so every instance on the GitHub remote reads
 # them (D.52). Until it is cloned they stay under the root above.
-Environment=HAI_MEMORYFIELD_SHARED_ROOT=%h/.local/share/hai/root/hai-memoryfield
+Environment=PRONIS_MEMORYFIELD_SHARED_ROOT=%h/.local/share/hai/root/hai-memoryfield
 # `serve` on a store that was never initialised answers nothing, and the plugin
 # import then fails as a startup warning — silently, since load_plugins never
 # treats one as fatal. Creating it here costs one stat on every other start.
@@ -68,13 +68,13 @@ Environment=OPENJARVIS_TOKEN_DIR=%h/.config/hai/tokens
 # ~/.config/hai/token, and hai-context authenticates that secret as the gateway.
 # -e pins the engine this composition wires: left to itself the gateway
 # picks by recommend_engine() (ollama on this box), not llamacpp-via-proxy.
-# HAI_TOKEN is the omp agents' own secret (principal `omp`), for a different
+# PRONIS_TOKEN is the omp agents' own secret (principal `omp`), for a different
 # reader: the `code` tool starts omp children from inside this process, and
-# `omp_hook.js` fails closed without it ("HAI_TOKEN is unset, so the gate cannot
+# `omp_hook.js` fails closed without it ("PRONIS_TOKEN is unset, so the gate cannot
 # be authenticated to"). It was the gateway's until 2026-10-21, which let an
 # agent answer its own parked calls; empty until install.sh mints the file, and
 # then the gate blocks rather than borrowing the gateway's secret.
-ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" HAI_TOKEN="$(cat %h/.config/hai/tokens/omp 2>/dev/null)"; exec %h/.local/share/hai/root/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp --allow-engine-down'
+ExecStart=/bin/sh -c 'HAI_SECRET="$(cat %h/.config/hai/tokens/gateway 2>/dev/null || cat %h/.config/hai/token)"; export LLAMACPP_API_KEY="$HAI_SECRET" PRONIS_TOKEN="$(cat %h/.config/hai/tokens/omp 2>/dev/null)"; exec %h/.local/share/hai/root/EvolveJarvis/.venv/bin/jarvis serve --host 127.0.0.1 --port 8000 -e llamacpp --allow-engine-down'
 # /livez, not /health: /health asks the engine, and the engine's first connection
 # starts the chat model (D.63), so the gate would load it at every login (D.66).
 # --allow-engine-down: a local model is optional (a friend's model, an own model box or a
