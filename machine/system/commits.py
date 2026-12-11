@@ -29,8 +29,8 @@ FILES = re.compile(r"(\d+) files? changed")
 
 
 def _name(repo: Path, root: Path) -> str:
-    # The root checkout may be a link named anything (`root`); it is always hai-os.
-    return "hai-os" if repo == root else repo.name
+    # The root checkout may be a link named anything (`root`); it is always pronis.
+    return "pronis" if repo == root else repo.name
 
 
 def _repos(root: Path, only: str) -> list[tuple[str, Path]]:

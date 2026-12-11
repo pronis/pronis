@@ -49,7 +49,7 @@ LIMIT = 1500
 #: The doctor's launcher (it re-execs under the engine venv) and how long a run may take.
 DOCTOR = ROOT / "machine/doctor/hai-doctor"
 DOCTOR_TIMEOUT_S = 30
-#: hai-surface's interpreter: the tab row and the card are read with the cockpit's own code.
+#: surface's interpreter: the tab row and the card are read with the cockpit's own code.
 SURFACE_PY = ROOT / "surface/.venv/bin/python"
 SURFACE_TIMEOUT_S = 10
 #: Lines per list before "and N more".
@@ -259,7 +259,7 @@ def _other_boxes() -> list[str]:
 
 
 def _surface(module: str, flag: str) -> object | None:
-    """A JSON answer from one of hai-surface's readers, or None when it cannot be had."""
+    """A JSON answer from one of surface's readers, or None when it cannot be had."""
     try:
         run = subprocess.run([str(SURFACE_PY), "-m", module, flag], capture_output=True, text=True,
                              timeout=SURFACE_TIMEOUT_S, check=False)
