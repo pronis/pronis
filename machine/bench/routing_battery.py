@@ -9,6 +9,7 @@ the `evals` token, so the ledger and the caps hold:
     own-local | any-local | box/<box>/<model> | shared/<friend>/<model>
     cloud/<slug>     a cloud pass-through slug, `cloud/openrouter/auto` included
     embed            sorter only: nearest neighbours on the embedder, no chat model
+    rules            sorter only: hai-context's own rules (`POST /v1/route` with the text)
 
     routing_battery.py cost ARM... [--cases PATH]
     routing_battery.py run ARM... [--out DIR] [--box tiiny] [--only tasks|sorter]
@@ -45,7 +46,7 @@ WEIGHTS = ("light", "heavy")
 MIN_ROWS = 5
 #: The pass rate an arm needs before it is proposed for a cell.
 BAR = 0.7
-ARM = re.compile(r"^(own-local|any-local|embed|box/[\w.-]+/[\w./-]+|shared/[\w.-]+/[\w./-]+|cloud/[\w.-]+/[\w./:-]+)$")
+ARM = re.compile(r"^(own-local|any-local|embed|rules|box/[\w.-]+/[\w./-]+|shared/[\w.-]+/[\w./-]+|cloud/[\w.-]+/[\w./:-]+)$")
 SORT_PROMPT = (
     "Sort the user's message. Answer with two words and nothing else: the kind, then the weight.\n"
     "Kinds: code (writing, reading or fixing code), research (finding and gathering information), "
@@ -66,7 +67,7 @@ class BatteryError(SystemExit):
 
 def check_arm(arm: str) -> str:
     if not ARM.match(arm or "") or ".." in arm:
-        raise BatteryError(f"{arm!r} is not an arm (own-local, any-local, box/…, shared/…, cloud/…, embed)")
+        raise BatteryError(f"{arm!r} is not an arm (own-local, any-local, box/…, shared/…, cloud/…, embed, rules)")
     return arm
 
 
@@ -164,6 +165,26 @@ def context_chat(model: str, body: dict, timeout: float = 600.0) -> tuple[dict, 
     return tiiny_bench.chat(model.removeprefix("cloud/"), body, timeout)
 
 
+def context_route(body: dict, timeout: float = 30.0) -> tuple[dict, float]:
+    """hai-context's sort of one turn (`POST /v1/route`), as `evals`, like `tiiny_bench.chat`."""
+    sys.path.insert(0, str(ROOT / "machine" / "scripts"))
+    import tiiny_bench
+
+    request = urllib.request.Request(
+        tiiny_bench.CONTEXT + "/v1/route", method="POST", data=json.dumps(body).encode(),
+        headers={"content-type": "application/json",
+                 "authorization": f"Bearer {tiiny_bench.TOKEN_FILE.read_text(encoding='utf-8').strip()}"})
+    started = time.monotonic()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            payload = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        payload = {"error": exc.read().decode("utf-8", "replace")[:300], "status": exc.code}
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        payload = {"error": str(exc)}
+    return payload, round(time.monotonic() - started, 3)
+
+
 def embed(texts: list[str], url: str = EMBED_URL) -> list[list[float]]:
     sys.path.insert(0, str(ROOT / "machine" / "evals"))
     from endpoint import backend_key
@@ -192,7 +213,7 @@ def _row(arm: str, case: dict, payload: dict, seconds: float, **extra) -> dict:
             "at": datetime.now().astimezone().isoformat(timespec="seconds"), **extra}
 
 
-def run_arm(arm: str, cases: dict, out: Path, *, chat=context_chat,
+def run_arm(arm: str, cases: dict, out: Path, *, chat=context_chat, route=context_route,
             only: str | None = None) -> None:
     """Every case of `cases` on one arm, a JSON row each, appended to `out` as it goes."""
     with out.open("a", encoding="utf-8") as sink:
@@ -211,6 +232,18 @@ def run_arm(arm: str, cases: dict, out: Path, *, chat=context_chat,
                     got = sorted_[row["id"]]
                     write(_row(arm, row, {}, each, set="sorter", predicted=list(got),
                                kind_ok=got[0] == row["kind"], weight_ok=got[1] == row["weight"]))
+            return
+        if arm == "rules":
+            for row in cases["sorter"] if only != "tasks" else []:
+                payload, seconds = route({"text": row["text"], "image": bool(row.get("image"))})
+                # A hai-context from before the sorter answers its fallback: never counted a hit.
+                if payload.get("sorted_by") == "rules":
+                    got = (payload.get("kind"), payload.get("weight"))
+                else:
+                    got = (None, None)
+                    payload = {"error": payload.get("error") or "this hai-context has no sorter"}
+                write(_row(arm, row, payload, seconds, set="sorter", predicted=list(got),
+                           kind_ok=got[0] == row["kind"], weight_ok=got[1] == row["weight"]))
             return
         plan = ([("task", c) for c in cases["tasks"]] if only != "sorter" else []) + \
                ([("sorter", c) for c in cases["sorter"]] if only != "tasks" else [])
@@ -301,7 +334,7 @@ def cost(arms: list[str], cases: dict, *, base: Path | None = None) -> dict:
     for arm in arms:
         check_arm(arm)
     per_arm = len(cases["tasks"]) + len(cases["sorter"])
-    calls = sum(per_arm for a in arms if a != "embed")
+    calls = sum(per_arm for a in arms if a not in ("embed", "rules"))
     seconds = []
     for path in sorted((base or state_dir()).glob("routing-*/results.jsonl")):
         seconds += [r["seconds"] for r in read_rows(path) if isinstance(r.get("seconds"), int | float)]

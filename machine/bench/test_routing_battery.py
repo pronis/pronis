@@ -117,6 +117,23 @@ def test_run_arm_writes_one_row_per_case(tmp_path):
     assert sort["predicted"] == ["reasoning", "light"] and sort["kind_ok"] and sort["weight_ok"]
 
 
+def test_rules_arm_asks_context_to_sort_and_an_older_context_counts_wrong(tmp_path):
+    asked = []
+    def route(body, timeout=30.0):
+        asked.append(body)
+        return {"kind": "reasoning", "weight": "light", "sorted_by": "rules"}, 0.01
+    out = tmp_path / "results.jsonl"
+    rb.run_arm("rules", small_cases(), out, route=route)
+    rows = [json.loads(x) for x in out.read_text().splitlines()]
+    assert asked == [{"text": "is 391 prime?", "image": False}]
+    assert len(rows) == 1 and rows[0]["set"] == "sorter" and rows[0]["kind_ok"] and rows[0]["weight_ok"]
+    # A hai-context before the sorter answers its fallback with no sorted_by: never a hit.
+    rb.run_arm("rules", small_cases(), out, route=lambda body, timeout=30.0: (
+        {"kind": "human", "weight": "heavy"}, 0.01))
+    last = json.loads(out.read_text().splitlines()[-1])
+    assert last["predicted"] == [None, None] and not last["kind_ok"] and last["error"]
+
+
 def test_fold_proposes_an_order_only_with_enough_rows():
     rows = []
     for arm, ok, secs in (("small", True, 1.0), ("big", True, 9.0), ("weak", False, 0.5)):
@@ -139,7 +156,7 @@ def test_fold_ranks_sorters_by_both_right():
 
 def test_arm_names_are_checked():
     for good in ("own-local", "any-local", "box/tiiny/Qwen/Qwen3.6-35B-A3B", "shared/friend/qwen3-27b",
-                 "cloud/deepseek/deepseek-v4.1-flash", "cloud/openrouter/auto", "embed"):
+                 "cloud/deepseek/deepseek-v4.1-flash", "cloud/openrouter/auto", "embed", "rules"):
         rb.check_arm(good)
     for bad in ("", "box/tiiny", "rm -rf /", "cloud/", "http://x"):
         with pytest.raises(rb.BatteryError):
@@ -147,8 +164,8 @@ def test_arm_names_are_checked():
 
 
 def test_cost_names_what_it_does_not_know(tmp_path):
-    got = rb.cost(["own-local", "embed"], small_cases(), base=tmp_path)
-    assert got["calls"] == 2 + 0  # a chat arm answers both sets; embed calls no chat model
+    got = rb.cost(["own-local", "embed", "rules"], small_cases(), base=tmp_path)
+    assert got["calls"] == 2 + 0 + 0  # a chat arm answers both sets; embed and rules call no chat model
     assert got["hours"] is None and got["absent"]
 
 
