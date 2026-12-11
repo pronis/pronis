@@ -39,12 +39,12 @@ change at the end. The same principle holds at both scales: what crosses a task
 boundary is a written report, never context.
 
 A tier runs on one of three runners. `runner = "ctx"` is the harness-free one:
-one completion through hai-context, the task's files inlined, whole files back,
+one completion through context, the task's files inlined, whole files back,
 no tool loop at all — the rung a small local model can actually use, because a
 harness would spend its window on itself before the task was read. `runner =
-"omp"` is omp through hai-context and the HAI hook, `runner = "claude"` is
+"omp"` is omp through context and the policy hook, `runner = "claude"` is
 Claude Code headless on the owner's subscription. A `claude` tier is not behind
-the HAI hook: what holds it is Claude Code's own bubblewrap sandbox, a tool
+the policy hook: what holds it is Claude Code's own bubblewrap sandbox, a tool
 whitelist, and a settings object that switches the owner's hooks, plugins, memory
 and MCP servers off, so a run sees only the repo it was pointed at. Its child
 environment carries no variable named like a secret.
@@ -55,7 +55,7 @@ It is not registered in `jobs.toml`: `run_job` invokes an entrypoint with no
 arguments, and a coding lane with no task is a no-op, so this is a callable and a
 CLI until something has a task to hand it.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -95,7 +95,7 @@ HOOK = Path(__file__).resolve().parent.parent / "machine" / "policy" / "omp_hook
 ENGINEERING = Path(__file__).resolve().parent.parent / "machine" / "alignment" / "ENGINEERING.md"
 
 #: `machine/bench`'s bwrap runner is the composition's only sandbox for an agent
-#: it launches itself, and hai-os python is scripts rather than a package, so the
+#: it launches itself, and this repo's python is scripts rather than a package, so the
 #: import is by path — the way the tests reach `coder` itself.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "bench"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -135,12 +135,12 @@ SANDBOX_ENV = ("PRONIS_TOKEN", "PRONIS_POLICY_URL")
 #: service that answers without a credential (the cockpit's board, ActivityWatch)
 #: were both reachable while it shared the host's (plans/2026-10-22-local-model-
 #: hardening.md, F1). `machine/bench/bridge.py` hands it back exactly the two
-#: loopback ports a run calls: the model through hai-context, where the profile's
+#: loopback ports a run calls: the model through context, where the profile's
 #: `baseUrl` points (since D.43 the cloud models too), and the gate at `PRONIS_POLICY_URL`.
 #: What `web` opens: bwrap cannot filter by host, so the whole internet (`sandbox.py`).
 WEB_EGRESS = ("*",)
 
-#: The profile whose only model provider is hai-context, so every token this
+#: The profile whose only model provider is context, so every token this
 #: lane spends is metered and logged (`surface/omp-hai-models.yml`).
 PROFILE = "door"
 
@@ -168,14 +168,14 @@ PLAN_NOTE_RESULT_MAX_CHARS = 4_000
 USER_BIN = (Path.home() / ".bun" / "bin", Path.home() / ".local" / "bin")
 
 #: One line per agent run this lane launched, appended by `run_tier`. The cloud
-#: ledger in hai-context answers a different question — what left the box through
+#: ledger in context answers a different question — what left the box through
 #: the fence — and a `claude` tier never appears there at all, so this is the only
-#: record of what the composition spent driving agents. `hai-surface` reads it for
+#: record of what the composition spent driving agents. `surface` reads it for
 #: the trust panel and has the path written out again, being another repo.
 RUNS = pronis_home("state") / "coder" / "runs.jsonl"
-#: One `running` row per goal run, closed when it ends, so hai-surface's run ledger and
+#: One `running` row per goal run, closed when it ends, so surface's run ledger and
 #: the sync job can see a goal that is live between agent steps. Not `RUNS`: that file
-#: is one row per agent step and hai-surface's agent_spend sums it as spend.
+#: is one row per agent step and surface's agent_spend sums it as spend.
 GOALS = pronis_home("state") / "coder" / "goals.jsonl"
 
 #: The model catalogue `orchestrate` plans against.
@@ -187,15 +187,15 @@ REPO = Path(__file__).resolve().parent.parent
 USAGE = REPO / ".hai-shared" / "usage"
 #: The memoryfield's pages, where the fold writes one track-record page per skill.
 PAGES = Path(pronis_env("PRONIS_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
-#: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
+#: context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
-PRONIS_MEMORY = REPO / "context" / ".venv" / "bin" / "hai-memory"
+PRONIS_MEMORY = REPO / "context" / ".venv" / "bin" / "pronis-memory"
 #: Where the lane finds a skill it may inline, and where each root's skills came from.
 #: Earlier roots win a name: a staged draft never shadows a skill already in the library
 #: because learn-first refuses a name that exists. Installed plugins' skills are added as
 #: `published` by `skill_catalogue`, read off `INSTALLED_PLUGINS`.
 AGENT_SKILLS = Path.home() / ".agents" / "skills"
-#: hai-research's CLI, in its own venv: learn-first fetches the web and calls a model.
+#: research's CLI, in its own venv: learn-first fetches the web and calls a model.
 PRONIS_RESEARCH = REPO / "research" / ".venv" / "bin" / "pronis-research"
 #: How much of a SKILL.md an instruction carries. A skill is guidance, not a manual;
 #: past this the executor's window pays for text it will not act on.
@@ -214,8 +214,8 @@ CLAUDE = Path.home() / ".local" / "bin" / "claude"
 #: `--setting-sources project` still loaded all 18).
 INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
 #: A separate Claude Code profile (a CLAUDE_CONFIG_DIR, e.g. ~/.claude-hai) whose skills and
-#: plugins the catalogue reads instead of ~/.claude's. Named by one setting that hai-context's
-#: `hai-memory seed` reads too; read when called. `claude_settings` ignores it: the headless
+#: plugins the catalogue reads instead of ~/.claude's. Named by one setting that context's
+#: `pronis-memory seed` reads too; read when called. `claude_settings` ignores it: the headless
 #: child runs on the default ~/.claude config, so its plugin-disable list stays `INSTALLED_PLUGINS`.
 CLAUDE_CONFIG_DIR_ENV = "PRONIS_CLAUDE_CONFIG_DIR"
 #: A whitelist, never a blacklist: a tool Claude Code adds next release is not handed
@@ -281,10 +281,10 @@ class StepResult:
     #: Set when the run monitor stopped the agent (`run_monitor.py`): `{"kind", "detail"}`.
     #: A triggered step is never ok, and its `text` says what fired.
     trigger: dict | None = None
-    #: The model hai-context says answered (`x-pronis-answered-by`), for a `ctx` run. None for
+    #: The model context says answered (`x-pronis-answered-by`), for a `ctx` run. None for
     #: the others: omp's session records the model name it asked for, not who answered.
     answered_by: str | None = None
-    #: hai-context refused the call as 422 `model_not_cleared`: no model on that route is cleared
+    #: context refused the call as 422 `model_not_cleared`: no model on that route is cleared
     #: for code. The ladder moves on without counting an attempt (`_run_task`).
     not_cleared: bool = False
 
@@ -330,20 +330,6 @@ class LaneResult:
     reason: str = ""
 
 
-#: omp reads one name from surface's `omp-hai-models.yml`, which goes live by symlink before any
-#: unit restarts, so an omp child holds both spellings until F7b drops the old one.
-OMP_PAIRS = (("PRONIS_TOKEN", "HAI_TOKEN"), ("PRONIS_POLICY_URL", "HAI_POLICY_URL"))
-
-
-def omp_env(env: dict[str, str]) -> dict[str, str]:
-    """`env` with each token and gate URL under both spellings, the same value; `PRONIS_` wins when both are set."""
-    out = dict(env)
-    for new, old in OMP_PAIRS:
-        if value := out.get(new) or out.get(old):
-            out[new] = out[old] = value
-    return out
-
-
 def _env() -> dict[str, str]:
     """The child's environment.
 
@@ -356,8 +342,7 @@ def _env() -> dict[str, str]:
     """
     env = dict(os.environ)
     env["OMP_SKIP_SETUP"] = "1"
-    env.setdefault("PRONIS_POLICY_URL", env.get("HAI_POLICY_URL") or "http://127.0.0.1:8000")
-    env = omp_env(env)
+    env.setdefault("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
     path = [str(d) for d in USER_BIN] + (env.get("PATH") or os.defpath).split(os.pathsep)
     env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in path if p))
     return env
@@ -423,7 +408,7 @@ def argv_for(
         "--no-lsp",
         f"--tools={tools}",
         f"--hook={hook}",
-        # Sets the active model's window to what hai-context measures: the catalogue's start value
+        # Sets the active model's window to what context measures: the catalogue's start value
         # is the smallest model that answers the name, and omp compacts by it.
         f"--hook={Path(hook).parent / 'omp_window_hook.js'}",
         "--profile",
@@ -529,7 +514,7 @@ def _with_model(text: str, model: str, window: int, source: Path, extra: dict | 
         raise CoderError(f"{source} has no single `{LOCAL_PROVIDER}` model list to add {model_id} to")
     # JSON is YAML's flow style, so each value is written as JSON and read back as written.
     fields = {"contextWindow": window, "maxTokens": 4096, **(extra or {})}
-    entry = f"      - id: {model_id}\n        name: {model_id} through hai-context\n" + "".join(
+    entry = f"      - id: {model_id}\n        name: {model_id} through context\n" + "".join(
         f"        {key}: {json.dumps(value)}\n" for key, value in fields.items())
     return text.replace(anchor, anchor + entry)
 
@@ -594,7 +579,6 @@ def sandbox_argv(
     passed = {key: value for key in SANDBOX_ENV if (value := pronis_env(key))}
     passed["OMP_SKIP_SETUP"] = "1"
     passed.setdefault("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
-    passed = omp_env(passed)
     # Confined, so the gate judges it against the engine's `sandboxed` bar: the
     # owner is not asked about a call that can reach nothing but this repo.
     passed["PRONIS_POLICY_CONTEXT"] = "sandboxed"
@@ -663,7 +647,7 @@ def run_step(
     # The profile copy lives exactly as long as the run that writes into it.
     with contextlib.ExitStack() as scope:
         profile_root = sandbox_profile(Path(scope.enter_context(
-            tempfile.TemporaryDirectory(prefix="hai-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model,
+            tempfile.TemporaryDirectory(prefix="pronis-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model,
             helper=helper, kind=kind, web=web)
         ports = bridged_ports(profile_root)
         argv = sandbox_argv(
@@ -990,7 +974,7 @@ RUNNERS = ("ctx", "omp", "claude")
 TEST_MODES = ("during", "after")
 #: The agent's test command (`run_tests.py`), and where an omp sandbox mounts it.
 RUN_TESTS = Path(__file__).resolve().parent / "run_tests.py"
-SANDBOX_TESTS = "/opt/hai-tests.py"
+SANDBOX_TESTS = "/opt/pronis-tests.py"
 #: A locked install from a warm uv cache takes seconds; a cold one downloads.
 UV_SYNC_TIMEOUT_S = 600
 #: omp 18's edit tool variants.
@@ -1052,12 +1036,12 @@ def _monitor_limits(raw: dict) -> MonitorLimits:
         raise CoderError(str(err)) from None
 
 
-#: The provider in omp's `door` profile (its id stays `hai` until R7), and the only one an `omp` tier may name. It points
-#: at hai-context, which prices, redacts, announces and records whatever leaves the box —
+#: The provider in omp's `door` profile (its id is `hai`), and the only one an `omp` tier may name. It points
+#: at context, which prices, redacts, announces and records whatever leaves the box —
 #: for the cloud coding models as much as for the local one (DECISIONS D.43). omp would
 #: call a provider directly just as happily, and such a call carries none of it.
 LOCAL_PROVIDER = "hai"
-#: hai-context's prefix for a model on one of the owner's boxes (hai-context boxes.PREFIX).
+#: context's prefix for a model on one of the owner's boxes (context boxes.PREFIX).
 BOX_PREFIX = "box/"
 
 
@@ -1101,7 +1085,7 @@ class Catalogue:
     def tier(self, name: str) -> Tier:
         if name.startswith(BOX_PREFIX):
             # A model on the owner's inference box, picked by name in a model picker: one
-            # completion through hai-context, which routes `box/<box>/<model>` to that box.
+            # completion through context, which routes `box/<box>/<model>` to that box.
             return Tier(name=name, runner="ctx", model=name,
                         use_for="one completion on a model the owner's box serves")
         found = self.tiers.get(name)
@@ -1164,7 +1148,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             raise CoderError(f"tier {name!r} needs a model and a runner out of {RUNNERS}")
         if tier.helper and (tier.runner != "omp" or not tier.helper.startswith(f"{LOCAL_PROVIDER}/")):
             raise CoderError(f"tier {name!r} sets helper {tier.helper!r}: an omp tier's helper is a"
-                             f" `{LOCAL_PROVIDER}/` model, so the call goes through hai-context")
+                             f" `{LOCAL_PROVIDER}/` model, so the call goes through context")
         if tier.thinking and tier.runner != "omp":
             raise CoderError(f"tier {name!r} sets thinking, which only an omp tier sends")
         if tier.edit and (tier.runner != "omp" or tier.edit not in OMP_EDIT_MODES):
@@ -1301,8 +1285,8 @@ LOADED_ANYWAY: set[str] = set()
 
 def _project_plugins(cwd: Path) -> list[str]:
     """The plugins a folder's own `.claude/settings*.json` (or a parent's) switches on, which
-    `--setting-sources project` still loads and installed_plugins.json does not list: hai-os's
-    `hai-dev@hai-kit` (now `dev@kit`) failed every claude run there as "not isolated" (2026-11-15)."""
+    `--setting-sources project` still loads and installed_plugins.json does not list: the
+    `dev@kit` plugin failed every claude run there as "not isolated" (2026-11-15)."""
     found: list[str] = []
     for folder in (cwd, *cwd.parents):
         for name in ("settings.json", "settings.local.json"):
@@ -1629,8 +1613,8 @@ def ctx_paths(instruction: str, cwd: Path) -> list[Path]:
 
 
 def ctx_scale(model: str, *, call: Callable[..., dict] | None = None) -> float:
-    """How many times `CTX_BASE_WINDOW` the model `model` reaches holds, as hai-context says
-    (`/v1/window`, which never wakes llama-server); never below 1, so a window hai-context
+    """How many times `CTX_BASE_WINDOW` the model `model` reaches holds, as context says
+    (`/v1/window`, which never wakes llama-server); never below 1, so a window context
     only guesses (this card's configured fallback) or cannot say keeps the sizes above."""
     call = call or context_call  # read off the module per call, so the suite's stub holds
     try:
@@ -1726,7 +1710,7 @@ def run_ctx(
     ask: Callable[..., str] | None = None,
     kind: str | None = None,
 ) -> StepResult:
-    """One completion through hai-context, and the files it answered with, written.
+    """One completion through context, and the files it answered with, written.
 
     The harness-free rung. An agent harness spends a model's context on its own
     system prompt, tool schemas and tool results before the task is even read,
@@ -1742,7 +1726,7 @@ def run_ctx(
     `read_only` is how the planner and the judge run on this rung: one completion,
     nothing written, the answer returned as text.
 
-    The cost is 0.0 and that is not an omission: hai-context prices and records
+    The cost is 0.0 and that is not an omission: context prices and records
     every call that leaves the box, and this one goes through it (D.43), so the
     ledger there is the figure, not a number this process would be guessing at.
     """
@@ -1806,11 +1790,11 @@ def record_run(step: StepResult, tier: Tier, *, path: Path | None = None) -> Ste
     Best effort on purpose: a state directory that cannot be written is not a
     reason to lose a run that already happened. The row says which runner spent
     it, because the two are different money — an `omp` tier spends the owner's
-    OpenRouter credit through hai-context, a `claude` tier spends nothing and
+    OpenRouter credit through context, a `claude` tier spends nothing and
     reports what the same work would have cost on the API.
 
     `fenced` says whether this same money is already a cloud-ledger row. Since
-    D.43 an `omp` tier reaches its model through hai-context, so it is; a
+    D.43 an `omp` tier reaches its model through context, so it is; a
     `claude` tier never crosses the fence. The trust panel adds only the
     unfenced rows into the day's total, which is how the lane's spend counts
     once rather than twice. A row written before D.43 has no such key at all,
@@ -1864,9 +1848,9 @@ def run_tier(
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
 
-    `kind` is the `x-pronis-kind` a `ctx` call and an `omp` run send, so hai-context serves
+    `kind` is the `x-pronis-kind` a `ctx` call and an `omp` run send, so context serves
     it only from a model cleared for it; the lane's work is `code`. A `claude` run does
-    not go through hai-context and sends nothing.
+    not go through context and sends nothing.
 
     Both branches end at `record_run`, because this is the one function every
     lane goes through — `run_levels`, `orchestrate` and the bench arms all call
@@ -1915,7 +1899,7 @@ def run_tier(
             raise CoderError(
                 f"tier {tier.name!r} names the {provider!r} provider, which omp would call"
                 f" itself: off this box with no ledger row, no budget cap, no redaction and"
-                f" no egress descriptor. Only {LOCAL_PROVIDER!r}, which is hai-context, runs here"
+                f" no egress descriptor. Only {LOCAL_PROVIDER!r}, which is context, runs here"
             )
         started = time.monotonic()
         step = run_step(
@@ -1971,7 +1955,7 @@ def git(repo: Path, *args: str) -> str:
     # Over a tree an agent wrote, host git must not run its fsmonitor or hooks.
     proc = subprocess.run(
         ["git", "-C", str(repo), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-         "-c", "user.name=hai-coder", "-c", "user.email=coder@hai.invalid",
+         "-c", "user.name=pronis-coder", "-c", "user.email=coder@pronis.invalid",
          "-c", "commit.gpgsign=false", *args],
         capture_output=True,
         text=True,
@@ -2086,7 +2070,7 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
     said = f"You have {(tier.max_time_s or max_time_s) // 60} minutes in all; when they run out you are stopped."
     model_id = tier.model.partition("/")[2]
     if model_id.startswith(BOX_PREFIX) or model_id in ("any-local", "any-shared"):
-        # D.127: hai-context paces a model box, one request at a time and a rest as long as it took.
+        # D.127: context paces a model box, one request at a time and a rest as long as it took.
         said += (" Your model may run on a shared model box, which rests after each request as long as the"
                  " request took, so as little as half that time is spent answering you.")
     if limits is not None and tier.runner == "omp":
@@ -2114,7 +2098,7 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
     lines = [budget]
     if runner == "omp" and web:
         lines.append("You run in a sandbox: the repository is the only thing you can change. The internet is"
-                     " open (git, curl, pip and uv work), and on loopback only hai-context and the lane's"
+                     " open (git, curl, pip and uv work), and on loopback only context and the lane's"
                      " gate answer; nothing else on this machine is reachable.")
     elif runner == "omp":
         lines.append("You run in a sandbox: the repository is the only thing you can change, and you have"
@@ -2359,7 +2343,7 @@ def skills_text(offered: Sequence[SkillRef], records: dict, hits: MemoryHits) ->
 
 
 def draft_skill(task: TaskRecord) -> SkillRef | None:
-    """learn-first (docs/coding-lane.md §2): hai-research reads the docs the planner named
+    """learn-first (docs/coding-lane.md §2): research reads the docs the planner named
     and drafts a skill into `staged/`. None when it could not, with the reason kept."""
     need = task.needs_skill or {}
     argv = [str(PRONIS_RESEARCH), "skill-draft", "--root", str(AGENT_SKILLS), "--task",
@@ -2630,8 +2614,8 @@ class OrchestraResult:
     cleanup: dict = field(default_factory=dict)
     final_check: CheckResult | None = None
     cost_usd: float = 0.0
-    #: The part of `cost_usd` not run on an `omp` tier, which hai-context's ledger
-    #: never sees; an omp step reached its model through hai-context and is priced there.
+    #: The part of `cost_usd` not run on an `omp` tier, which context's ledger
+    #: never sees; an omp step reached its model through context and is priced there.
     unfenced_cost_usd: float = 0.0
     reason: str = ""
     #: The kinds of work the skill search ran on (`KINDS_PROMPT`).
@@ -3243,7 +3227,7 @@ def _run_task(
     if refused and not task.attempts:
         # Else a failed task with no attempt says nothing to the person reviewing the run.
         task.handover = (f"not tried: no model behind {', '.join(refused)} is cleared for code"
-                         " (hai-context 422 model_not_cleared); a cloud tier or a bigger box can take it")
+                         " (context 422 model_not_cleared); a cloud tier or a bigger box can take it")
 
 
 #: Where a goal run started from the CLI or the cockpit keeps its worktree, its
@@ -3406,7 +3390,7 @@ def ask_once(
     tier = catalogue.tier(tier_name)
     if tier.runner == "omp":
         raise CoderError(f"tier {tier_name!r} runs omp, which cannot answer without tools")
-    with tempfile.TemporaryDirectory(prefix="hai-ask-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="pronis-ask-") as cwd:
         step = run_tier(tier, prompt, cwd=Path(cwd), session_dir=session_dir, read_only=True, tools="",
                         runner=runner, runs=runs, kind=None)
     return {"ok": step.ok, "text": step.text, "tier": tier.name, "runner": tier.runner,

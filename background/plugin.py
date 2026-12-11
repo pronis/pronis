@@ -6,15 +6,15 @@ Importing it registers the composition's actuation tools in
     [plugins]
     modules = ["background.plugin"]
 
-with the hai-os checkout root on the gateway's ``PYTHONPATH``.
+with the composition root on the gateway's ``PYTHONPATH``.
 
-Both tools exist for the same reason: HAI OS could *decide* things a turn could
+Both tools exist for the same reason: Pronis could *decide* things a turn could
 not *do*. The engine had no way to say something out loud outside the reply it
 was already writing, and no way to start a coding run at all, so every one of
 those had to be typed by the owner.
 
 `notify` is deliberately not a new bus. It is `machine.notify.send`: one
-``notify`` message on hai-surface's socket, which relays it to every attached
+``notify`` message on surface's socket, which relays it to every attached
 body as a `notification` CUSTOM event, replayed on reconnect — the orb's toast
 and the cockpit's activity row together — with ``notify-send`` behind it only
 for a box whose surface is down. Anything more would be a second notification
@@ -100,7 +100,7 @@ SURFACE = ROOT / "surface"
 SURFACE_ENV = pronis_home("config") / "surface.env"
 SURFACE_KEYS = ("PRONIS_TASKS_FILE", "PRONIS_BRIEF_FILES", "PRONIS_THUNDERBIRD_PROFILE")
 TODAY_TIMEOUT_S = 25
-#: The chat reader lives in hai-texting but runs in hai-surface's venv, like the agenda readers.
+#: The chat reader lives in texting but runs in surface's venv, like the agenda readers.
 CHAT_READER = ROOT / "texting" / "scripts" / "chat_messages.py"
 CHAT_TIMEOUT_S = 25
 CHAT_DEFAULT, CHAT_MAX = 20, 100
@@ -110,7 +110,7 @@ MAIL_TIMEOUT_S = 30
 ENGINE_MAIL_SCAN = 50
 
 
-#: hai-context's own header and audience name (`identity.py`), restated rather
+#: context's own header and audience name (`identity.py`), restated rather
 #: than imported: this module runs under the engine's venv, which carries no
 #: sidecar's package.
 AUDIENCE_HEADER = "x-pronis-audience"
@@ -146,7 +146,7 @@ def ask_proxy(prompt: str) -> str:
             # No agent loop runs behind this call, so nothing else would put the
             # owner's constitution in front of the model grading his unattended
             # runs. The proxy composes the trusted reader's reasoning sections and
-            # prepends them (hai-context `identity.py`).
+            # prepends them (context `identity.py`).
             AUDIENCE_HEADER: JUDGE_AUDIENCE,
             KIND_HEADER: JUDGE_KIND,
             "x-pronis-task": "coder-judge",
@@ -393,7 +393,7 @@ class TabMessagesTool(BaseTool):
     """What each open cockpit tab's agent said last (owner, 2026-11-13).
 
     A tab started by `code` never reports back into the talk or chat that started it; this
-    reads its answer on demand from its transcript, through hai-surface, which knows the tabs.
+    reads its answer on demand from its transcript, through surface, which knows the tabs.
     Read only, and owner only: the messages addon's `jarvis_live.TRUSTED_TOOLS` never lists it.
     """
 
@@ -455,7 +455,7 @@ class TabMessagesTool(BaseTool):
 class ChatMessagesTool(BaseTool):
     """The calling chat's recent messages (owner, 2026-11-29): the room is bound when the turn
     starts (`talk_scope.room()`), never chosen by the model, and the reading goes through
-    hai-surface, which holds the Matrix token. The output is stamped CHAT, which gates
+    surface, which holds the Matrix token. The output is stamped CHAT, which gates
     `web_search`, `research` and `code` for the rest of the turn."""
 
     tool_id = "chat_messages"
@@ -502,7 +502,7 @@ class ChatMessagesTool(BaseTool):
 
 @ToolRegistry.register("recent_commits")
 class RecentCommitsTool(BaseTool):
-    """What changed lately across hai-os, its sidecars and the engine (`machine/system/commits.py`).
+    """What changed lately across the composition root, its sidecars and the engine (`machine/system/commits.py`).
 
     Read only (owner, 2026-11-12): so Talk can trace something broken to the change behind it.
     """
@@ -514,7 +514,7 @@ class RecentCommitsTool(BaseTool):
         return ToolSpec(
             name="recent_commits",
             description=(
-                f"The latest commits in {NAME}'s repositories (hai-os, each hai-* part,"
+                f"The latest commits in {NAME}'s repositories (the root, each sidecar,"
                 " EvolveJarvis), newest first: date, repo, commit id, files changed, subject."
                 " Read only. Use it when something broke, to find the change that may have"
                 " caused it: list first, then ask for one `commit` (with its `repo`) to read"
@@ -522,7 +522,7 @@ class RecentCommitsTool(BaseTool):
             ),
             parameters={"type": "object", "properties": {
                 "repo": {"type": "string",
-                         "description": "Optional: one repository, e.g. hai-surface or hai-os."},
+                         "description": "Optional: one repository, e.g. surface or the root."},
                 "days": {"type": "integer", "description": "Optional: how far back, 1 to 90. Default 7."},
                 "count": {"type": "integer", "description": "Optional: at most this many, 1 to 50. Default 15."},
                 "path": {"type": "string",
@@ -570,7 +570,7 @@ class GitSyncTool(BaseTool):
         return ToolSpec(
             name="git_sync",
             description=(
-                f"Sync {NAME}'s repositories (hai-os, each hai-* part, EvolveJarvis) with the"
+                f"Sync {NAME}'s repositories (the root, each sidecar, EvolveJarvis) with the"
                 " owner's git server now: fetch, fast-forward, merge only when it applies cleanly,"
                 " push local commits. The same pass that runs by itself every 15 minutes: it never"
                 " resolves a conflict, resets or forces anything. Use it when the owner asks to"
@@ -604,13 +604,13 @@ class GitSyncTool(BaseTool):
             else "Sync pass finished and reported nothing: no repository was found to sync."))
 
 
-# The pages a person reads, handed in before every answer through the `hai` composite.
+# The pages a person reads, handed in before every answer by the composition.
 docs.register_tier()
 
 
 @ToolRegistry.register("docs")
 class DocsTool(BaseTool):
-    """HAI OS's own pages (`machine/system/docs.py`): a search, or one page whole.
+    """Pronis's own pages (`machine/system/docs.py`): a search, or one page whole.
 
     Matching passages already reach every turn through the `docs` memory tier;
     this is for a closer look when they do not answer (owner, 2026-11-12: "make
@@ -671,15 +671,15 @@ _places_cache: tuple[list[str], float] | None = None
 
 
 def _terminal_tables() -> tuple[Path, ...]:
-    """The launcher table and the owner's custom one beside it (hai-surface's `table.py`)."""
+    """The launcher table and the owner's custom one beside it (surface's `table.py`)."""
     main = Path(pronis_env("PRONIS_SURFACE_TERMINALS") or SURFACE / "terminals.toml")
     return main, main.with_name("user_terminals.toml")
 
 
 def launchers() -> list[dict[str, str]]:
-    """The cockpit launchers a Talk start may use, `[{key, title}]`, read from hai-surface.
+    """The cockpit launchers a Talk start may use, `[{key, title}]`, read from surface.
 
-    The rule for which launcher takes a task lives in hai-surface (`records.takes_prefill`),
+    The rule for which launcher takes a task lives in surface (`records.takes_prefill`),
     so this asks it rather than restating it; a launcher added to either table joins on
     its own. Empty when the listing cannot be read, which leaves `lane` the only option.
     """
@@ -701,7 +701,7 @@ def launchers() -> list[dict[str, str]]:
 
 
 def _records(*args: str) -> list:
-    """The JSON list hai-surface's terminal records print for `args`; raises when it cannot."""
+    """The JSON list surface's terminal records print for `args`; raises when it cannot."""
     python = SURFACE / ".venv" / "bin" / "python"
     done = subprocess.run(
         [str(python), "-m", "surface.terminals.records", *args], capture_output=True,
@@ -715,7 +715,7 @@ def _records(*args: str) -> list:
 
 def places() -> list[str]:
     """The folders the cockpit's folder row pins (the owner's favourite places, then where
-    agents ran most), for a tab: the same list, asked of hai-surface. Empty when unreadable."""
+    agents ran most), for a tab: the same list, asked of surface. Empty when unreadable."""
     global _places_cache
     now = time.monotonic()
     if _places_cache and now - _places_cache[1] < PLACES_TTL_S:
@@ -969,7 +969,7 @@ class CodeTool(BaseTool):
         guest = _guest_refusal(runner_key, str(params.get("cwd") or ""))
         if guest:
             return guest, levels, runner_key, cwd, []
-        # The lane never asks the surface for anything, so it works with hai-surface down.
+        # The lane never asks the surface for anything, so it works with surface down.
         options = self._launchers() if runner_key not in ("lane", ASK, ACT) else []
         why = None
         if not levels:
@@ -1022,7 +1022,7 @@ class CodeTool(BaseTool):
                 # own failures, so nothing else will ever reach here.
                 _running.release()
 
-        threading.Thread(target=lane, name="hai-coder", daemon=True).start()
+        threading.Thread(target=lane, name="pronis-coder", daemon=True).start()
         return ToolResult(
             tool_name=self.tool_id,
             content=(
@@ -1095,7 +1095,7 @@ def run_learn(need: str, *, notify: Callable[..., None] = send, runner: Stoppabl
     path = TOKEN_FILE if TOKEN_FILE.exists() else LEGACY_TOKEN_FILE
     runner = runner or Stoppable()
     try:
-        env = coder.omp_env({**os.environ, "PRONIS_TOKEN": path.read_text().strip()})
+        env = {**os.environ, "PRONIS_TOKEN": path.read_text().strip()}
         proc = runner([sys.executable, str(LEARN), "--need", need], env=env, timeout=LEARN_TIMEOUT_S)
         lines = [line for line in proc.stdout.splitlines() if line.startswith("{")]
         result = json.loads(lines[-1]) if lines else {"error": proc.stderr.strip()[-300:]}
@@ -1181,7 +1181,7 @@ class LearnTool(BaseTool):
             finally:
                 _learning.release()
 
-        threading.Thread(target=chain, name="hai-learn", daemon=True).start()
+        threading.Thread(target=chain, name="pronis-learn", daemon=True).start()
         return ToolResult(
             tool_name=self.tool_id,
             content=f"Started learning: {need}. It notifies when done; its changes wait in the evening review.",
@@ -1193,7 +1193,7 @@ class LearnTool(BaseTool):
 class TodayTool(BaseTool):
     """The owner's day as the Morning page shows it: calendar, tasks due, direction.
 
-    hai-surface owns the readers (`surface/today.py`) and lives in another venv, so
+    surface owns the readers (`surface/today.py`) and lives in another venv, so
     this runs its script and repeats the text; a second calendar reader here would drift.
     Read only. An invite is a stranger's text, so the result is marked external
     (`is_local = False`): the executor stamps it EXTERNAL, scans it for injected
@@ -1322,12 +1322,12 @@ class MailTool(BaseTool):
 
 def _surface_script(run: Callable[..., subprocess.CompletedProcess], tool_id: str, script: str,
                     args: list[str], timeout: float, what: str, stdin: str | None = None) -> ToolResult:
-    """Run one of hai-surface's text readers in its own venv and repeat what it prints;
+    """Run one of surface's text readers in its own venv and repeat what it prints;
     a reader that fails is said, never an empty answer."""
     python = SURFACE / ".venv" / "bin" / "python"
     path = SURFACE / "scripts" / script
     if not python.is_file() or not path.is_file():
-        return _fail(tool_id, f"{what} could not be read: hai-surface is not installed on this box")
+        return _fail(tool_id, f"{what} could not be read: surface is not installed on this box")
     try:
         done = run([str(python), str(path), *args], capture_output=True, text=True,
                    timeout=timeout, env=_surface_env(), cwd=str(SURFACE), input=stdin)
