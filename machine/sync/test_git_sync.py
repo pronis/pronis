@@ -1918,7 +1918,7 @@ def test_no_link_or_no_early_failure_starts_nothing(monkeypatch, pair):
     assert not any(c[0] in ("daemon-reload", "start", "reset-failed") for c in calls)
 
 
-def _link_step(home: Path, unit_file: Path) -> list[str]:
+def _link_step(home: Path, unit_file: Path, folder: str = "pronis") -> list[str]:
     """The git-sync unit's `ExecStartPre` as systemd would run it, for a unit file at `unit_file`."""
     text = (Path(__file__).resolve().parents[2] / "machine/boot/units/pronis-git-sync.service").read_text()
     line = next(l for l in text.splitlines() if l.startswith("ExecStartPre=-/bin/sh -c "))
@@ -1934,7 +1934,7 @@ def _link_step(home: Path, unit_file: Path) -> list[str]:
         (units / "hai-git-sync.service").symlink_to(unit_file)
     done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10)
     assert done.returncode == 0, done.stderr
-    return sorted(p.name for p in (home / ".local" / "share" / "pronis").iterdir())
+    return sorted(p.name for p in (home / ".local" / "share" / folder).iterdir())
 
 
 def test_the_unit_makes_the_link_once_and_repairs_a_directory(tmp_path):
@@ -1961,6 +1961,30 @@ def test_the_unit_makes_the_link_once_and_repairs_a_directory(tmp_path):
     assert _link_step(home, home / ".config" / "systemd" / "user" / "hai-git-sync.service") == [
         n for n in names if n != "root"]
     assert not link.exists() and not link.is_symlink()
+
+
+def test_the_unit_on_a_box_whose_folders_have_not_moved_makes_no_pronis_folder(tmp_path):
+    """The new unit is live by symlink before setup moves the folders: a `pronis` folder made beside the box's
+    real `hai` one would read as the box's own, its data gone, and migrate_pronis would refuse to merge them."""
+    home, checkout = tmp_path / "home", tmp_path / "hai-os"
+    (checkout / "machine" / "sync").mkdir(parents=True)
+    unit = checkout / "machine" / "boot" / "units" / "hai-git-sync.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("")
+    share = home / ".local" / "share"
+    (share / "hai").mkdir(parents=True)
+    _link_step(home, unit, folder="hai")
+    assert os.readlink(share / "hai" / "root") == str(checkout) and not (share / "pronis").exists()
+    # and ExecStart finds the script through that link, with the engine still under its old name
+    python = checkout / "EvolveJarvis" / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/sh\necho "$1"\n')
+    python.chmod(0o755)
+    text = (Path(__file__).resolve().parents[2] / "machine/boot/units/pronis-git-sync.service").read_text()
+    line = next(l for l in text.splitlines() if l.startswith("ExecStart="))
+    script = line.removeprefix("ExecStart=/bin/sh -c ")[1:-1].replace("%h", str(home)).replace("$$", "$")
+    done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10)
+    assert done.stdout.strip() == f"{share}/hai/root/machine/sync/git_sync.py", done.stderr
 
 
 def test_a_directory_where_the_link_belongs_is_moved_aside(tmp_path, pair):

@@ -13,9 +13,11 @@ WorkingDirectory=%h
 TimeoutStartSec=600
 # The root link (machine/sync/git_sync.py ensure_root_link) made from this unit's
 # own resolved path, before the script runs: the units name the link, and this
-# unit is the one that must still start on a box that does not have it yet.
-ExecStartPre=-/bin/sh -c 'unit=$$(readlink -f "%E/systemd/user/%n"); root=$${unit%%/machine/boot/units/*}; l="%h/.local/share/pronis/root"; [ -d "$$root/machine/sync" ] && [ "$$(readlink "$$l")" != "$$root" ] || exit 0; mkdir -p "%h/.local/share/pronis"; [ -L "$$l" ] || [ ! -e "$$l" ] || mv "$$l" "$$l.stale.$$$$"; ln -sfn "$$root" "$$l.unit" && mv -Tf "$$l.unit" "$$l"'
-ExecStart=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/machine/sync/git_sync.py
+# unit is the one that must still start on a box that does not have it yet. Both lines use the folder the box
+# has: one whose folders setup has not moved yet must never get a `pronis` folder beside its `hai` one, which
+# every reader would then take for the box's own and the move would refuse to merge.
+ExecStartPre=-/bin/sh -c 'unit=$$(readlink -f "%E/systemd/user/%n"); root=$${unit%%/machine/boot/units/*}; d="%h/.local/share/pronis"; [ -e "$$d" ] || [ ! -d "%h/.local/share/hai" ] || d="%h/.local/share/hai"; l="$$d/root"; [ -d "$$root/machine/sync" ] && [ "$$(readlink "$$l")" != "$$root" ] || exit 0; mkdir -p "$$d"; [ -L "$$l" ] || [ ! -e "$$l" ] || mv "$$l" "$$l.stale.$$$$"; ln -sfn "$$root" "$$l.unit" && mv -Tf "$$l.unit" "$$l"'
+ExecStart=/bin/sh -c 'r="%h/.local/share/pronis/root"; [ -e "$$r" ] || r="%h/.local/share/hai/root"; p="$$r/engine/.venv/bin/python"; [ -x "$$p" ] || p="$$r/EvolveJarvis/.venv/bin/python"; exec "$$p" "$$r/machine/sync/git_sync.py"'
 
 [Install]
 Alias=hai-git-sync.service
