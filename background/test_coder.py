@@ -2736,3 +2736,32 @@ def test_the_denied_secret_list_holds_both_token_spellings(monkeypatch) -> None:
         monkeypatch.setenv(have, "t")
         assert not {"PRONIS_TOKEN", "HAI_TOKEN"} & set(coder._claude_env())
         monkeypatch.delenv(have)
+
+
+def test_an_unsafe_run_has_every_tool_no_sandbox_and_asks_nothing(tmp_path: Path) -> None:
+    argv = coder.claude_argv(HAIKU, cwd=tmp_path, unsafe=True)
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    assert argv[argv.index("--permission-mode") + 1] == "bypassPermissions"
+    assert argv[argv.index("--tools") + 1] == "Read,Edit,Write,Bash,Grep,Glob,WebSearch,WebFetch"
+    assert "sandbox" not in settings and "permissions" not in settings
+    # Still its own run: none of the owner's hooks, plugins or instructions.
+    assert settings["disableAllHooks"] is True and settings["autoMemoryEnabled"] is False
+    for safe in ({}, {"read_only": True}, {"web": True}):
+        argv = coder.claude_argv(HAIKU, cwd=tmp_path, **safe)
+        assert "bypassPermissions" not in argv
+        assert json.loads(argv[argv.index("--settings") + 1])["sandbox"]["enabled"] is True
+
+
+def test_an_unsafe_run_is_claude_only_and_keeps_the_callers_limit(tmp_path: Path, monkeypatch) -> None:
+    seen: dict = {}
+    monkeypatch.setattr(coder, "run_claude", lambda tier, prompt, **kw: seen.update(kw) or fake_step())
+    monkeypatch.setattr(coder, "record_run", lambda step, *a, **k: step)
+    coder.run_tier(dataclasses.replace(HAIKU, max_time_s=9000), "x", cwd=tmp_path, session_dir=tmp_path,
+                   max_time_s=600, unsafe=True)
+    assert seen["unsafe"] is True and seen["max_time_s"] == 600
+    with pytest.raises(coder.CoderError, match="only a claude tier"):
+        coder.run_tier(dataclasses.replace(HAIKU, runner="ctx"), "x", cwd=tmp_path, session_dir=tmp_path, unsafe=True)
+
+
+def fake_step() -> coder.StepResult:
+    return coder.StepResult(instruction="", ok=True, session_id="", session_path=None, text="", exit_code=0)

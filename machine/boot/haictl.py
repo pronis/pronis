@@ -485,7 +485,18 @@ def cmd_trust(action: str | None) -> int:
         trust.lock_unsafe()
         print("unsafe locked: a dial left on unsafe runs as partner until it is unlocked again")
         return 0
-    print("usage: pronis trust unlock-unsafe | lock-unsafe", file=sys.stderr)
+    if action == "claude-acts":
+        trust.set_claude_acts(True)
+        print("Claude Code run from Talk or @claude may now change things on this computer: run commands, edit files "
+              "and reach the web, with no sandbox, once you approve its card. It does so only while the trust dial is "
+              f"on unsafe ({'it is now' if trust.claude_acts() else 'it is not now, so it stays read-only'}), and never "
+              "for anyone else's request. Undo with: pronis trust claude-reads")
+        return 0
+    if action == "claude-reads":
+        trust.set_claude_acts(False)
+        print("Claude Code run from Talk or @claude reads files only")
+        return 0
+    print("usage: pronis trust unlock-unsafe | lock-unsafe | claude-acts | claude-reads", file=sys.stderr)
     return 2
 
 
@@ -513,8 +524,9 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         default="status",
     )
-    parser.add_argument("action", nargs="?", choices=["unlock-unsafe", "lock-unsafe"],
-                        help="trust: unlock or lock the cockpit's unsafe dial position")
+    parser.add_argument("action", nargs="?", choices=["unlock-unsafe", "lock-unsafe", "claude-acts", "claude-reads"],
+                        help="trust: unlock or lock the cockpit's unsafe dial position; let Claude Code run from "
+                             "Talk change things (on unsafe only), or only read")
     parser.add_argument(
         "--dry-run",
         action="store_true",

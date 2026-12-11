@@ -221,6 +221,14 @@ def test_no_log_for_that_time_is_unknown_never_fine(brussels) -> None:
     assert "Interruption on this computer: unknown" in early
 
 
+def test_a_log_docker_dropped_says_nothing_was_checked(brussels) -> None:
+    # 2026-12-11: asked at 14:00 about 8:49, the log began at 12:01, and "holds no line for that
+    # time" was retold as "no freeze detected".
+    out = myst.MystStatusTool(run=Logs([])).execute(at="2026-12-11 08:49").content
+    assert "Interruption on this computer: unknown" in out
+    assert "no longer kept" in out and "were not checked" in out
+
+
 def test_a_log_that_starts_inside_the_window_says_what_it_misses(brussels) -> None:
     late = [x for x in SESSIONS if x[11:16] >= "07:45"]
     out = myst.MystStatusTool(run=Logs(late)).execute(at="2026-12-11 08:49").content

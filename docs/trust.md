@@ -16,8 +16,19 @@ Separate sliders for spending, daily usage, which commands run unasked and how o
 | Dreaming may surface an item unprompted | never | one per run | one per run | one per run |
 | Dreaming's own changes approved for it | none | informational ones | informational and reviewed ones | same as partner |
 | Your Claude Code terminal asks permission | yes | yes | yes | **no** |
+| Claude Code run from Talk or `@claude` | reads only | reads only | reads only | reads only, unless you turned on `claude-acts` |
 
 In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. The unsafe position starts locked on every box: the dial refuses it, in the cockpit and on the server, and its position is struck through, until someone runs `pronis trust unlock-unsafe` in a terminal on that computer (it writes `~/.config/pronis/unsafe-unlocked`; `pronis trust lock-unsafe` removes it again). A click on it while locked shows that command instead. A box whose dial is already set to experimental without the unlock runs as partner everywhere, and says so on the panel. Experimental is partner plus two things: the Claude Code terminal in the cockpit runs without its permission prompts, and the cockpit's terminal offers the **shell** and **nvim** launchers (`terminal.md`), which run commands with nobody asking first. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
+
+## Letting Claude Code change things
+
+Claude Code run from Talk, or from a chat with `@claude`, only reads files. To let it run commands, edit files and reach the web, run this in a terminal on that computer:
+
+```sh
+pronis trust claude-acts
+```
+
+It takes effect only while the dial is on unsafe, and turning the dial down or locking unsafe makes it read-only again at once. Each run still waits for your approval, on a card that names the runner `act` and shows the whole task, quoted messages included; once approved, nothing asks again and no sandbox holds it, so read the task. A request from someone else you allowed to use `@claude` always stays read-only. `pronis trust claude-reads` turns it off. The setting is a file on that computer, `~/.config/pronis/claude-acts`, so it never travels to another one.
 
 ## Turning the dial
 

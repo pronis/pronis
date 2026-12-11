@@ -788,6 +788,17 @@ def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monke
     assert "usage: pronis trust" in capsys.readouterr().err
 
 
+def test_trust_claude_acts_turns_on_and_off_and_says_when_the_dial_keeps_it_off(tmp_path, monkeypatch, capsys):
+    flag = tmp_path / "hai" / "claude-acts"
+    monkeypatch.setenv("PRONIS_CLAUDE_ACTS_FILE", str(flag))
+    monkeypatch.setenv("PRONIS_UNSAFE_UNLOCK_FILE", str(tmp_path / "absent"))
+    assert haictl.main(["trust", "claude-acts"]) == 0
+    assert flag.exists()
+    assert "only while the trust dial is on unsafe" in capsys.readouterr().out
+    assert haictl.main(["trust", "claude-reads"]) == 0
+    assert not flag.exists()
+
+
 def test_update_takes_the_code_updates_without_running_the_installer(monkeypatch):
     """`pronis update` is the setup card's Update: git_sync's pull and restarts, never install.sh (D.192)."""
     seen = []
