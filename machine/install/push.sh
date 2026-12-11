@@ -3,8 +3,8 @@
 # `tailscale serve`, with one account for the owner; off (default) installs
 # nothing. The choice is stored in ~/.config/pronis/push and kept by a re-run.
 # Needs install.sh's run/note/step, DRY, HERE.
-NTFY_TAG="${PRONIS_NTFY_TAG:-${HAI_NTFY_TAG:-v2.33.1}}"
-NTFY_PORT="${PRONIS_NTFY_PORT:-${HAI_NTFY_PORT:-18712}}"
+NTFY_TAG="${PRONIS_NTFY_TAG:-v2.33.1}"
+NTFY_PORT="${PRONIS_NTFY_PORT:-18712}"
 
 push_resolve() {
   # Under install.sh's $CFG, so it follows the folder move (box_folders).

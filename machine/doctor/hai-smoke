@@ -26,7 +26,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/reap.sh"
 # The sidecars live inside the composition root since 2026-09-08; $HERE is
 # machine/doctor, so the root is two levels up.
-REPOS="${PRONIS_REPOS:-${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}}"
+REPOS="${PRONIS_REPOS:-$(cd "$HERE/../.." && pwd)}"
 SIDECARS="hai-context hai-surface hai-senses"
 REQUIRE="context,senses,surface"
 MODE=direct

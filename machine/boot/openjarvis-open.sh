@@ -12,7 +12,7 @@ set -eu
 . "$(dirname "$0")/journal-tee.sh"
 journal_tee openjarvis-open
 ENGINE="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis"
-URL="${PRONIS_OPENJARVIS_URL:-${HAI_OPENJARVIS_URL:-http://127.0.0.1:8000}}"
+URL="${PRONIS_OPENJARVIS_URL:-http://127.0.0.1:8000}"
 
 # Any HTTP answer is the engine running: /health is 503 while no model answers
 # (a box with its local model off), and `serve --allow-engine-down` serves the page then.
@@ -77,7 +77,7 @@ fi
 # xdg-open with it before the browser has the request.
 # The engine 401s every /v1 call without a token. The cockpit's own principal: an
 # owner page that does not write long-term memory (only `surface` does).
-TOKEN_FILE="${PRONIS_OPENJARVIS_TOKEN_FILE:-${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/pronis/tokens/cockpit}}"
+TOKEN_FILE="${PRONIS_OPENJARVIS_TOKEN_FILE:-$HOME/.config/pronis/tokens/cockpit}"
 OPEN="$URL/"
 # The page opens on the model the cockpit picked; the engine's own default is `any-local`,
 # which another box's model never is. Only a pick the engine routes: a `tier:` or `cloud:` one
@@ -103,8 +103,8 @@ if [ -r "$TOKEN_FILE" ]; then
     break
   done
   if [ "$CONFINED" = 0 ] && [ -d "${XDG_RUNTIME_DIR:-}" ]; then
-    OPEN="$XDG_RUNTIME_DIR/hai/openjarvis-open.html"
-    (umask 077 && mkdir -p "$XDG_RUNTIME_DIR/hai" && printf '<!doctype html><script>location.replace("%s/?token=%s%s")</script>\n' "$URL" "$TOKEN" "$MODEL" >"$OPEN")
+    OPEN="$XDG_RUNTIME_DIR/pronis/openjarvis-open.html"
+    (umask 077 && mkdir -p "$XDG_RUNTIME_DIR/pronis" && printf '<!doctype html><script>location.replace("%s/?token=%s%s")</script>\n' "$URL" "$TOKEN" "$MODEL" >"$OPEN")
   else
     OPEN="$URL/?token=$TOKEN$MODEL"
   fi

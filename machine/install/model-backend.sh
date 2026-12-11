@@ -62,18 +62,18 @@ EMBED_UNIT="$ROOT/machine/boot/units/pronis-llama-embed.service"
 #
 # HAI_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
 # where the 33 MB matters more than the GPU; HAI_LLAMA_BUILD moves builds.
-BUILD="${PRONIS_LLAMA_BUILD:-${HAI_LLAMA_BUILD:-b10853}}"
+BUILD="${PRONIS_LLAMA_BUILD:-b10853}"
 # An arm64 guest (Linux in a VM on an Apple-silicon Mac) cannot run the x64 asset.
 # The plain arm64 build is the CPU one, and a VM has no GPU to offload to anyway.
 case "$(uname -m)" in
   aarch64|arm64) DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-arm64.tar.gz" ;;
   *) DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-vulkan-x64.tar.gz" ;;
 esac
-ASSET="${PRONIS_LLAMA_ASSET:-${HAI_LLAMA_ASSET:-$DEFAULT_ASSET}}"
+ASSET="${PRONIS_LLAMA_ASSET:-$DEFAULT_ASSET}"
 ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
 # sha256 of the three b10853 assets, measured 2026-10-22. Any other build or asset
 # has no known hash here and needs HAI_LLAMA_SHA256.
-LLAMA_SHA256="${PRONIS_LLAMA_SHA256:-${HAI_LLAMA_SHA256:-}}"
+LLAMA_SHA256="${PRONIS_LLAMA_SHA256:-}"
 if [ -z "$LLAMA_SHA256" ]; then
   case "$BUILD/$ASSET" in
     b10853/llama-b10853-bin-ubuntu-vulkan-x64.tar.gz) LLAMA_SHA256=f3a66c8e676f4aa2f5a7c9383590f6937ba00df3948b7496f7a64bf1ae9f70a6 ;;
@@ -83,18 +83,18 @@ if [ -z "$LLAMA_SHA256" ]; then
 fi
 # The GGUF defaults are pinned to a commit, not `main`, so the bytes the hash
 # below was measured on (2026-10-22) are the bytes a later install gets.
-MODEL_URL="${PRONIS_MODEL_URL:-${HAI_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/8e81be55c5aa3d63bb82b6ceec62d50805d9e1bb/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}}"
-MODEL_SHA256="${PRONIS_MODEL_SHA256:-${HAI_MODEL_SHA256:-}}"
-if [ -z "$MODEL_SHA256" ] && [ -z "${PRONIS_MODEL_URL:-${HAI_MODEL_URL:-}}" ]; then
+MODEL_URL="${PRONIS_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/8e81be55c5aa3d63bb82b6ceec62d50805d9e1bb/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}"
+MODEL_SHA256="${PRONIS_MODEL_SHA256:-}"
+if [ -z "$MODEL_SHA256" ] && [ -z "${PRONIS_MODEL_URL:-}" ]; then
   MODEL_SHA256=9efead1e9e5ae0e9c7cb1822ca2e5e1b50fb8c2f872071b9b217801e5eb474a9
 fi
 # 140 MB, so it is fetched by default where the 3.5 GB chat model is a decision:
 # without it `hai-memory` answers every search with an unreachable embedder, and
 # a fresh box's memoryfield is unusable rather than merely empty. The same model
 # Ollama served as `nomic-embed-text` (D.42), in the Q8_0 quant.
-EMBED_MODEL_URL="${PRONIS_EMBED_MODEL_URL:-${HAI_EMBED_MODEL_URL:-https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/nomic-embed-text-v1.5.Q8_0.gguf}}"
-EMBED_MODEL_SHA256="${PRONIS_EMBED_MODEL_SHA256:-${HAI_EMBED_MODEL_SHA256:-}}"
-if [ -z "$EMBED_MODEL_SHA256" ] && [ -z "${PRONIS_EMBED_MODEL_URL:-${HAI_EMBED_MODEL_URL:-}}" ]; then
+EMBED_MODEL_URL="${PRONIS_EMBED_MODEL_URL:-https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/nomic-embed-text-v1.5.Q8_0.gguf}"
+EMBED_MODEL_SHA256="${PRONIS_EMBED_MODEL_SHA256:-}"
+if [ -z "$EMBED_MODEL_SHA256" ] && [ -z "${PRONIS_EMBED_MODEL_URL:-}" ]; then
   EMBED_MODEL_SHA256=3e24342164b3d94991ba9692fdc0dd08e3fd7362e0aacc396a9a5c54a544c3b7
 fi
 
