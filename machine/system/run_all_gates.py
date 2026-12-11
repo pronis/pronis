@@ -12,7 +12,7 @@ than written out here, so a component added to the map is picked up with no edit
 this file. A hardcoded list would rot silently into coverage that is not there.
 
 Gates run sequentially on purpose. Several share one interpreter
-(`EvolveJarvis/.venv`), so running them together would have two suites importing
+(`engine/.venv`), so running them together would have two suites importing
 into the same environment at once.
 
 Exit code is the number of failing gates.

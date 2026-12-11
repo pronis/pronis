@@ -49,7 +49,7 @@ def _launchers() -> list[Path]:
 
 def test_the_launchers_are_found():
     names = {p.name for p in _launchers()}
-    assert {"hai-llama-server.service", "hai-llama-embed.service", "llama-embed.sh", "install.sh"} <= names
+    assert {"pronis-llama-server.service", "pronis-llama-embed.service", "llama-embed.sh", "install.sh"} <= names
 
 
 def test_no_launcher_turns_on_tools_or_mcp():

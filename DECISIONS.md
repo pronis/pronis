@@ -3110,7 +3110,29 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Verified.** Each reader has a test with only the new name and with only the old (surface `tests/test_terminal_rename.py` drives a real tmux server on a private socket pair through the whole switch; root `test_rename_runtime.py` runs `terminals_run` against a real private `hai` server). See the PRs for the run output.
 
-## D.198 — "Best" sorts the turn by kind and weight, and code picks the model from a ranking the owner applies
+## D.197 — Headless Claude Code may change things (`act`), only where a terminal turned it on and the dial is on unsafe
+
+**Date:** 2026-12-11 · **Files:** `background/{trust,plugin,coder}.py`, `machine/boot/haictl.py`, `docs/{trust,talk}.md`; texting `surface/hai_messages/jarvis_live.py`
+
+**Decision.** The `code` tool gets a second headless runner, `act`: the `ask` run with every executor and web tool, `bypassPermissions` and no sandbox. It exists only while `~/.config/hai/claude-acts` is there (`pronis trust claude-acts`) and the effective dial has `skip_local_permissions`, which is the unlocked unsafe position; both are read when the tool is offered, before the approval card and again when the run starts. The owner's `@claude` asks for `act` when it is on and `ask` otherwise. A request from anyone else stays `ask` in the guest folder, refused by the same guard as before. Every start still needs the owner's approval.
+
+**Why.** The owner asked for it: `@claude`, asked why a service had stopped, could read neither `docker logs` nor the journal and answered that it did not know. Unsafe already drops the prompts of his Claude Code terminal, so the same position is where a headless run may do so.
+
+**Rejected.** Making `ask` itself writable: the approval card shows the arguments, and the same word would then mean two very different things. A switch in the cockpit: whoever holds a cockpit session could turn it on, where the unsafe unlock already needs a terminal. A key in `dream.local.toml`: Syncthing would carry it to the owner's other computers. The sandbox with a wider allowlist: docker, the user bus and the journal are what the task needs, and the docker socket alone already gives full access.
+
+**Known limit.** A message quoted into the task is someone else's text. The prompt marks it as material, and the card shows it whole, but no code can keep a model from following it: the owner reading the card is the guard.
+
+## D.198 — The engine's own page opens on the cockpit's model pick, handed in its address
+
+**Decision.** The cockpit's openjarvis button reads the header's pick (`surface/model.json`) and, when it is a `shared/` or `box/` model, hands it to the engine's page as `&model=` beside the token; the page keeps it as its default and keeps that one id in its model list even when the engine's `/v1/models` leaves it out (EvolveJarvis `url-token.ts`, `store.ts`). A `tier:` or `cloud:` pick is not handed: it answers through coder.py or context, never the engine.
+
+**Why.** On a box with no model of its own and no model box (the Omarchy laptop, 2026-12-11), the engine's default `any-local` answers nothing and its model list is empty, so the page had no model, while the owner's pick, his other computer's model, worked through the same engine.
+
+**Rejected.** `any-local` falling back to another own box's own llama-server (amending D.120): every `any-local` caller, the dream tick and the jobs included, would run on that box's GPU. Listing lent models in the engine's plain `/v1/models`: its 2 s health probe cannot wait on an offline box, and the page would still need its own pick, apart from the cockpit's.
+
+**Who:** the owner, 2026-12-11, chose the handed pick over both.
+
+## D.200 — "Best" sorts the turn by kind and weight, and code picks the model from a ranking the owner applies
 
 **Date:** 2026-12-11 · **Files:** plan `docs/plans/2026-12-11-best-model-routing.md`; to come: context `src/context/{route,sorter,modeltier}.py`, surface `choices.py`, `gateway.py`, `clearance.py`, `machine/evals/routing_battery.py`
 

@@ -8,7 +8,7 @@
 #   machine/install/companions.sh --only ID   # that one app only; other ticked, missing apps are left alone
 #   machine/install/companions.sh --update --only ID   # ID only, reinstalled when older than its pin
 #
-# The ticked ids come from ~/.config/hai/companions and the pins (URL, sha256,
+# The ticked ids come from ~/.config/pronis/companions and the pins (URL, sha256,
 # destination) from companions.py's table, read back through `companions.py plan`:
 # that table is the only place a pin is written. An app already on the box is left
 # alone, unless --update finds it older than its pin (install.sh asks before that). A download whose sha256 differs stops that app with nothing unpacked and the
@@ -68,7 +68,9 @@ PLAN="$("$PY" "$HERE/companions.py" plan "${UPDATE[@]}")"
 if [ -n "$ONLY" ]; then PLAN="$(awk -F'\t' -v id="$ONLY" '$2 == id' <<<"$PLAN")"; fi
 FAILED=0
 CUR=""
-CACHE="$HOME/.cache/hai/companions"
+CACHE="$HOME/.cache/pronis/companions"
+# not moved yet (migrate_pronis.py refuses a real `pronis` beside a real `hai`)
+if [ -d "$HOME/.cache/hai" ] && [ ! -e "$HOME/.cache/pronis" ]; then CACHE="$HOME/.cache/hai/companions"; fi
 TMP=""
 cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
 trap cleanup EXIT
@@ -266,11 +268,12 @@ post_cinny() {
 }
 
 post_voice() {
-  # hai-voice's own environment, as install.sh's step 3 and git_sync's ENVIRONMENTS keep it;
+  # voice's own environment, as install.sh's step 3 and git_sync's ENVIRONMENTS keep it;
   # 3.12 is install.sh's PYTHON_PIN (HAI_PYTHON here names an interpreter, not a version).
-  local dir="${PRONIS_REPOS:-${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}}/hai-voice"
+  local dir="${PRONIS_REPOS:-${HAI_REPOS:-$(cd "$HERE/../.." && pwd)}}/voice"
+  [ -e "$dir" ] || dir="$(dirname "$dir")/hai-voice"
   command -v uv >/dev/null || { bad "voice: uv is not on the PATH (install.sh needs it too)"; return 1; }
-  [ -f "$dir/pyproject.toml" ] || { bad "voice: no hai-voice checkout at $dir"; return 1; }
+  [ -f "$dir/pyproject.toml" ] || { bad "voice: no voice checkout at $dir"; return 1; }
   (cd "$dir" && UV_PROJECT_ENVIRONMENT=.venv-live uv sync --locked --inexact --quiet --python 3.12 --group live --group stt) \
     || { bad "voice: uv sync of $dir/.venv-live failed"; return 1; }
   # hai-wake.service belongs to the Voice addon: with it off the unit is not linked and this start fails harmlessly.

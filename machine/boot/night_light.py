@@ -6,11 +6,11 @@ suspends it until `uninhibit(cookie)` or until the caller leaves the bus, so thi
 the inhibit while the current activity is one the owner listed and drops it on the
 switch away. Stopping the service gives night light back.
 
-The list is the box's own: `~/.config/hai/night-light.json`, `{"off_in_activities":
+The list is the box's own: `~/.config/pronis/night-light.json`, `{"off_in_activities":
 ["vlc"]}` (activity names as Plasma shows them), read on every switch. The unit does
 not start without that file, so this is off on every box that has not asked for it.
 
-Runs on the system python, like `hai-surface/window/`: it needs gi for a D-Bus
+Runs on the system python, like `surface/window/`: it needs gi for a D-Bus
 connection that outlives one call, and the engine venv has none.
 """
 
@@ -24,9 +24,9 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from machine.pronis_env import env as pronis_env  # noqa: E402
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402
 
-CONFIG = os.path.expanduser(pronis_env("HAI_NIGHT_LIGHT_FILE") or "~/.config/hai/night-light.json")
+CONFIG = os.path.expanduser(pronis_env("PRONIS_NIGHT_LIGHT_FILE") or str(pronis_home("config") / "night-light.json"))
 ACTIVITIES = ("org.kde.ActivityManager", "/ActivityManager/Activities", "org.kde.ActivityManager.Activities")
 NIGHT_LIGHT = ("org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight")
 

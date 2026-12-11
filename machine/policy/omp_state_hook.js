@@ -21,7 +21,7 @@ function reportSession(_event, ctx) {
   if (file?.endsWith(".jsonl")) markSession(basename(file, ".jsonl"));
 }
 
-/** An ask the cockpit opened this tab for (`HAI_PREFILL`, set by the gateway on
+/** An ask the cockpit opened this tab for (`PRONIS_PREFILL`, set by the gateway on
  * a launch that carried one) goes into the input box unsent, as Claude's does.
  * `--resume` fires `session_start` too, and its session file already exists;
  * a fresh one is written only at the first assistant message. */

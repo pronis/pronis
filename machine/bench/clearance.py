@@ -12,7 +12,7 @@ evidence and a suggestion. Two sources, both read-only:
 
 A model's id is its last path part (`modeltier._name`), the key hai-context matches.
 
-    EvolveJarvis/.venv/bin/python machine/bench/clearance.py [--results PATH ...]
+    engine/.venv/bin/python machine/bench/clearance.py [--results PATH ...]
         [--usage DIR] [--min-runs N] [--min-pass X] [--json]
 
 A bench row's setup is the part of its `model` before `@` (`agent/told`); a ledger row's is
@@ -32,12 +32,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(HERE), str(ROOT / "background"), str(ROOT / "hai-context" / "src")]
+sys.path[:0] = [str(HERE), str(ROOT / "background"), str(ROOT / "context" / "src")]
 
 from plan import read_rows  # noqa: E402
 from track_record import load_rows  # noqa: E402
-from hai_context import modeltier  # noqa: E402
-from hai_context.identity import KINDS  # noqa: E402
+from context import modeltier  # noqa: E402
+from context.identity import KINDS  # noqa: E402
 
 PUBLISHED = ROOT / "docs/research/data/2026-11-local-coding-bench/results.jsonl"
 USAGE = ROOT / ".hai-shared/usage"
@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     lines, models = report(folded, args.min_runs, args.min_pass)
     print("\n".join(lines))
     if models:
-        print("\nWhole file (WARNING: this replaces ~/.config/hai/capabilities.json, merge by hand if you have one):")
+        print("\nWhole file (WARNING: this replaces ~/.config/pronis/capabilities.json, merge by hand if you have one):")
         print(json.dumps({"models": models}, indent=2))
     return 0
 

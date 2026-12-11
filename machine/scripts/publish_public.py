@@ -1,7 +1,7 @@
 """The pre-push leak check and the main-takes-only-fixes check, run by pre-push-check.sh.
 
 The leak rules hold the very strings they refuse, so they live in the owner's config,
-never in a tracked file: ~/.config/hai/publish/ (base-rules.txt applied everywhere,
+never in a tracked file: ~/.config/pronis/publish/ (base-rules.txt applied everywhere,
 name-rules.txt where repos.toml says names=true, rename-<repo>.txt for file names, mailmap, drop-<repo>.txt, repos.toml).
 
     publish_public.py --check-push < pre-push lines
@@ -18,42 +18,53 @@ import sys
 import tomllib
 from pathlib import Path
 
+
+def pronis_home(kind: str) -> Path:
+    """A copy of `home()` in the engine's openjarvis/core/pronis.py: `<base>/pronis` if it exists, else `<base>/hai`."""
+    base = Path.home() / {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}[kind]
+    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+
 ROOT = Path(__file__).resolve().parents[2]
-CONF = Path.home() / ".config/hai/publish"
+CONF = pronis_home("config") / "publish"
 
 
-Rule = tuple[re.Pattern[bytes], bytes, bool]  # pattern, its replacement (a placeholder may match it), is regex
+Rule = tuple[re.Pattern[bytes], bytes, bool, str]  # pattern, its replacement (a placeholder may match it), is regex, where it is written
 
 
 def patterns(rules: Path) -> list[Rule]:
-    """Each `--replace-text` line: its left-hand side as a regex over bytes, and its replacement."""
+    """Each `--replace-text` line: its left-hand side as a regex over bytes, its replacement, and its file and line."""
     out = []
-    for line in rules.read_bytes().splitlines():
+    for i, line in enumerate(rules.read_bytes().splitlines(), 1):
         if not line.strip() or line.startswith(b"#"):
             continue
         lhs, _, rhs = line.partition(b"==>")
         rhs = rhs or b"***REMOVED***"
         if lhs.startswith(b"regex:"):
-            out.append((re.compile(lhs[6:]), rhs, True))
+            out.append((re.compile(lhs[6:]), rhs, True, f"{rules.name} line {i}"))
         elif lhs.startswith(b"glob:"):
             continue
         else:
-            out.append((re.compile(re.escape(lhs.removeprefix(b"literal:"))), rhs, False))
+            out.append((re.compile(re.escape(lhs.removeprefix(b"literal:"))), rhs, False, f"{rules.name} line {i}"))
     return out
 
 
 def found(rule: Rule, text: bytes) -> bool:
     # A placeholder chosen to keep a value's shape (enx000000000000) matches its own rule: not a leak.
-    pat, rhs, _ = rule
+    pat, rhs = rule[0], rule[1]
     if b"\\" not in rhs:
         text = text.replace(rhs, b"")
     return bool(pat.search(text))
 
 
-def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> list[tuple[str, str, str, int]]:
+def first_line(rule: Rule, text: bytes) -> int | None:
+    """The number of the first line of `text` the rule matches; None when only a match across lines does."""
+    return next((i for i, line in enumerate(text.splitlines(), 1) if found(rule, line)), None)
+
+
+def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> list[tuple[str, str, str, int, int | None]]:
     """Every rule pattern found in a commit message, an author line, a path or a blob of `revs`.
 
-    Returns (kind, sha, path, rule number from 1); kind is commit, path or blob and sha names the
+    Returns (kind, sha, path, rule number from 1, line of a blob the rule matches); kind is commit, path or blob and sha names the
     commit or the blob. The identities the mailmap writes are taken out of the author lines first:
     crediting someone under a public handle is a decision, while the same handle in text is a leak.
     A binary blob is checked against the literal rules only: a short name regex finds
@@ -68,14 +79,14 @@ def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> li
     entries = [e.strip(b"\n") for e in log.split(b"\0") if e.strip(b"\n")]
     for n, rule in enumerate(pats, 1):
         if found(rule, log):  # one search over the whole log; per-commit only for a rule that hits
-            hits += [("commit", e.split(b"\n", 1)[0].decode(), "", n) for e in entries if found(rule, e)]
+            hits += [("commit", e.split(b"\n", 1)[0].decode(), "", n, None) for e in entries if found(rule, e)]
     objs = subprocess.run(["git", "-C", repo, "rev-list", "--objects", *revs, "--"],
                           capture_output=True, check=True).stdout.split(b"\n")
     names = {sha: path for sha, _, path in (o.partition(b" ") for o in objs) if path}
     joined = b"\n".join(names.values())
     for n, rule in enumerate(pats, 1):
         if found(rule, joined):
-            hits += [("path", sha.decode()[:10], "", n) for sha, path in names.items() if found(rule, path)]
+            hits += [("path", sha.decode()[:10], "", n, None) for sha, path in names.items() if found(rule, path)]
     # One line per object: a push with no new objects sends none, where an empty line would read back as ` missing`.
     shas = b"".join(o.split(b" ", 1)[0] + b"\n" for o in objs if o)
     batch = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], input=shas,
@@ -91,7 +102,7 @@ def scan(repo: Path, pats: list[Rule], revs: list[str], conf: Path = CONF) -> li
         binary = b"\0" in body[:8000]
         for n, rule in enumerate(pats, 1):
             if not (binary and rule[2]) and found(rule, body):
-                hits.append(("blob", sha.decode(), names.get(sha, b"").decode(errors="replace"), n))
+                hits.append(("blob", sha.decode(), names.get(sha, b"").decode(errors="replace"), n, first_line(rule, body)))
     return hits
 
 
@@ -128,7 +139,8 @@ def outgoing(repo: Path, lines: list[str], published: str | None = None) -> list
 
 
 def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF, remote: str | None = None) -> list[str]:
-    """One line per refusal for the outgoing commits; none of them holds a matched value."""
+    """One line per refusal for the outgoing commits: where the value sits and which rule line it matches,
+    so the reason is one look away, but never the matched value itself (the output can land in a log)."""
     if not conf.is_dir():
         return []
     top = Path(subprocess.run(["git", "-C", repo, "rev-parse", "--show-toplevel"],
@@ -143,15 +155,17 @@ def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF, remo
     msgs = set()
     for revs in outgoing(repo, lines, remote):
         hits = scan(repo, pats, revs, conf)
-        path_rules = {sha: n for k, sha, _, n in hits if k == "path"}
-        for kind, sha, path, n in hits:
+        path_rules = {sha: n for k, sha, _, n, _ in hits if k == "path"}
+        for kind, sha, path, n, line in hits:
+            rule = f"{pats[n - 1][3]} (rule {n})"
             if kind == "commit":
-                msgs.add(f"commit {sha[:10]}: message or author matches rule {n}")
+                msgs.add(f"commit {sha[:10]}: message or author matches {rule}")
             elif kind == "path":
-                msgs.add(f"object {sha}: a file path matches rule {n}")
+                msgs.add(f"object {sha}: a file path matches {rule}")
             else:
                 shown = "(path hidden)" if sha[:10] in path_rules else path
-                msgs.add(f"blob {sha[:10]} in {_commit_of(repo, revs, sha)}: {shown} matches rule {n}")
+                at = f" line {line}" if line else ""
+                msgs.add(f"blob {sha[:10]} in {_commit_of(repo, revs, sha)}: {shown}{at} matches {rule}")
         for o in subprocess.run(["git", "-C", repo, "rev-list", "--objects", *revs, "--"],
                                 capture_output=True, check=True, text=True).stdout.splitlines():
             sha, _, path = o.partition(" ")
@@ -195,7 +209,11 @@ def main() -> int:
         return 1 if held else 0
     if args.check_push:
         refusals = check_push(sys.stdin.read().splitlines(), remote=args.remote)
-        print("\n".join(refusals))
+        if refusals:
+            print(f"push refused: the outgoing commits carry a value one of the publish rules in {CONF} names"
+                  " (each line below gives the file line and the rule line, never the value). Replace it, then"
+                  " rewrite every listed commit: fixing only the newest one still pushes the older copies.",
+                  *refusals, sep="\n  ")
         return 1 if refusals else 0
     ap.error("give --check-push or --check-main")
 

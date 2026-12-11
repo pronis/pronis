@@ -59,7 +59,7 @@ class Docker:
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     myst._available_cache.clear()
-    monkeypatch.delenv("HAI_MYST_CONTAINER", raising=False)
+    monkeypatch.delenv("PRONIS_MYST_CONTAINER", raising=False)
     monkeypatch.setattr(myst.shutil, "which", lambda name: "/usr/bin/docker")
 
 
@@ -92,7 +92,7 @@ def test_stopped_and_missing_container() -> None:
 
 def test_container_name_is_read_per_call(monkeypatch) -> None:
     docker = Docker()
-    monkeypatch.setenv("HAI_MYST_CONTAINER", "other")
+    monkeypatch.setenv("PRONIS_MYST_CONTAINER", "other")
     myst.MystStatusTool(run=docker).execute()
     assert docker.calls[0] == ["docker", "inspect", "other"]
 
@@ -219,6 +219,14 @@ def test_no_log_for_that_time_is_unknown_never_fine(brussels) -> None:
     assert "none seen" not in out
     early = myst.MystStatusTool(run=Logs([])).execute(at="2026-11-20 08:49").content
     assert "Interruption on this computer: unknown" in early
+
+
+def test_a_log_docker_dropped_says_nothing_was_checked(brussels) -> None:
+    # 2026-12-11: asked at 14:00 about 8:49, the log began at 12:01, and "holds no line for that
+    # time" was retold as "no freeze detected".
+    out = myst.MystStatusTool(run=Logs([])).execute(at="2026-12-11 08:49").content
+    assert "Interruption on this computer: unknown" in out
+    assert "no longer kept" in out and "were not checked" in out
 
 
 def test_a_log_that_starts_inside_the_window_says_what_it_misses(brussels) -> None:

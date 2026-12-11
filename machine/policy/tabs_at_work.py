@@ -12,6 +12,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from machine.pronis_env import home as pronis_home
 
 #: surface's tmux server for the cockpit's tabs (`terminal.TMUX_SOCKET`), and `hai`, the socket an
 #: older surface used until setup's switch (`OLD_SOCKETS`, plan F5, D.196; read until R7).
@@ -51,7 +52,7 @@ def at_work(
         if result.returncode == 0:  # else "no server running": nothing is open there
             lines += result.stdout.splitlines()
     clock = time.time() if now is None else now
-    root = subagents or Path.home() / ".local" / "state" / "hai" / "subagents"
+    root = subagents or pronis_home("state") / "subagents"
     out = []
     for line in lines:
         pane, dead, activity, state = (line.split("\t") + [""] * 4)[:4]

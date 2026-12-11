@@ -127,6 +127,17 @@ def test_a_model_turned_off_on_this_box_is_not_short(box):
     assert model["detail"] == f"turned off on this box: {switch} exists"
 
 
+def test_a_model_off_switch_in_the_unmoved_folder_is_still_the_switch(box):
+    """Until rename_box moves hai-llama-server.service.d the card reads the switch under either name."""
+    install_everything(box)
+    switch = Path(setup_state.MODEL_OFF_SWITCH).expanduser()
+    moved = switch.parents[1] / "hai-llama-server.service.d" / switch.name
+    moved.parent.mkdir(parents=True)
+    moved.write_text("[Unit]\nConditionPathExists=/nonexistent/hai-local-model-off\n", encoding="utf-8")
+    model = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "model")
+    assert model["ok"] is True and model["detail"] == f"turned off on this box: {moved} exists"
+
+
 def test_the_model_off_switch_is_the_one_the_doctor_reads():
     doctor = (Path(__file__).resolve().parents[1] / "doctor/doctor.py").read_text(encoding="utf-8")
     assert f'off_switch="{setup_state.MODEL_OFF_SWITCH}"' in doctor

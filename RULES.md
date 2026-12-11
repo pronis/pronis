@@ -8,7 +8,7 @@ What is fixed across Pronis: repos, contracts, ports, gates, and where work stop
 - The gate fails, and a retry with a real fix fails again: stop and report exactly what you did and what failed.
 - The task needs a decision the spec does not answer: name the decision.
 - sudo: never; report instead.
-- The owner's own anneal store: never touch it. The composition's (`~/.local/state/hai/anneal`, named by `HAI_ANNEAL_MCP_COMMAND`) is hai's to write.
+- The owner's own anneal store: never touch it. The composition's (`~/.local/state/pronis/anneal`, named by `PRONIS_ANNEAL_MCP_COMMAND`) is hai's to write.
 
 ## Repos
 
@@ -21,10 +21,10 @@ What is fixed across Pronis: repos, contracts, ports, gates, and where work stop
 ## Contracts
 
 - The specs are frozen: `~/Documents/vault/Work/Plans/HAI OS Fabric Specs.md` (Spec 1 surface, 2 senses, 3 connectors) and the Fabric section of `HAI OS Blueprint.md` beside it. If you think a spec needs a change, stop and report blocked with the reason. Lanes integrate over the contracts at runtime, never over imports across lane directories.
-- Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses ingest `:18702`, cockpit static root `:18704`, the Matrix server `:18707` (opt-in, D.76; loopback client API, federation via `tailscale serve --https=8448`; its Cinny web client sits on 18708, static and loopback, and a second copy for the owner's other Matrix account on 18709; each mautrix bridge's appservice listener takes one port of 18720 to 18739 on loopback, fixed per network in `hai-texting/src/texting/bridges.toml`). The v0.3 prototype's `18789/3001/3002` stay untouched.
-- The guest door, for the people the owner shares the local model with, is a second loopback listener of `hai-context` on `18710` (`HAI_GUEST_PORT`). It serves `/v1/models`, `/v1/chat/completions` and `/v1/search` (the host's SearXNG, query passed on and never kept) only; settings are in `~/.config/hai/sharing.json`. It reaches the tailnet only through `tailscale serve --https=18710` (`machine/install/install.sh`), never funnel, and no `llama-server` behind it runs tools or MCP (`machine/contracts/test_llama_server_runs_no_tools.py`).
+- Ports for new services: surface gateway WS `:18700`, context proxy `:18701`, senses ingest `:18702`, cockpit static root `:18704`, the Matrix server `:18707` (opt-in, D.76; loopback client API, federation via `tailscale serve --https=8448`; its Cinny web client sits on 18708, static and loopback, and a second copy for the owner's other Matrix account on 18709; each mautrix bridge's appservice listener takes one port of 18720 to 18739 on loopback, fixed per network in `texting/src/texting/bridges.toml`). The v0.3 prototype's `18789/3001/3002` stay untouched.
+- The guest door, for the people the owner shares the local model with, is a second loopback listener of `hai-context` on `18710` (`PRONIS_GUEST_PORT`). It serves `/v1/models`, `/v1/chat/completions` and `/v1/search` (the host's SearXNG, query passed on and never kept) only; settings are in `~/.config/pronis/sharing.json`. It reaches the tailnet only through `tailscale serve --https=18710` (`machine/install/install.sh`), never funnel, and no `llama-server` behind it runs tools or MCP (`machine/contracts/test_llama_server_runs_no_tools.py`).
 - Web search is SearXNG in Docker (`searxng`, D.100; `hai-searxng` on a box whose setup has not renamed it, D.195), bound to `127.0.0.1:18711` and nowhere else, started by `machine/install/install.sh` from the tracked `machine/install/searxng/settings.yml`. It runs `--log-driver none`, and no process logs a query (`machine/contracts/test_searxng_keeps_no_query_log.py`); its key is generated on the box, never tracked.
-- The memoryfield's embedder is a second `llama-server` behind `18706` (socket-activated, D.67; it listens on `18716`), `--embeddings` only, serving its own GGUF (`hai-llama-embed.service`, D.42); the chat model never carries `--embeddings`.
+- The memoryfield's embedder is a second `llama-server` behind `18706` (socket-activated, D.67; it listens on `18716`), `--embeddings` only, serving its own GGUF (`pronis-llama-embed.service`, D.42); the chat model never carries `--embeddings`.
 - The local model backend (`llama-server`) listens on `18703`, and no HAI process takes a port OpenJarvis's engine registry probes by default (`8080` mlx, `30000` sglang, `11434` ollama, …): discovery would find the backend there and inference would bypass `hai-context` silently (`machine/contracts/test_engine_reaches_the_proxy.py`).
 - One escalation contract: R4 owns the verdict (can / learn-first / escalate), E7's router hook only consumes it, B7's cloud upstream is transport only. No lane invents its own escalation logic; a verdict shape that must change is reported blocked.
 
@@ -40,7 +40,7 @@ What is fixed across Pronis: repos, contracts, ports, gates, and where work stop
 ## The box
 
 - Browser checks run headless with a throwaway profile, killed in the same call; native windows only under `xvfb-run` (xprop/xdotool). Nothing opens a window, tab or notification on the real desktop.
-- The GPU (RTX 4050, 6 GB) may be used, never depended on: everything passes CPU-only. `hai-llama-server.service` runs llama.cpp's prebuilt Vulkan build, which carries the CPU backends too.
+- The GPU (RTX 4050, 6 GB) may be used, never depended on: everything passes CPU-only. `pronis-llama-server.service` runs llama.cpp's prebuilt Vulkan build, which carries the CPU backends too.
 - The default local model is Nemotron 3 Nano 4B (`~/Documents/models/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf`), served as `hai-local` (callers name it `own-local`, the name every caller routes by; `hai-local` is read until R7) — at `n_ctx` 32768, a floor because omp's smallest prompt is about 10,500 tokens. `nomic-embed-text` is the embedding model, never a generation fallback.
 - Allowed downloads are user-local, no sudo: llama.cpp source and its prebuilt Vulkan asset; one test GGUF of 2 GB or less and the default model into `~/Documents/models/`; faster-whisper distil/small and Kokoro weights; the opencode release binary; the python/npm deps a lane's tests need. Anything bigger or stranger: report blocked.
 

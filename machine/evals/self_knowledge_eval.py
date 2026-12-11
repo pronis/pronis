@@ -14,7 +14,7 @@ the page it should have found. A tool that does not exist in the run (before
 `system_status` is built) leaves its cases wrong by construction: the baseline
 measures what the agent does today, not what it would do with a tool it lacks.
 
-    EvolveJarvis/.venv/bin/python machine/evals/self_knowledge_eval.py [--limit N] [--case NAME] [--out raw.json]
+    engine/.venv/bin/python machine/evals/self_knowledge_eval.py [--limit N] [--case NAME] [--out raw.json]
         [--soul PATH --user PATH] [--add-tool system_status]
 
 The persona defaults to the live config's `[memory_files]` and `[system_prompt]`,
@@ -62,8 +62,8 @@ from tool_choice_eval import (  # noqa: E402
 LIVE_CONFIG = Path.home() / ".openjarvis/config.toml"
 #: Read-only lookups that run for real; every other tool is stubbed.
 REAL = ("knowledge_search", "docs", "system_status", "mail")
-#: The plugin checkouts `hai-gateway.service` puts on PYTHONPATH.
-PLUGIN_PATHS = ("senses/src", "context/src", "research/src", "hai-senses/src", "hai-context/src", "hai-research/src", ".")
+#: The plugin checkouts `pronis-gateway.service` puts on PYTHONPATH.
+PLUGIN_PATHS = ("senses/src", "context/src", "research/src", "senses/src", "context/src", "research/src", ".")
 
 
 @dataclass(frozen=True)

@@ -36,7 +36,7 @@ def test_a_new_window_re_registers_every_model_and_switches_once() -> None:
     assert out["hits"] == [{"path": "/v1/window", "model": "any-local", "auth": "Bearer tok"}]
     register, switch = out["calls"]
     assert register["provider"] == "hai"
-    assert register["config"]["apiKey"] == "HAI_TOKEN" and register["config"]["authHeader"] is True
+    assert register["config"]["apiKey"] == "PRONIS_TOKEN" and register["config"]["authHeader"] is True
     by_id = {m["id"]: m for m in register["config"]["models"]}
     assert sorted(by_id) == ["any-local", "any-shared", "hai-local"]
     assert by_id["any-local"]["contextWindow"] == 131072

@@ -48,7 +48,7 @@ def taskset(tmp_path) -> Path:
 @pytest.fixture
 def state(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
     (tmp_path / "tokens").mkdir(exist_ok=True)
     (tmp_path / "tokens" / "surface").write_text(SECRET + "\n")
     return tmp_path / "state" / "hai" / "bench"
@@ -181,7 +181,7 @@ class Fakes:
     def plan(self, argv, **kw):
         plan = Path(argv[2])
         self.calls.append(("plan", plan.stem))
-        self.tokens.append(kw["env"].get("HAI_TOKEN"))
+        self.tokens.append(kw["env"].get("PRONIS_TOKEN"))
         with (plan.parent / "results.jsonl").open("a") as out:
             out.write(json.dumps({"plan": f"{plan.parent.name}-{plan.stem}", "variant": cb.VARIANT}) + "\n")
         return type("Done", (), {"returncode": self.plan_code})()
@@ -191,7 +191,7 @@ class Fakes:
 def prepared(tmp_path, monkeypatch) -> Path:
     directory = tmp_path / "state" / "clearance-20261122-130000"
     directory.mkdir(parents=True)
-    monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
     (tmp_path / "tokens").mkdir(exist_ok=True)
     (tmp_path / "tokens" / "gateway").write_text(GATEWAY + "\n")
     cost = {"seconds_per_cell": 100.0, "load_seconds_per_model": None, "repeats": 3}
@@ -233,7 +233,7 @@ def test_run_clears_the_declaration_and_puts_back_even_when_plan_fails(prepared,
 
 
 def test_run_hands_plan_py_the_gateway_token_read_from_its_file(prepared, monkeypatch):
-    # a timer's unit has no HAI_TOKEN in its environment; plan.py refuses omp cells without it
+    # a timer's unit has no PRONIS_TOKEN in its environment; plan.py refuses omp cells without it
     fakes = Fakes(monkeypatch, [IDLE])
     assert cb.run(prepared, sleep=lambda s: None) == 0
     assert fakes.tokens == [GATEWAY, GATEWAY]
@@ -305,7 +305,7 @@ def test_a_catalogue_override_adds_a_tier_without_editing_the_tracked_one(tmp_pa
         "max_time_s = 1800\nwindow = 32768\nbench_only = true\n")
     path = tmp_path / "tiers.toml"
     path.write_text(extra)
-    monkeypatch.delenv("HAI_TIERS_FILE", raising=False)
+    monkeypatch.delenv("PRONIS_TIERS_FILE", raising=False)
     assert "x-30b" not in coder.load_catalogue().tiers
-    monkeypatch.setenv("HAI_TIERS_FILE", str(path))
+    monkeypatch.setenv("PRONIS_TIERS_FILE", str(path))
     assert coder.load_catalogue().tier("x-30b").model == "hai/box/tiiny/X-30B"

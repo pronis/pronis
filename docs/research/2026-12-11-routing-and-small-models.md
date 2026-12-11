@@ -1,6 +1,6 @@
 # Routing models, an 8B rung, a small vision model, and OpenRouter auto: candidates for the "best" battery
 
-Researched 2026-12-11 for `docs/plans/2026-12-11-best-model-routing.md` (chunk 1) and D.198. Nothing was installed or run. Facts come from model cards, licence files, papers and OpenRouter's docs, fetched today; where only a search snippet or a secondary page was available it says so. Proposals are labelled "suggested by Claude". GGUF sizes come from the Hugging Face file listings read today.
+Researched 2026-12-11 for `docs/plans/2026-12-11-best-model-routing.md` (chunk 1) and D.200. Nothing was installed or run. Facts come from model cards, licence files, papers and OpenRouter's docs, fetched today; where only a search snippet or a secondary page was available it says so. Proposals are labelled "suggested by Claude". GGUF sizes come from the Hugging Face file listings read today.
 
 ## Short answers
 
@@ -79,7 +79,7 @@ Skip: RouteLLM (two-model, needs OpenAI embeddings), NotDiamond-0001 (obsolete).
 
 **Vision**: Qwen3-VL-4B-Instruct Q4_K_M (laptop), Gemma 4 E4B QAT Q4_0 (Tiiny, laptop tight), Qwen3.5-9B (reuse of the rung).
 
-**OpenRouter auto requests to test** (set `HAI_CLOUD_ALLOW_AUTO=1` for the run only):
+**OpenRouter auto requests to test** (set `PRONIS_CLOUD_ALLOW_AUTO=1` for the run only):
 ```json
 {
   "model": "openrouter/auto",

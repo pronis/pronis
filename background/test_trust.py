@@ -13,6 +13,8 @@ import pytest
 from openjarvis.core.config import load_config
 
 from trust import (
+    DREAM_TOML,
+    claude_acts,
     MAX_CAP_USD,
     SOFT_BUDGET_RATIO,
     TRUST_TABLE,
@@ -25,6 +27,7 @@ from trust import (
     daily_budget_mode,
     effective_dial,
     lock_unsafe,
+    set_claude_acts,
     unlock_unsafe,
     unsafe_unlocked,
     load_dream,
@@ -261,17 +264,17 @@ def _surface(name: str, monkeypatch):
     import importlib
     import sys
 
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "hai-surface/src"))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "surface/src"))
     # The root's `surface/` checkout folder, imported earlier as a namespace package, hides the real one.
     if getattr(sys.modules.get("surface"), "__file__", True) is None:
         monkeypatch.delitem(sys.modules, "surface")
-    return importlib.import_module(f"hai_surface.{name}")
+    return importlib.import_module(f"surface.{name}")
 
 
 def test_the_surfaces_restated_caps_are_still_this_tables(monkeypatch):
     """hai-surface's venv cannot import hai-os, so `caps.py` restates the
     money of every level. This repo's venv can read both, so this is where a
-    table edited here but not there is caught (hai-surface/CLAUDE.md)."""
+    table edited here but not there is caught (surface/CLAUDE.md)."""
     surface = _surface("caps", monkeypatch)
     assert set(surface.PRESETS) == {dial.value for dial in Dial}
     for dial in Dial:
@@ -319,7 +322,7 @@ def test_a_broken_overlay_yields_the_lowest_caps_not_the_presets(tmp_path, capsy
 
 
 def test_unsafe_is_locked_until_the_flag_is_written_and_locks_again(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_UNSAFE_UNLOCK_FILE", str(tmp_path / "cfg" / "unsafe-unlocked"))
+    monkeypatch.setenv("PRONIS_UNSAFE_UNLOCK_FILE", str(tmp_path / "cfg" / "unsafe-unlocked"))
     assert not unsafe_unlocked()
     assert effective_dial(Dial.EXPERIMENTAL) is Dial.PARTNER
     assert effective_dial(Dial.ASSISTANT) is Dial.ASSISTANT
@@ -330,3 +333,34 @@ def test_unsafe_is_locked_until_the_flag_is_written_and_locks_again(tmp_path, mo
     lock_unsafe()
     lock_unsafe()  # a second lock is not an error
     assert effective_dial(Dial.EXPERIMENTAL) is Dial.PARTNER
+
+
+def test_claude_may_act_only_when_turned_on_and_the_dial_is_on_unsafe(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRONIS_UNSAFE_UNLOCK_FILE", str(tmp_path / "unsafe-unlocked"))
+    monkeypatch.setenv("PRONIS_CLAUDE_ACTS_FILE", str(tmp_path / "cfg" / "claude-acts"))
+    dream = tmp_path / "dream.toml"
+    dream.write_text('[operator.gates]\ndial = "assistant"\n')
+    local = tmp_path / "dream.local.toml"
+    local.write_text('[operator.gates]\ndial = "experimental"\n')
+    unlock_unsafe()
+    assert not claude_acts(dream)  # off until turned on, even on unsafe
+    set_claude_acts(True)
+    assert claude_acts(dream)
+    lock_unsafe()
+    assert not claude_acts(dream)  # a locked unsafe runs as partner
+    unlock_unsafe()
+    local.write_text('[operator.gates]\ndial = "partner"\n')
+    assert not claude_acts(dream)
+    local.write_text("not toml [")
+    assert not claude_acts(dream)  # unreadable is off
+    local.unlink()
+    assert not claude_acts(dream)
+    local.write_text('[operator.gates]\ndial = "experimental"\n')
+    assert claude_acts(dream)
+    set_claude_acts(False)
+    set_claude_acts(False)
+    assert not claude_acts(dream)
+
+
+def test_the_tracked_dial_is_read_where_the_cockpit_writes_it():
+    assert "dial" in load_dream(DREAM_TOML)["operator"]["gates"]

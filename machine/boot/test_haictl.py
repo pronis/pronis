@@ -46,18 +46,18 @@ def _fake_urlopen(outcome):
 
 
 def test_systemctl_state_reads_stdout():
-    run = _fake_run({"hai-gateway.service": "active"})
-    assert haictl.systemctl_state("hai-gateway.service", run=run) == "active"
+    run = _fake_run({"pronis-gateway.service": "active"})
+    assert haictl.systemctl_state("pronis-gateway.service", run=run) == "active"
 
 
 def test_systemctl_state_never_loaded_unit_reports_inactive():
     run = _fake_run({})
-    assert haictl.systemctl_state("hai-gateway.service", run=run) == "inactive"
+    assert haictl.systemctl_state("pronis-gateway.service", run=run) == "inactive"
 
 
 def test_systemctl_state_empty_stdout_falls_back_to_unknown():
     run = lambda cmd, **kwargs: type("R", (), {"stdout": ""})()  # noqa: E731
-    assert haictl.systemctl_state("hai-gateway.service", run=run) == "unknown"
+    assert haictl.systemctl_state("pronis-gateway.service", run=run) == "unknown"
 
 
 def test_probe_health_ok():
@@ -77,24 +77,24 @@ def test_probe_health_unreachable():
 
 
 def test_check_service_healthy():
-    svc = haictl.ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health")
-    run = _fake_run({"hai-gateway.service": "active"})
+    svc = haictl.ServiceCheck("gateway", "pronis-gateway.service", "http://127.0.0.1:8000/health")
+    run = _fake_run({"pronis-gateway.service": "active"})
     row = haictl.check_service(svc, run=run, urlopen=_fake_urlopen("ok"))
     assert row == {"name": "gateway", "state": "active", "detail": "ok", "ok": True}
 
 
 def test_check_service_process_up_but_wedged():
     # active per systemd, but the health probe can't reach it — still degraded.
-    svc = haictl.ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health")
-    run = _fake_run({"hai-gateway.service": "active"})
+    svc = haictl.ServiceCheck("gateway", "pronis-gateway.service", "http://127.0.0.1:8000/health")
+    run = _fake_run({"pronis-gateway.service": "active"})
     row = haictl.check_service(svc, run=run, urlopen=_fake_urlopen("unreachable"))
     assert row["ok"] is False
     assert row["detail"] == "unreachable"
 
 
 def test_check_service_failed_unit():
-    svc = haictl.ServiceCheck("gateway", "hai-gateway.service", "http://127.0.0.1:8000/health")
-    run = _fake_run({"hai-gateway.service": "failed"})
+    svc = haictl.ServiceCheck("gateway", "pronis-gateway.service", "http://127.0.0.1:8000/health")
+    run = _fake_run({"pronis-gateway.service": "failed"})
     row = haictl.check_service(svc, run=run, urlopen=_fake_urlopen("ok"))
     assert row["ok"] is False
     assert row["state"] == "failed"
@@ -247,32 +247,35 @@ def test_has_sync_remote_false_when_git_fails():
 
 @pytest.fixture(autouse=True)
 def _no_box_units(monkeypatch, tmp_path):
-    """Unit names follow the box's own links (`linked_name`): each test starts from a box with none."""
+    """Unit names follow the box's own links (`linked_name`): each test starts from a box that ran setup."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-
-
-def test_start_commands_use_the_new_names_once_setup_linked_them(tmp_path):
     units = tmp_path / "config/systemd/user"
     units.mkdir(parents=True)
-    for name in ("pronis.target", "pronis-git-sync.timer"):
-        (units / name).symlink_to(f"/units/{name}")
+    for f in (Path(haictl.__file__).parent / "units").glob("pronis*"):
+        if not f.is_symlink():
+            (units / f.name).symlink_to(f)
+
+
+def test_a_box_that_has_not_run_setup_is_addressed_by_the_old_names(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "bare"))
     run, _ = _fake_run_start(remote_ok=True)
-    assert [c[-1] for c in haictl.start_commands(Path("/fake/root"), run=run)] == [
-        "pronis.target", "pronis-git-sync.timer"]
+    assert [c[-1] for c in haictl.start_commands(Path("/fake/root"), run=run)] == ["hai.target", "hai-git-sync.timer"]
+    assert haictl.linked_name("pronis-context.service") == "hai-context.service"
+    assert haictl.linked_name("hai-wake.service") == "hai-wake.service"
 
 
 def test_start_commands_with_remote_names_both_units():
     run, _ = _fake_run_start(remote_ok=True)
     assert haictl.start_commands(Path("/fake/root"), run=run) == [
-        ["systemctl", "--user", "enable", "--now", "hai.target"],
-        ["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"],
+        ["systemctl", "--user", "enable", "--now", "pronis.target"],
+        ["systemctl", "--user", "enable", "--now", "pronis-git-sync.timer"],
     ]
 
 
 def test_start_commands_without_remote_names_only_target():
     run, _ = _fake_run_start(remote_ok=False)
     assert haictl.start_commands(Path("/fake/root"), run=run) == [
-        ["systemctl", "--user", "enable", "--now", "hai.target"],
+        ["systemctl", "--user", "enable", "--now", "pronis.target"],
     ]
 
 
@@ -282,8 +285,8 @@ def test_start_dry_run_executes_nothing(capsys):
     assert code == 0
     out = capsys.readouterr().out
     assert "would:" in out
-    assert "hai.target" in out
-    assert "hai-git-sync.timer" in out
+    assert "pronis.target" in out
+    assert "pronis-git-sync.timer" in out
     # only the read-only remote query ran — no systemctl call was executed.
     assert all(c[0] == "git" for c in calls)
 
@@ -295,8 +298,8 @@ def test_start_with_sync_remote_enables_both_units(monkeypatch):
     assert code == 0
     systemctl_calls = [c for c in calls if c[0] == "systemctl"]
     assert systemctl_calls == [
-        ["systemctl", "--user", "enable", "--now", "hai.target"],
-        ["systemctl", "--user", "enable", "--now", "hai-git-sync.timer"],
+        ["systemctl", "--user", "enable", "--now", "pronis.target"],
+        ["systemctl", "--user", "enable", "--now", "pronis-git-sync.timer"],
     ]
 
 
@@ -306,18 +309,18 @@ def test_start_without_sync_remote_enables_only_target(monkeypatch):
     code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
     assert code == 0
     systemctl_calls = [c for c in calls if c[0] == "systemctl"]
-    assert systemctl_calls == [["systemctl", "--user", "enable", "--now", "hai.target"]]
+    assert systemctl_calls == [["systemctl", "--user", "enable", "--now", "pronis.target"]]
 
 
 def test_start_failing_systemctl_exits_nonzero_and_prints_stderr(capsys):
     run, _ = _fake_run_start(
         remote_ok=False,
         systemctl_returncode=5,
-        systemctl_stderr="Failed to enable unit: Unit hai.target not found.\n",
+        systemctl_stderr="Failed to enable unit: Unit pronis.target not found.\n",
     )
     code = haictl.cmd_start(dry_run=False, root=Path("/fake/root"), run=run)
     assert code == 5
-    assert "Unit hai.target not found" in capsys.readouterr().err
+    assert "Unit pronis.target not found" in capsys.readouterr().err
 
 
 def test_start_prints_status_table_after_starting(monkeypatch, capsys):
@@ -455,23 +458,23 @@ def test_stop_order_is_reverse_of_the_units_after_chain():
         return order.index(a) < order.index(b)
 
     # hai-cockpit After=hai-surface, hai-window After=hai-cockpit
-    assert stops_before("hai-window.service", "hai-cockpit.service")
-    assert stops_before("hai-cockpit.service", "hai-surface.service")
+    assert stops_before("pronis-window.service", "pronis-cockpit.service")
+    assert stops_before("pronis-cockpit.service", "pronis-surface.service")
     # hai-surface After=hai-gateway
-    assert stops_before("hai-surface.service", "hai-gateway.service")
+    assert stops_before("pronis-surface.service", "pronis-gateway.service")
     # hai-gateway After=hai-llama-server, hai-context
-    assert stops_before("hai-gateway.service", "hai-context.service")
-    assert stops_before("hai-gateway.service", "hai-llama-server.service")
+    assert stops_before("pronis-gateway.service", "pronis-context.service")
+    assert stops_before("pronis-gateway.service", "pronis-llama-server.service")
     # hai-context After=hai-llama-server
-    assert stops_before("hai-context.service", "hai-llama-server.service")
+    assert stops_before("pronis-context.service", "pronis-llama-server.service")
     # the senses adapters After=hai-senses (three of them are the senses-sources addon's units, a no-op when not linked)
     for adapter in (
         "hai-senses-activitywatch.service",
         "hai-senses-watchdog.service",
-        "hai-senses-machine.service",
+        "pronis-senses-machine.service",
         "hai-senses-dbus-notify.service",
     ):
-        assert stops_before(adapter, "hai-senses.service")
+        assert stops_before(adapter, "pronis-senses.service")
 
 
 def test_every_activation_socket_is_stopped_and_never_probed():
@@ -479,7 +482,7 @@ def test_every_activation_socket_is_stopped_and_never_probed():
     one, starts its backend again: `down`'s own status table did exactly that
     to the embedder (2026-10-07, 58 ms after the stop)."""
     units = Path(__file__).parent / "units"
-    sockets = sorted(units.glob("hai*.socket"))  # the old names haictl uses until R7
+    sockets = sorted(units.glob("pronis*.socket"))
     assert sockets, "no socket units found to check"
     for socket in sockets:
         assert socket.name in haictl.STOP_ORDER, f"{socket.name} stays listening after down"
@@ -490,17 +493,17 @@ def test_every_activation_socket_is_stopped_and_never_probed():
                 assert not probed, f"{probed} would start {socket.name}'s backend"
 
 
-#: PartOf=hai.target units `down` is allowed to leave running; none today,
+#: PartOf=pronis.target units `down` is allowed to leave running; none today,
 #: and a name added here needs the reason beside it.
 LEFT_RUNNING: frozenset[str] = frozenset()
 
 
 def test_every_unit_partof_the_target_is_stopped_or_explicitly_left():
-    """`down` stops all of hai.target (owner, 2026-10-24). A unit that is
+    """`down` stops all of pronis.target (owner, 2026-10-24). A unit that is
     PartOf it but missing from STOP_ORDER keeps running after `down`."""
     units = Path(__file__).parent / "units"
     partof = sorted(
-        u.name for u in units.glob("hai*")  # the old names haictl uses until R7
+        u.name for u in units.glob("pronis*")
         if u.is_file() and "PartOf=hai.target" in u.read_text().splitlines()
     )
     assert len(partof) >= 15, f"unit scan found only {partof}"
@@ -511,7 +514,7 @@ def test_every_unit_partof_the_target_is_stopped_or_explicitly_left():
         if u not in stopped and u.replace("@.", "@*.") not in stopped and u not in LEFT_RUNNING
     ]
     assert not missing, f"stay running after down: {missing}"
-    assert "hai-git-sync.timer" not in partof  # deliberately outside the target
+    assert "pronis-git-sync.timer" not in partof  # deliberately outside the target
 
 
 def test_star_import_resolves_every_name_in___all__():
@@ -529,7 +532,7 @@ def test_stop_commands_is_every_unit_in_reverse_order():
     commands = haictl.stop_commands()
     units = [c[-1] for c in commands if c[0] == "systemctl"]
     assert units, "stop issues no systemctl calls at all"
-    assert units == [*haictl.STOP_ORDER, "hai.target"]
+    assert units == [*haictl.STOP_ORDER, "pronis.target"]
 
 
 def test_stop_commands_stops_the_target_after_every_ordered_unit():
@@ -537,7 +540,7 @@ def test_stop_commands_stops_the_target_after_every_ordered_unit():
     owner's box), is in no STOP_ORDER: only stopping the target itself reaches it, and
     only once the ordered units are already down, so their order still holds."""
     commands = haictl.stop_commands()
-    target = commands.index(["systemctl", "--user", "stop", "hai.target"])
+    target = commands.index(["systemctl", "--user", "stop", "pronis.target"])
     last_ordered = commands.index(["systemctl", "--user", "stop", haictl.STOP_ORDER[-1]])
     assert last_ordered < target < len(commands) - 2
 
@@ -546,16 +549,16 @@ def test_stop_commands_takes_the_surface_down_with_the_rest():
     """The terminals are part of the composition (owner, 2026-09-22): `down`
     is not allowed to quietly leave hai-surface running to spare them."""
     units = [c[-1] for c in haictl.stop_commands() if c[0] == "systemctl"]
-    assert "hai-surface.service" in units
+    assert "pronis-surface.service" in units
 
 
 def test_stop_commands_leaves_the_git_sync_timer_running():
     """`down` takes the interface down, not the checkouts' link to the git server:
-    hai-git-sync.timer is deliberately not PartOf=hai.target, and a box with
+    pronis-git-sync.timer is deliberately not PartOf=pronis.target, and a box with
     the composition stopped is the one furthest behind (owner, 2026-09-22)."""
     for cmd in haictl.stop_commands():
-        assert "hai-git-sync.timer" not in cmd
-        assert "hai-git-sync.service" not in cmd
+        assert "pronis-git-sync.timer" not in cmd
+        assert "pronis-git-sync.service" not in cmd
 
 
 def test_stop_commands_kills_the_tmux_server_last():
@@ -565,7 +568,7 @@ def test_stop_commands_kills_the_tmux_server_last():
     commands = haictl.stop_commands()
     # Either socket's server, the plain one and the one an older surface started (plan F5).
     assert commands[-2:] == [["tmux", "-L", "cockpit", "kill-server"], ["tmux", "-L", "hai", "kill-server"]]
-    surface = commands.index(["systemctl", "--user", "stop", "hai-surface.service"])
+    surface = commands.index(["systemctl", "--user", "stop", "pronis-surface.service"])
     assert surface < len(commands) - 2
 
 
@@ -615,7 +618,7 @@ def test_stop_stops_units_in_reverse_order(monkeypatch):
     code = haictl.cmd_stop(dry_run=False, run=run)
     assert code == 0
     stop_calls = [c[-1] for c in calls if c[:3] == ["systemctl", "--user", "stop"]]
-    assert stop_calls == [*haictl.STOP_ORDER, "hai.target"]
+    assert stop_calls == [*haictl.STOP_ORDER, "pronis.target"]
 
 
 def test_stop_failing_systemctl_exits_nonzero_and_prints_stderr(monkeypatch, capsys):
@@ -642,10 +645,10 @@ def test_stop_prints_status_table_after_stopping(monkeypatch, capsys):
 def test_stop_exits_nonzero_when_a_unit_is_still_active_after_stop(monkeypatch, capsys):
     monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
     monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
-    run, _ = _fake_run_stop(still_active={"hai-gateway.service"})
+    run, _ = _fake_run_stop(still_active={"pronis-gateway.service"})
     code = haictl.cmd_stop(dry_run=False, run=run)
     assert code == 1
-    assert "hai-gateway.service" in capsys.readouterr().out
+    assert "pronis-gateway.service" in capsys.readouterr().out
 
 
 def test_stop_closes_the_terminals_and_says_how_many(monkeypatch, capsys):
@@ -658,7 +661,7 @@ def test_stop_closes_the_terminals_and_says_how_many(monkeypatch, capsys):
     code = haictl.cmd_stop(dry_run=False, run=run)
     assert code == 0
     stop_calls = [c[-1] for c in calls if c[:3] == ["systemctl", "--user", "stop"]]
-    assert "hai-surface.service" in stop_calls
+    assert "pronis-surface.service" in stop_calls
     assert ["tmux", "-L", "cockpit", "kill-server"] in calls and ["tmux", "-L", "hai", "kill-server"] in calls
     assert "closing 6 cockpit terminal sessions" in capsys.readouterr().out
 
@@ -672,14 +675,14 @@ def test_stop_singular_wording_for_one_session(monkeypatch, capsys):
 
 
 def test_stop_treats_a_unit_that_was_never_installed_as_already_stopped(monkeypatch, capsys):
-    """Measured on this box: hai-llama-embed.service has no symlink, so every
+    """Measured on this box: pronis-llama-embed.service has no symlink, so every
     `haictl down` exited non-zero on systemd's "Unit ... not loaded" — a unit
     that does not exist is already in the state stop is asking for."""
     monkeypatch.setattr(haictl, "live_terminal_sessions", lambda **kwargs: 0)
     monkeypatch.setattr(haictl, "collect", lambda **kwargs: [])
     run, _ = _fake_run_stop(
         systemctl_returncode=5,
-        systemctl_stderr="Failed to stop hai-llama-embed.service: Unit hai-llama-embed.service not loaded.\n",
+        systemctl_stderr="Failed to stop pronis-llama-embed.service: Unit pronis-llama-embed.service not loaded.\n",
     )
     code = haictl.cmd_stop(dry_run=False, run=run)
     assert code == 0
@@ -776,13 +779,24 @@ def test_main_down_alias_routes_to_stop(monkeypatch):
 
 def test_trust_unlock_unsafe_writes_the_flag_and_lock_removes_it(tmp_path, monkeypatch, capsys):
     flag = tmp_path / "hai" / "unsafe-unlocked"
-    monkeypatch.setenv("HAI_UNSAFE_UNLOCK_FILE", str(flag))
+    monkeypatch.setenv("PRONIS_UNSAFE_UNLOCK_FILE", str(flag))
     assert haictl.main(["trust", "unlock-unsafe"]) == 0
     assert flag.exists()
     assert haictl.main(["trust", "lock-unsafe"]) == 0
     assert not flag.exists()
     assert haictl.cmd_trust(None) == 2
     assert "usage: pronis trust" in capsys.readouterr().err
+
+
+def test_trust_claude_acts_turns_on_and_off_and_says_when_the_dial_keeps_it_off(tmp_path, monkeypatch, capsys):
+    flag = tmp_path / "hai" / "claude-acts"
+    monkeypatch.setenv("PRONIS_CLAUDE_ACTS_FILE", str(flag))
+    monkeypatch.setenv("PRONIS_UNSAFE_UNLOCK_FILE", str(tmp_path / "absent"))
+    assert haictl.main(["trust", "claude-acts"]) == 0
+    assert flag.exists()
+    assert "only while the trust dial is on unsafe" in capsys.readouterr().out
+    assert haictl.main(["trust", "claude-reads"]) == 0
+    assert not flag.exists()
 
 
 def test_update_takes_the_code_updates_without_running_the_installer(monkeypatch):
@@ -817,7 +831,7 @@ def test_run_by_its_shebang_it_reruns_itself_under_the_engine_venv(tmp_path: Pat
     script = tmp_path / "machine" / "boot" / "haictl.py"
     script.parent.mkdir(parents=True)
     shutil.copy(Path(haictl.__file__), script)
-    engine = tmp_path / "EvolveJarvis" / ".venv" / "bin" / "python"
+    engine = tmp_path / "engine" / ".venv" / "bin" / "python"
     engine.parent.mkdir(parents=True)
     engine.write_text('#!/bin/sh\necho "engine ran $*"\n')
     engine.chmod(0o755)
@@ -841,8 +855,8 @@ def test_a_headless_guest_is_not_degraded_by_a_window_turned_off_or_activitywatc
     install, aw-sync exiting 127 for want of ActivityWatch. Both rows said `!!` and
     `haictl status` exited 1 on a box with nothing wrong."""
     run = _fake_systemctl({
-        "hai-window.service": ("inactive", "UnitFileState=masked\nExecMainStatus=0"),
-        "hai-aw-sync.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127"),
+        "pronis-window.service": ("inactive", "UnitFileState=masked\nExecMainStatus=0"),
+        "pronis-aw-sync.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127"),
     })
     rows = {row["name"]: row for row in haictl.collect(run=run, urlopen=_fake_urlopen("ok"))}
     assert rows["window"]["state"] == "off"
@@ -855,7 +869,7 @@ def test_a_headless_guest_is_not_degraded_by_a_window_turned_off_or_activitywatc
 
 def test_a_core_unit_whose_program_is_missing_still_degrades_the_box():
     """Exit 127 on the gateway is a broken install (its venv gone), never a choice."""
-    run = _fake_systemctl({"hai-gateway.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127")})
+    run = _fake_systemctl({"pronis-gateway.service": ("failed", "UnitFileState=enabled\nExecMainStatus=127")})
     rows = haictl.collect(run=run, urlopen=_fake_urlopen("ok"))
     gateway = next(row for row in rows if row["name"] == "gateway")
     assert gateway["state"] == "failed"

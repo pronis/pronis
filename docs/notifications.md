@@ -36,7 +36,7 @@ The line keeps the most important notification rather than the newest, so a mess
 3. **Then:** every other application (a build, a download, a calendar).
 4. **Last:** anything the application marks as low priority.
 
-Within the same level, the newer one wins. The messaging applications are Signal, WhatsApp, Telegram, ZapZap, Element, Discord, Messenger, Messages, Slack and Teams, matched in the application's name or in the site a browser names at the top of a web notification. The list can be replaced with the `HAI_MESSAGING_APPS` setting in `~/.config/hai/surface.env` (comma-separated names, lower case). Importance only decides what stays on the line: no notification is ever hidden from the Activity panel because of it.
+Within the same level, the newer one wins. The messaging applications are Signal, WhatsApp, Telegram, ZapZap, Element, Discord, Messenger, Messages, Slack and Teams, matched in the application's name or in the site a browser names at the top of a web notification. The list can be replaced with the `PRONIS_MESSAGING_APPS` setting in `~/.config/pronis/surface.env` (comma-separated names, lower case). Importance only decides what stays on the line: no notification is ever hidden from the Activity panel because of it.
 
 ## Reading the Activity panel at a glance
 
@@ -46,9 +46,9 @@ On a page that has the Activity panel, the setup card (and an approval waiting o
 
 | Mark | Kind |
 | --- | --- |
-| briefcase | a work message (Slack, or the others in `HAI_WORK_APPS`) |
-| speech bubble | a message from a messaging application (Signal, WhatsApp, Discord, Messages and the others in `HAI_MESSAGING_APPS`) |
-| envelope | a notification from a mail application (Thunderbird, Gmail and the others in `HAI_MAIL_APPS`); hovering names the application |
+| briefcase | a work message (Slack, or the others in `PRONIS_WORK_APPS`) |
+| speech bubble | a message from a messaging application (Signal, WhatsApp, Discord, Messages and the others in `PRONIS_MESSAGING_APPS`) |
+| envelope | a notification from a mail application (Thunderbird, Gmail and the others in `PRONIS_MAIL_APPS`); hovering names the application |
 | inbox tray | new mail the dashboard found itself in one of its own accounts; hovering names the address it came to |
 | terminal | a notification from a cockpit terminal (a coding agent) |
 | bell | a notification from any other application |
@@ -135,9 +135,9 @@ When the click goes to an application that offers to open on a click (Thunderbir
 A **quiet** notification gets only its line in the Activity panel. It has no popup card, no sound cue, and no orange line under the dock at the top of the cockpit. It still counts for the orange dot on the Messages button, and it dims and clears like any other. Four things make a notification quiet:
 
 - **A message from a group chat.** A group chat can be busy, so it does not interrupt you; a one-to-one chat still does. The box treats a Messages room as a group when it is not one of your direct chats and you have not asked for all of its messages. If the box cannot ask the Messages server which it is, the message is not made quiet.
-- **Mail.** A notification from a mail application is quiet, because seeing it in Activity is enough. The mail applications are Thunderbird, Gmail (`mail.google.com` in a browser), Outlook, Evolution, KMail, Geary and Proton, matched in the application's name or in the site a browser names at the top of a web notification. The list can be replaced with the `HAI_MAIL_APPS` setting in `~/.config/hai/surface.env` (comma-separated names, lower case), the same way as `HAI_MESSAGING_APPS`.
+- **Mail.** A notification from a mail application is quiet, because seeing it in Activity is enough. The mail applications are Thunderbird, Gmail (`mail.google.com` in a browser), Outlook, Evolution, KMail, Geary and Proton, matched in the application's name or in the site a browser names at the top of a web notification. The list can be replaced with the `PRONIS_MAIL_APPS` setting in `~/.config/pronis/surface.env` (comma-separated names, lower case), the same way as `PRONIS_MESSAGING_APPS`.
   - New mail in the mail accounts the dashboard reads itself (the ones connected through the engine and shown on the Morning page) gets a quiet line too, with no mail application involved. Every five minutes, whether or not a cockpit window is open, Pronis checks those accounts, and each unread message that was not there at the previous check gets a line with the sender, the subject and the address it came to. Double-clicking that line opens the mail panel.
-  - The check interval is the `HAI_MAIL_CHECK_MIN` setting in `~/.config/hai/surface.env` (whole minutes, default 5). Mail can therefore take up to the interval to appear, where a mail application connected for instant updates shows it within seconds.
+  - The check interval is the `PRONIS_MAIL_CHECK_MIN` setting in `~/.config/pronis/surface.env` (whole minutes, default 5). Mail can therefore take up to the interval to appear, where a mail application connected for instant updates shows it within seconds.
   - What each account held is remembered across restarts, so mail that arrived while Pronis restarted is still announced. The first check of a newly connected mailbox only learns what is already in it and adds no lines.
 - **A finished background job.** A background job that wrote a report (a report file a job may leave; see [Dreaming](dreaming.md)) posts a notification titled "<job id> finished", with the report's text cut at 500 characters. It is marked low priority and quiet: no popup, no orange line, only a row in Activity. A job that wrote no report, or an empty one, posts nothing.
 - **Do not disturb.** While it is on, every notification is quiet, except one from a favourite person, or work when you let work through (below).
@@ -146,9 +146,9 @@ A **quiet** notification gets only its line in the Activity panel. It has no pop
 
 **Do not disturb** is the button with the phones' do-not-disturb sign (a circle with a bar across) in the cockpit's header, beside the microphone, and on the small orb, in the ring's bottom-left corner: there it shows while the pointer is over the orb, and stays shown while it is on. Click it and the circle fills amber, the bar cut out of it: nothing pops up and nothing takes the orange line, while Activity and the Messages dot keep updating. It stays on until you click it again. The box keeps the setting, not the page, so it survives a reload of the page and a restart, and the small orb and the cockpit always agree. Only the cockpit can change it: a coding agent in a terminal is refused.
 
-It also silences Messages itself: Messages plays its own chime for a new message, which no notification setting reaches, so while do not disturb is on its sound is muted, even for a favourite person whose card still pops up. Sounds other applications play themselves (a browser tab, KDE's system sounds) are not covered. To change the chime itself, set `notification_sound` in `~/.config/hai/tuwunel/settings.json` to a sound file's path (for example `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`, a soft one) and run `python -m hai_texting.cli matrix install-cinny` in the Messages addon; Messages plays it from its next start. Clearing the setting and running it again brings Cinny's own chime back.
+It also silences Messages itself: Messages plays its own chime for a new message, which no notification setting reaches, so while do not disturb is on its sound is muted, even for a favourite person whose card still pops up. Sounds other applications play themselves (a browser tab, KDE's system sounds) are not covered. To change the chime itself, set `notification_sound` in `~/.config/pronis/tuwunel/settings.json` to a sound file's path (for example `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`, a soft one) and run `python -m hai_texting.cli matrix install-cinny` in the Messages addon; Messages plays it from its next start. Clearing the setting and running it again brings Cinny's own chime back.
 
-**Favourite people** still pop up while do not disturb is on. Who they are is kept on each box, never in the code: the file `~/.config/hai/favorites.json` lists the Messages accounts that count, by the sender's Matrix name without the `@` and the server (for example `whatsapp_lid-…`, `signal_…` or `slack_…`), each with a label for you to read:
+**Favourite people** still pop up while do not disturb is on. Who they are is kept on each box, never in the code: the file `~/.config/pronis/favorites.json` lists the Messages accounts that count, by the sender's Matrix name without the `@` and the server (for example `whatsapp_lid-…`, `signal_…` or `slack_…`), each with a label for you to read:
 
 ```json
 { "matrix": { "whatsapp_lid-123456789": "A friend (WhatsApp)" } }
@@ -165,41 +165,41 @@ The box reads the file on every message, so an edit takes effect at once. With n
 }
 ```
 
-Without `classes`, work stays quiet under do not disturb like everything else. As with a favourite, a Slack channel you have not set to All Messages stays quiet, and a `classes` list the box cannot read lets no work through and is reported in the gateway's log. Which applications count as work is the `HAI_WORK_APPS` setting in `~/.config/hai/surface.env` (comma-separated, `slack` by default); a bridged message counts when its sender's name starts with one of them and an underscore, as `slack_…` does.
+Without `classes`, work stays quiet under do not disturb like everything else. As with a favourite, a Slack channel you have not set to All Messages stays quiet, and a `classes` list the box cannot read lets no work through and is reported in the gateway's log. Which applications count as work is the `PRONIS_WORK_APPS` setting in `~/.config/pronis/surface.env` (comma-separated, `slack` by default); a bridged message counts when its sender's name starts with one of them and an underscore, as `slack_…` does.
 
 **Calendar reminders** also come through do not disturb. The box reads the same calendars as the Morning page's Today panel (Thunderbird's and the ones added in the Agenda panel) once a minute and announces each timed event once, as a notification from "Calendar":
 
 - an event with a physical place (its location is an address or a room, not a meeting link) in time to leave, titled "Leave for …" with the place in the text: one hour before it starts, or, with travel times turned on (below), the trip time plus twenty minutes;
 - any other timed event, online or with no location, ten minutes before.
 
-When an event has both a room and a video link, the room wins: Google adds a Meet link to most invitations, including ones held in person. All-day events get no reminder. A box that wakes up inside the window still announces the event, and a restart of hai-surface does not announce it twice. Calendar reminders are on by default; `HAI_REMIND=off` turns them off.
+When an event has both a room and a video link, the room wins: Google adds a Meet link to most invitations, including ones held in person. All-day events get no reminder. A box that wakes up inside the window still announces the event, and a restart of hai-surface does not announce it twice. Calendar reminders are on by default; `PRONIS_REMIND=off` turns them off.
 
 A click on a reminder's popup card, or a double-click on its Activity line, opens where the event happens in your browser: the trip in Transitous's planner (or openstreetmap.org's directions, for walking, cycling or driving) when the trip time is known, the place on openstreetmap.org for any other event with a place, or the meeting link (Meet, Zoom, Teams and the like) for an online one. The link comes from the event's conference field, its location, or a meeting link in its description. An event with neither opens nothing.
 
 Once the event is over (at its end time, or its start when it has none), its reminder marks itself read: the Activity line dims as if you had clicked it, without opening anything. This holds across a restart of hai-surface.
 
-**Travel times** are off by default. Turned on, the reminder for an in-person event comes when you need to leave plus a margin, instead of a fixed hour before. The box works out how long the trip takes from where you will be: the previous in-person event of the day if it ends before this one starts, otherwise home. Home is the weather's coordinates, `HAI_WEATHER_LAT` and `HAI_WEATHER_LON`. The trip time is the latest departure that still arrives on time, so the wait for a bus or tram counts, not only the ride. The reminder text says it, for example "39 min by transit". When the time cannot be worked out (the location is a room name, the place is not found, the service does not answer), the reminder falls back to the fixed hour.
+**Travel times** are off by default. Turned on, the reminder for an in-person event comes when you need to leave plus a margin, instead of a fixed hour before. The box works out how long the trip takes from where you will be: the previous in-person event of the day if it ends before this one starts, otherwise home. Home is the weather's coordinates, `PRONIS_WEATHER_LAT` and `PRONIS_WEATHER_LON`. The trip time is the latest departure that still arrives on time, so the wait for a bus or tram counts, not only the ride. The reminder text says it, for example "39 min by transit". When the time cannot be worked out (the location is a room name, the place is not found, the service does not answer), the reminder falls back to the fixed hour.
 
 Home is only as precise as the coordinates you wrote. Two decimals (`50.85`) are about a kilometre, enough for the weather but not for a trip: the trip would start at the wrong street, possibly the wrong stop. Write four decimals (`50.8466`, about ten metres) before turning travel times on; the box logs a warning when there are fewer than three. Where you are right now is never detected.
 
-All of these go in `~/.config/hai/surface.env`, which hai-surface reads when it starts, so an edit takes effect after `systemctl --user restart hai-surface`. To set home without typing coordinates, run `EvolveJarvis/.venv/bin/python hai-surface/scripts/set_home.py` in your own terminal: it asks for the address, writes the coordinates at four decimals and turns travel times on, and prints neither.
+All of these go in `~/.config/pronis/surface.env`, which hai-surface reads when it starts, so an edit takes effect after `systemctl --user restart hai-surface`. To set home without typing coordinates, run `engine/.venv/bin/python surface/scripts/set_home.py` in your own terminal: it asks for the address, writes the coordinates at four decimals and turns travel times on, and prints neither.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `HAI_REMIND` | on | `off` turns calendar reminders off. |
-| `HAI_REMIND_ONLINE_MIN` | 10 | Minutes before an online event, or one with no location. |
-| `HAI_REMIND_PLACE_MIN` | 60 | Minutes before an in-person event when no trip time is known. |
-| `HAI_TRAVEL` | off | `on` works out trip times for in-person events. |
-| `HAI_TRAVEL_MODE` | transit | `transit`, `walk`, `bike` or `car`. |
-| `HAI_REMIND_BUFFER_MIN` | 20 | Minutes added to the trip time, so you are told before you must leave, with room for a late bus or a slow start. |
+| `PRONIS_REMIND` | on | `off` turns calendar reminders off. |
+| `PRONIS_REMIND_ONLINE_MIN` | 10 | Minutes before an online event, or one with no location. |
+| `PRONIS_REMIND_PLACE_MIN` | 60 | Minutes before an in-person event when no trip time is known. |
+| `PRONIS_TRAVEL` | off | `on` works out trip times for in-person events. |
+| `PRONIS_TRAVEL_MODE` | transit | `transit`, `walk`, `bike` or `car`. |
+| `PRONIS_REMIND_BUFFER_MIN` | 20 | Minutes added to the trip time, so you are told before you must leave, with room for a late bus or a slow start. |
 
-Turning travel times on sends data out of the box. For each in-person event in the next four hours, the event's location text goes to OpenStreetMap's Nominatim, which says where it is. The two ends of the trip, rounded to about 100 metres, go to Transitous, a free public-transport planner run on open timetable data, which says how long the trip takes. Neither needs an account. Both answers are kept in `~/.local/state/hai/travel.json`, so each place is looked up once, and each trip once per event. A place found more than 150 km from home is treated as a wrong match and not used. When Nominatim finds nothing for the location as written, it is asked again with the leading parts dropped one at a time ("Example Hub, 1 Example Street, 1000 City" becomes "Rue de la Madeleine 51, 1000 Bruxelles"), because a venue whose map entry has no address of its own matches only by its address. A shortened form counts only when it lands on a street or a building, never on a city's centre.
+Turning travel times on sends data out of the box. For each in-person event in the next four hours, the event's location text goes to OpenStreetMap's Nominatim, which says where it is. The two ends of the trip, rounded to about 100 metres, go to Transitous, a free public-transport planner run on open timetable data, which says how long the trip takes. Neither needs an account. Both answers are kept in `~/.local/state/pronis/travel.json`, so each place is looked up once, and each trip once per event. A place found more than 150 km from home is treated as a wrong match and not used. When Nominatim finds nothing for the location as written, it is asked again with the leading parts dropped one at a time ("Example Hub, 1 Example Street, 1000 City" becomes "Rue de la Madeleine 51, 1000 Bruxelles"), because a venue whose map entry has no address of its own matches only by its address. A shortened form counts only when it lands on a street or a building, never on a city's centre.
 
 **Your other Matrix account** (the second account in Messages) sends its notifications through the desktop's notification service like any other application, under the name "Other Matrix account", so do not disturb holds them too. They are ranked as an ordinary application, not a messenger: its Cinny says only the room and who wrote, never the text, and cannot tell a group from a one-to-one chat, so a busy room there pops up while do not disturb is off. To keep such a room out entirely, set its notifications to mentions only in that account's Cinny (the room's menu, Notifications). One room's messages share one Activity line like any sender's: Cinny takes back its last notification each time it shows the next, and the box does not count that as you having read it.
 
 ## Looking up Activity lines from a terminal
 
-An agent asked about a line in the Activity panel ("I was asked for a permission, is that you?") runs `EvolveJarvis/.venv/bin/python machine/scripts/activity.py` from the Pronis folder rather than asking you. It lists the notifications of the last six hours (`--hours` changes that, `--unread` keeps the lines not yet read). For each one it gives the time, the application, the kind of line (the same kinds as the panel's toggles) and whether it is read. When a line came from a coding agent, it also names the cockpit terminal and the Claude Code session that sent it. A question or a plan from Claude Code often reaches the cockpit without its terminal. The script then names the session from the permission hook's log (`~/.local/state/hai/claude-approvals.log`), and, if that session has ended, from the title of its transcript. It never prints a notification's text.
+An agent asked about a line in the Activity panel ("I was asked for a permission, is that you?") runs `engine/.venv/bin/python machine/scripts/activity.py` from the Pronis folder rather than asking you. It lists the notifications of the last six hours (`--hours` changes that, `--unread` keeps the lines not yet read). For each one it gives the time, the application, the kind of line (the same kinds as the panel's toggles) and whether it is read. When a line came from a coding agent, it also names the cockpit terminal and the Claude Code session that sent it. A question or a plan from Claude Code often reaches the cockpit without its terminal. The script then names the session from the permission hook's log (`~/.local/state/pronis/claude-approvals.log`), and, if that session has ended, from the title of its transcript. It never prints a notification's text.
 
 It reads the same record the panel replays when it opens: hai-surface's session store, where each notification is one event and each "seen" event marks lines read. A Claude Code question is marked read there once it is answered in the terminal. One thing the store cannot tell is whether you have opened a terminal tab: a line from a cockpit terminal also dims when its tab is shown, and the cockpit keeps that in its own browser storage. Such a line therefore reads "unread or tab shown".
 
@@ -219,7 +219,7 @@ The cockpit only receives notifications while it holds the desktop's notificatio
 
 **Clicking a notification.** A Messages line from before notices named their conversation opens Messages without choosing one.
 
-**Quiet notifications and do not disturb.** The report file a background job may leave is the `HAI_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time Pronis restarts.
+**Quiet notifications and do not disturb.** The report file a background job may leave is the `PRONIS_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time Pronis restarts.
 
 **Looking up Activity lines from a terminal.** The session store is `~/.local/state/hai-surface/sessions.db`.
 

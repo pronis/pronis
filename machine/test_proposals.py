@@ -16,11 +16,11 @@ import proposals  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def store(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_PROPOSALS_DIR", str(tmp_path / "proposals"))
-    monkeypatch.setenv("HAI_MEMORYFIELD_REPO", str(tmp_path / "no-memoryfield"))
+    monkeypatch.setenv("PRONIS_PROPOSALS_DIR", str(tmp_path / "proposals"))
+    monkeypatch.setenv("PRONIS_MEMORYFIELD_REPO", str(tmp_path / "no-memoryfield"))
     # An approved skill is reseeded through hai-memory: never the real one on the live field.
-    monkeypatch.setenv("HAI_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
-    monkeypatch.setenv("HAI_AGENT_SKILLS", str(tmp_path / "agent-skills"))
+    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
+    monkeypatch.setenv("PRONIS_AGENT_SKILLS", str(tmp_path / "agent-skills"))
     return tmp_path / "proposals"
 
 
@@ -97,22 +97,22 @@ def fake_memory(tmp_path, monkeypatch) -> Path:
         "import json, os, sys\n"
         f"log = open({str(log)!r}, 'a')\n"
         "stdin = sys.stdin.read() if sys.argv[1:2] == ['write'] else ''\n"
-        "root = os.environ.get('HAI_MEMORYFIELD_ROOT')\n"
+        "root = os.environ.get('PRONIS_MEMORYFIELD_ROOT')\n"
         "log.write(json.dumps({'argv': sys.argv[1:], 'stdin': stdin, 'root': root}) + '\\n')\n"
         "print(json.dumps({'page_id': 'page-123'} if sys.argv[1] == 'write' else {'done': sys.argv[1:]}))\n"
     )
     script.chmod(0o755)
-    monkeypatch.setenv("HAI_MEMORY_CLI", str(script))
+    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(script))
     return log
 
 
 def test_the_page_commands_open_the_shared_field_when_the_caller_names_none(tmp_path, monkeypatch):
-    """The cockpit runs this file with no HAI_MEMORYFIELD_ROOT, and hai-memory refuses to
+    """The cockpit runs this file with no PRONIS_MEMORYFIELD_ROOT, and hai-memory refuses to
     open a field it was not named: every Approve and Cancel of a page failed there."""
     log = fake_memory(tmp_path, monkeypatch)
-    monkeypatch.delenv("HAI_MEMORYFIELD_ROOT", raising=False)
+    monkeypatch.delenv("PRONIS_MEMORYFIELD_ROOT", raising=False)
     proposals.add("page", "fact", "w", "s", {"type": "page", "page": {"title": "f", "body": "b", "category": "learned"}})
-    monkeypatch.setenv("HAI_MEMORYFIELD_ROOT", str(tmp_path / "field"))
+    monkeypatch.setenv("PRONIS_MEMORYFIELD_ROOT", str(tmp_path / "field"))
     proposals.add("page", "fact 2", "w", "s", {"type": "page", "page": {"title": "g", "body": "b", "category": "learned"}})
 
     roots = [json.loads(line)["root"] for line in log.read_text().splitlines()]
@@ -241,7 +241,7 @@ def test_keep_works_from_another_box(tmp_path, monkeypatch):
 @pytest.fixture
 def market(tmp_path, monkeypatch) -> Path:
     """A hai-memoryfield checkout with one local package and one upstream plugin listed."""
-    repo = tmp_path / "hai-memoryfield"
+    repo = tmp_path / "memoryfield"
     (repo / ".claude-plugin").mkdir(parents=True)
     listing = {"name": "kit", "owner": {"name": "hai"}, "description": "d", "plugins": [
         {"name": "dev", "description": "code", "source": "./plugins/dev"},
@@ -253,7 +253,7 @@ def market(tmp_path, monkeypatch) -> Path:
     git(repo, "config", "user.name", "t")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "start")
-    monkeypatch.setenv("HAI_MEMORYFIELD_REPO", str(repo))
+    monkeypatch.setenv("PRONIS_MEMORYFIELD_REPO", str(repo))
     return repo
 
 
@@ -304,10 +304,10 @@ def test_a_second_share_lists_the_package_once(tmp_path, market):
 def test_a_skill_naming_this_box_or_its_owner_is_never_shared(tmp_path, market, leak, monkeypatch):
     import getpass
 
-    # The owner's list (`~/.config/hai/private-words.txt`), the one hai-context's page check reads.
+    # The owner's list (`~/.config/pronis/private-words.txt`), the one hai-context's page check reads.
     words = tmp_path / "private-words.txt"
     words.write_text("# other boxes\nGalaxy Book\n")
-    monkeypatch.setenv("HAI_PRIVATE_WORDS", str(words))
+    monkeypatch.setenv("PRONIS_PRIVATE_WORDS", str(words))
     # A distro's default hostname is not checked, so the test names a box of its own.
     monkeypatch.setattr(proposals.socket, "gethostname", lambda: "box-7f3a")
     word = {"home": str(Path.home()), "host": "box-7f3a", "user": getpass.getuser(),

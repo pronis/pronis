@@ -8,7 +8,7 @@ hour's or the one around a given time (read only), and
 `myst_restart` restarts it and reports the state afterwards. A restart is always-ask
 (``approval_policy.ALWAYS_ASK``): a card waits for the owner on every call, whoever
 asked. People he trusts may be given both tools in ``jarvis.toml``; the restart still
-parks its card for him. The container's name is ``HAI_MYST_CONTAINER`` (default `myst`),
+parks its card for him. The container's name is ``PRONIS_MYST_CONTAINER`` (default `myst`),
 read per call. Both tools are hidden from the model while ``docker`` or the container
 is missing (`BaseTool.available`).
 
@@ -56,7 +56,7 @@ _RESTART_WAIT_S = 30.0
 
 
 def container() -> str:
-    return pronis_env("HAI_MYST_CONTAINER", "").strip() or "myst"
+    return pronis_env("PRONIS_MYST_CONTAINER", "").strip() or "myst"
 
 
 def _real_run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
@@ -189,8 +189,11 @@ def around_text(run: Run, when: datetime) -> str:
         up = _startup_window((info.get("State") or {}).get("StartedAt") or "")
         if _running(info) and up and int(up[0]) < start.timestamp():
             since = datetime.fromtimestamp(int(up[0])).astimezone()
-            return (f"{head}\n  Interruption on this computer: not restarted, the node has been up since"
-                    f" {since:%Y-%m-%d %H:%M}. Whether it froze for a moment is unknown: {why}.")
+            if log is not None and not _log(run, "--until", str(int(start.timestamp()))):
+                why = "the log of that time is no longer kept, Docker keeps only its latest hours"
+            return (f"{head}\n  Interruption on this computer: unknown, {why}. A freeze, lost clients"
+                    " and errors at that time were not checked. Known: the container was not restarted,"
+                    f" the node has been up since {since:%Y-%m-%d %H:%M}.")
         return f"{head}\n  Interruption on this computer: unknown, {why}."
     silent, a, b = _longest([t for t, _ in log])
     out = [head]

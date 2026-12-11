@@ -29,5 +29,5 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
 - A step a person must run is documented in the same change.
 - What a person sees is explained in the same change: the panel's `?` page (`docs/*.md`, named in `library.py`), and `docs/pronis.html` for a new system. A change its page does not describe is not done.
-- A new documentation page names its hub in `hai-surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; hai-surface's `tests/test_library.py` fails either half.
+- A new documentation page names its hub in `surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; hai-surface's `tests/test_library.py` fails either half.
 - The intent outlives the code: why goes in the commit or `DECISIONS.md`.

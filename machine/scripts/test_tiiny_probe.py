@@ -81,8 +81,8 @@ def box(monkeypatch, tmp_path):
     (tmp_path / "boxes.json").write_text(json.dumps(
         {"boxes": {"tiiny": {"url": f"http://127.0.0.1:{port}"}}}))
     (tmp_path / "box-tiiny").write_text(KEY + "\n")
-    monkeypatch.setenv("HAI_BOXES_FILE", str(tmp_path / "boxes.json"))
-    monkeypatch.setenv("HAI_BOX_KEY_DIR", str(tmp_path))
+    monkeypatch.setenv("PRONIS_BOXES_FILE", str(tmp_path / "boxes.json"))
+    monkeypatch.setenv("PRONIS_BOX_KEY_DIR", str(tmp_path))
     yield tmp_path
     server.shutdown()
 

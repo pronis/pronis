@@ -22,8 +22,8 @@ fi
 # Subagents running under this pane's agent: one file per `agent_id`, so two
 # hooks firing at once cannot lose a count. hai-surface's shutdown.py counts the
 # fresh files; SessionStart empties the directory (a new process has none).
-bg="${PRONIS_SUBAGENT_DIR:-${HAI_SUBAGENT_DIR:-$HOME/.local/state/hai/subagents}}/$TMUX_PANE"
-printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${PRONIS_PANE_STATE_LOG:-${HAI_PANE_STATE_LOG:-$HOME/.local/state/hai/pane_state.log}}" 2>/dev/null
+bg="${PRONIS_SUBAGENT_DIR:-${HAI_SUBAGENT_DIR:-$HOME/.local/state/pronis/subagents}}/$TMUX_PANE"
+printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${PRONIS_PANE_STATE_LOG:-${HAI_PANE_STATE_LOG:-$HOME/.local/state/pronis/pane_state.log}}" 2>/dev/null
 # A subagent started and not stopped, within hai-surface's SUBAGENT_MAX_S (4 h),
 # so one whose stop never came cannot hold the tab for good.
 running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }

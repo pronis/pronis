@@ -38,9 +38,11 @@ from pathlib import Path
 from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from machine.pronis_env import env as pronis_env  # noqa: E402
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402
 
 T = TypeVar("T")
+
+DREAM_TOML = Path(__file__).with_name("dream.toml")
 
 #: Crossing this fraction of the daily token budget switches the tick to
 #: terse mode before the hard stop — the model gets cheaper/shorter, not off.
@@ -55,7 +57,7 @@ class Dial(Enum):
     PARTNER = "partner"
     #: Above Partner, not beside it: the gateway's approval bars are unchanged
     #: (still Partner's), and the one thing this dial position adds is that
-    #: `hai-surface/terminal.py` drops `--dangerously-skip-permissions` into
+    #: `surface/terminal.py` drops `--dangerously-skip-permissions` into
     #: `[terminals.claude]`'s argv — the owner's own Claude Code, on this box
     #: only. It never touches the cloud lane: `hai-context`'s `escalate()` gate
     #: (app.py) still refuses every principal but `gateway`, dial or no dial.
@@ -193,9 +195,9 @@ def unsafe_flag() -> Path:
     """The flag file a terminal command writes to unlock the unsafe dial.
 
     Off on every box until its owner runs `pronis trust unlock-unsafe` there;
-    `hai-surface/sources.py` restates this path (its venv has no hai-os package).
+    `surface/sources.py` restates this path (its venv has no hai-os package).
     """
-    return Path(pronis_env("HAI_UNSAFE_UNLOCK_FILE", "~/.config/hai/unsafe-unlocked")).expanduser()
+    return Path(pronis_env("PRONIS_UNSAFE_UNLOCK_FILE", str(pronis_home("config") / "unsafe-unlocked"))).expanduser()
 
 
 def unsafe_unlocked() -> bool:
@@ -213,6 +215,36 @@ def unlock_unsafe() -> None:
 
 def lock_unsafe() -> None:
     unsafe_flag().unlink(missing_ok=True)
+
+
+def claude_acts_flag() -> Path:
+    """The flag file that lets headless Claude Code change things (`pronis trust claude-acts`).
+
+    Written from a terminal, like the unsafe unlock, so no page or chat can turn it on. The
+    messages addon's `jarvis_live.py` restates this path (its venv has no pronis package).
+    """
+    return Path(pronis_env("PRONIS_CLAUDE_ACTS_FILE", str(pronis_home("config") / "claude-acts"))).expanduser()
+
+
+def set_claude_acts(on: bool) -> None:
+    flag = claude_acts_flag()
+    if on:
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        flag.write_text("turned on from a terminal\n", encoding="utf-8")
+    else:
+        flag.unlink(missing_ok=True)
+
+
+def claude_acts(dream_toml: str | Path | None = None) -> bool:
+    """Whether the `code` tool's `act` runner may run now: turned on here, and the dial on an
+    unlocked position that skips permissions. A dial that cannot be read is no."""
+    if not claude_acts_flag().exists():
+        return False
+    try:
+        dial = Dial(load_dream(dream_toml or DREAM_TOML)["operator"]["gates"]["dial"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return budget_for(effective_dial(dial)).skip_local_permissions
 
 
 def effective_dial(dial: Dial) -> Dial:
@@ -539,11 +571,14 @@ __all__ = [
     "budget_for",
     "cap_proactive_items",
     "caps_for",
+    "claude_acts",
+    "claude_acts_flag",
     "daily_budget_mode",
     "effective_dial",
     "lock_unsafe",
     "read_overrides",
     "security_toml",
+    "set_claude_acts",
     "should_report",
     "unlock_unsafe",
     "unsafe_flag",
