@@ -1171,7 +1171,7 @@ class Catalogue:
     #: `[roles] pinned_retries`: how often a run pinned to one tier retries a rejected task
     #: there, in place of the ladder it gave up.
     pinned_retries: int = 3
-    #: `[roles] test_writer`: the tier that writes every task's tests before any code; empty, none does.
+    #: `[roles] test_writer`: the tier that writes each task's tests when it starts, before its code; empty, none does.
     test_writer: str = ""
     #: `[sizes]`: per task size the planner picks, what its attempts, minutes and tool calls are multiplied by.
     sizes: dict[str, float] = field(default_factory=lambda: dict(TASK_SIZES))
@@ -2983,15 +2983,20 @@ For reference, the goal the whole run is working toward:
 WRITTEN_TESTS = "tests/written"
 WRITTEN_RUN = f"{WRITTEN_TESTS}/run.sh"
 
-TEST_WRITER_PROMPT = """You write the tests of an automated coding run before any code of it exists.
-Other agents, on a smaller model, then do the tasks below one at a time; your tests are how the
-run knows each task is done, and those agents cannot change them.
+TEST_WRITER_PROMPT = """You write the tests of an automated coding run, each task's just before its code is written.
+Other agents, on a smaller model, do the tasks; your tests are how the run knows each task is done,
+and those agents cannot change them.
 
-The tasks:
+The whole plan:
+{outline}
+
+Write the tests of these tasks now, and of no other; the ones after them get theirs when they start:
 {tasks}
 
+{found}
+
 Write tests only, all of them under `{folder}/`: anything you write elsewhere is thrown away when
-you stop. Write `{run}` too: `sh {run} 2 3` runs the tests of tasks 2 and 3, and with no task named
+you stop. `{run}` runs them: `sh {run} 2 3` runs the tests of tasks 2 and 3, and with no task named
 it runs them all; it exits 0 only when every test it ran passed, and for a failure it prints the
 task's number and what failed, in a line an agent can act on.
 
@@ -3010,7 +3015,7 @@ task's number and what failed, in a line an agent can act on.
   what the tasks install. It builds what it tests with the build a task sets up; when something it
   needs is missing, it fails saying what is missing.
 
-Run `sh {run}` before you stop and see the tests fail, as the code is not written yet. End with, per task,
+Run `sh {run} {numbers}` before you stop and see the tests fail, as their code is not written yet. End with, per task,
 its number, then each requirement its instruction names and the test that checks it, or why no
 command can.
 {earlier}
@@ -3019,16 +3024,26 @@ command can.
 The goal the whole run is working toward:
 {goal}"""
 
+#: What the test writer finds in the repository: nothing of this run, or its own tests of the tasks before.
+TESTS_FIRST = (f"No test of this run exists yet. Anything already under `{WRITTEN_TESTS}/` is from an earlier run, "
+               f"whose tasks had other numbers: keep what still fits, and write `{WRITTEN_RUN}` anew for this plan.")
+TESTS_MORE = (f"The work of the tasks marked done is in the repository, and their tests are under `{WRITTEN_TESTS}/`. "
+              f"Read both, and add to `{WRITTEN_RUN}`. Those tests pass today: run `sh {WRITTEN_RUN} {{done}}` before you "
+              "stop, as what you write is thrown away if they no longer do.")
+
 #: Told to each agent of a run whose tests were written first.
-WRITTEN_NOTE = (f"The tests for this task were written before any code, under `{WRITTEN_TESTS}/`, by a stronger "
+WRITTEN_NOTE = (f"The tests for this task were written before its code, under `{WRITTEN_TESTS}/`, by a stronger "
                 "model: read them first, as they say what done means and the names your code must use. They are "
                 f"fixed: any change you make under `{WRITTEN_TESTS}/` is put back when you stop, and the model that "
                 "wrote them reviews one that fails on finished work. Make them pass.\n")
 
 
-def written_check(check: Sequence[str] | None, numbers: Sequence[int]) -> list[str]:
-    """The run's check, then the written tests of the tasks `numbers` names."""
-    tests = f"sh {WRITTEN_RUN} {' '.join(map(str, numbers))}".rstrip()
+def written_check(check: Sequence[str] | None, result: OrchestraResult, numbers: Sequence[int]) -> Sequence[str] | None:
+    """The run's check, then the written tests of those tasks in `numbers` that have any."""
+    numbers = [n for n in numbers if n in result.written.get("tasks", ())]
+    if not numbers:  # run.sh with no number runs every task's tests
+        return check
+    tests = f"sh {WRITTEN_RUN} {' '.join(map(str, numbers))}"
     return ["sh", "-c", (f"{shlex.join(check)} && " if check else "") + tests]
 
 
@@ -3254,7 +3269,8 @@ class TaskRecord:
 @dataclass
 class OrchestraResult:
     base: str = ""
-    #: What the test writer left (`write_tests`): its commit, whether its tests failed before any code.
+    #: What the test writer left (`write_tests`): the commit holding its tests as last changed, the `tasks` that
+    #: have any, and per session in `writes` the tasks it was asked for and whether their tests failed before the code.
     written: dict = field(default_factory=dict)
     #: The blocking defects reviewers found in earlier runs toward the goal (`earlier_defects`), shown to every agent.
     earlier: str = ""
@@ -3658,7 +3674,7 @@ def orchestrate(
     def run(
         tier_name: str, prompt: str, *, read_only: bool = False, web: bool | None = None,
         limits: MonitorLimits | None = None, cwd: Path = cwd, tools: str | None = None,
-        sized: Catalogue | None = None,
+        sized: Catalogue | None = None, ask_again: bool = False,
     ) -> StepResult:
         if web is None:  # unset: the run's flag, for editing runs only
             web = task_web and not read_only
@@ -3679,7 +3695,8 @@ def orchestrate(
                     result.unfenced_cost_usd += step.cost_usd
             # A read-only run changed nothing, so asking again after the limit resets is safe; lane
             # run 15's judge met the 5-hour limit and a finished, passing task was counted rejected.
-            if not (read_only and not step.ok and QUOTA_EXHAUSTED.search(step.text)
+            # `ask_again`: an editing run that can go on from what its cut-off session left.
+            if not ((read_only or ask_again) and not step.ok and QUOTA_EXHAUSTED.search(step.text)
                     and waited < catalogue.quota_wait_s):
                 return step
             pause = quota_pause(step, catalogue.quota_wait_s - waited)
@@ -3816,15 +3833,14 @@ def orchestrate(
     )
 
     result.earlier = earlier_defects(goal)
-    if catalogue.test_writer:
-        result.written = write_tests(goal, result, cwd=cwd, catalogue=catalogue, run=run, prepared=prepared,
-                                     max_time_s=max_time_s, web=web)
     chain = all(t.after == ([n - 1] if n > 1 else []) for n, t in enumerate(result.tasks, 1))
     if catalogue.concurrency > 1 and not chain:
         _run_fanned_out(result, goal=goal, cwd=cwd, session_dir=session_dir, catalogue=catalogue, check=check,
                         run=run, tier_records=tier_records, prepared=prepared, max_time_s=max_time_s, web=web)
     else:
         for index, task in enumerate(result.tasks, 1):
+            write_tests(goal, result, [index], cwd=cwd, catalogue=catalogue, run=run, prepared=prepared,
+                        max_time_s=max_time_s, web=web)
             _run_task(task, index, result, goal=goal, cwd=cwd, catalogue=catalogue, check=check, run=run,
                       tier_records=tier_records, prepared=prepared, max_time_s=max_time_s, web=web)
             if task.status == "blocked":
@@ -3838,7 +3854,7 @@ def orchestrate(
     if result.written.get("commit"):
         # The clean-up and the final check keep every accepted task's written tests passing, as last revised.
         commit_written(cwd, result)
-        check = written_check(check, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"])
+        check = written_check(check, result, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"])
     if done:
         head = git(cwd, "rev-parse", "HEAD").strip()
         listing = "\n".join(f"{n}. [{t.tier}, {t.status}] {t.title}: {t.handover[:600]}"
@@ -3915,6 +3931,9 @@ def _run_fanned_out(
                 batch.append(n)
                 models.add(model)
         pending -= set(batch)
+        # One session for the batch, in the run's own tree: two at once would each write their own `run.sh`.
+        write_tests(goal, result, batch, cwd=cwd, catalogue=catalogue, run=run, prepared=prepared,
+                    max_time_s=max_time_s, web=web)
         if len(batch) == 1:
             _run_task(tasks[batch[0] - 1], batch[0], result, cwd=cwd, run=run, prepared=prepared, **common)
             settle(batch[0])
@@ -3983,22 +4002,33 @@ def _control_due(task: TaskRecord, rules: SkillRules) -> bool:
     return runs % rules.control_every == 0
 
 
-def write_tests(goal: str, result: OrchestraResult, *, cwd: Path, catalogue: Catalogue,
-                run: Callable[..., StepResult], prepared: str, max_time_s: int, web: bool) -> dict:
-    """The test writer's step: its tests under WRITTEN_TESTS committed, anything else it wrote thrown away.
+def write_tests(goal: str, result: OrchestraResult, numbers: Sequence[int], *, cwd: Path, catalogue: Catalogue,
+                run: Callable[..., StepResult], prepared: str, max_time_s: int, web: bool) -> None:
+    """The test writer's step for the tasks `numbers`, about to start: its tests under WRITTEN_TESTS are
+    committed and recorded in `result.written`, anything else it wrote is thrown away. No test writer, no step.
 
+    Per task since 2026-12-11 (the owner): lane run 28 paid for four tasks' tests and reached one.
     Enforced here, not by its prompt: a writer's code would hand the agents a solved task."""
-    head = git(cwd, "rev-parse", "HEAD").strip()
+    if not catalogue.test_writer:
+        return
+    written = result.written
+    done = [n for n, t in enumerate(result.tasks, 1) if t.status == "done"]
+    head = commit_written(cwd, result) if written.get("commit") else git(cwd, "rev-parse", "HEAD").strip()
     writer = catalogue.tier(catalogue.test_writer)
+    accepted = [n for n in done if n in written.get("tasks", ())]
     step = run(catalogue.test_writer, TEST_WRITER_PROMPT.format(
-        tasks="\n".join(f"{n}. {t.title}: {t.instruction}" for n, t in enumerate(result.tasks, 1)),
-        folder=WRITTEN_TESTS, run=WRITTEN_RUN, goal=goal,
+        outline="\n".join(f"{n}. {t.title}" + (" (done)" if n in done else "") for n, t in enumerate(result.tasks, 1)),
+        tasks="\n".join(f"{n}. {result.tasks[n - 1].title}: {result.tasks[n - 1].instruction}" for n in numbers),
+        found=TESTS_MORE.format(done=" ".join(map(str, accepted))) if accepted else TESTS_FIRST,
+        numbers=" ".join(map(str, numbers)), folder=WRITTEN_TESTS, run=WRITTEN_RUN, goal=goal,
         earlier=(f"\nReviewers rejected work toward this same goal in earlier runs for the defects below; where one"
                  f" could recur in these tasks, a test checks it:\n{result.earlier}") if result.earlier else "",
         context=agent_context(writer.runner, catalogue.tests, None, prepared,
                               budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
-                              helper=writer.helper)))
-    info: dict = {"tier": catalogue.test_writer, "step": step_dict(step)}
+                              helper=writer.helper)), ask_again=True)
+    info: dict = {"tasks": list(numbers), "step": step_dict(step)}
+    written["tier"] = catalogue.test_writer
+    written.setdefault("writes", []).append(info)
     for entry in git(cwd, "status", "--porcelain", "-z", "-uall", "--no-renames").split("\0"):
         path = entry[3:]
         if not path or path.startswith(f"{WRITTEN_TESTS}/"):
@@ -4007,16 +4037,22 @@ def write_tests(goal: str, result: OrchestraResult, *, cwd: Path, catalogue: Cat
             git(cwd, "checkout", "-q", head, "--", path)
         else:
             (cwd / path).unlink(missing_ok=True)
-    if not (cwd / WRITTEN_RUN).is_file():
-        _undo(cwd, head)
-        info["why"] = f"the writer left no {WRITTEN_RUN}, so the tasks run without written tests"
-        return info
     stage(cwd)
-    info["commit"] = commit(cwd, f"tests written first [{catalogue.test_writer}]")
-    before = run_check(["sh", WRITTEN_RUN], cwd)
+    if not (cwd / WRITTEN_RUN).is_file() or not git(cwd, "diff", "--cached", "--name-only", head).strip():
+        info["why"] = f"the writer left no new test or no {WRITTEN_RUN}, so these tasks run without tests of their own"
+        _undo(cwd, head)
+        return
+    new = commit(cwd, f"tests of task {', '.join(map(str, numbers))} written first [{catalogue.test_writer}]")
+    if accepted and not (kept := run_check(["sh", WRITTEN_RUN, *map(str, accepted)], cwd)).ok:
+        # Every later attempt's check runs these too, so it could never pass.
+        info["why"] = f"the accepted tasks' tests fail with the new ones, which were thrown away: {kept.tail[-1500:]}"
+        _undo(cwd, head)
+        return
+    written["commit"], written["tasks"] = new, [*written.get("tasks", []), *numbers]
+    before = run_check(["sh", WRITTEN_RUN, *map(str, numbers)], cwd)
     # They should fail with no code yet; a pass means they check nothing the tasks will write.
     info["red"], info["tail"] = not before.ok, before.tail[-1500:]
-    return info
+    _undo(cwd, new)  # what the tests built is not the next agent's work
 
 
 def _run_task(
@@ -4039,9 +4075,7 @@ def _run_task(
     own_check = check
     # The writer reviews a failing test of this task once: a test it kept is right, and asking again costs a session.
     reviewed: list[int] = []
-    if written:
-        check = written_check(check, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"] + [index])
-    check_text = shlex.join(check) if check else "(no check)"
+    check_text = ""
     outline = "\n".join(
         f"{n}. {t.title}" + (" (done)" if t.status == "done" else "") for n, t in enumerate(result.tasks, 1)
     )
@@ -4054,10 +4088,15 @@ def _run_task(
     def attempt(tier_name: str, skill_block: str, retry: str) -> tuple[str, StepResult, CheckResult, str, str, bool]:
         """One run of the task on a tier, checked and judged; the tree is left as the agent left it.
         The last value says whether a judge graded the work."""
+        nonlocal check, check_text
+        # Read per attempt: a judge's defect can give a task without tests its first one.
+        check = written_check(
+            own_check, result, [n for n, t in enumerate(result.tasks, 1) if t.status == "done"] + [index])
+        check_text = shlex.join(check) if check else "(no check)"
         head = commit_written(cwd, result) if written else git(cwd, "rev-parse", "HEAD").strip()
         prompt = TASK_PROMPT.format(
             outline=outline, index=index, title=task.title, instruction=task.instruction,
-            skill=skill_block, written=WRITTEN_NOTE if written else "",
+            skill=skill_block, written=WRITTEN_NOTE if index in result.written.get("tasks", ()) else "",
             earlier=(f"Reviewers rejected work toward this same goal in earlier runs for the defects below; do not"
                      f" repeat them:\n{result.earlier}\n") if result.earlier else "",
             **{**check_lines(check),
@@ -4186,8 +4225,10 @@ def _run_task(
             return
         if written and verdict == "fail" and graded and n < len(climb):
             # Each blocking defect becomes a test the next attempt must pass, written while the work shows it.
-            revise_tests(result, index, REVISE_BLOCKING.format(blocking=why), cwd=cwd, catalogue=catalogue,
-                         run=run, prepared=prepared, max_time_s=max_time_s, web=web)
+            changed, _ = revise_tests(result, index, REVISE_BLOCKING.format(blocking=why), cwd=cwd, catalogue=catalogue,
+                                      run=run, prepared=prepared, max_time_s=max_time_s, web=web)
+            if changed and index not in result.written["tasks"]:
+                result.written["tasks"].append(index)
         if why.startswith(JUDGE_SILENT) and QUOTA_EXHAUSTED.search(why):
             # The work was never judged: keep it in place and stop, as a spent coder does.
             task.status = "blocked"
@@ -4424,7 +4465,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--planner", default="", help="the tier that plans this goal, instead of [roles] planner")
     parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
     parser.add_argument("--test-writer", default="",
-                        help="the tier that writes every task's tests before any code, instead of [roles] test_writer")
+                        help="the tier that writes each task's tests before its code, instead of [roles] test_writer")
     parser.add_argument("--web", action="store_true",
                         help="give every task the internet (an omp agent through pasta); the planner and judges are unchanged")
     parser.add_argument("--tests", choices=TEST_MODES, default="",

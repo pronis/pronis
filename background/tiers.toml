@@ -47,7 +47,7 @@ quota_wait_s = 21600
 # that prints only the failures); "after", only the lane's --check once the agent has stopped,
 # which keeps test output out of a small model's window but needs a check. `--tests` overrides it.
 tests = "during"
-# The tier that writes every task's tests before any code, under tests/written/, which the agents cannot
+# The tier that writes each task's tests when it starts, under tests/written/, which the agents cannot
 # change; each task's check then runs them. Empty, nobody does. `--test-writer` overrides it for one run.
 test_writer = ""
 

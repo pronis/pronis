@@ -1566,7 +1566,7 @@ def test_tests_written_first_are_each_task_s_check_and_stay_as_written(tmp_path:
                  and not p.startswith("You write the tests"))
     assert f"sh {coder.WRITTEN_RUN} 1" in first and "put back" in first
     assert (root / coder.WRITTEN_RUN).read_text() == written
-    assert result.written["red"] is True
+    assert result.written["writes"][0]["red"] is True
 
 
 def test_a_written_test_that_cannot_pass_is_corrected_by_its_writer_not_the_agent(tmp_path: Path) -> None:
@@ -1713,6 +1713,168 @@ def test_earlier_runs_blocking_defects_reach_the_writer_and_every_agent(tmp_path
         assert "the exponent is off by one in shade()" in prompt
         assert "a defect of another goal" not in prompt and "a check that failed" not in prompt
         assert "let me look at the stream" not in prompt and "step_budget, 400" not in prompt
+
+
+def two_task_lane(tmp_path: Path, write, *, spoil: str = "", start: dict[str, str] | None = None, runner=None, **cat):
+    """Two tasks (a.txt, then b.txt) with Opus writing tests; `write(call, prompt, cwd)` is the writer's
+    work on its call-th session, and `spoil` names a file whose task never gets it right."""
+    root = repo(tmp_path)
+    for name, text in (start or {}).items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    if start:
+        coder.commit(root, "an earlier run's work")
+    plan = {"tasks": [{"title": "first", "tier": "haiku", "instruction": "write a.txt"},
+                      {"title": "second", "tier": "haiku", "instruction": "write b.txt"}]}
+    asked: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            asked.append(prompt)
+            return write(len(asked), prompt, cwd) or "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            return "the test is right"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        name = "a.txt" if "Your task, number 1" in prompt else "b.txt"
+        (cwd / name).write_text("wrong\n" if name == spoil else "right\n")
+        return f"wrote {name}"
+
+    fake = fake_claude(plan, act=act)
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner(fake) if runner else fake,
+        check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(), test_writer="opus", **cat))
+    return root, result, asked, fake
+
+
+#: A `run.sh` as the writer leaves it once it knows the files in `names`, one task each.
+def run_sh(*names: str) -> str:
+    cases = "".join(f'{n}) grep -q right {name} || {{ echo "task {n}: {name} is not right"; exit 1; }};;\n'
+                    for n, name in enumerate(names, 1))
+    every = " ".join(str(n) for n in range(1, len(names) + 1))
+    return f'for n in ${{@:-{every}}}; do case $n in\n{cases}*) echo "no task $n"; exit 1;; esac; done\n'
+
+
+def leave(cwd: Path, text: str) -> None:
+    (cwd / coder.WRITTEN_TESTS).mkdir(parents=True, exist_ok=True)
+    (cwd / coder.WRITTEN_RUN).write_text(text)
+
+
+def test_each_tasks_tests_are_written_when_it_starts_over_the_work_before_it(tmp_path: Path) -> None:
+    found: list[tuple[bool, bool]] = []
+
+    def write(call, prompt, cwd):
+        found.append(((cwd / "a.txt").exists(), (cwd / coder.WRITTEN_RUN).exists()))
+        # A real run.sh builds before it tests.
+        leave(cwd, 'echo "built $*" >> build.log\n' + run_sh(*["a.txt", "b.txt"][:call]))
+
+    root, result, asked, runner = two_task_lane(tmp_path, write)
+    assert result.ok, result.as_dict()
+    for line in coder.git(root, "log", "--format=%h %s").splitlines():
+        if "written first" in line:
+            files = coder.git(root, "show", "--format=", "--name-only", line.split()[0]).split()
+            assert files == [coder.WRITTEN_RUN], "what the tests built was committed as a test"
+    assert found == [(False, False), (True, True)], "the second task's writer did not start from the first one's work"
+    assert "write a.txt" in asked[0] and "write b.txt" not in asked[0]
+    assert "write b.txt" in asked[1] and "write a.txt" not in asked[1]
+    # Both know the whole plan, so neither tests what another task is for.
+    assert all("1. first" in p and "2. second" in p for p in asked)
+    agents = [p for p in runner.prompts if "Your task, number" in p]
+    assert f"sh {coder.WRITTEN_RUN} 1 2" in agents[1] and f"sh {coder.WRITTEN_RUN} 1 2" not in agents[0]
+    assert result.written["tasks"] == [1, 2]
+    assert [(w["tasks"], w["red"]) for w in result.written["writes"]] == [([1], True), ([2], True)]
+
+
+def test_a_run_that_stops_at_its_first_task_never_pays_for_the_next_ones_tests(tmp_path: Path) -> None:
+    # Lane run 28 (2026-12-11): four tasks' tests written, one task reached; the owner chose this the same day.
+    _, result, asked, _ = two_task_lane(tmp_path, lambda call, prompt, cwd: leave(cwd, run_sh("a.txt")), spoil="a.txt")
+    assert [t.status for t in result.tasks] == ["failed", "pending"], result.as_dict()
+    assert len(asked) == 1 and result.written["tasks"] == [1]
+
+
+def test_new_tests_that_break_an_accepted_tasks_tests_are_thrown_away(tmp_path: Path) -> None:
+    def write(call, prompt, cwd):
+        leave(cwd, run_sh("a.txt") if call == 1 else 'echo "task 1: cannot build"; exit 1\n')
+
+    root, result, asked, runner = two_task_lane(tmp_path, write)
+    assert result.ok and len(asked) == 2, result.as_dict()
+    assert (root / coder.WRITTEN_RUN).read_text() == run_sh("a.txt")
+    assert result.written["tasks"] == [1] and "cannot build" in result.written["writes"][1]["why"]
+    second = next(p for p in runner.prompts if "Your task, number 2" in p)
+    assert f"sh {coder.WRITTEN_RUN} 1'" in second, "task 2's check runs a test nobody wrote"
+    assert "The tests for this task were written" not in second
+
+
+def test_a_writer_that_adds_nothing_leaves_the_task_to_the_other_checks(tmp_path: Path) -> None:
+    # `run.sh` knows no task 2, and refusing an unknown number would fail every attempt at it.
+    _, result, _, _ = two_task_lane(
+        tmp_path, lambda call, prompt, cwd: leave(cwd, run_sh("a.txt")) if call == 1 else "nothing to check")
+    assert result.ok, result.as_dict()
+    assert result.written["tasks"] == [1] and result.written["writes"][1]["why"]
+
+
+def test_tests_left_by_an_earlier_run_are_never_taken_for_this_runs(tmp_path: Path) -> None:
+    # Lane run 29 starts from run 28's third attempt, whose tests/written/ numbers another plan's tasks.
+    old = {coder.WRITTEN_RUN: 'echo "task 1 of the old plan"; exit 1\n'}
+    _, result, asked, _ = two_task_lane(tmp_path, lambda call, prompt, cwd: "nothing to check", start=old)
+    assert result.ok and "commit" not in result.written, result.as_dict()
+    assert "earlier run" in asked[0]
+
+
+def test_a_test_writer_that_meets_the_subscription_limit_is_asked_again_after_the_reset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(coder.time, "sleep", slept.append)
+
+    def limited(fake):
+        def runner(argv, **kwargs):
+            if kwargs["input"].startswith("You write the tests") and not slept:
+                return subprocess.CompletedProcess(
+                    argv, 1, stream("You've hit your 5-hour limit · resets 3:10pm (Europe/Brussels)", is_error=True), "")
+            return fake(argv, **kwargs)
+        return runner
+
+    _, result, asked, _ = two_task_lane(
+        tmp_path, lambda call, prompt, cwd: leave(cwd, run_sh(*["a.txt", "b.txt"][:call])), runner=limited)
+    assert result.ok and len(slept) == 1 and len(asked) == 2, result.as_dict()
+    assert result.written["tasks"] == [1, 2]
+
+
+def test_a_blocking_defect_gives_a_task_without_tests_its_first_one(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "first", "tier": "haiku", "instruction": "write a.txt"},
+                      {"title": "second", "tier": "haiku", "instruction": "write b.txt"}]}
+    tries: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            if "write a.txt" in prompt:
+                leave(cwd, run_sh("a.txt"))
+            return "done"
+        if prompt.startswith("You wrote the tests"):
+            leave(cwd, run_sh("a.txt", "b.txt"))
+            return "added a test"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        if "Your task, number 1" in prompt:
+            (cwd / "a.txt").write_text("right\n")
+        else:
+            tries.append(prompt)
+            (cwd / "b.txt").write_text("wrong\n" if len(tries) == 1 else "right\n")
+        return "done"
+
+    def judge(prompt, cwd):
+        bad = (cwd / "b.txt").exists() and "wrong" in (cwd / "b.txt").read_text()
+        return f"VERDICT: {'fail' if bad else 'pass'}\nBLOCKING: {'b.txt is wrong' if bad else 'none'}\nFOLLOW-UP: none"
+
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=fake_claude(plan, act=act, judge=judge),
+        check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=1), test_writer="opus"))
+    assert result.ok and result.written["tasks"] == [1, 2], result.as_dict()
+    assert f"sh {coder.WRITTEN_RUN} 1'" in tries[0] and f"sh {coder.WRITTEN_RUN} 1 2'" in tries[1]
 
 
 def test_python_bytecode_caches_stay_out_of_every_commit(tmp_path: Path) -> None:
