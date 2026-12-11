@@ -64,6 +64,47 @@ def test_a_snap_browser_that_cannot_read_the_runtime_dir_keeps_the_url(tmp_path:
     assert not (runtime / "hai").exists()
 
 
+# A box with its local model off answers /health with 503 all day (the engine
+# serves with --allow-engine-down), and the button read that as "engine down":
+# it started a running unit, waited 60 s and never opened the page (2026-12-11).
+def wait_step() -> str:
+    text = SCRIPT.read_text(encoding="utf-8")
+    start, end = text.index('URL="'), text.index("STATIC=")
+    return "set -eu\n" + text[start:end]
+
+
+def wait(tmp_path: Path, code: str) -> tuple[subprocess.CompletedProcess, str]:
+    """The script's wait for the engine against a curl answering `code`; a start makes it answer 200."""
+    bin_dir, state, calls = tmp_path / "bin", tmp_path / "code", tmp_path / "systemctl"
+    bin_dir.mkdir()
+    state.write_text(code)
+    # as curl: no answer prints 000 and exits 7, and -f fails on a 4xx or 5xx
+    (bin_dir / "curl").write_text(
+        f'#!/bin/sh\nc=$(cat {state})\ncase "$1" in -f*) ;; *) printf %s "$c" ;; esac\n'
+        '[ "$c" != 000 ] || exit 7\ncase "$1" in -f*) [ "$c" -lt 400 ] || exit 22 ;; esac\n'
+    )
+    (bin_dir / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {calls}\necho 200 > {state}\n')
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:/usr/bin:/bin"}
+    got = subprocess.run(["/bin/sh", "-c", wait_step()], env=env, timeout=10, capture_output=True, text=True)
+    return got, calls.read_text() if calls.exists() else ""
+
+
+def test_an_engine_with_no_model_answering_is_up(tmp_path: Path) -> None:
+    got, calls = wait(tmp_path, "503")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert calls == ""
+    assert "engine up, but no model answers it" in got.stdout
+
+
+def test_an_engine_that_does_not_answer_is_started(tmp_path: Path) -> None:
+    got, calls = wait(tmp_path, "000")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert calls == "--user start pronis-gateway.service\n"
+    assert got.stdout.endswith("engine up\n")
+
+
 # The web UI build needs the frontend's engines.node; an apt box's nodejs
 # (Ubuntu 24.04: 18) is older, and the unit never loads nvm, so the build failed
 # with npm EBADENGINE on 2026-11-22 while an nvm node sat unused.

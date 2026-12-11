@@ -14,17 +14,26 @@ journal_tee openjarvis-open
 ENGINE="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis"
 URL="${PRONIS_OPENJARVIS_URL:-${HAI_OPENJARVIS_URL:-http://127.0.0.1:8000}}"
 
-if ! curl -fs "$URL/health" >/dev/null 2>&1; then
+# Any HTTP answer is the engine running: /health is 503 while no model answers
+# (a box with its local model off), and `serve --allow-engine-down` serves the page then.
+health() { curl -s -o /dev/null -w '%{http_code}' "$URL/health" 2>/dev/null || true; }
+up() { [ "$(health)" != 000 ]; }
+
+if ! up; then
   echo "engine down — starting pronis-gateway.service"
   systemctl --user start pronis-gateway.service
   i=0
-  until curl -fs "$URL/health" >/dev/null 2>&1; do
+  until up; do
     i=$((i + 1))
     [ "$i" -le 60 ] || { echo "engine did not answer $URL/health in 60s"; exit 1; }
     sleep 1
   done
 fi
-echo "engine up"
+if [ "$(health)" = 503 ]; then
+  echo "engine up, but no model answers it: its page opens, a chat fails until one does"
+else
+  echo "engine up"
+fi
 
 STATIC="$ENGINE/src/openjarvis/server/static"
 STAMP="$STATIC/.built-from"
@@ -57,7 +66,7 @@ if [ "$first" = 1 ]; then
   echo "restarting pronis-gateway.service to serve it"
   systemctl --user restart pronis-gateway.service
   i=0
-  until curl -fs "$URL/health" >/dev/null 2>&1; do
+  until up; do
     i=$((i + 1))
     [ "$i" -le 60 ] || { echo "engine did not come back in 60s"; exit 1; }
     sleep 1
