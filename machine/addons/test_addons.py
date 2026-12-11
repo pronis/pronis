@@ -294,7 +294,7 @@ def companion_world(world, monkeypatch, installed=False):
 
 def test_enable_ticks_the_required_app_instead_of_refusing(world, monkeypatch, home):
     companion_world(world, monkeypatch)
-    stored = home / ".config/hai/companions"
+    stored = addons._companions().path()
     addons.enable("needy", *world.args(), addons.ticked_apps())
     assert stored.read_text() == "big\n"  # through companions' own choose: one writer, one file
     assert addons.enabled(world.catalogue, world.state_path) == ["needy"]
@@ -305,10 +305,10 @@ def test_enable_keeps_the_apps_already_ticked_and_ticks_nothing_when_all_are(wor
     addons._companions().choose("other")
     addons.enable("needy", *world.args(), addons.ticked_apps())
     assert addons.ticked_apps() == ["other", "big"]
-    before = (home / ".config/hai/companions").stat().st_mtime_ns
+    before = (addons._companions().path()).stat().st_mtime_ns
     addons.disable("needy", *world.args())
     addons.enable("needy", *world.args(), addons.ticked_apps())
-    assert (home / ".config/hai/companions").stat().st_mtime_ns == before
+    assert (addons._companions().path()).stat().st_mtime_ns == before
 
 
 def test_a_refused_enable_ticks_nothing(world, monkeypatch, home):
@@ -316,7 +316,7 @@ def test_a_refused_enable_ticks_nothing(world, monkeypatch, home):
     world.add("both", extra='[requires]\naddons = ["missing"]\napps = ["big"]\n')
     with pytest.raises(addons.Refused, match="requires addon"):
         addons.enable("both", *world.args(), [])
-    assert not (home / ".config/hai/companions").exists()
+    assert not (addons._companions().path()).exists()
 
 
 def test_an_app_the_companions_table_lacks_is_a_refusal_not_a_crash(world, monkeypatch, home):
@@ -340,7 +340,7 @@ def test_an_app_only_sudo_installs_refuses_the_enable_with_its_command(world, mo
         addons.enable("chat", *world.args(), [])
     assert "needs Vpn, which needs sudo" in str(refused.value)
     assert "curl -fsSL https://vpn.example/install.sh | sh; then sudo vpn up" in str(refused.value)
-    assert addons.enabled(world.catalogue, world.state_path) == [] and not (home / ".config/hai/companions").exists()
+    assert addons.enabled(world.catalogue, world.state_path) == [] and not (addons._companions().path()).exists()
     probe.write_text("")
     addons.enable("chat", *world.args(), ["vpn"])
     assert addons.enabled(world.catalogue, world.state_path) == ["chat"]
@@ -463,6 +463,7 @@ def test_cli_end_to_end(world, tmp_path, home):
     cat = tmp_path / "cat.toml"
     cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
+    (home / ".config/pronis").mkdir(parents=True, exist_ok=True)  # a box that has run setup; a bare one still writes under hai
 
     def run(*a):
         return subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
@@ -477,12 +478,12 @@ def test_cli_end_to_end(world, tmp_path, home):
     assert run("enable", "nope").returncode == 2
     before = run("contributions").stdout
     assert run("enable", "cli").returncode == 0
-    assert (home / ".config/hai/addons").read_text() == "cli\n"
+    assert (home / ".config/pronis/addons").read_text() == "cli\n"
     after = run("contributions").stdout
     assert json.loads(after)["panels"][0]["addon"] == "cli" and after != before, "enabling grows contributions"
     assert run("disable", "cli").returncode == 0
     assert run("contributions").stdout == before, "disabling returns contributions byte for byte"
-    (home / ".config/hai/addons").write_text("BAD")
+    (home / ".config/pronis/addons").write_text("BAD")
     assert run().returncode == 1
 
 
@@ -744,7 +745,7 @@ def test_clone_subcommand_clones_every_enabled_missing_addon(world, remote, tmp_
     cat = tmp_path / "cat.toml"
     cat.write_text(f'[addons.far]\nrepo = "{remote[0]}"\ncommit = "{remote[1]}"\ndir = "hai-far"\ndefault = false\n')
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
-    state = home / ".config/hai/addons"
+    state = home / ".config/pronis/addons"
     state.parent.mkdir(parents=True)
     state.write_text("far\n")
     run = lambda: subprocess.run([sys.executable, str(SCRIPT), "clone"], capture_output=True, text=True, env=env)
@@ -1123,12 +1124,13 @@ def test_cli_dismiss_writes_the_addressed_file_and_refuses_unknown(world, tmp_pa
     cat = tmp_path / "cat.toml"
     cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
+    (home / ".config/pronis").mkdir(parents=True, exist_ok=True)  # a box that has run setup; a bare one still writes under hai
     run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
     assert run("dismiss", "nope").returncode == 2
     r = run("dismiss", "cli")
     assert r.returncode == 0 and json.loads(r.stdout)["addons"][0]["new"] is False
-    assert (home / ".config/hai/addons-addressed").read_text() == "cli\n"
-    assert not (home / ".config/hai/addons").exists(), "dismiss leaves the enabled set alone"
+    assert (home / ".config/pronis/addons-addressed").read_text() == "cli\n"
+    assert not (home / ".config/pronis/addons").exists(), "dismiss leaves the enabled set alone"
 
 
 def test_an_enabled_addon_with_no_checkout_yet_blocks_no_other(world):
@@ -1353,7 +1355,7 @@ def test_rows_say_a_downloaded_addons_size_dates_and_version(world):
     assert by_id["dated"]["about"] == {"size": size, "created": "2026-10-02", "updated": "2026-11-28", "version": short}
     assert by_id["bare"]["about"] is None  # not downloaded: nothing to say yet
     # Kept until the folder changes: a planted size is answered back, a new file recomputes it.
-    cache = Path.home() / ".cache/hai/addon-about.json"
+    cache = Path.home() / ".cache/pronis/addon-about.json"
     kept = json.loads(cache.read_text())
     kept[str(d)]["size"] = 1
     cache.write_text(json.dumps(kept))
@@ -1395,8 +1397,8 @@ def test_a_warning_reaches_the_card_and_the_cli_prints_it_for_enabled_addons_onl
     by_id = {r["id"]: r for r in addons.rows(*world.args())}
     assert by_id["risky"]["warning"] == "It can do a thing." and by_id["calm"]["warning"] is None
     cat_file = write_rows(tmp_path, 'warning = "It can do a thing."\n')
-    (home / ".config/hai").mkdir(parents=True)
-    (home / ".config/hai/addons").write_text("x")
+    (home / ".config/pronis").mkdir(parents=True)
+    (home / ".config/pronis/addons").write_text("x")
     env = {**os.environ, "HOME": str(home), "PRONIS_ADDONS_CATALOGUE": str(cat_file), "PRONIS_REPOS": str(world.repos)}
     out = subprocess.run([sys.executable, str(SCRIPT), "warnings"], env=env, capture_output=True, text=True)
     assert out.stdout.strip().endswith(": It can do a thing."), out

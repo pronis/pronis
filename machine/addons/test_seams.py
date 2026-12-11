@@ -1,5 +1,5 @@
 """The core seams read `addons.current()`: zero addons leaves every core artifact as it was (guard 3),
-and an enabled addon reaches jobs, engine lists, gateway PYTHONPATH, hai.target and install.sh."""
+and an enabled addon reaches jobs, engine lists, gateway PYTHONPATH, pronis.target and install.sh."""
 
 import os
 import subprocess
@@ -29,8 +29,8 @@ HEAD_ENABLED_TOOLS = (
     ' "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",'
     ' "gdrive_search_files", "gdrive_get_document", "gdrive_list_recent", "gdrive_save", "gdrive_bin",'
     ' "gdocs_append", "gdocs_replace", "contacts_find", "contacts_get_info"]')
-HEAD_GATEWAY_PYTHONPATH = ("%h/.local/share/hai/root/hai-senses/src:%h/.local/share/hai/root/hai-context/src:"
-                           "%h/.local/share/hai/root")
+HEAD_GATEWAY_PYTHONPATH = ("%h/.local/share/pronis/root/senses/src:%h/.local/share/pronis/root/context/src:"
+                           "%h/.local/share/pronis/root")
 HEAD_TARGET_WANTS = (
     "Wants=hai-llama-proxy.socket hai-llama-embed-proxy.socket hai-context.service hai-gateway.service"
     " hai-surface.service hai-cockpit.service hai-window.service hai-senses.service"
@@ -75,8 +75,8 @@ def add_addon(box, aid="demo", *, jobs=None, override_job=None, plugins=(), tool
 
 
 def enable(box, *ids):
-    (box / "home/.config/hai").mkdir(parents=True, exist_ok=True)
-    (box / "home/.config/hai/addons").write_text(" ".join(ids))
+    (box / "home/.config/pronis").mkdir(parents=True, exist_ok=True)
+    (box / "home/.config/pronis/addons").write_text(" ".join(ids))
 
 
 def jobs_toml(box):
@@ -96,14 +96,14 @@ def test_zero_addons_engine_lists_are_the_head_strings():
 
 def test_zero_addons_write_no_generated_file(box):
     addons.sync_files(addons.current())
-    assert not (box / "home/.config/hai/addons.env").exists()
-    assert not (box / "home/.config/systemd/user/hai.target.d").exists()
+    assert not (box / "home/.config/pronis/addons.env").exists()
+    assert not (box / "home/.config/systemd/user/pronis.target.d").exists()
 
 
 def test_zero_addons_gateway_path_and_target_are_head(box):
     unit = (ROOT / "machine/boot/units/pronis-gateway.service").read_text()
     assert f"Environment=PYTHONPATH={HEAD_GATEWAY_PYTHONPATH}\n" in unit
-    assert "EnvironmentFile=-%h/.config/hai/addons.env\n" in unit
+    assert "EnvironmentFile=-%h/.config/pronis/addons.env\n" in unit
     assert HEAD_TARGET_WANTS in (ROOT / "machine/boot/units/pronis.target").read_text()
 
 
@@ -166,10 +166,10 @@ def test_env_file_is_core_then_addon_path_and_removed_with_the_addon(box):
     enable(box, "demo")
     addons.sync_files(addons.current())
     core = HEAD_GATEWAY_PYTHONPATH.replace("%h", str(box / "home"))
-    assert (box / "home/.config/hai/addons.env").read_text() == f'PYTHONPATH="{core}:{d.resolve() / "src"}"\n'
+    assert (box / "home/.config/pronis/addons.env").read_text() == f'PYTHONPATH="{core}:{d.resolve() / "src"}"\n'
     enable(box)
     addons.sync_files(addons.current())
-    assert not (box / "home/.config/hai/addons.env").exists()
+    assert not (box / "home/.config/pronis/addons.env").exists()
 
 
 def test_sync_files_reports_a_change_only_once(box):
@@ -186,9 +186,9 @@ def test_dropin_wants_the_addon_units_and_goes_with_them(box):
     add_addon(box)
     enable(box, "demo")
     addons.sync_files(addons.current())
-    assert (box / "home/.config/systemd/user/hai.target.d/addons.conf").read_text() == "[Unit]\nWants=hai-demo.service\n"
+    assert (box / "home/.config/systemd/user/pronis.target.d/addons.conf").read_text() == "[Unit]\nWants=hai-demo.service\n"
     assert addons.main(["disable", "demo"]) == 0
-    assert not (box / "home/.config/systemd/user/hai.target.d/addons.conf").exists()
+    assert not (box / "home/.config/systemd/user/pronis.target.d/addons.conf").exists()
 
 
 def test_apply_links_units_and_unlinks_the_disabled_ones(box):
@@ -210,11 +210,11 @@ def test_apply_links_units_and_unlinks_the_disabled_ones(box):
     assert run().returncode == 0
     assert (box / "calls").read_text().splitlines() == [
         f"--user link {d.resolve() / 'units/hai-demo.service'}", "--user daemon-reload",
-        "--user is-active --quiet hai.target", "--user start --no-block hai-demo.service"]
+        "--user is-active --quiet pronis.target", "--user start --no-block hai-demo.service"]
     (box / "calls").unlink()
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n[ "$2" != is-active ]\n')  # target down
     assert run().returncode == 0
-    assert (box / "calls").read_text().splitlines()[-1] == "--user is-active --quiet hai.target"
+    assert (box / "calls").read_text().splitlines()[-2:] == ["--user is-active --quiet pronis.target", "--user is-active --quiet hai.target"]
 
 
 def test_apply_never_unlinks_a_core_unit_of_a_repo_that_hosts_a_subfolder_addon(box):
@@ -316,7 +316,7 @@ def test_apply_replaces_the_dangling_link_of_a_unit_that_left_core(box):
 
 
 def test_apply_moves_a_live_link_from_an_older_copy_of_the_unit_in_the_root(box):
-    """Desktop senses' units moved from hai-senses/addons/sources to hai-senses-sources: a box with the addon on
+    """Desktop senses' units moved from senses/addons/sources to hai-senses-sources: a box with the addon on
     is linked to the old file, which exists until hai-senses pulls the removal, and `link` refuses the name."""
     d = add_addon(box)
     old = box / "repos/hai-core/addons/sources/units"
@@ -358,7 +358,7 @@ def test_apply_never_clears_a_live_link_to_a_file_outside_the_root(box):
 
 def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_core(box):
     """the four bridge instances (signal, slack, telegram, whatsapp) were enabled against the core template; the pull deleted the template, so the
-    instance and its hai.target.wants entry dangle, and `systemctl link` only recreates the template."""
+    instance and its pronis.target.wants entry dangle, and `systemctl link` only recreates the template."""
     d = add_addon(box, unit=False)
     (d / "units").mkdir()
     (d / "units/hai-bridge@.service").write_text("[Service]\nExecStart=/bin/true\n")
@@ -368,13 +368,13 @@ def test_apply_repoints_the_instance_and_wants_links_of_a_template_that_left_cor
     (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
     (fake / "systemctl").chmod(0o755)
     units = box / "home/.config/systemd/user"
-    (units / "hai.target.wants").mkdir(parents=True)
+    (units / "pronis.target.wants").mkdir(parents=True)
     gone = box / "core/machine/boot/units/hai-bridge@.service"  # deleted by the pull
     links = [units / d_ / f"hai-bridge@{net}.service" for net in ("signal", "slack", "telegram", "whatsapp")
-             for d_ in (".", "hai.target.wants")]
+             for d_ in (".", "pronis.target.wants")]
     for link in links:
         link.symlink_to(gone)
-    unrelated = units / "hai.target.wants/hai-other.service"
+    unrelated = units / "pronis.target.wants/hai-other.service"
     unrelated.symlink_to(box / "core/machine/boot/units/hai-other.service")  # dangling, not the addon's
     enable(box, "demo")
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
@@ -423,4 +423,14 @@ def test_apply_sh_restarts_the_gateway_only_on_y(box, answer, restarted):
     assert '"cloned": []' in out.stdout and '"applied": true' in out.stdout
     assert "Restart hai-gateway now so the engine loads the change? [y/N]" in out.stdout
     calls = (box / "calls").read_text().splitlines()
-    assert ("--user restart hai-gateway.service" in calls) is restarted
+    assert ("--user restart pronis-gateway.service" in calls) is restarted
+
+
+def test_the_drop_in_goes_to_the_folder_the_box_has(tmp_path, monkeypatch):
+    monkeypatch.setattr(addons.Path, "home", lambda: tmp_path)
+    user = tmp_path / ".config/systemd/user"
+    assert addons.dropin_path() == user / "pronis.target.d/addons.conf"
+    (user / "hai.target.d").mkdir(parents=True)
+    assert addons.dropin_path() == user / "hai.target.d/addons.conf"
+    (user / "pronis.target.d").mkdir()
+    assert addons.dropin_path() == user / "pronis.target.d/addons.conf"

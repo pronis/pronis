@@ -12,7 +12,7 @@ import pytest
 import addons
 
 ROOT = Path(addons.__file__).resolve().parents[2]
-CORE = ["EvolveJarvis/src", "hai-context/src", "hai-surface/src", "background", "machine"]
+CORE = ["engine/src", "context/src", "surface/src", "background", "machine"]
 SKIP = {".venv", "node_modules", "__pycache__"}
 
 
