@@ -112,6 +112,18 @@ The Trust panel shows three spends on three lines: hai-context's fenced ledger, 
 
 Under the token count, a dim line splits the day's tokens by where they ran, read from the system snapshot: for example "local 900 tokens in 12 calls · cloud 1,200 tokens in 3 calls today", followed by "both machines N tokens" when both of your machines report. The line is left out until a snapshot has been written.
 
+## Privacy mode
+
+Privacy mode keeps your requests on machines you chose. It has three positions, switched on the Trust panel:
+
+- **Off**: the cloud lanes above work as described.
+- **Cloud only**: every model call that goes through `hai-context` is refused a cloud model, whatever a lane asks. The coding lane's agents (`background/coder.py`) and its subscription tiers (`coder.py --ask <tier>`) do not go through it and are not covered. A friend's box still answers when you pick a model they lend you, since that is a person you chose. A new box starts here.
+- **Strict**: friends' boxes are refused too.
+
+In every position, your own computers and the box plugged into this one count as this machine and keep working. With a cloud key saved and privacy mode on, the key is kept but not used: the local model answers as usual, and a cloud request is refused with a message saying privacy mode is on. Switching restarts `hai-context`, which takes a few seconds and ends any guest chat in flight.
+
+A box installed before this setting existed keeps privacy mode off until you switch it. The setting lives in `~/.config/pronis/privacy.env`, one line: `PRONIS_CONTEXT_LOCAL_ONLY=cloud` (cloud only) or `PRONIS_CONTEXT_LOCAL_ONLY=1` (strict); no file means off.
+
 ## Lending your model, and calls to a friend's box
 
 The Trust panel has one line saying how many friends you lend to, what happens when you need the model yourself, and which model, such as "Sharing with 2 people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". The line ends in "..." when the column is narrow; hovering it shows the whole line. Who may use it and how much each person used is on the Sharing panel (see "Sharing your model with friends"). The dial does not limit what your friends use; their daily token limit does.
@@ -125,6 +137,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 | Dial position | Trust panel, saved to `background/dream.local.toml` | assistant |
 | Money caps per position | Trust panel, same file | the table above |
 | Autonomous bar and per-tool rules | Agent gate panel, held by the engine | the dial's bar, no rules |
+| Privacy mode | Trust panel, saved to `~/.config/pronis/privacy.env` | cloud only on a new box, off on an older one |
 | Which model each cloud purpose uses | `PRONIS_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `context/README.md` |
 
 ## Not covered yet
