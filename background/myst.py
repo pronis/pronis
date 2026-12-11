@@ -189,8 +189,11 @@ def around_text(run: Run, when: datetime) -> str:
         up = _startup_window((info.get("State") or {}).get("StartedAt") or "")
         if _running(info) and up and int(up[0]) < start.timestamp():
             since = datetime.fromtimestamp(int(up[0])).astimezone()
-            return (f"{head}\n  Interruption on this computer: not restarted, the node has been up since"
-                    f" {since:%Y-%m-%d %H:%M}. Whether it froze for a moment is unknown: {why}.")
+            if log is not None and not _log(run, "--until", str(int(start.timestamp()))):
+                why = "the log of that time is no longer kept, Docker keeps only its latest hours"
+            return (f"{head}\n  Interruption on this computer: unknown, {why}. A freeze, lost clients"
+                    " and errors at that time were not checked. Known: the container was not restarted,"
+                    f" the node has been up since {since:%Y-%m-%d %H:%M}.")
         return f"{head}\n  Interruption on this computer: unknown, {why}."
     silent, a, b = _longest([t for t, _ in log])
     out = [head]
