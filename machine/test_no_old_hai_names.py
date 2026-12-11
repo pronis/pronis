@@ -78,7 +78,7 @@ ALLOWED_LINES: list[tuple[str, str]] = [
     (r"skills/hai-|hai-mirror|90-hai-lid|50-hai-panel|hai-os-handbook|/opt/hai-tests|hai-model-backend|omp_hai", "names already written to a person's box or data"),
     (r"SOCKETS = |_SOCKETS|\"-L\", \"hai\"|\{\"hai\":|cockpit\|hai\)|`hai`|socket `hai`|\(\"cockpit\", \"hai\"\)", "the tmux socket an older surface still holds before setup"),
     (r"\$_kind/hai|\$1/hai|loses its `hai-`|90-hai-wakealarm|50-hai-openjarvis|PUBLIC_NAMES|UNPUBLISHED|repo_name\(.hai-|public_name\(.hai-|is_private\(.hai-|\.removeprefix\(.hai-", "migration bridges from the old folders and names"),
-    (r"\{\"hai-\" \+ n\.removeprefix|hai-bridge@signal|^\s*\"hai-\*\"\], capture|active,activating hai-\*|\$DEST/hai\$\{name|running as hai-gateway|\{\"hai\" \+ p\.name|hai-<name>|f\"hai-\{name\}\"|\"hai-memoryfield\"|\.local/(?:share|state)/hai[/\"]", "a box that skipped a release: its running services and its checkout are taken over, not doubled"),
+    (r"\{\"hai-\" \+ n\.removeprefix|hai-bridge@signal|^\s*\"hai-\*\"\], capture|active,activating hai-\*|\$DEST/hai\$\{name|running as hai-gateway|\{\"hai\" \+ p\.name|hai-<name>|f\"hai-\{name\}\"|\"hai-memoryfield\"|\.local/(?:share|state)/hai[/\"]|== base / \"hai\"", "a box that skipped a release: its running services and its checkout are taken over, not doubled"),
     (r"1\.0\.5-hai\.1|desktop-hai-v", "the published desktop build's version and tag"),
     (r"OLD_PREFIX|\"HAI: ", "zed tasks an earlier run wrote"),
     (r"hai@|\[\"USER\"\] = \"hai\"", "the ssh login of the owner's home box in a test"),

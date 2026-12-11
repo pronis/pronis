@@ -2285,5 +2285,6 @@ def test_a_pass_on_a_box_whose_folders_have_not_moved_makes_no_second_folder(tmp
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "PRONIS_"))}
     subprocess.run([sys.executable, git_sync.__file__, "--root", str(root)], capture_output=True, text=True, timeout=60,
                    env={**env, "HOME": str(home), "PATH": f"{fakebin}:{env['PATH']}", "GIT_CEILING_DIRECTORIES": str(tmp_path)})
-    assert os.readlink(home / ".local/share/pronis") == "hai" and os.readlink(home / ".local/state/pronis") == "hai"
+    for base in (home / ".local/share", home / ".local/state"):
+        assert (base / "pronis").is_symlink() and (base / "pronis").resolve() == base / "hai", base
     assert (home / ".local/share/hai/root").is_symlink()
