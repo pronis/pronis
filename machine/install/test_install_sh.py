@@ -237,7 +237,7 @@ def _dry_run_with(tmp_path: Path, sessions: Path) -> subprocess.CompletedProcess
     cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
     cargo.chmod(0o755)
     home = tmp_path / "home"
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", HOME=str(home),
                HAI_REPOS=str(tmp_path / "repos"), HAI_DESKTOP_SESSIONS=str(sessions))
     for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
@@ -342,3 +342,23 @@ def test_a_worktree_never_takes_over_a_box_whose_root_is_another_checkout(tmp_pa
     assert "is a git worktree" not in _install_from(live, home).stderr
     assert "is a git worktree" not in _install_from(worktree, tmp_path / "fresh").stderr
     assert "is a git worktree" not in _install_from(worktree, home, PRONIS_INSTALL_FROM_WORKTREE="1").stderr
+
+
+def test_a_fresh_box_starts_in_privacy_mode_for_the_cloud_only(tmp_path: Path) -> None:
+    """Privacy mode ships on (owner, 2026-12-11, D.199): a box with no token yet gets
+    `HAI_CONTEXT_LOCAL_ONLY=cloud` in the file context's unit reads, said in the output."""
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "HAI_CONTEXT_LOCAL_ONLY=cloud" in result.stdout
+    assert "privacy mode is on" in result.stdout
+
+
+def test_an_installed_box_keeps_its_privacy_setting(tmp_path: Path) -> None:
+    """No invisible changes: a box that already has its tokens is never switched on."""
+    tokens = tmp_path / "home" / ".config" / "hai" / "tokens"
+    tokens.mkdir(parents=True)
+    (tokens / "gateway").write_text("secret")
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "HAI_CONTEXT_LOCAL_ONLY=cloud" not in result.stdout
+    assert "privacy mode is off on this box" in result.stdout  # how to turn it on is named
