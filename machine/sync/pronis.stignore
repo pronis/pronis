@@ -1,4 +1,4 @@
-// Syncthing scope for the hai-os tree, 2026-09-18.
+// Syncthing scope for the composition tree, 2026-09-18.
 //
 // The nine git repositories in this tree now travel over git, pulled and
 // pushed by machine/sync/git_sync.py. Syncthing therefore carries only what git
@@ -9,7 +9,7 @@
 // Syncthing does not sync .stignore itself, so both boxes must hold the same
 // copy. Install, on each box:
 //
-//     cd ~/.local/share/hai/root && cp machine/sync/hai-os.stignore .stignore
+//     cd ~/.local/share/pronis/root && cp machine/sync/pronis.stignore .stignore
 //
 // Negations come first: a `**` above them ignores everything and is never
 // reached. Each directory needs both its own line and a `/**` line — the bare
