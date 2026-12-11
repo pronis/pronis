@@ -1299,13 +1299,15 @@ def _project_plugins(cwd: Path) -> list[str]:
 
 
 def claude_settings(
-    cwd: Path, plugins_file: Path | None = None, *, web: bool = False, binary: str | None = None
+    cwd: Path, plugins_file: Path | None = None, *, web: bool = False, binary: str | None = None,
+    unsafe: bool = False,
 ) -> dict:
     """The settings a `claude` tier runs under: the owner's configuration switched off.
 
     Hooks, plugins, auto-memory and the owner's global instructions all load into a
     headless run by default, which would hand an unattended coder the owner's
-    notification hooks and skills and bill their context for it."""
+    notification hooks and skills and bill their context for it. `unsafe` leaves out the
+    sandbox and the read fence, nothing else (`run_tier`)."""
     try:
         text = (plugins_file or INSTALLED_PLUGINS).read_text(encoding="utf-8")
         installed = json.loads(text).get("plugins") or {}
@@ -1313,12 +1315,17 @@ def claude_settings(
         # No readable list: `read_stream` still fails any run whose init row shows one.
         installed = {}
     home_claude = Path.home() / ".claude"
-    return {
+    isolated = {
         "disableAllHooks": True,
         "enabledPlugins": {name: False for name in (
             *installed, *_project_plugins(cwd), *(builtin_plugins(binary) if binary else ()), *LOADED_ANYWAY)},
         "claudeMdExcludes": [str(home_claude / "CLAUDE.md"), str(home_claude / "rules" / "**")],
         "autoMemoryEnabled": False,
+    }
+    if unsafe:
+        return isolated
+    return {
+        **isolated,
         # The sandbox holds Bash only; Read, Grep and Glob answer to this instead.
         "permissions": {"blockReadsOutsideWorkingDirectories": True, **({"allow": list(WEB_TOOLS)} if web else {})},
         "sandbox": {
@@ -1358,13 +1365,15 @@ def _claude_binary() -> str:
 
 
 def claude_argv(
-    tier: Tier, *, cwd: Path, read_only: bool = False, web: bool = False, tools: str | None = None
+    tier: Tier, *, cwd: Path, read_only: bool = False, web: bool = False, tools: str | None = None,
+    unsafe: bool = False,
 ) -> list[str]:
     """The prompt is not in here: it goes on stdin, so no instruction is ever parsed
     as a flag and none shows up in `ps`. `tools` replaces the tool list outright ("" is
     none at all): `read_only` still leaves Read, Grep and Glob, which a reviewer of
     untrusted text does not need."""
     binary = _claude_binary()
+    web = web or unsafe
     return [
         binary,
         "-p",
@@ -1374,7 +1383,7 @@ def claude_argv(
         "stream-json",
         "--verbose",
         "--settings",
-        json.dumps(claude_settings(cwd, web=web, binary=binary)),
+        json.dumps(claude_settings(cwd, web=web, binary=binary, unsafe=unsafe)),
         # The owner's user settings carry an `env` block that Claude Code injects into
         # the child whatever this process strips: it handed a probe run
         # CONTEXT7_API_KEY (2026-09-15). Plugins still load without user settings,
@@ -1386,7 +1395,7 @@ def claude_argv(
         # ~/.claude/projects, which a throwaway repo would otherwise litter.
         "--no-session-persistence",
         "--permission-mode",
-        "dontAsk" if read_only else "acceptEdits",
+        "bypassPermissions" if unsafe else "dontAsk" if read_only else "acceptEdits",
         *(["--max-budget-usd", f"{tier.max_usd:g}"] if tier.max_usd else []),
         "--tools",
         tools if tools is not None else ",".join(
@@ -1468,12 +1477,13 @@ def run_claude(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     monitor: RunMonitor | None = None,
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
+    unsafe: bool = False,
 ) -> StepResult:
     session_dir.mkdir(parents=True, exist_ok=True)
     log = session_dir / f"{time.strftime('%Y%m%dT%H%M%S')}-{tier.name}-{uuid.uuid4().hex[:8]}.jsonl"
     started = time.monotonic()
     trigger: Trigger | None = None
-    argv = claude_argv(tier, cwd=cwd, read_only=read_only, web=web, tools=tools)
+    argv = claude_argv(tier, cwd=cwd, read_only=read_only, web=web, tools=tools, unsafe=unsafe)
     if monitor is not None and runner is subprocess.run:
         # An injected runner is a double with no process to watch; the real one is
         # followed through its stream-json on stdout, and stopped by PID on a trigger.
@@ -1501,16 +1511,19 @@ def run_claude(
     log.write_text(stdout, encoding="utf-8")
     stream = read_stream(stdout)
     fresh = set(stream.loaded) - LOADED_ANYWAY
-    if stream.contaminated and fresh and trigger is None:
+    if stream.contaminated and fresh and trigger is None and not unsafe:
         # Its answer was given with the owner's plugin loaded, so it is not used: the plugin is
         # switched off and the step run again, its spend counted with the retry's.
         LOADED_ANYWAY.update(fresh)
         again = run_claude(tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
-                           read_only=read_only, web=web, tools=tools, runner=runner, monitor=monitor, spawn=spawn)
+                           read_only=read_only, web=web, tools=tools, runner=runner, monitor=monitor, spawn=spawn,
+                           unsafe=unsafe)
         return dataclasses.replace(again, cost_usd=again.cost_usd + stream.cost_usd)
     text = stream.text or (f"claude did not finish within {max_time_s}s" if code == 124 else "")
-    ok = code == 0 and stream.ok and not stream.contaminated and trigger is None
-    if stream.contaminated:
+    # An unsafe run has already acted: its report is kept, whatever else it loaded.
+    contaminated = stream.contaminated and not unsafe
+    ok = code == 0 and stream.ok and not contaminated and trigger is None
+    if contaminated:
         text = f"the run was not isolated, it loaded {stream.contaminated}\n{text}"
     if trigger:
         text = trigger.why
@@ -1831,6 +1844,7 @@ def run_tier(
     spawn: Callable[..., subprocess.Popen] = subprocess.Popen,
     mounts: Sequence[tuple[Path, str]] = (),
     kind: str | None = "code",
+    unsafe: bool = False,
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
 
@@ -1844,13 +1858,19 @@ def run_tier(
     next. `web` gives a `claude` tier its web tools and an `omp` tier the internet; `tools` reaches only a
     `claude` tier.
 
+    `unsafe` runs a `claude` tier with every tool, no sandbox and no permission prompt. The
+    caller holds the switch for it (`trust.claude_acts`); the run keeps the caller's time limit,
+    and a plugin that contaminates it is not a reason to run it a second time.
+
     `monitor` is the limits of `tiers.toml [monitor]`; a run gets its own counter from them.
     The `ctx` runner makes one completion and calls no tool, so there is nothing to count."""
     if tier.blocked:
         raise CoderError(f"tier {tier.name!r} is blocked: {tier.blocked}")
     if mounts and tier.runner != "omp":
         raise CoderError(f"tier {tier.name!r} runs {tier.runner!r}: only an omp tier's sandbox takes read-only mounts")
-    if not read_only:
+    if unsafe and tier.runner != "claude":
+        raise CoderError(f"tier {tier.name!r} runs {tier.runner!r}: only a claude tier runs unsafe")
+    if not read_only and not unsafe:
         # A planner or judge reads and keeps the run's limit; only an editing run is the slow one.
         max_time_s = tier.max_time_s or max_time_s
         monitor = tier_limits(tier, monitor)
@@ -1867,7 +1887,7 @@ def run_tier(
         return record_run(
             run_claude(
                 tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
-                read_only=read_only, web=web, tools=tools, runner=runner,
+                read_only=read_only, web=web, tools=tools, runner=runner, unsafe=unsafe,
                 monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
             ),
             tier,
