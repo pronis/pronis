@@ -8,6 +8,7 @@ touched only by importing the module, which is what the plugin loader does.
 from __future__ import annotations
 
 import contextvars
+import io
 import json
 import os
 import subprocess
@@ -759,6 +760,23 @@ def test_a_lane_that_stopped_says_why_rather_than_reporting_a_finish(tmp_path: P
     plugin.run_plan(["one", "two"], tmp_path, ask=None, notify=told, lane=lambda *a, **k: result)
     assert "stopped" in told.calls[0][0]
     assert "judged a failure" in told.calls[0][1]
+
+
+def test_a_refused_judge_says_why(monkeypatch, tmp_path: Path) -> None:
+    (tmp_path / "token").write_text("t")
+    monkeypatch.setattr(plugin, "TOKEN_FILE", tmp_path / "token")
+
+    def refuse(request, timeout):
+        raise plugin.urllib.error.HTTPError(request.full_url, 422, "Unprocessable Entity", {}, io.BytesIO(
+            b'{"error": {"message": "the local model is not cleared for reasoning work"}}'))
+
+    monkeypatch.setattr(plugin.urllib.request, "urlopen", refuse)
+    with pytest.raises(OSError, match="HTTP 422.*not cleared for reasoning work"):
+        plugin.ask_proxy("grade it")
+
+
+def test_the_ask_brief_wants_the_answer_first_and_no_excuses() -> None:
+    assert "answer first" in plugin.ASK_BRIEF and "Never apologise" in plugin.ASK_BRIEF
 
 
 def test_a_lane_that_could_not_start_is_still_announced(tmp_path: Path, monkeypatch) -> None:

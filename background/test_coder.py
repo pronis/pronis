@@ -622,6 +622,17 @@ def test_a_judged_failure_stops_the_plan(tmp_path: Path) -> None:
     assert "judged a failure" in result.reason
 
 
+def test_a_judge_that_cannot_answer_leaves_the_level_ungraded_and_the_run_going(tmp_path: Path) -> None:
+    # 2026-12-11: no model on the box was cleared for grading, and a run whose work was done was
+    # announced as "failed to start".
+    def refused(_):
+        raise OSError("the judge was refused (HTTP 422): not cleared for reasoning work")
+
+    result = coder.run_levels(["one", "two"], session_dir=tmp_path, cwd=tmp_path, runner=fake_omp(), ask=refused)
+    assert len(result.steps) == 2 and not result.reason
+    assert result.verdicts[0] == "Not graded: the judge was refused (HTTP 422): not cleared for reasoning work"
+
+
 def test_a_passing_judge_lets_the_plan_continue(tmp_path: Path) -> None:
     result = coder.run_levels(
         ["one", "two"],

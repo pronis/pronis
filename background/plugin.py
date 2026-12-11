@@ -44,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from datetime import UTC, datetime
@@ -151,8 +152,15 @@ def ask_proxy(prompt: str) -> str:
             "x-hai-task": "coder-judge",
         },
     )
-    with urllib.request.urlopen(request, timeout=JUDGE_TIMEOUT_S) as response:  # noqa: S310
-        answer = json.loads(response.read())
+    try:
+        with urllib.request.urlopen(request, timeout=JUDGE_TIMEOUT_S) as response:  # noqa: S310
+            answer = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        try:
+            why = str(json.loads(exc.read())["error"]["message"])
+        except (ValueError, KeyError, TypeError):
+            why = exc.reason
+        raise OSError(f"the judge was refused (HTTP {exc.code}): {why}") from exc
     return str(answer["choices"][0]["message"]["content"] or "")
 
 
@@ -777,8 +785,10 @@ ASK_BRIEF = (
     "You run headless for an assistant that will relay your answer to the owner: nobody"
     " can answer a question from you. You can read files (Read, Grep, Glob) in this folder"
     " and below it only, and cannot edit them, run commands or reach the web. Your last message"
-    " is the whole answer: write it for the owner, under 800 words, and say plainly what"
-    " you could not find or read.\n\nThe task:\n"
+    " is the whole answer: the answer first, in the language of the task, as short as the"
+    " question allows and never over 800 words. Never apologise, never describe yourself or how"
+    " you work, never offer more help or hand back steps to try. What you could not find or read"
+    " is one sentence naming it; a guess is called a guess.\n\nThe task:\n"
 )
 
 
