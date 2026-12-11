@@ -168,7 +168,7 @@ approval_command = ["/path/to/your/mail-script.sh"]
 away_after_s = 600   # optional: how long without input counts as away
 ```
 
-The file is read every ten seconds, so a change takes effect without a restart. A restart of the surface does not send an approval twice. The away threshold is ten minutes, not one, because someone reading the cockpit or a page can go minutes without touching anything. The same away verdict is written to `$XDG_RUNTIME_DIR/hai/desk.json` every ten seconds, so other tools on the box can use the same clock: a Claude Code notify hook, for example, can mail a question while the desk is idle.
+The file is read every ten seconds, so a change takes effect without a restart. A restart of the surface does not send an approval twice. The away threshold is ten minutes, not one, because someone reading the cockpit or a page can go minutes without touching anything. The same away verdict is written to `$XDG_RUNTIME_DIR/pronis/desk.json` every ten seconds, so other tools on the box can use the same clock: a Claude Code notify hook, for example, can mail a question while the desk is idle.
 
 #### A real phone notification, with ntfy
 
