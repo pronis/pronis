@@ -1,6 +1,6 @@
 # Collective confronter: Pronis reads what members share, checks it against the collective's principles, and keeps open points for meetings (2026-12-11)
 
-Decision: D.198. Status: chunk 0 waits on the protocol author's answer; no code yet.
+Decision: D.198. Status: the approach is already agreed in the collective; chunk 1 starts now.
 
 ## Context
 
@@ -22,9 +22,9 @@ Facts that shape it:
 
 **Roles and rights (pod side, no backoffice code):**
 
-- A WebID for Pronis's confronter, made in solid-backoffice (You → New agent) on the owner's account, declared `sc:confronter` (ADR 006 §8) in HyperScope's `config.ttl` by the collective's admin.
+- A WebID for Pronis's confronter, made by the owner in solid-backoffice (You → New agent), declared `sc:confronter` (ADR 006 §8) in HyperScope's `config.ttl`.
 - Grants by the admin on the common pod only: Read `depots/`, `principles/`, `membres.ttl`, `chantiers/`, `briefs/`, the collective's meeting-notes folder; Write/Append `confrontations/`, `chantiers/`, `briefs/points/`. Members grant nothing new.
-- Access through The protocol's MCP connector (`solid-css-overlay/mcp-connector`) as a per-person endpoint (`/mcp/<slug>`, `identities.json` on the connector's host), which gives `solid_*` and `graph_ingest`; the nginx allowlist admits the Pronis box. Fallback if its host declines: the stdlib client from `pod_meetings.py` moved into the addon, without `graph_ingest`.
+- Access through the connector URL the backoffice makes for that agent ("Make the connector URL", `src/agents-view.ts`): an agent WebID has no credentials of its own, the protocol's MCP connector logs in for it, and it is the only route to `graph_ingest`. The URL is a secret, kept in `~/.config/hai/collective.toml` and never in a tracked file.
 
 **Open points — the new file kind** (`briefs/points/<id>.md`, one per point, Markdown with front matter like the confrontation reports, so HyperMeet parses it with what it already has):
 
@@ -55,7 +55,7 @@ Closing appends a block (`status: resolved`, `by: <meeting note URL>`, date) —
 
 ## Chunks (each verified before the next; plan doc committed as `docs/plans/2026-12-11-collective-confronter.md` in pronis, DECISIONS entry for "Pronis is the confronter")
 
-0. **Agreement with the collective's admin** (owner sends, text approved first): Pronis as `sc:confronter`, the grants above, the `briefs/points/` format as a proposed addition to procedure v4 (the procedures' "agent proposes, person applies"), an endpoint on the connector + allowlist. Done: confronter WebID exists, `config.ttl` names it, a read of `principles/cultivate.md` as that WebID returns 200.
+0. **Identity** (owner, in the backoffice): the agent WebID, its connector URL, `sc:confronter` in `config.ttl`, and the grants above on the common pod. Done: a read of `principles/cultivate.md` through that URL returns the file. Code in chunks 1–2 does not wait for it: it is built against fixtures copied from the pod, and the live dry run waits.
 1. **Addon `collective` skeleton + pod access** — new sidecar repo (plain name, no `hai-` prefix), `addon.toml`, config `~/.config/hai/collective.toml` (collective URL, endpoint slug path, model tier, K). Reads config.ttl / roster / principles / sujets / depots listing. Done: a read-only `--dry-run` against the live HyperScope pod lists pending snapshots; tests use real-shaped Turtle copied from the pod.
 2. **Confront** — prompt (context and limits stated: it reads one document, cannot fetch, answers JSON), validators, writers for report + sidecar + sujets append. Done: `--dry-run` writes the files locally for every pending snapshot; owner reads two reports; then one live write on one snapshot, `graph_query` shows it.
 3. **Points + resolution** — point writer, resolution reader/appender. Done: a 🟧 test snapshot yields a point; a meeting note with `resolves:` closes it; a second run changes nothing (idempotent).
