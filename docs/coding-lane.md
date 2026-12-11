@@ -365,7 +365,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 - The hosted Qwen3.8 is metered by hai-context (D.43). The Tiiny setup is in `machine/TIINY.md`.
 - Qwen3.6 on the Tiiny wrote omp's `hashline` patch syntax wrong four times in a row until the run monitor stopped it (2026-11-13).
 - On 2026-11-13 the Tiiny's Qwen finished a whole task, with its tests passing, just as 900 seconds ran out, and the lane undid it.
-- Every lane run sends every omp request with `x-hai-priority: background`, whether or not `PRONIS_RUNNER_JOB` is set: a run started by hand interleaved with the owner's meeting job one request each on 2026-12-09, being the owner as far as the gate could tell.
+- Every lane run sends every omp request with `x-pronis-priority: background`, whether or not `PRONIS_RUNNER_JOB` is set: a run started by hand interleaved with the owner's meeting job one request each on 2026-12-09, being the owner as far as the gate could tell.
 - On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
 - Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
 - The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.
@@ -380,8 +380,8 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 **6. Record.**
 
 - The write sits in `coder.py`'s task loop.
-- `answered_by` comes from hai-context's `x-hai-answered-by` header.
-- The lane sends `x-hai-kind: code` on every executor, judge and planner call that goes through hai-context: a `ctx` call sends the header itself, and an `omp` run sends it through the `hai` provider's `headers` in that run's throwaway `models.yml` (omp sends a literal header value as it is written; the shipped `surface/omp-hai-models.yml` the owner's terminal uses is left without it). hai-context serves the call only from a model cleared for code (D.150). When no model on the route is, it answers 422 `model_not_cleared`.
+- `answered_by` comes from hai-context's `x-pronis-answered-by` header.
+- The lane sends `x-pronis-kind: code` on every executor, judge and planner call that goes through hai-context: a `ctx` call sends the header itself, and an `omp` run sends it through the `hai` provider's `headers` in that run's throwaway `models.yml` (omp sends a literal header value as it is written; the shipped `surface/omp-hai-models.yml` the owner's terminal uses is left without it). hai-context serves the call only from a model cleared for code (D.150). When no model on the route is, it answers 422 `model_not_cleared`.
 - The ledger is `.hai-shared/usage/<host>.jsonl` in this repo. That directory crosses the boxes through Syncthing and is ignored by git, like the memoryfield pages beside it (D.35). Syncthing cannot merge a file two boxes append to.
 
 **7. Promote.**

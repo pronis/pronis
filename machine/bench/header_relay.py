@@ -32,7 +32,7 @@ def handler(upstream: str, token: str, background: bool, extra: dict) -> type[Ba
             body.update(extra)
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
             if background:
-                headers["x-hai-priority"] = "background"
+                headers["x-pronis-priority"] = "background"
             request = urllib.request.Request(upstream + self.path, json.dumps(body).encode(), headers)
             try:
                 # No timeout of its own: the harness's client and the cell's wall clock own that.

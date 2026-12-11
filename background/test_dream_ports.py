@@ -141,11 +141,11 @@ def test_an_escalated_ask_names_its_purpose_and_its_own_session(monkeypatch):
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
     urlopen, sent = _answer("## State\n")
     ask_model("compress", urlopen=urlopen, escalate="wrap", session="dream-wrap-x")
-    assert sent[0].get_header("X-hai-escalate") == "wrap"
-    assert sent[0].get_header("X-hai-session") == "dream-wrap-x"
+    assert sent[0].get_header("X-pronis-escalate") == "wrap"
+    assert sent[0].get_header("X-pronis-session") == "dream-wrap-x"
     urlopen, local = _answer("# Briefing\n")
     ask_model("brief", urlopen=urlopen)
-    assert local[0].get_header("X-hai-escalate") is None
+    assert local[0].get_header("X-pronis-escalate") is None
 
 
 def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch):
@@ -154,13 +154,13 @@ def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch)
     monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "work-summary")
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") == "work-summary"
-    assert sent[0].get_header("X-hai-priority") == "background"
+    assert sent[0].get_header("X-pronis-task") == "work-summary"
+    assert sent[0].get_header("X-pronis-priority") == "background"
     monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") is None
-    assert sent[0].get_header("X-hai-priority") is None
+    assert sent[0].get_header("X-pronis-task") is None
+    assert sent[0].get_header("X-pronis-priority") is None
 
 
 def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):

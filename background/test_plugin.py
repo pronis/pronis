@@ -678,7 +678,7 @@ def _fake_surface(replies: list[dict], before: list[dict] = ()):
 
     def handler(ws) -> None:
         ws.send(json.dumps({"snapshot": {}}))
-        got.append({"token": ws.request.headers["x-hai-token"], "frame": json.loads(ws.recv(timeout=5))})
+        got.append({"token": ws.request.headers["x-pronis-token"], "frame": json.loads(ws.recv(timeout=5))})
         for frame in [*before, *replies]:
             ws.send(json.dumps(frame))
         time.sleep(0.2)

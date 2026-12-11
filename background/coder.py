@@ -281,7 +281,7 @@ class StepResult:
     #: Set when the run monitor stopped the agent (`run_monitor.py`): `{"kind", "detail"}`.
     #: A triggered step is never ok, and its `text` says what fired.
     trigger: dict | None = None
-    #: The model hai-context says answered (`x-hai-answered-by`), for a `ctx` run. None for
+    #: The model hai-context says answered (`x-pronis-answered-by`), for a `ctx` run. None for
     #: the others: omp's session records the model name it asked for, not who answered.
     answered_by: str | None = None
     #: hai-context refused the call as 422 `model_not_cleared`: no model on that route is cleared
@@ -485,7 +485,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     text = models.read_text(encoding="utf-8")
-    marks = [f"{PRIORITY_HEADER}: background"] + ([f"x-hai-kind: {kind}"] if kind else [])
+    marks = [f"{PRIORITY_HEADER}: background"] + ([f"x-pronis-kind: {kind}"] if kind else [])
     if marks:
         # Every lane run is background work, started by hand or scheduled: it waits behind the
         # owner and his guests at the model's gate, as its ctx calls do (`ask_model`), and never
@@ -649,7 +649,7 @@ def run_step(
 
     `web` gives the run the internet (`sandbox_argv`), refused on a box whose pasta cannot hold it.
 
-    `kind` is the `x-hai-kind` the run's provider headers send.
+    `kind` is the `x-pronis-kind` the run's provider headers send.
 
     `mounts` are `(folder, sandbox path)` pairs bound read-only beside the repo.
 
@@ -1864,7 +1864,7 @@ def run_tier(
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
 
-    `kind` is the `x-hai-kind` a `ctx` call and an `omp` run send, so hai-context serves
+    `kind` is the `x-pronis-kind` a `ctx` call and an `omp` run send, so hai-context serves
     it only from a model cleared for it; the lane's work is `code`. A `claude` run does
     not go through hai-context and sends nothing.
 

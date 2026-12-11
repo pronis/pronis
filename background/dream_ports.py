@@ -320,13 +320,13 @@ def _write_atomic(target: Path, text: str) -> None:
 
 #: The job id `runner.py` exports to the job it launches (`runner.GATED_ENV`).
 RUNNER_JOB_ENV = "PRONIS_RUNNER_JOB"
-#: The kind of work a scheduler job declared in `jobs.toml` (`kind`), sent as `x-hai-kind`.
+#: The kind of work a scheduler job declared in `jobs.toml` (`kind`), sent as `x-pronis-kind`.
 RUNNER_KIND_ENV = "PRONIS_RUNNER_KIND"
 #: The tier the Background panel picked for the job (`runner.MODEL_ENV`).
 JOB_MODEL_ENV = "PRONIS_JOB_MODEL"
 #: Sent by a call made inside a scheduled job: the model's gate holds it behind the
 #: owner's own requests and, as `sharing.json` `background_yield` says, guests'.
-PRIORITY_HEADER = "x-hai-priority"
+PRIORITY_HEADER = "x-pronis-priority"
 
 
 def job_model(default: str = MODEL) -> str:
@@ -363,7 +363,7 @@ def ask_model(
     """One non-streaming completion through hai-context: the local model, or with
     `escalate` the cloud model hai-context pins to that purpose.
 
-    `kind` is `x-hai-kind`: hai-context serves it only from a model cleared for that kind,
+    `kind` is `x-pronis-kind`: hai-context serves it only from a model cleared for that kind,
     else with 422 `model_not_cleared`. None sends the running job's kind (`PRONIS_RUNNER_KIND`)
     or nothing. `meta`, when given, gains `answered_by`, the model that answered. `background`
     marks the call as background work even outside a scheduled job (a lane run started by hand).
@@ -375,18 +375,18 @@ def ask_model(
     `provider/slug` (`coder.py`'s `ctx` runner passes a tier's model through here)."""
     headers: dict[str, str] = {}
     if escalate:
-        headers["x-hai-escalate"] = escalate
-        headers["x-hai-escalate-reason"] = f"dream tick: {escalate}"
-        headers["x-hai-task"] = f"dream-{escalate}"
+        headers["x-pronis-escalate"] = escalate
+        headers["x-pronis-escalate-reason"] = f"dream tick: {escalate}"
+        headers["x-pronis-task"] = f"dream-{escalate}"
     elif job := pronis_env(RUNNER_JOB_ENV, "").strip():
         # The scheduler job asking, so the bar's GPU label names it (hai-context records it).
-        headers["x-hai-task"] = job
+        headers["x-pronis-task"] = job
     if session:
-        headers["x-hai-session"] = session
+        headers["x-pronis-session"] = session
     if background or pronis_env(RUNNER_JOB_ENV, "").strip():
         headers[PRIORITY_HEADER] = "background"
     if kind := kind or pronis_env(RUNNER_KIND_ENV, "").strip():
-        headers["x-hai-kind"] = kind
+        headers["x-pronis-kind"] = kind
     seen: dict[str, str] = {}
     for attempt in range(1, CUT_TRIES + 1):
         try:
@@ -410,8 +410,9 @@ def ask_model(
             if cut.status != 503 or cut.code != OWNER_FIRST or attempt == CUT_TRIES:
                 raise
             sleep(min(cut.retry_after or CUT_WAIT_DEFAULT_S, CUT_WAIT_CAP_S))
-    if meta is not None and seen.get("x-hai-answered-by"):
-        meta["answered_by"] = seen["x-hai-answered-by"]
+    # The old spelling comes from a context not restarted since the rename.
+    if meta is not None and (answered := seen.get("x-pronis-answered-by") or seen.get("x-hai-answered-by")):
+        meta["answered_by"] = answered
     text = str(answer["choices"][0]["message"].get("content") or "").strip()
     if not text:
         raise RuntimeError(f"the {escalate or 'local'} model answered with nothing")

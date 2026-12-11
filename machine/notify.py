@@ -80,7 +80,7 @@ def surface_socket(*, token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SU
     # max_queue=None: the snapshot is followed by the whole Activity feed (80-odd frames).
     # Past the default 16 unread, the client stops reading the socket, never sees the
     # surface's close reply, and every sender waited out the 10 s close timeout.
-    with connect(url, additional_headers={"x-hai-token": token}, open_timeout=3,
+    with connect(url, additional_headers={"x-pronis-token": token}, open_timeout=3,
                  max_queue=None) as ws:
         ws.recv(timeout=3)
         yield ws

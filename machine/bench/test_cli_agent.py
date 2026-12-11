@@ -51,7 +51,7 @@ def test_qwen_code_gets_the_tiers_thinking_sampling_cap_and_window():
     assert config["extra_body"] == {"chat_template_kwargs": {"enable_thinking": True}, "temperature": 0.6,
                                     "top_p": 0.95, "top_k": 20}
     assert config["samplingParams"] == {"max_tokens": 16384}
-    assert config["customHeaders"] == {"x-hai-priority": "background"}
+    assert config["customHeaders"] == {"x-pronis-priority": "background"}
     off = cli_agent.qwen_settings(_tier("tiiny"), background=False, max_time_s=1800)
     config = off["modelProviders"]["openai"][0]["generationConfig"]
     assert config["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
@@ -62,7 +62,7 @@ def test_qwen_code_gets_the_tiers_thinking_sampling_cap_and_window():
 def test_pi_gets_the_same_and_thinks_only_on_a_thinking_tier():
     provider = cli_agent.pi_models(_tier("tiiny-think"), background=True)["providers"]["hai"]
     (model,) = provider["models"]
-    assert provider["apiKey"] == "$PRONIS_TOKEN" and provider["headers"] == {"x-hai-priority": "background"}
+    assert provider["apiKey"] == "$PRONIS_TOKEN" and provider["headers"] == {"x-pronis-priority": "background"}
     assert model["reasoning"] is True and model["compat"] == {"thinkingFormat": "qwen-chat-template"}
     assert (model["contextWindow"], model["maxTokens"]) == (131072, 16384)
     assert model["samplingParams"] == {"temperature": 0.6, "top_p": 0.95, "top_k": 20}
@@ -95,7 +95,7 @@ def test_little_coder_reaches_hai_context_with_the_tiers_settings_and_no_gate_or
     # little-coder hands apiKey to its Pi unread, and Pi expands only `$NAME`: a bare name was sent as the key (401).
     assert provider["apiKey"] == "$PRONIS_TOKEN" and provider["baseUrl"] == "http://127.0.0.1:18701/v1"
     # It drops provider-level headers, so the priority rides on the model entry.
-    assert model["headers"] == {"x-hai-priority": "background"} and "headers" not in provider
+    assert model["headers"] == {"x-pronis-priority": "background"} and "headers" not in provider
     assert model["reasoning"] is True and model["compat"] == {"thinkingFormat": "qwen-chat-template"}
     assert (model["contextWindow"], model["maxTokens"]) == (131072, 16384)
     assert data["default"] == "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
@@ -146,7 +146,7 @@ def test_the_relay_adds_the_key_and_priority_and_keeps_the_key_from_the_harness(
 
     class Upstream(BaseHTTPRequestHandler):
         def do_POST(self):
-            seen["auth"], seen["priority"] = self.headers["Authorization"], self.headers.get("x-hai-priority")
+            seen["auth"], seen["priority"] = self.headers["Authorization"], self.headers.get("x-pronis-priority")
             seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             self.send_response(200)
             self.send_header("Content-Length", "2")

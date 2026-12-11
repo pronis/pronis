@@ -10,7 +10,7 @@
 # card is only waking or suspending, and asking would hold it up for ~17 s (2026-10-16).
 # The holder is usually llama-server, which says nothing about why it is up, so the label
 # adds who asked it: hai-surface's gpu.callers, the one copy the cockpit's GPU dot also reads
-# (the ledger's `x-hai-task` or principal, and the sockets that skip hai-context). The
+# (the ledger's `x-pronis-task` or principal, and the sockets that skip hai-context). The
 # backend idles out 90 s after its last request, so the last caller seen stays on the label
 # until the holder leaves. A box without hai-surface's venv shows the holder alone.
 py=$(dirname "$(readlink -f "$0")")/../../../../hai-surface/.venv/bin/python

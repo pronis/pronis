@@ -377,7 +377,7 @@ def test_the_sandbox_routes_by_the_shipped_catalogue_not_a_stale_installed_one(
     root = coder.sandbox_profile(tmp_path / "home")
     copied = (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
     shipped = (coder.REPO / "surface" / "omp-hai-models.yml").read_text()
-    assert copied.replace("    headers:\n      x-hai-priority: background\n", "") == shipped
+    assert copied.replace("    headers:\n      x-pronis-priority: background\n", "") == shipped
 
 
 def test_the_shipped_qwen_has_room_to_think_and_still_answer() -> None:
@@ -880,7 +880,7 @@ def test_every_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, mo
         monkeypatch.delenv("PRONIS_RUNNER_JOB", raising=False)
     text = models(coder.sandbox_profile(tmp_path / "run"))
     assert "  hai:\n    baseUrl: http://127.0.0.1:18701/v1\n" in text
-    assert "    headers:\n      x-hai-priority: background\n" in text.split("  hai:\n", 1)[1].split("    models:", 1)[0]
+    assert "    headers:\n      x-pronis-priority: background\n" in text.split("  hai:\n", 1)[1].split("    models:", 1)[0]
 
 
 def test_a_ctx_run_started_by_hand_asks_as_background(tmp_path: Path, monkeypatch) -> None:
@@ -891,7 +891,7 @@ def test_a_ctx_run_started_by_hand_asks_as_background(tmp_path: Path, monkeypatc
     monkeypatch.setattr(dream_ports, "context_call", lambda path, body=None, **kw: sent.update(kw["headers"]) or {
         "choices": [{"message": {"content": "said it"}}]})
     coder.run_ctx(CTX, "judge thing.py", session_dir=tmp_path / "s", cwd=tmp_path, read_only=True)
-    assert sent["x-hai-priority"] == "background"
+    assert sent["x-pronis-priority"] == "background"
 
 
 @pytest.mark.parametrize(("runner", "edit"), [("claude", "replace"), ("omp", "sed")])

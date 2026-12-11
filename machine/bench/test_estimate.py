@@ -190,8 +190,8 @@ def test_a_good_answer_lands_as_done_with_proposals(isolated, monkeypatch):
     assert set(state["research"]) == set(IDS) and all(r["ok"] for r in state["research"].values())
     assert len(state["research"][LOCAL]["claims"]) == 8 and set(state["research"][LOCAL]["claims"][0]) == {"text", "url"}
     model, headers, messages = calls[0]
-    assert model == "local" and headers["x-hai-escalate"] == "reason" and headers["x-hai-kind"] == "reasoning"
-    assert headers["x-hai-task"] == "model-estimate" and "authorization" not in headers
+    assert model == "local" and headers["x-pronis-escalate"] == "reason" and headers["x-pronis-kind"] == "reasoning"
+    assert headers["x-pronis-task"] == "model-estimate" and "authorization" not in headers
     assert "untrusted" in messages[0]["content"] + messages[1]["content"]
     assert set(state["facts"]) >= {"ram", "cpu_count", "graphics", "disk", "boxes", "models", "coding_rates", "cloud_routes"}
     assert state["facts"]["models"][LOCAL]["readable"] == "Tiny-4B" and state["facts"]["models"][LOCAL]["params_b"] == 4.0
@@ -214,7 +214,7 @@ def test_local_estimator_is_named_to_hai_context_and_does_not_escalate(isolated,
     fake_research(isolated, monkeypatch, OK_BODY)
     calls = model_seam(monkeypatch, json.dumps(GOOD))
     assert run("local")[0] == 0
-    assert calls[0][0] == "local" and "x-hai-escalate" not in calls[0][1]
+    assert calls[0][0] == "local" and "x-pronis-escalate" not in calls[0][1]
 
 
 def test_a_bad_first_answer_is_retried_and_the_second_accepted(isolated, monkeypatch):

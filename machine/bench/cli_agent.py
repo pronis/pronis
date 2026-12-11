@@ -77,7 +77,7 @@ def qwen_settings(tier, *, background: bool, max_time_s: int) -> dict:
         "samplingParams": {"max_tokens": held["max_tokens"]},
     }
     if background:
-        generation["customHeaders"] = {"x-hai-priority": "background"}
+        generation["customHeaders"] = {"x-pronis-priority": "background"}
     model_id = _model_id(tier.model)
     return {
         "modelProviders": {"openai": [{"id": model_id, "name": f"{model_id} through hai-context",
@@ -109,7 +109,7 @@ def pi_models(tier, *, background: bool) -> dict:
         }],
     }
     if background:
-        provider["headers"] = {"x-hai-priority": "background"}
+        provider["headers"] = {"x-pronis-priority": "background"}
     return {"providers": {"hai": provider}}
 
 

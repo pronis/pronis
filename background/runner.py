@@ -129,7 +129,7 @@ class Job:
     #: Background panel and handed to the entrypoint as `PRONIS_JOB_MODEL`. Empty
     #: for a job that calls no model, or one that has not been taught to read it.
     model: str = ""
-    #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-hai-kind` so
+    #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-pronis-kind` so
     #: hai-context serves them only from a model cleared for it. Empty sends none.
     kind: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
@@ -340,7 +340,7 @@ JOB_RUNS = pronis_home("state") / "jobs" / "runs.jsonl"
 PARENT_ENV = "PRONIS_RUN_PARENT"
 #: The job's picked tier name (`Job.model`), set only when the manifest names one.
 MODEL_ENV = "PRONIS_JOB_MODEL"
-#: The job's `kind`, which `dream_ports.ask_model` sends as `x-hai-kind`.
+#: The job's `kind`, which `dream_ports.ask_model` sends as `x-pronis-kind`.
 KIND_ENV = "PRONIS_RUNNER_KIND"
 #: hai-context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
 JOB_KINDS = ("code", "research", "reasoning", "human", "memory")

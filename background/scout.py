@@ -98,8 +98,8 @@ def ask_critic(prompt: str, run_id: str) -> str:
                        "chat_template_kwargs": {"enable_thinking": False}}).encode()
     request = urllib.request.Request(f"{CONTEXT}/v1/chat/completions", data=body, headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json",
-        "x-hai-escalate": "reason", "x-hai-escalate-reason": "repo scout critic",
-        "x-hai-task": f"scout-{run_id}"})
+        "x-pronis-escalate": "reason", "x-pronis-escalate-reason": "repo scout critic",
+        "x-pronis-task": f"scout-{run_id}"})
     with urllib.request.urlopen(request, timeout=300) as answer:
         text = json.loads(answer.read())["choices"][0]["message"].get("content") or ""
     if not text.strip():

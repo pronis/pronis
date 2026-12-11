@@ -474,9 +474,9 @@ def check_answer(reply: str, ids: list[str]) -> tuple[str, dict]:
 
 
 def ask_verdict(model: str, ids: list[str], facts: dict, research: dict) -> tuple[str, dict]:
-    headers = {"x-hai-kind": "reasoning", "x-hai-task": "model-estimate"}
+    headers = {"x-pronis-kind": "reasoning", "x-pronis-task": "model-estimate"}
     if model in PURPOSES:
-        headers |= {"x-hai-escalate": model, "x-hai-escalate-reason": "model estimate verdict"}
+        headers |= {"x-pronis-escalate": model, "x-pronis-escalate-reason": "model estimate verdict"}
     served = "local" if model in PURPOSES else model  # an escalation picks the cloud model itself
     messages = verdict_messages(ids, facts, research)
     error = ""

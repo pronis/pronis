@@ -113,8 +113,8 @@ ENGINE_MAIL_SCAN = 50
 #: hai-context's own header and audience name (`identity.py`), restated rather
 #: than imported: this module runs under the engine's venv, which carries no
 #: sidecar's package.
-AUDIENCE_HEADER = "x-hai-audience"
-KIND_HEADER = "x-hai-kind"
+AUDIENCE_HEADER = "x-pronis-audience"
+KIND_HEADER = "x-pronis-kind"
 #: The judge grades work for the owner but reads text a model wrote, so it gets
 #: the trusted reader's sections, never the owner-only ones (D.84).
 JUDGE_AUDIENCE = "trusted"
@@ -149,7 +149,7 @@ def ask_proxy(prompt: str) -> str:
             # prepends them (hai-context `identity.py`).
             AUDIENCE_HEADER: JUDGE_AUDIENCE,
             KIND_HEADER: JUDGE_KIND,
-            "x-hai-task": "coder-judge",
+            "x-pronis-task": "coder-judge",
         },
     )
     try:
@@ -297,7 +297,7 @@ class NotifyTool(BaseTool):
         title = str(params.get("title") or "").strip()
         if not title:
             return _fail(self.tool_id, "a notification with no title is not readable")
-        # A talk is set only for the cockpit's own Talk (`x-hai-talk`), where he reads the
+        # A talk is set only for the cockpit's own Talk (`x-pronis-talk`), where he reads the
         # reply as it comes: a notification there repeats it on every surface he has open.
         if talk_scope.current() and not talk_scope.asker():
             return _fail(self.tool_id, "this turn is in the owner's Talk, where he reads your"

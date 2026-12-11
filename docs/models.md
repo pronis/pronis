@@ -117,7 +117,7 @@ Its address must be an `https://` name ending in `.ts.net`: a LAN address, a pla
 
 ## Which model may take which work
 
-A request can say what kind of work it carries with the header `x-hai-kind`: `code`, `research`, `reasoning`, `human` (a chat with you) or `memory`. hai-context then serves it only with a model cleared for that kind. `any-local` passes over a model that is not cleared and takes the next one in its usual order; a model named outright that is not cleared is refused. A request with no `x-hai-kind`, or a kind outside that list, is not checked. The clearances come from testing, not from a guess about each task:
+A request can say what kind of work it carries with the header `x-pronis-kind`: `code`, `research`, `reasoning`, `human` (a chat with you) or `memory`. hai-context then serves it only with a model cleared for that kind. `any-local` passes over a model that is not cleared and takes the next one in its usual order; a model named outright that is not cleared is refused. A request with no `x-pronis-kind`, or a kind outside that list, is not checked. The clearances come from testing, not from a guess about each task:
 
 | Model | Cleared for |
 | --- | --- |
@@ -139,7 +139,7 @@ To change what a model is cleared for, use `machine/install/capabilities.py` (`l
 
 `machine/bench/clearance.py` folds the measured coding results per model and per bench setup, judges them on the setup the lane runs, and prints the kinds to set; nothing applies them for you. See [Clear a new model for coding](how-to/clear-a-new-model.md). The cockpit's Local model panel does the same from switches (below).
 
-When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-hai-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
+When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-pronis-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
 
 ### The switches in the Local model panel
 
