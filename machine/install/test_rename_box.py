@@ -298,3 +298,28 @@ def test_the_old_unit_links_go_and_a_person_s_files_stay(home, capsys):
     assert any("hai-gateway.service" in line for line in said) and any("hai.target" in line for line in said)
     assert rename_box.run(home, reload=lambda: None) == []  # a second run changes nothing
     assert rename_box.old_links(home) == []
+
+
+def test_an_old_link_a_person_s_unit_still_names_stays_and_is_said(home):
+    """A person's own unit or drop-in ordered against an old name (`After=hai-surface.service` in a
+    plasmashell drop-in, `After=hai-tuwunel.service` in a unit of their own) loses that ordering the
+    moment the alias goes: the link stays, the output names the file to change, and nothing of theirs
+    is edited."""
+    u = _units(home)
+    for name in ("pronis-surface.service", "pronis-tuwunel.service", "pronis-context.service"):
+        (u / name).symlink_to(f"/checkout/units/{name}")
+    for name in ("surface", "tuwunel", "context"):
+        (u / f"hai-{name}.service").symlink_to(f"pronis-{name}.service")
+    dropin = u / "plasma-plasmashell.service.d"
+    dropin.mkdir()
+    (dropin / "hai-notifications.conf").write_text("[Unit]\nAfter=hai-surface.service\n")
+    (u / "poweroff-note.service").write_text("[Unit]\nAfter=hai-tuwunel.service network.target\n")
+    said = rename_box.run(home, reload=lambda: None)
+    assert not os.path.lexists(u / "hai-context.service")
+    assert os.readlink(u / "hai-surface.service") == "pronis-surface.service"
+    assert os.readlink(u / "hai-tuwunel.service") == "pronis-tuwunel.service"
+    assert any("hai-surface.service" in l and "hai-notifications.conf" in l and "pronis-surface.service" in l
+               for l in said), said
+    assert any("hai-tuwunel.service" in l and "poweroff-note.service" in l for l in said), said
+    assert (dropin / "hai-notifications.conf").read_text() == "[Unit]\nAfter=hai-surface.service\n"
+    assert all(p.name != "hai-surface.service" for p in rename_box.old_links(home))

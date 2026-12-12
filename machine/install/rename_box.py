@@ -250,12 +250,40 @@ def _own_link(link: Path) -> bool:
     return base in (link.name, template) and not link.exists()
 
 
+#: An old unit name in a line of a person's unit file or drop-in (`After=hai-surface.service`).
+_OLD_UNIT_REF = re.compile(r"(?<![\w.@-])(hai(?:-[A-Za-z0-9_@-]+)?\.(?:service|socket|timer|target|path))\b")
+
+
+def named_by_person(home: Path | None = None) -> dict[str, Path]:
+    """Each old unit name a person's own file in the units folder still names outside a comment (a unit of theirs, or
+    a drop-in in a real folder), with the first such file: removing that alias would drop their ordering silently."""
+    units = user_units(home)
+    if not units.is_dir():
+        return {}
+    files = [p for p in units.iterdir() if p.is_file() and not p.is_symlink()]
+    files += [f for d in units.glob("*.d") if d.is_dir() and not d.is_symlink()
+              for f in d.glob("*.conf") if f.is_file() and not f.is_symlink()]
+    found: dict[str, Path] = {}
+    for f in sorted(files):
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for line in lines:
+            if not line.lstrip().startswith(("#", ";")):
+                for name in _OLD_UNIT_REF.findall(line):
+                    found.setdefault(name, f)
+    return found
+
+
 def old_links(home: Path | None = None) -> list[Path]:
-    """The old-name links in the user units folder (aliases, drop-in folders) and in its wants folders."""
+    """The old-name links in the user units folder (aliases, drop-in folders) and in its wants folders; an alias a
+    person's own file still names stays (`named_by_person`)."""
     units = user_units(home)
     if not units.is_dir():
         return []
-    found = [p for p in sorted(units.iterdir()) if _own_link(p)]
+    named = named_by_person(home)
+    found = [p for p in sorted(units.iterdir()) if _own_link(p) and p.name not in named]
     for folder in sorted(units.glob("*.wants")):
         if folder.is_dir() and not folder.is_symlink() and not folder.name.startswith("hai"):
             found += [p for p in sorted(folder.iterdir()) if _own_link(p) and os.path.lexists(folder / _new_name(p.name))]
@@ -271,6 +299,10 @@ def remove_old_links(home: Path | None = None, dry_run: bool = False) -> list[st
         if not dry_run:
             link.unlink()
         say.append(f"{'would remove' if dry_run else 'removed'} the old link {link.parent.name}/{link.name}")
+    for name, path in sorted(named_by_person(home).items()):
+        if _own_link(units / name):
+            say.append(f"kept the old link {name}: {path} names it; change it there to {_new_name(name)}, then the "
+                       "next setup run removes the link")
     for folder in sorted(units.glob("hai*.wants")) if units.is_dir() else []:
         # the old wants folder: only when it is empty after the links above; a real file in it is a person's
         if folder.is_dir() and not folder.is_symlink() and not dry_run:
