@@ -4,10 +4,10 @@
 behind each seam lives here. Each one fails the way its gate contract says: a
 spend that cannot be read is spend over the ceiling, never spend of zero.
 
-The tick calls hai-context as the `scheduler` principal. hai-context lets every
+The tick calls context as the `scheduler` principal. context lets every
 principal use its proxy, but only the gateway may escalate to the cloud for any
 purpose; the scheduler may escalate for `wrap` alone. So the briefing is written
-by the local model, and a wrap is compressed by the cloud model hai-context pins
+by the local model, and a wrap is compressed by the cloud model context pins
 to `wrap`. The wrap itself is opened and saved through the engine, because the
 engine already holds the composition's anneal server and a second process
 opening the store unlinks that server's WAL.
@@ -43,11 +43,11 @@ from runner import (
 import vault_paths
 from machine.name import NAME  # runner has put the repo root on sys.path
 
-#: hai-context's base URL, from the one knob `runner.py` already reads for its meter.
+#: context's base URL, from the one knob `runner.py` already reads for its meter.
 CONTEXT = TOKEN_METER_URL.removesuffix("/v1/tokens/spent")
 #: The engine (pronis-gateway.service), which holds the composition's anneal server.
 ENGINE = "http://127.0.0.1:8000"
-#: hai-context's cloud purpose for compressing a wrap, the one the scheduler may use.
+#: context's cloud purpose for compressing a wrap, the one the scheduler may use.
 WRAP_PURPOSE = "wrap"
 #: What `EngineAnneal.prepare_wrap` raises with when the store has no episodes;
 #: `dream_wrap.py` reads it as a clean run, not a failure.
@@ -70,7 +70,7 @@ BRIEFING_WINDOW = timedelta(days=1)
 BRIEFING_MAX_TURNS = 50
 
 
-# hai-context cuts a running background request when the owner's arrives (D.166): 503 with this
+# context cuts a running background request when the owner's arrives (D.166): 503 with this
 # error code and a Retry-After. The gate holds the asked-again request until the owner is done.
 OWNER_FIRST = "owner_first"
 CUT_TRIES = 4
@@ -97,7 +97,7 @@ def context_call(
     headers: dict[str, str] | None = None,
     response_headers: dict[str, str] | None = None,
 ) -> Any:
-    """One authenticated call as the scheduler, to hai-context unless `base` says the engine.
+    """One authenticated call as the scheduler, to context unless `base` says the engine.
 
     Raises on any failure; a refusal carries the server's own reason, which
     urllib's HTTPError leaves out of its message. `response_headers`, when given,
@@ -136,7 +136,7 @@ def context_call(
 
 
 class CloudSpend:
-    """`cost_so_far`: dollars hai-context's cloud ledger has recorded today.
+    """`cost_so_far`: dollars context's cloud ledger has recorded today.
 
     The day's total, not a per-tick delta: the dial's cap is a daily one
     (`trust.TrustBudget.daily_usd`, 2026-09-17), so the figure it is checked
@@ -201,7 +201,7 @@ class ApprovalQueue:
 class EngineAnneal:
     """`anneal`: the wrap `land_wrap` drives, landed through the engine's anneal server.
 
-    The engine opens the wrap and saves the result; hai-context's `wrap` cloud
+    The engine opens the wrap and saves the result; context's `wrap` cloud
     purpose does the compressing. A wrap opens one day's step with a fixed prompt
     that is sent as it is; a reply that is empty cancels the step rather than
     saving it, so its episodes go back to wait for the next wrap and nothing is
@@ -224,7 +224,7 @@ class EngineAnneal:
         wrap = self._call("/v1/memory/wrap/prepare", {}, timeout)
         if not wrap.get("ready"):
             raise RuntimeError(f"{NOTHING_TO_WRAP}: {wrap.get('package', '')}")
-        # hai-context's `prompt` is the package from its banner on; an older
+        # context's `prompt` is the package from its banner on; an older
         # one sends only the package, whose prompt starts at the same marker.
         package = wrap["package"]
         self._prompt = wrap.get("prompt") or package[max(package.find(PROMPT_START), 0):]
@@ -236,7 +236,7 @@ class EngineAnneal:
             f"{self._prompt}\n\n{retry}" if retry else self._prompt,
             timeout=timeout,
             escalate=WRAP_PURPOSE,
-            # Its own scroll: hai-context sends the cloud every turn of the session
+            # Its own scroll: context sends the cloud every turn of the session
             # key, and a fresh key per wrap means that is this prompt and nothing else.
             session=f"dream-wrap-{wrap_token}" + ("-retry" if retry else ""),
         )
@@ -285,7 +285,7 @@ class VaultNotes:
     def _frontmatter(self, *extra: str) -> str:
         return "\n".join((
             "---", *extra,
-            "generated-by: hai-os dream-tick (local model)",
+            "generated-by: pronis dream-tick (local model)",
             f"generated-at: {self._today()}",
             f"generated-confidence: {self._confidence}",
             "tags: [llmwritten]",
@@ -330,9 +330,9 @@ PRIORITY_HEADER = "x-pronis-priority"
 
 
 def job_model(default: str = MODEL) -> str:
-    """The name hai-context routes on for a job's own model calls: the model of the
+    """The name context routes on for a job's own model calls: the model of the
     completion tier picked in the Background panel, else `default`. An agent tier names
-    an omp provider/slug, which hai-context cannot route, so it is refused, not sent."""
+    an omp provider/slug, which context cannot route, so it is refused, not sent."""
     name = pronis_env(JOB_MODEL_ENV, "").strip()
     if not name:
         return default
@@ -360,10 +360,10 @@ def ask_model(
     background: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> str:
-    """One non-streaming completion through hai-context: the local model, or with
-    `escalate` the cloud model hai-context pins to that purpose.
+    """One non-streaming completion through context: the local model, or with
+    `escalate` the cloud model context pins to that purpose.
 
-    `kind` is `x-pronis-kind`: hai-context serves it only from a model cleared for that kind,
+    `kind` is `x-pronis-kind`: context serves it only from a model cleared for that kind,
     else with 422 `model_not_cleared`. None sends the running job's kind (`PRONIS_RUNNER_KIND`)
     or nothing. `meta`, when given, gains `answered_by`, the model that answered. `background`
     marks the call as background work even outside a scheduled job (a lane run started by hand).
@@ -371,7 +371,7 @@ def ask_model(
     A request the owner's cut (503 `owner_first`) waits `Retry-After` and is asked again, up to
     `CUT_TRIES` times; any other refusal raises at once.
 
-    `model` is a name hai-context routes on, never a GGUF path and never omp's
+    `model` is a name context routes on, never a GGUF path and never omp's
     `provider/slug` (`coder.py`'s `ctx` runner passes a tier's model through here)."""
     headers: dict[str, str] = {}
     if escalate:
@@ -379,7 +379,7 @@ def ask_model(
         headers["x-pronis-escalate-reason"] = f"dream tick: {escalate}"
         headers["x-pronis-task"] = f"dream-{escalate}"
     elif job := pronis_env(RUNNER_JOB_ENV, "").strip():
-        # The scheduler job asking, so the bar's GPU label names it (hai-context records it).
+        # The scheduler job asking, so the bar's GPU label names it (context records it).
         headers["x-pronis-task"] = job
     if session:
         headers["x-pronis-session"] = session
@@ -397,7 +397,7 @@ def ask_model(
                     "messages": [{"role": "user", "content": prompt}],
                     "stream": False,
                     # Nemotron otherwise writes the whole answer into `reasoning_content`
-                    # and leaves `content` empty (hai-research's synth.py, 2026-09-15).
+                    # and leaves `content` empty (research's synth.py, 2026-09-15).
                     "chat_template_kwargs": {"enable_thinking": False},
                 },
                 timeout=timeout,
@@ -411,7 +411,7 @@ def ask_model(
                 raise
             sleep(min(cut.retry_after or CUT_WAIT_DEFAULT_S, CUT_WAIT_CAP_S))
     # The old spelling comes from a context not restarted since the rename.
-    if meta is not None and (answered := seen.get("x-pronis-answered-by") or seen.get("x-hai-answered-by")):
+    if meta is not None and (answered := seen.get("x-pronis-answered-by")):
         meta["answered_by"] = answered
     text = str(answer["choices"][0]["message"].get("content") or "").strip()
     if not text:
@@ -582,7 +582,7 @@ KNOWN_GLOBS = (
 #: restated a rule or a memory note; the 0.70-0.75 band held mostly new facts.
 #: It is a property of the embedder, so another model needs it measured again.
 COVERED_SCORE = 0.75
-#: The box's embedding server, the one the memoryfield index uses (hai-context
+#: The box's embedding server, the one the memoryfield index uses (context
 #: `llamacpp_embedder`). Local and unmetered, so it is called directly.
 EMBED_URL = "http://127.0.0.1:18706"
 EMBED_KEY_FILE = pronis_home("config") / "credentials" / "llama"

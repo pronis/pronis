@@ -49,8 +49,8 @@ def world(tmp_path):
 
         @staticmethod
         def add(aid, extra="", default=False, manifest=True, **fields):
-            cat[aid] = {"repo": f"https://x/{aid}.git", "commit": "", "dir": f"hai-{aid}", "default": default}
-            d = root / f"hai-{aid}"
+            cat[aid] = {"repo": f"https://x/{aid}.git", "commit": "", "dir": aid, "default": default}
+            d = root / aid
             d.mkdir(exist_ok=True)
             if manifest:
                 head = {"id": f'"{aid}"', "core_api": "1", "name": f'"{aid.title()}"', "slots": '["surface"]',
@@ -88,11 +88,11 @@ css = "cockpit/p.css"
 [jobs]
 file = "jobs.toml"
 [engine]
-plugins = ["hai_full.plugin"]
+plugins = ["full.plugin"]
 pythonpath = ["src"]
 tools = ["t1"]
 [units]
-files = ["units/hai-full.service"]
+files = ["units/full.service"]
 [setup]
 steps = "setup.py"
 [install]
@@ -108,7 +108,7 @@ when_words = ["own"]
 kind = "panel"
 id = "calendar"
 """)
-    for f in ("cockpit/p.html", "cockpit/p.js", "cockpit/p.css", "jobs.toml", "units/hai-full.service", "setup.py", "bin/install.sh", "bin/sync.py"):
+    for f in ("cockpit/p.html", "cockpit/p.js", "cockpit/p.css", "jobs.toml", "units/full.service", "setup.py", "bin/install.sh", "bin/sync.py"):
         (d / f).parent.mkdir(exist_ok=True)
         (d / f).write_text("")
     (d / "src").mkdir()
@@ -120,8 +120,8 @@ id = "calendar"
         "panels": [{"id": "full-panel", "category": "world", "html": f"{top}/cockpit/p.html",
                     "js": f"{top}/cockpit/p.js", "css": f"{top}/cockpit/p.css"}],
         "jobs_file": f"{top}/jobs.toml",
-        "engine": {"plugins": ["hai_full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"]},
-        "units": [f"{top}/units/hai-full.service"], "setup_steps": f"{top}/setup.py",
+        "engine": {"plugins": ["full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"]},
+        "units": [f"{top}/units/full.service"], "setup_steps": f"{top}/setup.py",
         "install_script": f"{top}/bin/install.sh", "sync_script": f"{top}/bin/sync.py",
         "doctor": [{"name": "full :1", "url": "http://127.0.0.1:1/v", "note": "",
                     "when_file": "full-choice", "when_words": ["own"]}],
@@ -165,7 +165,7 @@ def test_invalid_manifest_names_the_key(world, fields, extra, key):
     assert key in str(e.value) and "addon.toml" in str(e.value)
 
 
-SURF = '[surface]\nhandlers = ["hai_x.handlers", "hai_x.more"]\n'
+SURF = '[surface]\nhandlers = ["modx.handlers", "modx.more"]\n'
 
 
 def surface_addon(world, extra=SURF, aid="srf"):
@@ -181,7 +181,7 @@ def test_surface_contributed_with_absolute_pythonpath(world):
     c = addons.contributions(*world.args())
     top = str(d.resolve())
     assert c["surface"] == [{"addon": "srf", "pythonpath": [f"{top}/src", top],
-                             "handlers": ["hai_x.handlers", "hai_x.more"]}]
+                             "handlers": ["modx.handlers", "modx.more"]}]
 
 
 def test_surface_pythonpath_defaults_to_the_addon_dir(world):
@@ -245,15 +245,10 @@ def test_round_trip_through_file(world):
     assert not list(world.state_path.parent.glob("*.tmp"))
 
 
-def test_the_manifest_is_read_under_its_new_name_first_and_its_old_name_second(world):
+def test_the_manifest_is_read_from_addon_toml_only(world):
     d = world.add("both", name='"New"')
     assert addons.load_manifest("both", d)["name"] == "New"
-    (d / "hai-addon.toml").write_text((d / "addon.toml").read_text().replace('"New"', '"Old"'))
-    assert addons.load_manifest("both", d)["name"] == "New"
-    (d / "addon.toml").unlink()
-    assert addons.load_manifest("both", d)["name"] == "Old"
-    assert addons.manifest_file(d) == d / "hai-addon.toml"
-    (d / "hai-addon.toml").unlink()
+    (d / "addon.toml").rename(d / "other.toml")
     assert addons.manifest_file(d) is None and addons.load_manifest("both", d) is None
 
 
@@ -461,9 +456,9 @@ def test_cli_end_to_end(world, tmp_path, home):
     d = world.add("cli", extra='[[panels]]\nid = "cli"\ncategory = "x"\njs = "p.js"\n')
     (d / "p.js").write_text("")
     cat = tmp_path / "cat.toml"
-    cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
+    cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "cli"\ndefault = false\n')
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
-    (home / ".config/pronis").mkdir(parents=True, exist_ok=True)  # a box that has run setup; a bare one still writes under hai
+    (home / ".config/pronis").mkdir(parents=True, exist_ok=True)  # a box that has run setup
 
     def run(*a):
         return subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
@@ -508,8 +503,7 @@ def remote(tmp_path):
     git = lambda *a: subprocess.run(["git", "-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t", *a],
                                     check=True, capture_output=True, text=True).stdout.strip()
     git("init", "-q", "-b", "main")
-    # The old manifest name: an addon not yet renamed still clones, enables and syncs.
-    (src / "hai-addon.toml").write_text('id = "far"\ncore_api = 1\nname = "Far"\ndescription = "Lives elsewhere."\n'
+    (src / "addon.toml").write_text('id = "far"\ncore_api = 1\nname = "Far"\ndescription = "Lives elsewhere."\n'
                                         'slots = ["surface"]\ntier = "supported"\n')
     git("add", "."), git("commit", "-q", "-m", "one")
     pinned = git("rev-parse", "HEAD")
@@ -520,13 +514,13 @@ def remote(tmp_path):
 
 def far(world, remote, commit=None):
     world.catalogue["far"] = {"repo": remote[0], "commit": remote[1] if commit is None else commit,
-                              "dir": "hai-far", "default": False}
+                              "dir": "far", "default": False}
 
 
 def test_enable_clones_a_missing_checkout_at_the_pin(world, remote):
     far(world, remote)
     assert addons.enable("far", *world.args(), []) == ["far"]
-    dest = world.repos / "hai-far"
+    dest = world.repos / "far"
     head = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     assert head == remote[1] and not (dest / "later.txt").exists()
     assert subprocess.run(["git", "-C", str(dest), "remote"], capture_output=True, text=True).stdout.split() == ["origin"]
@@ -534,22 +528,22 @@ def test_enable_clones_a_missing_checkout_at_the_pin(world, remote):
 
 
 def test_a_bare_repo_name_resolves_on_the_boxs_own_git_server(world, remote, tmp_path, monkeypatch):
-    """The catalogue names supported addons by repo name; PRONIS_GIT_BASE wins, else hai-os's origin remote."""
+    """The catalogue names supported addons by repo name; PRONIS_GIT_BASE wins, else the root's origin remote."""
     src = Path(remote[0])
     base = tmp_path / "server"
     base.mkdir()
-    src.rename(base / "hai-far.git")
-    world.catalogue["far"] = {"repo": "hai-far", "commit": remote[1], "dir": "hai-far", "default": False}
+    src.rename(base / "far.git")
+    world.catalogue["far"] = {"repo": "far", "commit": remote[1], "dir": "far", "default": False}
     monkeypatch.setenv("PRONIS_GIT_BASE", str(base))
     assert addons.clone("far", world.catalogue, world.repos) is True
     monkeypatch.delenv("PRONIS_GIT_BASE")
     _REAL_RUN(["git", "init", "-q", str(world.repos)], check=True)
-    _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "origin", f"{base}/hai-os.git"], check=True)
-    assert addons.repo_url("hai-far", world.repos) == f"{base}/hai-far.git"
+    _REAL_RUN(["git", "-C", str(world.repos), "remote", "add", "origin", f"{base}/root.git"], check=True)
+    assert addons.repo_url("far", world.repos) == f"{base}/far.git"
     assert addons.repo_url("https://elsewhere/x.git", world.repos) == "https://elsewhere/x.git"
     subprocess.run(["git", "-C", str(world.repos), "remote", "remove", "origin"], check=True)
     with pytest.raises(addons.CloneFailed, match="no PRONIS_GIT_BASE and no git remote"):
-        addons.repo_url("hai-far", world.repos)
+        addons.repo_url("far", world.repos)
 
 
 _REAL_RUN = subprocess.run  # taken before no_network_git patches it: adding a remote reaches no server
@@ -564,7 +558,7 @@ def test_an_addon_clone_is_named_origin_beside_a_github_root(world, remote):
     _github_origin(world)
     far(world, remote)
     assert addons.clone("far", world.catalogue, world.repos) is True
-    dest = world.repos / "hai-far"
+    dest = world.repos / "far"
     assert subprocess.run(["git", "-C", str(dest), "remote"], capture_output=True, text=True).stdout.split() == ["origin"]
 
 
@@ -589,7 +583,7 @@ def test_a_private_addon_refused_for_want_of_a_login_prints_the_steps_and_the_in
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         world.catalogue["far"] = {"repo": f"http://127.0.0.1:{server.server_port}/pronis/texting.git", "commit": "",
-                                  "dir": "hai-far", "default": False}
+                                  "dir": "far", "default": False}
         with pytest.raises(addons.LoginNeeded) as seen:
             addons.clone("far", world.catalogue, world.repos)
         # install.sh's entry point: the refusal is reported, not raised, and the other addons are still cloned.
@@ -603,7 +597,7 @@ def test_a_private_addon_refused_for_want_of_a_login_prints_the_steps_and_the_in
     finally:
         server.shutdown()
     assert "gh auth login" in str(seen.value) and "gh auth setup-git" in str(seen.value)
-    assert not (world.repos / "hai-far").exists()
+    assert not (world.repos / "far").exists()
     assert isinstance(seen.value, addons.CloneFailed)
     assert json.loads(said.out) == {"cloned": [], "no_login": ["far"]}
     assert "gh auth login" in said.err
@@ -611,7 +605,7 @@ def test_a_private_addon_refused_for_want_of_a_login_prints_the_steps_and_the_in
 
 def write_rows(tmp_path, body):
     path = tmp_path / "catalogue.toml"
-    path.write_text("[addons.x]\nrepo = \"hai-x\"\ncommit = \"\"\ndir = \"hai-x\"\ndefault = false\n" + body)
+    path.write_text("[addons.x]\nrepo = \"x\"\ncommit = \"\"\ndir = \"x\"\ndefault = false\n" + body)
     return path
 
 
@@ -628,14 +622,14 @@ def test_a_row_path_must_be_a_plain_relative_subfolder(tmp_path, bad):
 
 def test_a_row_with_a_path_follows_its_repo_so_it_carries_no_pin(tmp_path):
     path = tmp_path / "catalogue.toml"
-    path.write_text('[addons.x]\nrepo = "hai-x"\ncommit = "abc"\ndir = "hai-x"\ndefault = false\npath = "addons/x"\n')
+    path.write_text('[addons.x]\nrepo = "x"\ncommit = "abc"\ndir = "x"\ndefault = false\npath = "addons/x"\n')
     with pytest.raises(addons.ManifestError, match="no pin"):
         addons.load_catalogue(path)
 
 
 def test_an_addon_in_a_subfolder_contributes_from_there_and_its_inputs_name_the_repo_checkout(world):
-    d = world.add("sub", extra='[surface]\nhandlers = ["hai_sub.handlers"]\n[[panels]]\nid = "p"\ncategory = "c"\njs = "p.js"\n')
-    inner = world.repos / "hai-sub/addons/sub"
+    d = world.add("sub", extra='[surface]\nhandlers = ["sub.handlers"]\n[[panels]]\nid = "p"\ncategory = "c"\njs = "p.js"\n')
+    inner = world.repos / "sub/addons/sub"
     inner.mkdir(parents=True)
     (d / "addon.toml").rename(inner / "addon.toml")
     (inner / "p.js").write_text("")
@@ -643,13 +637,13 @@ def test_an_addon_in_a_subfolder_contributes_from_there_and_its_inputs_name_the_
     world.on("sub")
     contrib = addons.contributions(*world.args())
     assert [p["js"] for p in contrib["panels"]] == [str(inner / "p.js")]
-    assert addons.unit_inputs(contrib, *world.args())["hai-surface"][-1] == str(d / ".git/HEAD")
+    assert addons.unit_inputs(contrib, *world.args())["pronis-surface"][-1] == str(d / ".git/HEAD")
 
 
 def test_an_addon_inside_the_surface_checkout_leaves_its_commits_to_git_sync(world):
     """Morning lives in the surface repo: its branch file moved on every surface commit, a test-only one
     included, and the card asked for a restart that changed nothing (2026-12-08)."""
-    d = world.add("sub", extra='[surface]\nhandlers = ["hai_sub.handlers"]\n')
+    d = world.add("sub", extra='[surface]\nhandlers = ["sub.handlers"]\n')
     host = world.repos / "surface"
     inner = host / "addons/sub"
     inner.mkdir(parents=True)
@@ -660,7 +654,7 @@ def test_an_addon_inside_the_surface_checkout_leaves_its_commits_to_git_sync(wor
     world.on("sub")
     contrib = addons.contributions(*world.args())
     assert [e["addon"] for e in contrib["surface"]] == ["sub"]
-    assert addons.unit_inputs(contrib, *world.args())["hai-surface"] == [str(world.state_path)]
+    assert addons.unit_inputs(contrib, *world.args())["pronis-surface"] == [str(world.state_path)]
 
 
 def test_the_real_catalogue_names_repos_on_the_boxs_server():
@@ -671,64 +665,36 @@ def test_the_real_catalogue_names_repos_on_the_boxs_server():
 
 def test_the_public_organisation_maps_names_private_addons_included(world, monkeypatch):
     monkeypatch.setenv("PRONIS_GIT_BASE", "https://github.com/pronis")
-    assert addons.repo_url("hai-research", world.repos) == "https://github.com/pronis/research.git"
-    assert addons.repo_url("hai-money", world.repos) == "https://github.com/pronis/money.git"
+    assert addons.repo_url("research", world.repos) == "https://github.com/pronis/research.git"
+    assert addons.repo_url("money", world.repos) == "https://github.com/pronis/money.git"
 
 
 def test_clone_never_touches_an_existing_checkout(world, remote):
     far(world, remote)
     addons.enable("far", *world.args(), [])
-    (world.repos / "hai-far/mine.txt").write_text("local")
+    (world.repos / "far/mine.txt").write_text("local")
     assert addons.clone("far", world.catalogue, world.repos) is False
-    assert (world.repos / "hai-far/mine.txt").read_text() == "local"
-
-
-@pytest.mark.parametrize("as_link", [False, True])
-def test_a_checkout_under_the_old_hai_name_is_installed_pinned_and_never_cloned_again(world, remote, as_link):
-    far(world, remote)
-    addons.enable("far", *world.args(), [])
-    old = world.repos / "hai-far"
-    if as_link:
-        old.rename(world.repos / "real-far")
-        old.symlink_to("real-far")
-    world.catalogue["far"]["dir"] = "far"  # the catalogue now says the plain name
-    assert addons.checkout(world.catalogue["far"], world.repos) == old
-    assert addons.clone("far", world.catalogue, world.repos) is False
-    assert not (world.repos / "far").exists()
-    assert addons.addon_dir(world.catalogue["far"], world.repos) == old / ""
-    world.catalogue["far"]["commit"] = remote[2]
-    assert addons.pin("far", world.catalogue, world.repos) is True
-    head = subprocess.run(["git", "-C", str(old), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    assert head == remote[2]
-
-
-def test_a_catalogue_checkout_is_the_plain_folder_when_both_names_exist_and_when_neither_does(world):
-    row = {"dir": "far"}
-    assert addons.checkout(row, world.repos) == world.repos / "far"
-    (world.repos / "hai-far").mkdir()
-    assert addons.checkout(row, world.repos) == world.repos / "hai-far"
-    (world.repos / "far").mkdir()
-    assert addons.checkout(row, world.repos) == world.repos / "far"
+    assert (world.repos / "far/mine.txt").read_text() == "local"
 
 
 def test_failed_clone_and_failed_pin_leave_state_and_disk_untouched(world, remote, tmp_path):
-    world.catalogue["far"] = {"repo": str(tmp_path / "nowhere"), "commit": "", "dir": "hai-far", "default": False}
+    world.catalogue["far"] = {"repo": str(tmp_path / "nowhere"), "commit": "", "dir": "far", "default": False}
     with pytest.raises(addons.Refused, match="clone failed"):
         addons.enable("far", *world.args(), [])
     far(world, remote, commit="0" * 40)
     with pytest.raises(addons.Refused, match="checkout failed"):
         addons.enable("far", *world.args(), [])
-    assert not (world.repos / "hai-far").exists() and not world.state_path.exists()
+    assert not (world.repos / "far").exists() and not world.state_path.exists()
 
 
 def test_invalid_manifest_after_clone_removes_the_clone(world, remote):
     far(world, remote)
-    world.catalogue["far"]["dir"] = "hai-far"
+    world.catalogue["far"]["dir"] = "far"
     # the cloned manifest says id "far": catalogue key differs, so the manifest check fails
     world.catalogue["other"] = world.catalogue.pop("far")
     with pytest.raises(addons.ManifestError):
         addons.enable("other", *world.args(), [])
-    assert not (world.repos / "hai-far").exists() and not world.state_path.exists()
+    assert not (world.repos / "far").exists() and not world.state_path.exists()
 
 
 def test_switch_clones_the_target(world, remote):
@@ -736,14 +702,14 @@ def test_switch_clones_the_target(world, remote):
     world.on("old")
     far(world, remote)
     assert addons.switch("old", "far", *world.args(), []) == ["far"]
-    assert (world.repos / "hai-far/hai-addon.toml").is_file()
+    assert (world.repos / "far/addon.toml").is_file()
 
 
 def test_clone_subcommand_clones_every_enabled_missing_addon(world, remote, tmp_path, home, capsys):
     far(world, remote)
     world.on("far")
     cat = tmp_path / "cat.toml"
-    cat.write_text(f'[addons.far]\nrepo = "{remote[0]}"\ncommit = "{remote[1]}"\ndir = "hai-far"\ndefault = false\n')
+    cat.write_text(f'[addons.far]\nrepo = "{remote[0]}"\ncommit = "{remote[1]}"\ndir = "far"\ndefault = false\n')
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
     state = home / ".config/pronis/addons"
     state.parent.mkdir(parents=True)
@@ -757,7 +723,7 @@ def test_clone_subcommand_clones_every_enabled_missing_addon(world, remote, tmp_
 def test_description_is_validated(world, value):
     world.add("d", description=value)
     with pytest.raises(addons.ManifestError, match="description"):
-        addons.load_manifest("d", world.repos / "hai-d")
+        addons.load_manifest("d", world.repos / "d")
 
 
 def test_install_hooks_are_contributed_in_addon_order(world, capsys):
@@ -766,7 +732,7 @@ def test_install_hooks_are_contributed_in_addon_order(world, capsys):
         (d / "hook.sh").write_text("")
     world.add("quiet", default=True)
     got = addons.contributions(*world.args())["install_scripts"]
-    assert got == [str(world.repos.resolve() / f"hai-{a}" / "hook.sh") for a in ("alpha", "zeta")]
+    assert got == [str(world.repos.resolve() / a / "hook.sh") for a in ("alpha", "zeta")]
 
 
 @pytest.mark.parametrize("kind", ["install-scripts", "sync-scripts"])
@@ -810,9 +776,8 @@ def test_a_fresh_box_gets_research_and_the_morning_brief_with_research_s_engine_
         pytest.skip(f"no {absent} checkout beside this tree")
     got = addons.contributions(cat, REPO_ROOT, tmp_path / "no-state-file")
     assert got["addons"] == ["morning", "research"]
-    assert got["engine"]["plugins"] in (["hai_research.plugin"], ["research.plugin"])  # until research's manifest moves
+    assert got["engine"]["plugins"] == ["research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
-    # The checkout is the plain `research` folder (a box that has not renamed has it as a `hai-research` folder or link).
     assert [Path(p).parent.resolve().name for p in got["engine"]["pythonpath"]] == [(addons.checkout({"dir": "research"}, REPO_ROOT)).resolve().name]
 
 
@@ -994,7 +959,7 @@ def test_the_real_morning_row_is_kept_by_an_existing_box_unless_it_switched_the_
     shows in jobs.local.toml, and the catalogue's default alone would leave his box without it."""
     cat = addons.load_catalogue(REAL_CATALOGUE)
     assert cat["morning"]["default"] and cat["morning"]["from_core"] and cat["morning"]["path"] == "addons/morning"
-    world.catalogue.update({k: {**cat[k], "dir": f"hai-{k}"} for k in ("morning",)})
+    world.catalogue.update({k: {**cat[k], "dir": k} for k in ("morning",)})
     world.on("hands", "voice")
     assert addons.adopt(*world.args(), seen(world)) == ["morning"]
     world.on("hands", "voice")
@@ -1018,43 +983,43 @@ def test_the_real_adopts_unless_off_jobs_are_in_the_addons_jobs_file_and_not_in_
         assert not set(row["adopts_unless_off"]) & set(core), f"{aid}: the job is still core, it would run twice"
         checked += 1
     if not checked:
-        pytest.skip("no addon with adopts_unless_off is checked out beside this hai-os")
+        pytest.skip("no addon with adopts_unless_off is checked out beside this tree")
 
 
 def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checkout(world):
-    world.add("events", extra='[surface]\nhandlers = ["hai_events.handlers"]\n')
+    world.add("events", extra='[surface]\nhandlers = ["events.handlers"]\n')
     world.add("panel-only")
     world.on("events", "panel-only")
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
-    assert got == {"hai-gateway": [str(world.state_path), str(addons.env_path())],
-                   "hai-surface": [str(world.state_path), str(world.repos / "hai-events/.git/HEAD")]}
+    assert got == {"pronis-gateway": [str(world.state_path), str(addons.env_path())],
+                   "pronis-surface": [str(world.state_path), str(world.repos / "events/.git/HEAD")]}
 
 
 def test_inputs_name_the_branch_file_of_a_handler_addon_checked_out_on_a_branch(world):
     """A commit on a checked-out branch moves `.git/refs/heads/<branch>`, never `.git/HEAD`: the surface
-    ran on a committed `hai_messages` change with no stale mark on its restart button (2026-11-25)."""
-    d = world.add("events", extra='[surface]\nhandlers = ["hai_events.handlers"]\n')
+    ran on a committed `messages` change with no stale mark on its restart button (2026-11-25)."""
+    d = world.add("events", extra='[surface]\nhandlers = ["events.handlers"]\n')
     (d / ".git").mkdir()
     (d / ".git/HEAD").write_text("ref: refs/heads/main\n")
     world.on("events")
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
-    assert got["hai-surface"] == [str(world.state_path), str(d / ".git/HEAD"), str(d / ".git/refs/heads/main")]
+    assert got["pronis-surface"] == [str(world.state_path), str(d / ".git/HEAD"), str(d / ".git/refs/heads/main")]
 
 
 def test_inputs_name_an_enabled_addons_unit_file_under_the_unit_s_own_name(world):
-    """git_sync restarts `hai-wake` when its unit file, which lives in the addon, changes."""
-    d = world.add("voice", extra='[units]\nfiles = ["units/hai-wake.service"]\n')
+    """git_sync restarts `pronis-wake` when its unit file, which lives in the addon, changes."""
+    d = world.add("voice", extra='[units]\nfiles = ["units/pronis-wake.service"]\n')
     (d / "units").mkdir()
-    (d / "units/hai-wake.service").write_text("[Unit]\n")
+    (d / "units/pronis-wake.service").write_text("[Unit]\n")
     world.on("voice")
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
-    assert got["hai-wake"] == [str(d / "units/hai-wake.service")]
+    assert got["pronis-wake"] == [str(d / "units/pronis-wake.service")]
 
 
 def test_a_pin_bump_moves_a_detached_checkout_and_never_a_branch_one(world, remote):
     far(world, remote)
     addons.enable("far", *world.args(), [])
-    dest = world.repos / "hai-far"
+    dest = world.repos / "far"
     head = lambda: subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     assert addons.pin("far", world.catalogue, world.repos) is False, "already at the pin"
     world.catalogue["far"]["commit"] = remote[2]
@@ -1069,7 +1034,7 @@ def test_the_catalogue_says_what_each_present_manifest_says():
     present = {a: addons.load_manifest(a, addons.addon_dir(row, SCRIPT.parents[2])) for a, row in cat.items()}
     present = {a: m for a, m in present.items() if m}
     if not present:
-        pytest.skip("no addon checked out beside this hai-os")
+        pytest.skip("no addon checked out beside this tree")
     for aid, m in present.items():
         assert (cat[aid]["name"], cat[aid]["description"]) == (m["name"], m["description"]), aid
 
@@ -1122,9 +1087,9 @@ def test_dismiss_refuses_an_unknown_id_before_writing_any_and_corrupt_state_is_l
 def test_cli_dismiss_writes_the_addressed_file_and_refuses_unknown(world, tmp_path, home):
     world.add("cli")
     cat = tmp_path / "cat.toml"
-    cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "hai-cli"\ndefault = false\n')
+    cat.write_text('[addons.cli]\nrepo = "https://x/cli.git"\ncommit = ""\ndir = "cli"\ndefault = false\n')
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "PRONIS_ADDONS_CATALOGUE": str(cat), "PRONIS_REPOS": str(world.repos)}
-    (home / ".config/pronis").mkdir(parents=True, exist_ok=True)  # a box that has run setup; a bare one still writes under hai
+    (home / ".config/pronis").mkdir(parents=True, exist_ok=True)  # a box that has run setup
     run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True, env=env)
     assert run("dismiss", "nope").returncode == 2
     r = run("dismiss", "cli")
@@ -1135,12 +1100,12 @@ def test_cli_dismiss_writes_the_addressed_file_and_refuses_unknown(world, tmp_pa
 
 def test_an_enabled_addon_with_no_checkout_yet_blocks_no_other(world):
     """A fresh box's defaults, an adoption or a failed clone: on, but nothing on disk to read yet."""
-    world.add("aa", '[engine]\nplugins = ["hai_aa.plugin"]\n')
+    world.add("aa", '[engine]\nplugins = ["aa.plugin"]\n')
     world.add("gone", manifest=False)
     world.on("aa", "gone")
     c = addons.contributions(*world.args())
     assert c["addons"] == ["aa"] and c["missing"] == ["gone"]
-    assert c["engine"]["plugins"] == ["hai_aa.plugin"]
+    assert c["engine"]["plugins"] == ["aa.plugin"]
 
 
 def test_a_page_panel_keeps_its_place_and_a_grid_panel_names_none(world):
@@ -1157,7 +1122,7 @@ def test_sync_scripts_are_contributed_in_addon_order(world):
         (d / "sync.py").write_text("")
     world.add("quiet", default=True)
     got = addons.contributions(*world.args())["sync_scripts"]
-    assert got == [str(world.repos.resolve() / f"hai-{a}" / "sync.py") for a in ("alpha", "zeta")]
+    assert got == [str(world.repos.resolve() / a / "sync.py") for a in ("alpha", "zeta")]
 
 
 def test_doctor_rows_are_contributed_in_addon_order(world):
@@ -1184,7 +1149,7 @@ def test_card_art_is_a_flat_picture_beside_the_catalogue_shown_before_any_clone(
     (tmp_path / "art").mkdir()
     (tmp_path / "art/x.webp").write_bytes(b"RIFF....WEBP")
     assert addons.load_catalogue(write_rows(tmp_path, 'art = "x.webp"\n'))["x"]["art"] == "x.webp"
-    world.catalogue["far"] = {"repo": "hai-far", "commit": "", "dir": "hai-far", "default": False, "art": "far.webp",
+    world.catalogue["far"] = {"repo": "far", "commit": "", "dir": "far", "default": False, "art": "far.webp",
                               "name": "Far", "description": "A catalogue row not cloned yet."}
     world.add("plain")
     by_id = {r["id"]: r for r in addons.rows(*world.args())}
@@ -1209,7 +1174,7 @@ def test_stability_is_one_of_three_words_and_reaches_the_card(tmp_path, world):
     for bad in ('stability = "alpha"', "stability = 1"):
         with pytest.raises(addons.ManifestError, match="stability must"):
             addons.load_catalogue(write_rows(tmp_path, bad + "\n"))
-    world.catalogue["far"] = {"repo": "hai-far", "commit": "", "dir": "hai-far", "default": False, "stability": "experimental",
+    world.catalogue["far"] = {"repo": "far", "commit": "", "dir": "far", "default": False, "stability": "experimental",
                               "name": "Far", "description": "A catalogue row not cloned yet."}
     world.add("plain")
     by_id = {r["id"]: r for r in addons.rows(*world.args())}
@@ -1217,18 +1182,18 @@ def test_stability_is_one_of_three_words_and_reaches_the_card(tmp_path, world):
 
 
 def test_on_the_public_server_an_addon_dropped_from_the_public_copy_is_in_development(world, monkeypatch):
-    world.catalogue["secret"] = {"repo": "hai-texting", "commit": "", "dir": "hai-texting", "default": False,
+    world.catalogue["secret"] = {"repo": "texting", "commit": "", "dir": "texting", "default": False,
                                  "name": "Messages", "description": "Not published."}
-    world.catalogue["far"] = {"repo": "hai-far", "commit": "", "dir": "hai-far", "default": False,
+    world.catalogue["far"] = {"repo": "far", "commit": "", "dir": "far", "default": False,
                               "name": "Far", "description": "Published, not cloned yet."}
-    world.catalogue["part"] = {"repo": "hai-far2", "commit": "", "dir": "hai-far2", "path": "addons/sources", "default": False,
+    world.catalogue["part"] = {"repo": "far2", "commit": "", "dir": "far2", "path": "addons/sources", "default": False,
                                "name": "Part", "description": "Its repo is here, its folder was dropped from the public copy."}
     world.add("plain")
-    (world.args()[1] / "hai-far2").mkdir()
+    (world.args()[1] / "far2").mkdir()
     monkeypatch.setenv("PRONIS_GIT_BASE", "https://github.com/pronis")
     public = {r["id"]: r["unpublished"] for r in addons.rows(*world.args())}
     assert public == {"secret": False, "far": False, "part": True, "plain": False}
-    monkeypatch.setenv("PRONIS_GIT_BASE", "https://git.example.org/hai")
+    monkeypatch.setenv("PRONIS_GIT_BASE", "https://git.example.org/pronis")
     assert not any(r["unpublished"] for r in addons.rows(*world.args()))
 
 
@@ -1254,7 +1219,7 @@ def test_a_docs_page_is_validated_listed_and_shown_on_the_row(world):
     for bad in ('"docs/man.txt"', '"../out.md"', '"/etc/x.md"'):
         world.add("bad", docs=bad)
         with pytest.raises(addons.ManifestError):
-            addons.load_manifest("bad", world.repos / "hai-bad")
+            addons.load_manifest("bad", world.repos / "bad")
 
 
 PAGE = '\n[[pages]]\nid = "man-guide"\ntitle = "Man"\nblurb = "What it does"\nfile = "docs/pages/man.md"\nhub = "messaging"\npanels = ["man"]\n'
@@ -1306,7 +1271,7 @@ def test_rows_carry_the_apps_an_addon_brings_and_suggests_before_any_clone(world
         {"id": "nice", "label": "Nice", "why": "", "version": "1", "detect": [str(probe) + "x"], "image": "nice.png"},
         {"id": "other", "addon": "elsewhere", "label": "Other", "why": "", "version": "1", "detect": [str(probe) + "x"]}]))
     monkeypatch.setenv("PRONIS_COMPANIONS_CATALOGUE", str(cats))
-    world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "hai-bare", "default": False,
+    world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "bare", "default": False,
                                "name": "Bare", "description": "d", "suggests_apps": ["nice", "bundled", "gone"],
                                "includes": ["A server"], "uses": ["Docker"]}
     world.add("plain")
@@ -1338,7 +1303,7 @@ def test_the_real_catalogue_and_companions_name_each_other_by_real_ids():
 
 def test_rows_say_a_downloaded_addons_size_dates_and_version(world):
     d = world.add("dated")
-    world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "hai-bare", "default": False,
+    world.catalogue["bare"] = {"repo": "https://x/bare.git", "commit": "", "dir": "bare", "default": False,
                                "name": "Bare", "description": "d"}
     (d / "blob.bin").write_bytes(b"x" * 5000)
     git = lambda when, *a: subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a],
@@ -1369,7 +1334,7 @@ def test_rows_say_a_downloaded_addons_size_dates_and_version(world):
 @pytest.mark.parametrize("bad", ['includes = "Docker"', 'uses = [""]', "uses = [1]"])
 def test_the_catalogue_refuses_includes_or_uses_that_are_not_sentences(tmp_path, bad):
     cat = tmp_path / "catalogue.toml"
-    cat.write_text(f'[addons.x]\nrepo = "r"\ncommit = ""\ndir = "hai-x"\ndefault = false\n{bad}\n')
+    cat.write_text(f'[addons.x]\nrepo = "r"\ncommit = ""\ndir = "x"\ndefault = false\n{bad}\n')
     with pytest.raises(addons.ManifestError, match="a list of sentences"):
         addons.load_catalogue(cat)
 
@@ -1406,14 +1371,13 @@ def test_a_warning_reaches_the_card_and_the_cli_prints_it_for_enabled_addons_onl
         addons.load_catalogue(write_rows(tmp_path, "warning = 3\n"))
 
 
-def test_every_catalogue_checkout_is_ignored_by_hai_os():
-    """A checkout named without `hai-` is not under `/hai-*/`: unignored, it dirties hai-os and fails its gate."""
+def test_every_catalogue_checkout_is_ignored_by_the_composition_root():
+    """A checkout unignored in the root dirties it and fails its gate."""
     root = SCRIPT.parents[2]
     dirs = sorted({row["dir"] for row in addons.load_catalogue(REAL_CATALOGUE).values()})
     assert dirs, "the catalogue lists no addon"
-    # After the rename (D.180) each is a folder under its GitHub name and a link under its old one.
     core = ["engine", "context", "memoryfield", "senses"]
-    paths = [p for d in [*dirs, *core] for p in (f"{d}/", f"hai-{d}")] + ["EvolveJarvis"]
+    paths = [f"{d}/" for d in [*dirs, *core]] + ["EvolveJarvis"]
     unignored = [p for p in paths if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", p],
                                                     check=False).returncode != 0]
-    assert not unignored, f"add to hai-os .gitignore: {unignored}"
+    assert not unignored, f"add to the root .gitignore: {unignored}"

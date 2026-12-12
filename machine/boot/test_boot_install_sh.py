@@ -41,7 +41,7 @@ def test_the_notification_name_is_claimed_for_this_box(tmp_path: Path) -> None:
     assert claim.is_file(), "the bus would activate dunst or plasma instead"
     text = claim.read_text()
     assert "Name=org.freedesktop.Notifications" in text
-    assert "SystemdService=hai-surface.service" in text
+    assert "SystemdService=pronis-surface.service" in text
 
 
 def test_the_claim_names_this_boxs_own_home_since_a_service_file_has_no_percent_h(
@@ -54,7 +54,7 @@ def test_the_claim_names_this_boxs_own_home_since_a_service_file_has_no_percent_
     # The checkout this script was run from, which on a real box is under $HOME
     # and in this test is the repo itself: a .service file has no %h, so the
     # Exec line has to carry a real path, and the right one is the binary's.
-    assert path == str(ROOT / "hai-surface/.venv/bin/hai-surface"), path
+    assert path == str(ROOT / "surface/.venv/bin/pronis-surface"), path
     assert "%h" not in path and "$HOME" not in path
 
 
@@ -69,8 +69,8 @@ def test_every_unit_in_the_repo_reaches_the_managers_directory(tmp_path: Path) -
 
 
 
-SLEEP_UNITS = ("hai-llama-server.service", "hai-llama-embed.service")
-PROXIES = ("hai-llama-proxy.service", "hai-llama-embed-proxy.service")
+SLEEP_UNITS = ("pronis-llama-server.service", "pronis-llama-embed.service")
+PROXIES = ("pronis-llama-proxy.service", "pronis-llama-embed-proxy.service")
 
 
 def _llama(tmp_path: Path, help_text: str) -> None:
@@ -95,7 +95,7 @@ def test_a_box_that_already_sleeps_gets_the_proxy_idle_exit_too(tmp_path: Path) 
     """A box installed before the proxy exited on idle keeps its server sleep.conf; the
     proxy's drop-in follows that choice so the upgrade does not need the cockpit."""
     _llama(tmp_path, "--sleep-idle-seconds SECONDS")
-    conf = tmp_path / "home/.config/systemd/user/hai-llama-server.service.d/sleep.conf"
+    conf = tmp_path / "home/.config/systemd/user/pronis-llama-server.service.d/sleep.conf"
     conf.parent.mkdir(parents=True)
     conf.write_text('[Service]\nEnvironment="LLAMA_SLEEP_ARGS=--sleep-idle-seconds 300"\n')
     home = _run(tmp_path)
@@ -147,8 +147,8 @@ def test_the_whisper_chain_is_socket_then_proxy_then_a_stop_when_unneeded_worker
     socket = (units / "pronis-whisper.socket").read_text()
     proxy = (units / "pronis-whisper-proxy.service").read_text()
     worker = (units / "pronis-whisper.service").read_text()
-    assert "ListenStream=127.0.0.1:18714" in socket and "WantedBy=hai.target" in socket
-    assert "Requires=hai-whisper.service" in proxy and "After=hai-whisper.service" in proxy
+    assert "ListenStream=127.0.0.1:18714" in socket and "WantedBy=pronis.target" in socket
+    assert "Requires=pronis-whisper.service" in proxy and "After=pronis-whisper.service" in proxy
     assert "systemd-socket-proxyd --exit-idle-time=300 127.0.0.1:18715" in proxy
     assert "StopWhenUnneeded=yes" in worker and "Type=exec" in worker
     assert "voice/.venv/bin/pronis-whisper serve-transcribe" in worker
@@ -165,10 +165,9 @@ def test_an_alias_line_links_the_unit_under_its_second_name(tmp_path: Path) -> N
     (boot / "units").mkdir(parents=True)
     (boot / "install.sh").write_text(INSTALL.read_text())
     unit = boot / "units/pronis-x.service"
-    unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=hai-x.service hai-y.service\n")
-    (boot / "units/hai-plain.service").write_text("[Service]\nExecStart=/bin/true\n")
+    unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=other-x.service other-y.service\n")
+    (boot / "units/pronis-plain.service").write_text("[Service]\nExecStart=/bin/true\n")
     (boot / "units/pronis-llama-server.service").write_text("[Service]\nExecStart=/bin/true\n")
-    (boot / "units/hai-old.service").symlink_to("pronis-x.service")  # a box's old link names it; never linked itself
     home = tmp_path / "home"
     home.mkdir()
     fakebin = tmp_path / "bin"
@@ -182,8 +181,8 @@ def test_an_alias_line_links_the_unit_under_its_second_name(tmp_path: Path) -> N
     assert done.returncode == 0, done.stderr
     dest = home / ".config/systemd/user"
     assert os.readlink(dest / "pronis-x.service") == str(unit.resolve())
-    for name in ("hai-x.service", "hai-y.service"):
+    for name in ("other-x.service", "other-y.service"):
         # Relative: an alias link leaving the folder would have systemd load the file as a second unit.
         assert os.readlink(dest / name) == "pronis-x.service", name
     assert sorted(p.name for p in dest.iterdir() if p.is_symlink()) == [
-        "hai-plain.service", "hai-x.service", "hai-y.service", "pronis-llama-server.service", "pronis-x.service"]
+        "other-x.service", "other-y.service", "pronis-llama-server.service", "pronis-plain.service", "pronis-x.service"]

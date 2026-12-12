@@ -150,7 +150,7 @@ def test_git_sync_runs_a_from_chat_pass_outside_the_gateway_and_returns_its_repo
 
     def run(argv, **kwargs):
         calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0, "hai-os: level at 967dc8e\nhai-surface: pushed 1 commit(s)\n", "")
+        return subprocess.CompletedProcess(argv, 0, "pronis: level at 967dc8e\nsurface: pushed 1 commit(s)\n", "")
 
     monkeypatch.setattr(plugin.subprocess, "run", run)
     tool = plugin.GitSyncTool()
@@ -158,7 +158,7 @@ def test_git_sync_runs_a_from_chat_pass_outside_the_gateway_and_returns_its_repo
     result = tool.execute()
     assert result.success
     assert result.content == ("Sync pass finished. Its report, one line each:\n"
-                              "hai-os: level at 967dc8e\nhai-surface: pushed 1 commit(s)")
+                              "pronis: level at 967dc8e\nsurface: pushed 1 commit(s)")
     (argv,) = calls
     # Its own transient unit, so the pass's restarts never kill the process that asked.
     assert argv[:2] == ["systemd-run", "--user"] and "--wait" in argv
@@ -402,7 +402,7 @@ def test_act_is_never_for_someone_else(guest_home, acts_on) -> None:
 
 
 def _surface(tmp_path: Path, monkeypatch) -> Path:
-    """A stand-in hai-surface checkout: the tool only needs its python and script to exist."""
+    """A stand-in surface checkout: the tool only needs its python and script to exist."""
     (tmp_path / ".venv" / "bin").mkdir(parents=True)
     (tmp_path / ".venv" / "bin" / "python").write_text("")
     (tmp_path / "scripts").mkdir()
@@ -475,13 +475,13 @@ def test_today_reports_a_reader_that_failed_never_an_empty_day(tmp_path: Path, m
 def test_today_takes_only_named_keys_from_the_surface_env(tmp_path: Path, monkeypatch) -> None:
     _surface(tmp_path, monkeypatch)
     (tmp_path / "surface.env").write_text(
-        'PRONIS_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
+        'PRONIS_TASKS_FILE="/x/Tasks.md"\nPRONIS_BRIEF_FILES=/a.md:/b.md\nPRONIS_SECRET_THING=hunter2\n# c=1\n')
     monkeypatch.delenv("PRONIS_TASKS_FILE", raising=False)
     monkeypatch.setenv("PRONIS_BRIEF_FILES", "/mine.md")
     env = plugin._surface_env()
     assert env["PRONIS_TASKS_FILE"] == "/x/Tasks.md"
     assert env["PRONIS_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
-    assert "HAI_SECRET_THING" not in env
+    assert "PRONIS_SECRET_THING" not in env
     (tmp_path / "surface.env").unlink()
     assert "PRONIS_TASKS_FILE" not in plugin._surface_env()
 
@@ -512,7 +512,7 @@ def test_a_finished_run_gives_the_slot_back(tmp_path: Path) -> None:
     done = Recorder()
     plugin.CodeTool(run=done).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
     for thread in __import__("threading").enumerate():
-        if thread.name == "hai-coder":
+        if thread.name == "pronis-coder":
             thread.join(timeout=5)
     assert not plugin._running.locked()
 
@@ -548,7 +548,7 @@ def test_the_spec_offers_the_lane_and_every_launcher_in_the_listing() -> None:
 def _composition(tmp_path: Path, monkeypatch) -> Path:
     """A stand-in composition root holding two repositories and a plain folder."""
     root = tmp_path / "root"
-    for name in ("", "hai-a", "zeta"):
+    for name in ("", "pronis-a", "zeta"):
         (root / name / ".git").mkdir(parents=True)
     (root / "docs").mkdir()
     monkeypatch.setattr(plugin, "ROOT", root)
@@ -559,7 +559,7 @@ def test_the_spec_names_this_boxs_repositories(tmp_path: Path, monkeypatch) -> N
     # A local model given only "absolute path" guessed /, /root, /home/<a name> (2026-11-12).
     root = _composition(tmp_path, monkeypatch)
     cwd = plugin.CodeTool(list_launchers=list).spec.parameters["properties"]["cwd"]["description"]
-    assert f"{root}, {root}/hai-a, {root}/zeta" in cwd
+    assert f"{root}, {root}/pronis-a, {root}/zeta" in cwd
     assert f"{root}/docs" not in cwd
 
 
@@ -569,18 +569,18 @@ def test_a_refused_folder_names_the_repositories_to_pick_from(tmp_path: Path, mo
     for guess in ("/nowhere/at/all", str(tmp_path)):
         result = tool.execute(levels=["look"], cwd=guess)
         assert not result.success
-        assert f"{root}/hai-a" in result.content, result.content
+        assert f"{root}/pronis-a" in result.content, result.content
 
 
 def test_a_tab_is_offered_the_cockpits_folders_and_the_lane_only_repositories(
     tmp_path: Path, monkeypatch,
 ) -> None:
-    # A Talk tab opened in a guessed folder when the work sat outside hai-os (2026-11-12).
+    # A Talk tab opened in a guessed folder when the work sat outside the root (2026-11-12).
     root = _composition(tmp_path, monkeypatch)
     folders = lambda: ["/home/someone/work/app", "/home/someone/notes"]
     cwd = plugin.CodeTool(list_launchers=lambda: OPTIONS, list_places=folders).spec.parameters[
         "properties"]["cwd"]["description"]
-    assert f"{root}/hai-a" in cwd and "/home/someone/work/app, /home/someone/notes" in cwd
+    assert f"{root}/pronis-a" in cwd and "/home/someone/work/app, /home/someone/notes" in cwd
     alone = plugin.CodeTool(list_launchers=list, list_places=folders).spec.parameters[
         "properties"]["cwd"]["description"]
     assert "/home/someone" not in alone, "the lane alone cannot use a folder outside a repository"
@@ -618,7 +618,7 @@ def test_a_run_tells_the_surface_it_started_then_hands_it_the_report(
 
     plugin.CodeTool(run=finished).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
     for thread in __import__("threading").enumerate():
-        if thread.name == "hai-coder":
+        if thread.name == "pronis-coder":
             thread.join(timeout=5)
     assert [kind for kind, _ in links] == ["code.started", "code.ended"]
     run = links[0][1]["run"]
@@ -640,7 +640,7 @@ def test_every_start_asks_the_owner() -> None:
 
 
 def _listing(tmp_path: Path, monkeypatch, body: str) -> Path:
-    """A stand-in hai-surface whose python prints `body` and counts its runs."""
+    """A stand-in surface whose python prints `body` and counts its runs."""
     (tmp_path / ".venv" / "bin").mkdir(parents=True)
     python = tmp_path / ".venv" / "bin" / "python"
     python.write_text(f"#!/bin/sh\necho x >> '{tmp_path}/runs'\n{body}\n")
@@ -916,12 +916,12 @@ def test_the_announcement_says_what_waits_in_the_review() -> None:
 
 def test_a_need_already_covered_is_announced_with_what_covers_it() -> None:
     title, body = plugin._learned("html to md", {"stage": "exists", "found": [
-        {"title": "skill: web-to-markdown", "where": "skill:hai-research@hai-kit:web-to-markdown", "score": 0.788},
+        {"title": "skill: web-to-markdown", "where": "skill:research@kit:web-to-markdown", "score": 0.788},
         {"title": "skill: defuddle", "where": "skill:defuddle", "score": 0.74},
     ]})
     assert title == "Already here: html to md"
     assert body == ("Nothing drafted: this setup already has skill: web-to-markdown"
-                    " (skill:hai-research@hai-kit:web-to-markdown), skill: defuddle (skill:defuddle).")
+                    " (skill:research@kit:web-to-markdown), skill: defuddle (skill:defuddle).")
 
 
 # --- the code tool works in a worktree -------------------------------------
@@ -1226,7 +1226,7 @@ def test_owner_runs_are_unchanged_by_the_guest_guard(tmp_path: Path, guest_home)
 
 
 def _chat(tmp_path: Path, monkeypatch, room: str = "!r:box") -> Path:
-    """The reader lives in hai-texting, not hai-surface: a stand-in of each, and a bound room."""
+    """The reader lives in texting, not surface: a stand-in of each, and a bound room."""
     from openjarvis.security import talk_scope
 
     _surface(tmp_path, monkeypatch)

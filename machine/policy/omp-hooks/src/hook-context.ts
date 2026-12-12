@@ -47,7 +47,7 @@ export function createHookContext(pi: ExtensionAPI): HookModuleContext {
     firedSessionStartKeys: new Set<string>(),
     pendingUserPromptContext: undefined,
     stopHookActive: false,
-    // hai-os fork: the session's id, as Claude Code passes one; the file path
+    // pronis fork: the session's id, as Claude Code passes one; the file path
     // upstream sent broke hooks that name a file after it (context-rules.sh).
     getSessionId: (ctx: any) => ctx.sessionManager.getSessionId(),
     notify: (ctx: any, msg: string, type: NotifyType) =>

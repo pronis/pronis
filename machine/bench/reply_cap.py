@@ -3,8 +3,8 @@
   engine/.venv/bin/python machine/bench/reply_cap.py [--tokens 16000] [--whole]
 
 A non-streamed reply longer than 600 seconds comes back as a 504 "Upstream model server
-timed out." from the box itself (Terminal-Bench dry run, 2026-11-26); hai-context sets no
-read timeout of its own. This asks for one long streamed reply through hai-context as
+timed out." from the box itself (Terminal-Bench dry run, 2026-11-26); context sets no
+read timeout of its own. This asks for one long streamed reply through context as
 `evals` and reports when each token arrived, so it shows whether streaming gets past the
 cut. It waits until the box is idle, declares it busy, loads the model if it is not
 running and puts back what ran before. It prints counts and times only, never the text.

@@ -1,4 +1,4 @@
-"""The window hai-context reports for this computer's own model must equal the context
+"""The window context reports for this computer's own model must equal the context
 llama-server is started with (omp-tabs plan, chunk 1)."""
 
 import re
@@ -14,5 +14,5 @@ def env_value(unit: str, key: str) -> int:
 
 
 def test_context_window_matches_llama_ctx_size():
-    window = env_value("hai-context.service", "PRONIS_CONTEXT_WINDOW")
-    assert window == env_value("hai-llama-server.service", "LLAMA_CTX_SIZE")
+    window = env_value("pronis-context.service", "PRONIS_CONTEXT_WINDOW")
+    assert window == env_value("pronis-llama-server.service", "LLAMA_CTX_SIZE")

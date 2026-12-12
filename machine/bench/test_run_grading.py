@@ -123,7 +123,7 @@ class _Noop:
 
 
 def test_a_pytest_cache_the_candidate_left_is_not_graded_as_its_work(tmp_path):
-    """Live 2026-11-17: an agent ran bare pytest in a hai-context copy whose start commit did
+    """Live 2026-11-17: an agent ran bare pytest in a context copy whose start commit did
     not ignore `.pytest_cache/`; the grade committed pytest's README and the gate's prettier
     failed on it, voiding a cell whose fix and tests all passed."""
     gate = "#!/bin/sh\nfind . -name .pytest_cache -o -name .ruff_cache | grep -q . && exit 1\nexit 0\n"

@@ -11,7 +11,7 @@ Google lets a program read your account only through a Google "app": a client ID
 
 ## Use the owner's app on a box
 
-The app is a file Google lets you download, `client_secret_….json`. On a Pronis box it lives at `~/.config/pronis/google-client.json`; the engine reads it from there, and the guest app's build embeds it. To use it on a second box of your own, copy that file to the same path there (it is a secret: copy it over a private channel, never through a shared folder or a git repository), then restart the engine with `systemctl --user restart hai-gateway`.
+The app is a file Google lets you download, `client_secret_….json`. On a Pronis box it lives at `~/.config/pronis/google-client.json`; the engine reads it from there, and the guest app's build embeds it. To use it on a second box of your own, copy that file to the same path there (it is a secret: copy it over a private channel, never through a shared folder or a git repository), then restart the engine with `systemctl --user restart pronis-gateway`.
 
 To let a friend sign in with it, add their Google address as a test user: in the Google Cloud console, open your project, then **Google Auth Platform**, then **Audience**, and add the address under **Test users**.
 

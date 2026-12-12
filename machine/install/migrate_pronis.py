@@ -10,9 +10,10 @@ the anneal SQLite store; `hai-git-sync.timer` keeps running. `git_sync --restart
 so this starts the ones it stopped, and a journal outside the moved folders names them in case the run is killed.
 Idempotent: a folder already moved is skipped, a pair of real folders is reported and never merged, and the marker
 `~/.local/state/pronis/migrated-1` is written last. Only install.sh runs it, in the run the person starts after the
-setup card named the folders (`pending`); the daily sync never does, so no folder changes name unseen.
+setup card named the folders (`pending`); the daily sync never does, so no folder changes name unseen. What both do
+before any write is `bridge`.
 
-Usage: migrate_pronis.py [--dry-run]
+Usage: migrate_pronis.py [--dry-run | --bridge]
 """
 
 import json
@@ -66,7 +67,7 @@ def _todo(home: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
             continue
         if old.is_symlink() or (old.exists() and not old.is_dir()):
             left.append(f"{old}: left as it is, it is not a folder or a link to {new.name}")
-        elif _real(old) and (new.exists() or new.is_symlink()):
+        elif _real(old) and os.path.lexists(new) and not _is_link_to(new, old):
             left.append(f"{old}: left as it is, a {new.name} folder is already beside it; merge them by hand")
         else:
             todo.append((old, new))
@@ -80,18 +81,17 @@ def pending(home: Path) -> list[str]:
     return [f"~/{old.relative_to(home)}" for old, new in _todo(home)[0] if _real(old)]
 
 
-def units_pending(root: Path, units: Path) -> list[str]:
-    """The root's units this box still links under their old name, for the setup card.
+def bridge(home: Path) -> list[str]:
+    """Name each unmoved folder `pronis` too, by a link to it; `run` swaps the two names later.
 
-    Each `hai-*` link in `machine/boot/units/` names a renamed unit. A box whose `units` folder (the systemd
-    user folder) links that old name into the checkout loads the unit by it; boot/install.sh, which install.sh
-    runs, links the new name and turns the old one into an alias, with no service stopped."""
-    shipped = root / "machine" / "boot" / "units"
-    if not shipped.is_dir():
-        return []
-    return sorted(old.name for old in shipped.iterdir()
-                  if old.is_symlink() and (units / old.name).is_symlink()
-                  and os.readlink(units / old.name) != os.readlink(old))
+    Code from after the rename knows only `pronis`. Before setup has moved the folders, its first write would make
+    an empty one beside the real `hai` folder, a pair `run` refuses to merge: git_sync and install.sh call this first."""
+    lines = []
+    for old, new in _pairs(home):
+        if _real(old) and not os.path.lexists(new):
+            os.symlink(old.name, new)
+            lines.append(f"{new}: links to {old.name} until setup renames that folder")
+    return lines
 
 
 def _write(path: Path, text: str) -> None:
@@ -136,6 +136,8 @@ def run(home: Path, dry_run: bool = False, systemctl: Systemctl = _systemctl,
                     f"nothing moved: {', '.join(stuck)} is still running; stop it and run setup again", *left]
     for old, new in todo:
         if old.exists():
+            if new.is_symlink():  # `bridge` left it
+                new.unlink()
             os.rename(old, new)
             lines.append(f"{old}: moved to {new.name}, the old name links to it")
         else:
@@ -151,17 +153,32 @@ def run(home: Path, dry_run: bool = False, systemctl: Systemctl = _systemctl,
 
 
 def _start(home: Path, held: list[str], systemctl: Systemctl) -> list[str]:
-    """Start what was stopped, dependencies first; the journal stays while one will not start."""
-    failed = [u for u in reversed(held) if systemctl("start", u) != 0]
-    if not failed:
+    """Start what was stopped, dependencies first; the journal stays while one will not start.
+
+    A pull can remove a unit's old-name file before this runs. Such a unit waits in the journal until boot/install.sh
+    has linked its new name; install.sh runs this script again after that, and it starts under that name."""
+    units = home / ".config" / "systemd" / "user"
+    failed, waiting = [], []
+    for old in reversed(held):
+        new = "pronis" + old.removeprefix("hai")
+        if (units / old).is_symlink() and not (units / old).exists() and not (units / new).exists():
+            waiting.append(old)
+        elif systemctl("start", new if (units / new).exists() else old) != 0:
+            failed.append(old)
+    if not failed and not waiting:
         _journal(home).unlink(missing_ok=True)
-    return [f"{u}: failed to start, run setup again" for u in failed]
+    return [*(f"{u}: starts under its new name once setup has linked it" for u in waiting),
+            *(f"{u}: failed to start, run setup again" for u in failed)]
 
 
 def main(argv: list[str]) -> int:
-    if any(a != "--dry-run" for a in argv):
-        print("usage: migrate_pronis.py [--dry-run]", file=sys.stderr)
+    if argv not in ([], ["--dry-run"], ["--bridge"]):
+        print("usage: migrate_pronis.py [--dry-run | --bridge]", file=sys.stderr)
         return 2
+    if argv == ["--bridge"]:
+        for line in bridge(Path.home()):
+            print(line, flush=True)
+        return 0
     lines = run(Path.home(), dry_run="--dry-run" in argv)
     for line in lines:
         print(line, flush=True)

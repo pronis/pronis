@@ -32,7 +32,7 @@ def commit(repo: Path, path: str, subject: str, date: str = "") -> str:
 def root(tmp_path: Path) -> Path:
     """A root checkout named `root` (as on a box) with two sidecars inside it."""
     top = tmp_path / "root"
-    for repo in (top, top / "hai-surface", top / "EvolveJarvis"):
+    for repo in (top, top / "surface", top / "EvolveJarvis"):
         repo.mkdir(parents=True, exist_ok=True)
         git(repo, "init", "-q", "-b", "main")
     return top
@@ -40,35 +40,35 @@ def root(tmp_path: Path) -> Path:
 
 def test_lists_every_repo_newest_first_with_labelled_fields(root: Path) -> None:
     commit(root, "a.txt", "root change")
-    commit(root / "hai-surface", "src/jarvis_live.py", "surface change")
+    commit(root / "surface", "src/jarvis_live.py", "surface change")
     commit(root / "EvolveJarvis", "b.py", "engine change")
     text = commits.recent(root=root)
     rows = [line for line in text.splitlines() if line.startswith("- ")]
     assert len(rows) == 3
-    assert {r.split("| repo ")[1].split(" |")[0] for r in rows} == {"hai-os", "hai-surface",
+    assert {r.split("| repo ")[1].split(" |")[0] for r in rows} == {"pronis", "surface",
                                                                     "EvolveJarvis"}
     assert all("| commit " in r and "| files changed 1 |" in r and "subject: " in r for r in rows)
 
 
 def test_order_is_by_date_across_repos(root: Path) -> None:
     commit(root, "a", "older", date="2026-11-10T10:00:00+00:00")
-    commit(root / "hai-surface", "b", "newer", date="2026-11-11T10:00:00+00:00")
+    commit(root / "surface", "b", "newer", date="2026-11-11T10:00:00+00:00")
     text = commits.recent(days=90, root=root)
     assert text.index("newer") < text.index("older")
 
 
 def test_repo_filter_and_unknown_repo(root: Path) -> None:
     commit(root, "a", "root change")
-    commit(root / "hai-surface", "b", "surface change")
-    only = commits.recent(repo="hai-surface", root=root)
+    commit(root / "surface", "b", "surface change")
+    only = commits.recent(repo="surface", root=root)
     assert "surface change" in only and "root change" not in only
     wrong = commits.recent(repo="nope", root=root)
-    assert wrong.startswith("No repository is named 'nope'") and "hai-surface" in wrong
+    assert wrong.startswith("No repository is named 'nope'") and "surface" in wrong
 
 
 def test_path_filter_finds_commits_touching_a_file(root: Path) -> None:
-    commit(root / "hai-surface", "src/surface/jarvis_live.py", "touches live")
-    commit(root / "hai-surface", "docs/x.md", "touches docs")
+    commit(root / "surface", "src/surface/jarvis_live.py", "touches live")
+    commit(root / "surface", "docs/x.md", "touches docs")
     text = commits.recent(path="jarvis_live", root=root)
     assert "touches live" in text and "touches docs" not in text
 
@@ -89,9 +89,9 @@ def test_count_caps_the_list_and_says_more_may_exist(root: Path) -> None:
 
 def test_show_reads_one_commit_and_cuts_a_long_diff(root: Path, monkeypatch) -> None:
     monkeypatch.setattr(commits, "DIFF_MAX_CHARS", 50)
-    sha = commit(root / "hai-surface", "src/x.py", "the fix\n\nwhy it broke")
+    sha = commit(root / "surface", "src/x.py", "the fix\n\nwhy it broke")
     text = commits.show(sha[:7], root=root)
-    assert "repo: hai-surface" in text and "the fix" in text and "why it broke" in text
+    assert "repo: surface" in text and "the fix" in text and "why it broke" in text
     assert "src/x.py" in text and "(diff cut here:" in text
 
 

@@ -10,8 +10,8 @@
 # auto: an integrated and a discrete GPU both -> the integrated one; one GPU -> it;
 # none -> the CPU.
 set -eu
-sysfs="${PRONIS_EMBED_SYSFS:-${HAI_EMBED_SYSFS:-/sys}}"
-want="${PRONIS_EMBED_DEVICE:-${HAI_EMBED_DEVICE:-auto}}"
+sysfs="${PRONIS_EMBED_SYSFS:-/sys}"
+want="${PRONIS_EMBED_DEVICE:-auto}"
 case "$want" in
   auto|integrated|discrete|cpu) ;;
   *) echo "llama-embed: PRONIS_EMBED_DEVICE=$want is not auto, integrated, discrete or cpu" >&2; exit 2 ;;
@@ -62,4 +62,4 @@ fi
 
 exec "${LLAMA_EMBED_BIN:?}" -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_BACKEND_PORT" \
   -c "$LLAMA_EMBED_CTX_SIZE" -b "$LLAMA_EMBED_CTX_SIZE" -ub "$LLAMA_EMBED_CTX_SIZE" -np 1 "$@" \
-  --embeddings --pooling mean -t "$(nproc)" --api-key-file "${PRONIS_LLAMA_KEY_FILE:-${HAI_LLAMA_KEY_FILE:?}}" ${LLAMA_SLEEP_ARGS:-}
+  --embeddings --pooling mean -t "$(nproc)" --api-key-file "${PRONIS_LLAMA_KEY_FILE:?}" ${LLAMA_SLEEP_ARGS:-}

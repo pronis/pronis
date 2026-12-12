@@ -1,4 +1,4 @@
-"""Claude Code's permission prompts, answerable from the HAI OS orb and cockpit.
+"""Claude Code's permission prompts, answerable from the orb and cockpit.
 
 A `PermissionRequest` hook (Claude Code's own event; wired only into the
 cockpit's `claude` terminal by `claude_hooks.json`). Claude Code runs it at the
@@ -58,7 +58,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from machine import notify  # noqa: E402 — needs the hai-os root on sys.path first
+from machine import notify  # noqa: E402 — needs the composition root on sys.path first
 from machine.name import NAME  # noqa: E402
 
 POLICY_URL = pronis_env("PRONIS_POLICY_URL", "http://127.0.0.1:8000").rstrip("/")
@@ -83,13 +83,13 @@ PANE_STATE = Path(__file__).resolve().parent / "pane_state.sh"
 STATE_DIR = Path(
     pronis_env("PRONIS_APPROVAL_STATE_DIR")
     or (Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser()
-        / "hai" / "claude-approvals")
+        / "pronis" / "claude-approvals")
 ).expanduser()
 #: A file per session whose question this hook has announced. The desktop's own
 #: Notification hook (`~/.claude/hooks/notify.sh`) reads it to drop Claude Code's
 #: generic "Claude needs your permission" popup for that same dialog.
 ANNOUNCED_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "claude-notified"
-#: The owner's chat-send gate (a PreToolUse hook in hai-memoryfield): its `describe`
+#: The owner's chat-send gate (a PreToolUse hook in memoryfield): its `describe`
 #: turns a send command into who gets what, which the card shows instead of a file path.
 SEND_GATE = Path(pronis_env("PRONIS_SEND_GATE") or (
     Path(__file__).resolve().parents[2] / "memoryfield/claude/hooks/matrix-send-gate.py"))
@@ -172,7 +172,7 @@ def point_at_terminal(event: dict) -> None:
 def addons_module():
     """machine/addons/addons.py, loaded by path: the category comes from its catalogue."""
     spec = importlib.util.spec_from_file_location(
-        "hai_addons", Path(__file__).resolve().parents[1] / "addons" / "addons.py")
+        "pronis_addons", Path(__file__).resolve().parents[1] / "addons" / "addons.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

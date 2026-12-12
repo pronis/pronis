@@ -21,7 +21,7 @@ The doctor's own token (principal ``doctor``) is read in-process and sent as a
 bearer to 127.0.0.1 only. It is never printed, never written to the JSON twin,
 and never passed on a command line (Spec 2 rule 5).
 
-stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+stdlib only (RULES.md: python in the composition is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -62,13 +62,13 @@ DEFAULT_TOKEN_FILE = pronis_home("config") / "token"
 # the pre-migration shape and stays readable, so an already-installed box still works.
 DEFAULT_TOKEN_DIR = pronis_home("config") / "tokens"
 # The engine; the pre-migration shared secret authenticates as this one, and it is the
-# only principal hai-context lets drive the cloud escalation lane.
+# only principal context lets drive the cloud escalation lane.
 GATEWAY = "gateway"
 DOCTOR = "doctor"
 BODY_CHARS = 160
 # The bound T12 argues for. 1000 unacked is ~4 h of this box's measured arrival
 # rate (138 events in 36 min) with nothing draining at all, while a live drain
-# clears it in ~31 s (32 rows per 1 s poll, hai-senses channel.py:35-36). An
+# clears it in ~31 s (32 rows per 1 s poll, senses channel.py:35-36). An
 # hour-old head is three orders of magnitude past that poll. Neither number is
 # the control on its own: depth alone reds a burst, an old head alone reds one
 # poison row retrying while the rest of the queue drains fine.
@@ -181,7 +181,7 @@ PARTS: tuple[Part, ...] = (
               "composition calls it yet"),
     # The cockpit's agent tabs (Claude Code, omp and their variants), which Talk's `code`
     # tool also opens: each program found on the PATH a tab gets and answering
-    # `--version`. hai-surface runs the check, since its table and PATH are the tabs' own.
+    # `--version`. surface runs the check, since its table and PATH are the tabs' own.
     Part("agent launchers", "command", "~/.local/share/pronis/root/surface/.venv/bin/python",
          args=("-m", "surface.terminals.records", "--check"), timeout=15.0,
          # Exit 3: only programs never installed, optional companions; one installed and failing is impaired.
@@ -416,9 +416,6 @@ def probe_unit(unit: str, *, systemctl: str = "systemctl", timeout: float = 5.0)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return Result(IMPAIRED, f"{unit}: systemctl failed — {type(exc).__name__}: {exc}")
     state = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
-    if not state.get("UnitFileState") and unit.startswith("pronis"):
-        # A box that has not run setup loads the units only by their old names (rename plan R3).
-        return probe_unit("hai" + unit.removeprefix("pronis"), systemctl=systemctl, timeout=timeout)
     detail = f"{unit}: {state.get('ActiveState', '?')} ({state.get('SubState', '?')}), {state.get('UnitFileState') or 'not installed'}"
     if state.get("UnitFileState", "").startswith("masked"):
         return Result(ABSENT, f"{detail}: turned off on this box", off=True)
@@ -459,10 +456,6 @@ def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Re
 
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
     switch = Path(part.off_switch).expanduser() if part.off_switch else None
-    if switch is not None and not switch.exists():
-        # A box that has not run setup's folder move holds the drop-in folder under the old name; either is the switch.
-        old = switch.parents[1] / switch.parent.name.replace("pronis-", "hai-", 1) / switch.name
-        switch = old if old.exists() else switch
     if switch is not None and switch.exists():
         # Probing would start what the owner turned off (a socket-activated model).
         return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
@@ -512,7 +505,7 @@ def resolve(parts: tuple[Part, ...] = PARTS, table: dict[str, tuple[str, str]] |
 
 def _addons(root: Path = REPO_ROOT):
     """machine/addons/addons.py, loaded by path, or None where it is absent."""
-    spec = importlib.util.spec_from_file_location("hai_addons", root / "machine/addons/addons.py")
+    spec = importlib.util.spec_from_file_location("pronis_addons", root / "machine/addons/addons.py")
     if not spec or not (root / "machine/addons/addons.py").is_file():
         return None
     addons = importlib.util.module_from_spec(spec)
@@ -521,7 +514,7 @@ def _addons(root: Path = REPO_ROOT):
 
 
 def _target(target: str) -> str:
-    """An `@addon:` target as the path of that addon's checkout: plain name, else the old `hai-` one."""
+    """An `@addon:` target as the path of that addon's checkout: the folder under the addons root."""
     if not target.startswith(ADDON):
         return target
     folder, _, rest = target.removeprefix(ADDON).partition("/")

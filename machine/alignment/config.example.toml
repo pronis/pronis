@@ -1,7 +1,7 @@
 # Example only — the alignment proposal's budgets and file paths, read by
 # test_alignment.py through the fork's load_config. Nothing here is installed:
 # ~/.openjarvis/config.toml is untouched until the drafts pass review.
-# Paths are relative to the hai-os checkout.
+# Paths are relative to the pronis checkout.
 
 [memory_files]
 soul_path = "machine/alignment/proposals/SOUL.md"

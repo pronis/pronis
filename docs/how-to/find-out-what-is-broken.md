@@ -57,15 +57,15 @@ Four failures worth recognising on sight:
 
 Suspect a `ConditionPathExists`. A unit whose condition is unmet is _skipped_: `systemctl --user status` reports it inactive with no error, and the journal says nothing at all. Two do this by design:
 
-- `hai-llama-server` with no model backend built (`machine/install/model-backend.sh`),
-- `hai-cockpit` with no token file minted (`machine/install/install.sh` step 4).
+- `pronis-llama-server` with no model backend built (`machine/install/model-backend.sh`),
+- `pronis-cockpit` with no token file minted (`machine/install/install.sh` step 4).
 
 `haictl.py status` and `hai-doctor` name them. The journal will not.
 
 Two more parts have no unit at all, on purpose. They are flagged `--` with the reason rather than dropped:
 
-- `hai-voice` is a one-shot CLI plus an idle batch job, with no daemon.
-- The MCP servers (`jarvis mcp serve`, `hai-hands`) speak JSON-RPC over stdio, one process per client, so there is no listener to keep up.
+- `voice` is a one-shot CLI plus an idle batch job, with no daemon.
+- The MCP servers (`jarvis mcp serve`, `pronis-hands`) speak JSON-RPC over stdio, one process per client, so there is no listener to keep up.
 
 ## 5. Only then read the journal
 
@@ -78,7 +78,7 @@ Read it last because it tells you what a process said on its way down, and by th
 
 ## 6. Prove the hop, not just the health
 
-A green board can still be wrong in one way: the engine reaches the model **around** `hai-context` instead of through it. Health checks stay green while the context window, the ledger, KV slots and escalation are silently skipped.
+A green board can still be wrong in one way: the engine reaches the model **around** `context` instead of through it. Health checks stay green while the context window, the ledger, KV slots and escalation are silently skipped.
 
 ```sh
 machine/doctor/hai-smoke
@@ -87,12 +87,12 @@ machine/doctor/hai-smoke
 `hai-smoke` builds a throwaway venv, installs the networked sidecars from their own repos, starts everything, and counts the `POST /v1/chat/completions` lines in the proxy's own access log around a real completion. It fails when the count does not move:
 
 ```
-hai-smoke: FAIL — the completion never crossed hai-context (:18701)
+hai-smoke: FAIL — the completion never crossed context (:18701)
 ```
 
 Nothing it creates outlives the run. `--systemd` boots via the real units instead, which talks to your live session bus: a review-day command, never an unattended one.
 
-The port is what keeps the hop honest: no HAI process may take a port OpenJarvis's engine registry probes by default (`8080` is `mlx`'s, `30000` `sglang`'s, `11434` `ollama`'s). Put `llama-server` on `8080` and discovery finds it directly. That is the bypass, and `machine/contracts/test_engine_reaches_the_proxy.py` is the test that holds the line.
+The port is what keeps the hop honest: no Pronis process may take a port OpenJarvis's engine registry probes by default (`8080` is `mlx`'s, `30000` `sglang`'s, `11434` `ollama`'s). Put `llama-server` on `8080` and discovery finds it directly. That is the bypass, and `machine/contracts/test_engine_reaches_the_proxy.py` is the test that holds the line.
 
 ## Reference
 

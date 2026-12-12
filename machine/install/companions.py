@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The companion apps (setup card), their pinned releases and the owner's ticks.
 
-HAI OS works with a few side apps. The setup card offers each one; the ticked ids
+pronis works with a few side apps. The setup card offers each one; the ticked ids
 live in `~/.config/pronis/companions` (space separated) and `companions.sh` installs
 what is ticked and missing. Unticking never uninstalls anything.
 
@@ -18,8 +18,8 @@ reads it back through `plan`. Each row carries a `release` (what to download
 and where it unpacks under $HOME, no sudo), OR a `command` (printed for the owner to
 run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs),
 OR neither, when its `post_<id>` step is the whole install (voice syncs a uv environment).
-A release url may start with `{git_base}`, the box's git organisation (HAI_GIT_BASE as install.sh reads it, else the
-hai-os checkout's `origin` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
+A release url may start with `{git_base}`, the box's git organisation (PRONIS_GIT_BASE as install.sh reads it, else the
+composition checkout's `origin` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
 sends the box's stored git login for that server with the download, since the repo is private.
 A row with `"offer": False` is left out of the setup card's list but installs through `add`. Rows sharing a `group`
 are alternatives, so naming one in `choose` or `add` unticks the others of its group (the last named wins); each
@@ -29,8 +29,8 @@ A row with `"section": "ai"` is an AI app: the Companions tab lists those apart 
 (addons.py). The Companions tab lists it too, tagged "Comes with <addon name>", since the app is useful alone; it stays in `read`
 because git_sync heals a ticked row from there.
 A `command` may be a {package manager: command} map; the first manager on the PATH wins.
-`HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
-table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
+`PRONIS_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
+table, so a test can serve a fake release from a local server; `PRONIS_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
 
 Stdlib only; one JSON object on stdout, exit 2 on an id it does not know.
 """
@@ -71,7 +71,7 @@ TABLE: list[dict] = [
         "image": "activitywatch.png",
         "why": "Window and away-from-keyboard history the engine reads; its aw-sync shares it between boxes (D.93).",
         "version": "0.14.1",
-        # aw-sync is what hai-aw-sync.service runs; a box serving :5600 from a bundled awatcher has it without aw-qt.
+        # aw-sync is what pronis-aw-sync.service runs; a box serving :5600 from a bundled awatcher has it without aw-qt.
         "detect": ["activitywatch/aw-qt", "activitywatch/aw-server-rust/aw-sync"],
         # 0.13's aw-sync lacks --mode and writes the old folder layout the others never read (D.93).
         "current": {"run": ["activitywatch/aw-server-rust/aw-sync", "daemon", "--help"], "has": "--mode"},
@@ -208,7 +208,7 @@ TABLE: list[dict] = [
         "label": "oh-my-pi (omp)",
         "docs": "https://omp.sh/docs",
         "image": "omp.png",
-        "why": "The coding agent behind the cockpit's omp, omp-hai and omp-cloud tabs, and the Coder panel's runs.",
+        "why": "The coding agent behind the cockpit's omp and omp-cloud tabs, and the Coder panel's runs.",
         "version": "18.18.1",
         # Where omp lands when installed by hand (bun, mise, npm), and where the cockpit's tabs look.
         "detect": ["which:omp", ".bun/bin/omp", ".local/bin/omp", ".local/share/mise/shims/omp",
@@ -259,7 +259,7 @@ TABLE: list[dict] = [
         "detect": [".local/bin/OpenJarvis.AppImage"],
         "release": [
             {
-                # The fork's plain build (no guest door, updater off), a release of hai/EvolveJarvis on the box's git server.
+                # The fork's plain build (no guest door, updater off), a release of engine on the box's git server.
                 "url": "{git_base}/EvolveJarvis/releases/download/desktop-hai-v1.0.5-hai.1/OpenJarvis_1.0.5-hai.1_amd64.AppImage",
                 "arch": "x86_64",
                 "sha256": "4b90d068e10cb4db8b78bf2d2e3296e53db3b2370451a658faf0aa04521bc93b",
@@ -319,9 +319,9 @@ TABLE: list[dict] = [
         "label": "anneal-memory",
         "docs": "https://github.com/phillipclapham/anneal-memory#readme",
         "image": "anneal-memory.png",
-        "why": "The episodic memory the engine files episodes and dream wraps in (hai-gateway.service), and Claude Code's MCP memory.",
+        "why": "The episodic memory the engine files episodes and dream wraps in (pronis-gateway.service), and Claude Code's MCP memory.",
         "version": "4.0.5",
-        # The path hai-gateway.service, Claude Code's MCP entry and anneal_sync all run; one pin on every box,
+        # The path pronis-gateway.service, Claude Code's MCP entry and anneal_sync all run; one pin on every box,
         # so a copy there that is older (levain's pipx 0.9.9 link, a 1.0.1) is updated over, never left alone.
         "detect": [".local/bin/anneal-memory"],
         "current": {"run": [".local/bin/anneal-memory", "--version"], "has": "4.0.5"},
@@ -358,7 +358,7 @@ TABLE: list[dict] = [
         "docs": "https://github.com/cinnyapp/cinny",
         # No image: see companion-images/SOURCES.md.
         "why": "The Matrix chat client the Messages panel shows, served on this box for its own Matrix server and for your own account.",
-        # hai-texting's CINNY_VERSION (test_companions reads it back): that addon's install-cinny is the only
+        # texting's CINNY_VERSION (test_companions reads it back): that addon's install-cinny is the only
         # installer, with its sha256 and its patch to the bundle, so this row has no release of its own.
         "version": "4.12.7",
         "detect": [".local/share/hai-texting/cinny/index.html"],
@@ -369,11 +369,11 @@ TABLE: list[dict] = [
         "addon": "voice",
         "label": "Voice",
         "docs": "https://huggingface.co/hexgrad/Kokoro-82M",
-        "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. hai-voice's engines (Kokoro, Whisper, Silero), CPU builds.",
-        # The size, not a release: the pins are hai-voice's uv.lock (live + stt groups), measured 2026-11-20.
+        "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. voice's engines (Kokoro, Whisper, Silero), CPU builds.",
+        # The size, not a release: the pins are voice's uv.lock (live + stt groups), measured 2026-11-20.
         "version": "1.7 GB",
-        # The interpreter hai-wake.service's condition and hai-surface's voice commands run.
-        "detect": [".local/share/pronis/root/voice/.venv-live/bin/python", ".local/share/pronis/root/hai-voice/.venv-live/bin/python"],
+        # The interpreter pronis-wake.service's condition and surface's voice commands run.
+        "detect": [".local/share/pronis/root/voice/.venv-live/bin/python"],
         # No release and no command: companions.sh's post_voice syncs the environment.
     },
     {
@@ -382,7 +382,7 @@ TABLE: list[dict] = [
         "label": "GLiNER PII large (texting, recommended)",
         "docs": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0",
         "image": "gliner.png",
-        "why": "The personal-data model masking will use by default: finds names, phones, addresses, IBANs and more in chat text; best of three on a French and English test (docs/PII.md in hai-texting). Weights and tokenizer, 1.77 GB; nothing calls it yet.",
+        "why": "The personal-data model masking will use by default: finds names, phones, addresses, IBANs and more in chat text; best of three on a French and English test (docs/PII.md in texting). Weights and tokenizer, 1.77 GB; nothing calls it yet.",
         # Hugging Face revision of knowledgator/gliner-pii-large-v1.0 (Apache-2.0); sha256 is the LFS oid, or the file's own for small git files.
         "version": "f847f54",
         "detect": [".local/share/pronis/models/gliner-pii-large-v1.0/pytorch_model.bin"],
@@ -503,13 +503,9 @@ TABLE: list[dict] = [
 
 
 def table() -> list[dict]:
-    """The catalogue, or the test one `HAI_COMPANIONS_CATALOGUE` names; read when called."""
-    override = pronis_env("HAI_COMPANIONS_CATALOGUE")
+    """The catalogue, or the test one `PRONIS_COMPANIONS_CATALOGUE` names; read when called."""
+    override = pronis_env("PRONIS_COMPANIONS_CATALOGUE")
     text = Path(override).read_text(encoding="utf-8") if override else json.dumps(TABLE)
-    share = Path.home() / ".local/share"
-    if (share / "hai").exists() and not (share / "pronis").exists():
-        # A box migrate_pronis has not moved yet: a `pronis` made beside its real `hai` makes the move refuse.
-        text = text.replace('".local/share/pronis/', '".local/share/hai/')
     return json.loads(text)
 
 
@@ -677,9 +673,9 @@ def machine() -> str:
 
 
 def git_base(root: Path | None = None) -> str:
-    """The box's git server organisation, or "" when it has none: HAI_GIT_BASE (install.sh's variable), else
-    the organisation of the hai-os checkout's `origin` remote. One reader for release links and addon clones."""
-    base = pronis_env("HAI_GIT_BASE")
+    """The box's git server organisation, or "" when it has none: PRONIS_GIT_BASE (install.sh's variable), else
+    the organisation of the composition checkout's `origin` remote. One reader for release links and addon clones."""
+    base = pronis_env("PRONIS_GIT_BASE")
     if base:
         return base.rstrip("/")
     try:
@@ -745,7 +741,7 @@ def plan(update: bool = False) -> list[str]:
     `app id label installed(0|1) version`, then its `asset id url sha256 dest unpack
     strip members` lines, or one `cmd id line` per command line. "-" is an empty field.
     """
-    mirror = pronis_env("HAI_COMPANIONS_MIRROR")
+    mirror = pronis_env("PRONIS_COMPANIONS_MIRROR")
     ticked = chosen()
     out = []
     for r in table():
@@ -759,7 +755,7 @@ def plan(update: bool = False) -> list[str]:
             # An x86_64 binary on an aarch64 box (a Linux VM on an Apple-silicon Mac) extracts and then fails to run.
             out.append("\t".join(["cmd", r["id"], f"# no pinned {machine()} build: install {r['label']} by hand"]))
         if any("{git_base}" in a["url"] for a in built) and not git_base():
-            out.append("\t".join(["cmd", r["id"], f"# no git base (HAI_GIT_BASE or a hai-os remote): install {r['label']} by hand"]))
+            out.append("\t".join(["cmd", r["id"], f"# no git base (PRONIS_GIT_BASE or a remote on the composition checkout): install {r['label']} by hand"]))
             built = []
         for a in built:
             url = a["url"].replace("{git_base}", git_base())

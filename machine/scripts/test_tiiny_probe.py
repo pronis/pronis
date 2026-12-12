@@ -1,5 +1,5 @@
 """tiiny_probe.py against a fake Tiiny shaped from the third-party clients (a guess, as
-hai-context's own fake is, until a real unit has answered)."""
+context's own fake is, until a real unit has answered)."""
 
 import ipaddress
 import json

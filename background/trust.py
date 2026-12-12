@@ -22,7 +22,7 @@ autonomous.
 proactive item per tick" is a hard invariant, not a per-dial choice — the
 table can only ever tighten it to zero (Observer), never loosen it past one.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ class Dial(Enum):
     #: (still Partner's), and the one thing this dial position adds is that
     #: `surface/terminal.py` drops `--dangerously-skip-permissions` into
     #: `[terminals.claude]`'s argv — the owner's own Claude Code, on this box
-    #: only. It never touches the cloud lane: `hai-context`'s `escalate()` gate
+    #: only. It never touches the cloud lane: `context`'s `escalate()` gate
     #: (app.py) still refuses every principal but `gateway`, dial or no dial.
     EXPERIMENTAL = "experimental"
 
@@ -89,7 +89,7 @@ class TriggerKind(Enum):
 class CloudCaps:
     """The three dollar bounds a dial position sets, in the three periods money is spent in.
 
-    The same three `hai-context`'s ledger enforces (`Caps` in its `ledger.py`),
+    The same three `context`'s ledger enforces (`Caps` in its `ledger.py`),
     named the same way on purpose: the dial is where they are decided, the
     proxy is where they are applied, and `caps.json` is how the first reaches
     the second.
@@ -195,7 +195,7 @@ def unsafe_flag() -> Path:
     """The flag file a terminal command writes to unlock the unsafe dial.
 
     Off on every box until its owner runs `pronis trust unlock-unsafe` there;
-    `surface/sources.py` restates this path (its venv has no hai-os package).
+    `surface/sources.py` restates this path (its venv has no pronis package).
     """
     return Path(pronis_env("PRONIS_UNSAFE_UNLOCK_FILE", str(pronis_home("config") / "unsafe-unlocked"))).expanduser()
 
@@ -291,7 +291,7 @@ def load_overlaid(path: str | Path, base: dict | None = None) -> dict:
 
     The overlay wins key by key. The tracked file's OSError / TOMLDecodeError
     propagate; an absent overlay is the normal state of a box nobody has turned
-    a knob on. `hai-surface`'s `dreamfile.py` is the same merge, restated
+    a knob on. `surface`'s `dreamfile.py` is the same merge, restated
     because its venv does not carry this package.
     """
     tracked = Path(path).expanduser()
@@ -336,7 +336,7 @@ def load_jobs_table(path: str | Path) -> dict:
 def _with_addon_jobs(jobs: dict) -> dict:
     """`jobs` plus each enabled addon's jobs file, read through addons.py's one `current()`."""
     spec = importlib.util.spec_from_file_location(
-        "hai_addons", Path(__file__).resolve().parents[1] / "machine/addons/addons.py")
+        "pronis_addons", Path(__file__).resolve().parents[1] / "machine/addons/addons.py")
     addons = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(addons)
     found = addons.current()
@@ -430,7 +430,7 @@ def security_toml(dial: Dial) -> str:
 
     Two of these do not vary with the dial, because the dial is about how much
     autonomy the owner grants and these are about telling the owner apart from
-    everyone else. Upstream defaults both to false; a HAI OS install turns them
+    everyone else. Upstream defaults both to false; a pronis install turns them
     on, so a fresh box is safe before anyone tunes it (THREAT_MODEL T01, T11).
 
     `taint_tracking` stamps everything that arrives from outside the owner's

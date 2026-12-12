@@ -97,8 +97,7 @@ def test_dropin_folders_move_once_the_new_unit_link_exists(home):
     called = []
     rename_box.run(home, reload=lambda: called.append(1))
     assert (u / "pronis-llama-server.service.d/off.conf").read_text() == "[Service]\n"
-    assert old.is_symlink() and os.readlink(old) == "pronis-llama-server.service.d"
-    assert (old / "off.conf").exists() and called == [1]
+    assert not os.path.lexists(old) and called == [1]
     assert rename_box.run(home, reload=lambda: called.append(2)) == [] and called == [1]
 
 
@@ -111,7 +110,7 @@ def test_target_wants_move_and_links_take_the_new_name(home):
     (w / "hai-gateway.service").symlink_to("../pronis-gateway.service")
     rename_box.run(home, reload=lambda: None)
     assert (u / "pronis.target.wants/pronis-gateway.service").is_symlink()
-    assert os.readlink(u / "hai.target.wants") == "pronis.target.wants"
+    assert not os.path.lexists(u / "hai.target.wants")
 
 
 def test_a_wants_link_keeps_its_name_until_its_pronis_unit_or_template_is_linked(home):
@@ -132,7 +131,7 @@ def test_a_wants_link_keeps_its_name_until_its_pronis_unit_or_template_is_linked
     rename_box.run(home, reload=lambda: None)
     assert sorted(p.name for p in kept.iterdir()) == ["hai-tuwunel.service", "pronis-bridge@whatsapp.service"]
     assert (u / "pronis-bridge@whatsapp.service.d").is_dir()  # the instance's drop-in folder moved with its template
-    assert os.readlink(u / "hai-bridge@whatsapp.service.d") == "pronis-bridge@whatsapp.service.d"
+    assert not os.path.lexists(u / "hai-bridge@whatsapp.service.d")
 
 
 def test_both_folders_merge_and_a_differing_file_is_kept_and_said(home):
@@ -249,3 +248,39 @@ def test_the_links_that_start_the_target_and_the_timer_at_login_take_the_new_nam
     assert sorted(p.name for p in login.iterdir()) == ["other.service", "pronis.target"]
     assert [p.name for p in timers.iterdir()] == ["pronis-git-sync.timer"]
     assert not rename_box.wants_waiting(home)
+
+
+def test_the_old_unit_links_go_and_a_person_s_files_stay(home, capsys):
+    """F7b: setup removes the links it made under the old names, says so, and never touches what is not its own."""
+    u = _units(home)
+    (u / "pronis-context.service").symlink_to("/checkout/machine/boot/units/pronis-context.service")
+    (u / "pronis.target").symlink_to("/checkout/machine/boot/units/pronis.target")
+    (u / "hai-context.service").symlink_to("pronis-context.service")               # the relative alias F7a made
+    (u / "hai-gateway.service").symlink_to("/checkout/machine/boot/units/hai-gateway.service")  # the pre-F7a link: dangling now
+    (u / "hai.target").symlink_to("pronis.target")
+    (u / "hai-mine.service").write_text("[Unit]\n")                                  # a person's real file
+    (u / "hai-other.service").symlink_to("/home/me/my-other.service")                # a person's link to something else
+    (u / "hai-addon.service").symlink_to(home / "addon-unit.service")                # an addon not renamed yet, still there
+    (home / "addon-unit.service").write_text("x")
+    (u / "hai-addon.service").unlink()
+    (home / "hai-addon.service").write_text("[Unit]\n")
+    (u / "hai-addon.service").symlink_to(home / "hai-addon.service")                 # same-named and present: someone else's unit
+    wants = u / "hai.target.wants"
+    wants.mkdir()
+    (wants / "hai-context.service").symlink_to("../pronis-context.service")
+    pw = u / "pronis.target.wants"
+    pw.mkdir()
+    (pw / "pronis-context.service").symlink_to("../pronis-context.service")
+    assert any("old-name unit links" in line for line in rename_box.pending(home))
+    out = rename_box.run(home, dry_run=True)
+    assert any("would remove" in line for line in out) and os.path.lexists(u / "hai.target")
+    said = rename_box.run(home, reload=lambda: None)
+    for gone in ("hai-context.service", "hai-gateway.service", "hai.target", "hai.target.wants"):
+        assert not os.path.lexists(u / gone), gone
+    assert (u / "hai-mine.service").read_text() == "[Unit]\n"
+    assert os.readlink(u / "hai-other.service") == "/home/me/my-other.service"
+    assert (u / "hai-addon.service").exists()
+    assert (u / "pronis-context.service").is_symlink() and (pw / "pronis-context.service").is_symlink()
+    assert any("hai-gateway.service" in line for line in said) and any("hai.target" in line for line in said)
+    assert rename_box.run(home, reload=lambda: None) == []  # a second run changes nothing
+    assert rename_box.old_links(home) == []

@@ -19,7 +19,7 @@ and the Vulkan build of the same pinned llama.cpp managed 1068.56 and
 29.11. `--prompt-tokens` defaults to that size so a later run is comparable
 to those two.
 
-stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+stdlib only (RULES.md: pronis python is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         "--base-url",
         default="http://127.0.0.1:18703",
         help="the backend itself by default; http://127.0.0.1:18701 with --api-key "
-        "measures the same model through hai-context",
+        "measures the same model through context",
     )
     parser.add_argument("--model", default="local", help="ignored by llama-server, routes on a proxy")
     parser.add_argument(
@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     except EndpointError as exc:
         print(
             f"no throughput measured — {exc} — start pronis-llama-server.service (:18703), "
-            "or hai-context (:18701) to measure through the proxy",
+            "or context (:18701) to measure through the proxy",
             file=sys.stderr,
         )
         return 1

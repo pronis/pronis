@@ -37,7 +37,7 @@ if [ ! -x "$BIN/uv" ]; then
   rm -r "$tmp"
 fi
 
-# Each under its GitHub name, with the old name as a link, as a box has them (D.180). A pull request is
+# Each under its GitHub name (engine also as EvolveJarvis, as a box has it). A pull request is
 # checked against the sidecar branch of the same name when there is one (a change spanning repos), else main.
 for repo in engine context surface research senses voice hands; do
   url="https://github.com/pronis/$repo.git"
@@ -55,9 +55,7 @@ for repo in engine context surface research senses voice hands; do
     fi
     git clone -q --depth 1 --branch "$branch" "$url" "$repo"
   fi
-  old="hai-$repo"
-  [ "$repo" != engine ] || old=EvolveJarvis
-  ln -sfn "$repo" "$old"
+  [ "$repo" != engine ] || ln -sfn "$repo" EvolveJarvis
   echo "$repo at $(git -C "$repo" rev-parse --short HEAD) ($(git -C "$repo" rev-parse --abbrev-ref HEAD))"
 done
 ln -sfn "$ROOT" "$HOME/.local/share/pronis/root"

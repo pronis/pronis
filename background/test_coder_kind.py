@@ -67,9 +67,8 @@ def test_a_scheduler_jobs_kind_is_sent_unless_the_caller_names_one(monkeypatch):
     assert [r.get_header("X-pronis-kind") for r in sent] == ["memory", "code"]
 
 
-@pytest.mark.parametrize("header", ["x-pronis-answered-by", "x-hai-answered-by"])
-def test_ask_model_reports_who_answered(header):
-    urlopen, _ = _answer(headers={header: "qwen-35b"})
+def test_ask_model_reports_who_answered():
+    urlopen, _ = _answer(headers={"x-pronis-answered-by": "qwen-35b"})
     meta: dict = {}
     dream_ports.ask_model("x", urlopen=urlopen, meta=meta)
     assert meta == {"answered_by": "qwen-35b"}

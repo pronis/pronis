@@ -408,7 +408,7 @@ def test_proactive_items_are_capped_at_one_even_with_a_proposal_and_a_repo_line(
     config = make_config(tmp_path, dial=Dial.ASSISTANT)
     ports = make_ports(
         tmp_path,
-        repo_work=lambda: [("~/Documents/GitHub/hai-os", "Retry it", "Read RULES.md first.")],
+        repo_work=lambda: [("~/Documents/GitHub/pronis", "Retry it", "Read RULES.md first.")],
     )
     result = run_tick(config, ports, TickState())
     assert len(result.proposals) == 1 and len(result.conductor_lines) == 0
@@ -431,7 +431,7 @@ def test_observer_dial_never_appends_to_the_real_conductor_file(tmp_path):
     config.conductor_path.write_text("### Dream proposals\n")
     ports = make_ports(
         tmp_path,
-        repo_work=lambda: [("~/Documents/GitHub/hai-os", "Retry it", "Read RULES.md first.")],
+        repo_work=lambda: [("~/Documents/GitHub/pronis", "Retry it", "Read RULES.md first.")],
     )
     run_tick(config, ports, TickState())
     assert config.conductor_path.read_text() == "### Dream proposals\n"
@@ -848,11 +848,11 @@ def test_an_unchanged_write_adds_no_commit(tmp_path):
 
 def test_repo_work_lands_parked_under_the_top_heading(tmp_path):
     path = tmp_path / "Conductor.md"
-    path.write_text("### HAI OS week\n\n- [ ] existing line\n")
-    append_parked_line(path, "~/Documents/GitHub/hai-os", "Fix the thing", "Read RULES.md first.")
+    path.write_text("### pronis week\n\n- [ ] existing line\n")
+    append_parked_line(path, "~/Documents/GitHub/pronis", "Fix the thing", "Read RULES.md first.")
     lines = path.read_text().splitlines()
-    assert lines[0] == "### HAI OS week"
-    assert lines[1].startswith("- [/] ~/Documents/GitHub/hai-os | Fix the thing |")
+    assert lines[0] == "### pronis week"
+    assert lines[1].startswith("- [/] ~/Documents/GitHub/pronis | Fix the thing |")
     assert "- [ ] existing line" in lines
 
 
@@ -1018,7 +1018,7 @@ def test_one_full_tick_against_every_fake(tmp_path):
         spec_search=spec_search,
         decisions_since_last_tick=lambda: [True, False],
         repo_work=lambda: [
-            ("~/Documents/GitHub/hai-os", "Retry the failing tool", "Read RULES.md first.")
+            ("~/Documents/GitHub/pronis", "Retry the failing tool", "Read RULES.md first.")
         ],
     )
     state = TickState()

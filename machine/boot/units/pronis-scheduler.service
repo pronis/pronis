@@ -1,5 +1,5 @@
 [Unit]
-Description=HAI OS job runner (background/runner.py, BG3 manifest)
+Description=Pronis job runner (background/runner.py, BG3 manifest)
 # One-shot: dream-tick's own scheduling lives inside the gateway's TaskScheduler
 # (background/README.md); this is the piece that has no trigger of its own —
 # BG3's idle-triggered jobs.toml entries — so the timer below is its scheduler.
@@ -13,12 +13,11 @@ WorkingDirectory=%h/.local/share/pronis/root/background
 # What the memory tile reports as this composition's stores. observe.py only
 # ever stats them — the anneal store is held open by the engine's own server,
 # and a second process on it would unlink that server's WAL. Keep both paths
-# identical to hai-gateway.service's, which is what actually writes them.
+# identical to pronis-gateway.service's, which is what actually writes them.
 Environment=PRONIS_ANNEAL_DB=%h/.local/state/pronis/anneal/memory.db
 Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/pronis/root/.hai-shared/memoryfield
-# The hai-surface jobs (week-review, morning-brief) read the journal folder and the brief files from here, as hai-surface.service does.
+# The surface jobs (week-review, morning-brief) read the journal folder and the brief files from here, as pronis-surface.service does.
 EnvironmentFile=-%h/.config/pronis/surface.env
 ExecStart=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/background/runner.py
 
 [Install]
-Alias=hai-scheduler.service

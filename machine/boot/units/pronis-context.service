@@ -1,17 +1,17 @@
 [Unit]
-Description=HAI OS context proxy (hai-context, :18701)
+Description=Pronis context proxy (context, :18701)
 # Config.from_env's read_token raises loud if this is missing (Spec 2 rule 5) —
 # skip cleanly rather than crash-loop before the shared token has been minted.
 ConditionPathExists=%h/.config/pronis/token
-After=hai-llama-proxy.socket
-Wants=hai-llama-proxy.socket
-PartOf=hai.target
+After=pronis-llama-proxy.socket
+Wants=pronis-llama-proxy.socket
+PartOf=pronis.target
 
 [Service]
 Type=exec
 # The proxy's own default upstream is :8080; the backend unit moved off it.
 Environment=PRONIS_CONTEXT_UPSTREAM=http://127.0.0.1:18703
-# This computer's own model's window: must equal LLAMA_CTX_SIZE in hai-llama-server.service.
+# This computer's own model's window: must equal LLAMA_CTX_SIZE in pronis-llama-server.service.
 Environment=PRONIS_CONTEXT_WINDOW=32768
 # Privacy mode (PRONIS_CONTEXT_LOCAL_ONLY: cloud, or 1 for strict), box-local: install.sh
 # writes it on a first install, the cockpit's Trust panel switches it. Absent means off.
@@ -26,7 +26,7 @@ EnvironmentFile=-%h/.config/pronis/privacy.env
 # a unit whose LoadCredential source is missing (exit 243, systemd 255).
 LoadCredential=openrouter:%h/.config/pronis/credentials/openrouter
 # The guest door lends the pages `sharing.json` `pages` lists, read-only, at
-# POST /mcp (guest_pages.py): the same pages and checkout as hai-gateway's.
+# POST /mcp (guest_pages.py): the same pages and checkout as gateway's.
 Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/pronis/root/.hai-shared/memoryfield
 Environment=PRONIS_MEMORYFIELD_SHARED_ROOT=%h/.local/share/pronis/root/memoryfield
 ExecStart=%h/.local/share/pronis/root/context/.venv/bin/pronis-context
@@ -40,5 +40,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-Alias=hai-context.service
-WantedBy=hai.target
+WantedBy=pronis.target

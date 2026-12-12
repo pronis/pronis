@@ -1,9 +1,9 @@
 """The audience seam: two header names, three readers and five kinds of work,
 spelled the same in four repos that cannot import each other (D.84).
 
-`hai-context` composes the constitution for the audience a request names, and
+`context` composes the constitution for the audience a request names, and
 two lanes name one — the coding judge (`background/plugin.py`) and the research
-synthesiser (`research/synth.py`). Neither can import hai-context: the judge
+synthesiser (`research/synth.py`). Neither can import context: the judge
 runs under the engine's venv and the synthesiser under its own, so both restate
 the constant, which is the house pattern (`CLAUDE.md`: constants a plugin needs
 from a heavy sibling are restated and pinned by a test in the repo whose venv

@@ -130,7 +130,7 @@ def test_the_command_line_renames_the_root_it_is_given(box):
 
 
 def test_the_engine_notes_syncthing_brought_under_the_new_name_join_the_checkout(tmp_path, monkeypatch):
-    """The other box renamed first: Syncthing (machine/sync/hai-os.stignore) made `engine/` here with only
+    """The other box renamed first: Syncthing (machine/sync/pronis.stignore) made `engine/` here with only
     its carried notes, and took them out of `EvolveJarvis/`. They go back into the checkout, which is renamed."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = checkout(tmp_path / "box")

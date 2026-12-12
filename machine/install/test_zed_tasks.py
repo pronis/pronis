@@ -1,4 +1,4 @@
-"""Zed's HAI tasks land in tasks.json beside the owner's own, once, and never over a file
+"""Zed's cockpit tasks land in tasks.json beside the owner's own, once, and never over a file
 this cannot read."""
 
 from __future__ import annotations
@@ -28,13 +28,14 @@ def test_a_fresh_file_gets_the_three_tasks(zed):
     zed_tasks.main()
     assert labels(zed) == [t["label"] for t in zed_tasks.TASKS] and len(zed_tasks.TASKS) == 3
     for task in zed_tasks.TASKS:
-        assert task["args"][:2] == ["-m", "hai_surface.terminals.project_tab"]
+        assert task["args"][:2] == ["-m", "surface.terminals.project_tab"]
         assert task["args"][-1] == "$ZED_WORKTREE_ROOT"
 
 
 def test_the_owners_tasks_stay_and_a_rerun_changes_nothing(zed):
     zed.write_text('// Static tasks configuration.\n[\n  {"label": "make", "command": "make"},\n'
-                   '  {"label": "HAI: an old one", "command": "x"}\n]\n')
+                   f'  {{"label": "{zed_tasks.PREFIX}an old one", "command": "x"}},\n'
+                   '  {"label": "HAI: an earlier run", "command": "x"}\n]\n')
     zed_tasks.main()
     first = zed.read_text()
     zed_tasks.main()

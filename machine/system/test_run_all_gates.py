@@ -92,8 +92,7 @@ def test_the_repo_list_is_derived_from_the_map_not_a_second_copy():
     for component in sm.components():
         if component.root not in from_map:
             from_map.append(component.root)
-    addons = [row["dir"] for row in rag.load_catalogue().values() if row["dir"] not in from_map
-              and f"hai-{row['dir']}" not in from_map]
+    addons = [row["dir"] for row in rag.load_catalogue().values() if row["dir"] not in from_map]
     assert rag.gate_repos() == from_map + addons
     assert from_map, "SYSTEM.md named no components at all"
 
@@ -103,7 +102,7 @@ def test_every_catalogue_addon_repo_is_gated():
     dirs = {row["dir"] for row in rag.load_catalogue().values()}
     assert {"prospects", "money", "texting"} <= dirs
     gated = set(rag.gate_repos())
-    assert all(d in gated or f"hai-{d}" in gated for d in dirs)
+    assert all(d in gated for d in dirs)
 
 
 @pytest.mark.parametrize(

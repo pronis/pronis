@@ -1,6 +1,6 @@
 """The sandboxed gate finds `uv` where the sidecars' gates call it.
 
-Every hai-* `.conductor-check` runs `"$HOME/.local/bin/uv"`, and the grading sandbox's
+Every repository's `.conductor-check` runs `"$HOME/.local/bin/uv"`, and the grading sandbox's
 HOME is a tmpfs, so with uv mounted only on PATH the gate failed on the golden patch
 itself and the bench skipped every sidecar task (2026-11-12).
 """

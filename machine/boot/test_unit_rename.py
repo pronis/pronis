@@ -1,10 +1,6 @@
-"""The root's units carry the pronis name and still answer to the old one, on a box in either state.
+"""The root's units carry the pronis name only: no old link, no Alias, no unit naming another by an old name.
 
-A box that has not run setup since the rename links each unit by its old name into the checkout, where the
-old name is now a link to the renamed file; a box that has links the new name and keeps the old one as an
-alias (machine/boot/install.sh). systemd loads a link that leaves its unit folder under the link's own name,
-so in the first state only old names exist: until R7 (docs/plans/2026-12-04-pronis-rename.md) one unit
-names another only by its old name. systemd's own `--test` mode loads the real units in both states.
+systemd's own `--test` mode loads the real units after setup (machine/boot/install.sh).
 """
 
 from __future__ import annotations
@@ -19,7 +15,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 UNITS = ROOT / "machine" / "boot" / "units"
 SYSTEMD = Path("/usr/lib/systemd/systemd")
-NEW_NAME = re.compile(r"\bpronis[-.][\w@.-]*?\.(?:service|socket|timer|target)\b")
 
 
 def _files() -> list[Path]:
@@ -28,33 +23,29 @@ def _files() -> list[Path]:
     return files
 
 
-def _old(name: str) -> str:
-    return "hai" + name.removeprefix("pronis")
-
-
-def test_each_unit_has_the_new_name_an_alias_and_a_link_at_the_old_one() -> None:
+def test_each_unit_has_the_pronis_name_and_no_alias_or_old_link() -> None:
+    assert not [p for p in UNITS.iterdir() if p.is_symlink()], "a tracked link is an old name"
     for unit in _files():
         assert unit.name.startswith("pronis"), unit.name
-        aliases = [line.removeprefix("Alias=").split() for line in unit.read_text().splitlines()
-                   if line.startswith("Alias=")]
-        assert aliases == [[_old(unit.name)]], unit.name
-        link = UNITS / _old(unit.name)
-        assert link.is_symlink() and os.readlink(link) == unit.name, link.name
-    links = [p for p in UNITS.iterdir() if p.is_symlink()]
-    assert sorted(os.readlink(p) for p in links) == sorted(p.name for p in _files())
+        assert not [line for line in unit.read_text().splitlines() if line.startswith("Alias=")], unit.name
 
 
-def test_no_unit_names_another_by_its_new_name_until_every_box_has_it() -> None:
+def test_units_name_each_other_by_the_pronis_name_only() -> None:
+    old = re.compile(r"\bhai[-.][\w@.-]*?\.(?:service|socket|timer|target)\b")
     for unit in _files():
-        named = [m for line in unit.read_text().splitlines() if not line.startswith("Alias=")
-                 for m in NEW_NAME.findall(line)]
-        assert named == [], f"{unit.name} names {named}: a box that has not run setup has no such unit"
+        assert old.findall(unit.read_text()) == [], unit.name
 
 
-def _install(tmp_path: Path) -> Path:
-    """machine/boot/install.sh into a throwaway home, with a systemctl that does nothing."""
+def _install(tmp_path: Path, old_links: tuple[str, ...] = ()) -> Path:
+    """machine/boot/install.sh into a throwaway home, with a systemctl that does nothing.
+
+    `old_links` are the unit links a box from before the rename holds: absolute, to files the pull removed."""
     home, fakebin = tmp_path / "home", tmp_path / "bin"
     home.mkdir()
+    for name in old_links:
+        link = home / ".config/systemd/user" / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(UNITS / name)
     fakebin.mkdir()
     (fakebin / "systemctl").write_text("#!/bin/sh\nexit 0\n")
     (fakebin / "systemctl").chmod(0o755)
@@ -85,48 +76,40 @@ def _blocks(out: str) -> dict[str, str]:
 
 
 def _not_loaded(out: str) -> list[str]:
-    return re.findall(r"^((?:hai|pronis)[^:\s]*): Failed to load configuration", out, re.M)
+    return re.findall(r"^(pronis[^:\s]*): Failed to load configuration", out, re.M)
 
 
 @pytest.mark.skipif(not SYSTEMD.is_file(), reason="no systemd manager binary to load units with")
-def test_a_box_that_has_not_run_setup_loads_every_unit_by_its_old_name(tmp_path: Path) -> None:
-    units = tmp_path / "units"
-    (units / "hai.target.wants").mkdir(parents=True)
-    old = [_old(p.name) for p in _files()]
-    for name in old:  # what the box's links were before the rename: absolute, into the checkout
-        (units / name).symlink_to(UNITS / name)
-    (units / "hai.target.wants/hai-gateway.service").symlink_to(UNITS / "hai-gateway.service")
-    out = _load(units, old)
-    assert _not_loaded(out) == []
-    blocks = _blocks(out)
-    assert set(old) <= set(blocks), sorted(set(old) - set(blocks))
-    assert "Wants: hai-gateway.service" in blocks["hai.target"]
-
-
-@pytest.mark.skipif(not SYSTEMD.is_file(), reason="no systemd manager binary to load units with")
-def test_a_box_that_ran_setup_loads_each_unit_once_under_both_names(tmp_path: Path) -> None:
+def test_after_setup_systemd_loads_every_unit(tmp_path: Path) -> None:
     units = _install(tmp_path)
-    (units / "hai.target.wants").mkdir()
-    # A link enabled before the rename stays under the old target's name, into the old file name.
-    (units / "hai.target.wants/hai-gateway.service").symlink_to(UNITS / "hai-gateway.service")
-    for unit in _files():
-        assert os.readlink(units / _old(unit.name)) == unit.name, "the old name must be a relative alias"
     names = [p.name for p in _files()]
-    out = _load(units, names + [_old(n) for n in names])
+    out = _load(units, names)
     assert _not_loaded(out) == []
     blocks = _blocks(out)
     for name in names:
         assert name in blocks, name
-        assert f"Alias: {_old(name)}" in blocks[name], name
-        assert _old(name) not in blocks, f"{_old(name)} was loaded as a second unit"
     assert "Wants: pronis-gateway.service" in blocks["pronis.target"]
 
 
-def test_the_installer_skips_the_old_name_links_and_links_aliases_relative(tmp_path: Path) -> None:
+def test_the_installer_links_each_unit_into_the_user_folder_and_no_old_name(tmp_path: Path) -> None:
     units = _install(tmp_path)
     for unit in _files():
         assert os.readlink(units / unit.name) == str(unit.resolve()), unit.name
-        assert os.readlink(units / _old(unit.name)) == unit.name, unit.name
+    assert not [p for p in units.iterdir() if p.name.startswith("hai")]
+
+
+@pytest.mark.skipif(not SYSTEMD.is_file(), reason="no systemd manager binary to load units with")
+def test_a_box_still_on_the_old_names_gets_each_unit_once_not_twice(tmp_path: Path) -> None:
+    # A service running as hai-gateway is taken for pronis-gateway only when the old name is an alias of it at the
+    # daemon-reload; a dangling or absolute old link leaves it running beside the new one, on the same port.
+    olds = {"hai" + p.name.removeprefix("pronis"): p.name for p in _files()}
+    units = _install(tmp_path, tuple(olds))
+    assert {old: os.readlink(units / old) for old in olds} == olds
+    out = _load(units, list(olds))
+    assert _not_loaded(out) == []
+    blocks = _blocks(out)
+    assert set(olds.values()) <= set(blocks)
+    assert not set(olds) & set(blocks), "an old name loaded as a unit of its own"
 
 
 SYSTEMCTL = Path("/usr/bin/systemctl")
@@ -165,21 +148,5 @@ def test_after_setup_every_unit_setup_and_start_enable_is_one_systemctl_accepts(
     units = _install(tmp_path)
     for call in _enables(monkeypatch, units):
         assert all(not a.startswith("hai") for a in call), call
-        done = _systemctl_offline(units, call)
-        assert done.returncode == 0, (call, done.stderr)
-
-
-@pytest.mark.skipif(not SYSTEMCTL.is_file(), reason="no systemctl to enable units with")
-def test_before_setup_pronis_start_enables_the_old_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    units = tmp_path / "home/.config/systemd/user"
-    units.mkdir(parents=True)
-    for unit in _files():
-        (units / _old(unit.name)).symlink_to(UNITS / _old(unit.name))
-    import haictl
-
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(units.parents[1]))
-    calls = [[a for a in c[2:] if a != "--now"] for c in haictl.start_commands(ROOT, run=_has_origin)]
-    assert [c[-1] for c in calls] == ["hai.target", "hai-git-sync.timer"]
-    for call in calls:
         done = _systemctl_offline(units, call)
         assert done.returncode == 0, (call, done.stderr)

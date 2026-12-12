@@ -1,21 +1,21 @@
 [Unit]
-Description=HAI OS cockpit page (static root for cockpit/ and avatar/, :18704)
+Description=Pronis cockpit page (static root for cockpit/ and avatar/, :18704)
 # The page is useless without the token the socket demands, and the token file
 # is what the rest of the composition conditions on — skip cleanly, same as D4's
 # other units, rather than serve a page that can only fail to connect.
 ConditionPathExists=%h/.config/pronis/token
-After=hai-surface.service
-Wants=hai-surface.service
-PartOf=hai.target
+After=pronis-surface.service
+Wants=pronis-surface.service
+PartOf=pronis.target
 
 [Service]
 Type=exec
 # stdlib static server: the cockpit has no build step and no dependency, so a
 # directory and a port is the whole requirement. cockpit_server.py is
-# http.server with the query cut from its log: the window's URL carries the token. 18704 continues the HAI range
+# http.server with the query cut from its log: the window's URL carries the token. 18704 continues the Pronis range
 # and is not a port OpenJarvis's engine registry probes (RULES.md).
 # cockpit/avatar is a symlink to ../avatar, so /avatar/index.html is served too.
-# The observability snapshot is written by hai-os (background/observe.py) into
+# The observability snapshot is written by the root (background/observe.py) into
 # XDG state and read by the page as a relative URL, so something has to join the
 # two paths. The unit is that something: the boot layer already knows both repos
 # (its ExecStart names the sidecar's directory), and this keeps either repo from
@@ -28,5 +28,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-Alias=hai-cockpit.service
-WantedBy=hai.target
+WantedBy=pronis.target

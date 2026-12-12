@@ -1,7 +1,7 @@
 """List the cockpit's recent Activity notices and whether each is still unread, never their text.
 
-The Activity panel (hai-surface `cockpit/stream.js`) draws its notice rows from the events
-hai-surface logs in its session store (`~/.local/state/hai-surface/sessions.db`, table `events`):
+The Activity panel (surface `cockpit/stream.js`) draws its notice rows from the events
+surface logs in its session store (`~/.local/state/hai-surface/sessions.db`, table `events`):
 a CUSTOM `notification` event is one notice, keyed by its timestamp, and a CUSTOM
 `notification.seen` event marks rows read by `key`, `keys` (mark all read) or daemon `id` (its
 app closed the card). A `before` seen is only the page coming on screen, which reads nothing.
@@ -115,8 +115,8 @@ def notices(events: list[dict], since: float, names: dict[str, str],
             if isinstance(v.get("id"), int):
                 seen_ids.add((v["id"], str(e.get("threadId"))))
         elif e.get("name") == "notification" and float(e.get("timestamp") or 0) >= since:
-            said = f"{v.get('app') or 'hai'}\n{v.get('summary', '')}\n{v.get('body', '')}"
-            rows.append({"ts": float(e["timestamp"]), "app": v.get("app") or "hai", "kind": kind(v),
+            said = f"{v.get('app') or 'pronis'}\n{v.get('summary', '')}\n{v.get('body', '')}"
+            rows.append({"ts": float(e["timestamp"]), "app": v.get("app") or "pronis", "kind": kind(v),
                          "terminal": v.get("terminal") or "", "id": v.get("id"),
                          "thread": str(e.get("threadId")), "same": hashlib.sha256(said.encode()).hexdigest()})
     # A repeat of the same app and text replaces the older row (stream.js `_same`).
@@ -138,7 +138,7 @@ def notices(events: list[dict], since: float, names: dict[str, str],
 
 def read_events(store: Path, since: float) -> list[dict]:
     """Every notification event from the store; `seen` ones from any time, since they can name old rows."""
-    db = sqlite3.connect(f"file:{store}?mode=ro", uri=True)  # read-only: hai-surface is writing it
+    db = sqlite3.connect(f"file:{store}?mode=ro", uri=True)  # read-only: surface is writing it
     try:
         out = []
         for (payload,) in db.execute("SELECT payload FROM events WHERE payload LIKE '%\"notification%' ORDER BY id"):
@@ -153,21 +153,21 @@ def read_events(store: Path, since: float) -> list[dict]:
 def demo() -> None:
     ev = [
         {"type": "CUSTOM", "name": "notification", "timestamp": 100.0, "threadId": "t",
-         "value": {"app": "Claude Code", "summary": "secret words", "body": "secret", "terminal": "hai-claude-1"}},
+         "value": {"app": "Claude Code", "summary": "secret words", "body": "secret", "terminal": "claude-1"}},
         {"type": "CUSTOM", "name": "notification", "timestamp": 110.0, "threadId": "t", "value": {"app": "Mail", "mail": "app", "body": "secret"}},
-        {"type": "CUSTOM", "name": "notification", "timestamp": 120.0, "threadId": "t", "value": {"app": "hai", "id": 7, "body": "a"}},
-        {"type": "CUSTOM", "name": "notification", "timestamp": 130.0, "threadId": "t", "value": {"app": "hai", "id": 8, "body": "a"}},
+        {"type": "CUSTOM", "name": "notification", "timestamp": 120.0, "threadId": "t", "value": {"app": "pronis", "id": 7, "body": "a"}},
+        {"type": "CUSTOM", "name": "notification", "timestamp": 130.0, "threadId": "t", "value": {"app": "pronis", "id": 8, "body": "a"}},
         {"type": "CUSTOM", "name": "notification.seen", "timestamp": 140.0, "threadId": "t", "value": {"keys": [110.0]}},
         {"type": "CUSTOM", "name": "notification.seen", "timestamp": 141.0, "threadId": "t", "value": {"id": 8}},
         {"type": "CUSTOM", "name": "notification.seen", "timestamp": 142.0, "threadId": "t", "value": {"before": 142.0}},
         {"type": "CUSTOM", "name": "notification", "timestamp": 50.0, "threadId": "t", "value": {"app": "old"}},
         {"type": "CUSTOM", "name": "notification", "timestamp": 150.0, "threadId": "t", "value": {"app": "Claude Code", "body": "b"}},
     ]
-    got = notices(ev, 60.0, {"hai-claude-1": "hai-os-addon-marketplace", "abc": "matrix-fix"}, [(20.0, "zzz"), (152.0, "abc")])
+    got = notices(ev, 60.0, {"claude-1": "pronis-addon-marketplace", "abc": "matrix-fix"}, [(20.0, "zzz"), (152.0, "abc")])
     assert [(r["app"], r["kind"], r["state"]) for r in got] == [
-        ("Claude Code", "terminal", "unread or tab shown"), ("Mail", "mail", "read"), ("hai", "notice", "read"),
+        ("Claude Code", "terminal", "unread or tab shown"), ("Mail", "mail", "read"), ("pronis", "notice", "read"),
         ("Claude Code", "notice", "unread")], got
-    assert got[0]["session"] == "hai-os-addon-marketplace" and got[3]["session"] == "matrix-fix", got
+    assert got[0]["session"] == "pronis-addon-marketplace" and got[3]["session"] == "matrix-fix", got
     assert "secret" not in json.dumps(got), "notice text leaked"
 
 

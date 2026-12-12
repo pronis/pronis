@@ -54,8 +54,7 @@ def gate_repos() -> list[str]:
         if component.root not in seen:
             seen.append(component.root)
     for row in load_catalogue().values():
-        # SYSTEM.md may still name the checkout by its old `hai-` name: one repo, one gate.
-        if row["dir"] not in seen and f"hai-{row['dir']}" not in seen:
+        if row["dir"] not in seen:
             seen.append(row["dir"])
     return seen
 
@@ -68,7 +67,7 @@ def last_line(text: str) -> str:
 
 def run_gate(repo: str, timeout: int, github: Path | None = None) -> tuple[str, float, str]:
     """Run one repo's gate. Returns (status, seconds, the line worth reading)."""
-    # `repo_path` is what knows hai-os is the tree the others sit inside, not a
+    # `repo_path` is what knows pronis is the tree the others sit inside, not a
     # sibling of them. `github` stays overridable so the tests can point the whole
     # runner at a tmp dir of fake repos.
     path = (github / repo) if github is not None else repo_path(repo)

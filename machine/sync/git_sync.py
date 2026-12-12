@@ -40,7 +40,7 @@ knows his boxes had diverged.
 tracks the OpenJarvis upstream and the box works on `evolve`. A sync that
 assumed `main` would fight the upstream fast-forward described in RULES.md.
 
-Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
+Run it from a timer (`machine/sync/pronis-git-sync.timer`) or by hand:
 
     machine/sync/git_sync.py            # sync every repo it finds
     machine/sync/git_sync.py --dry-run  # say what it would do, change nothing
@@ -73,6 +73,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
+import migrate_pronis  # noqa: E402
 from machine import notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
@@ -118,7 +119,7 @@ def ensure_root_link(root: Path = ROOT) -> str | None:
 
 
 def heal_link_failures() -> list[str]:
-    """Start again each failed `hai-*` unit that failed before the root link existed.
+    """Start again each failed `pronis-*` unit that failed before the root link existed.
 
     A box that pulled the link and the units naming it in one pass had those units
     restarted by the old code onto a missing path. The unit's `ExecStartPre` or this
@@ -129,8 +130,7 @@ def heal_link_failures() -> list[str]:
         made = root_link().lstat().st_mtime
     except FileNotFoundError:
         return []
-    # A box that ran setup since the rename lists its units by the pronis name.
-    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*", "pronis-*")
+    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "pronis-*")
     failed = [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
     healed = []
     for unit in failed:
@@ -156,7 +156,7 @@ RESTART_LOCK = "restart.lock"
 
 
 #: The only repositories a box pushes: the shared pages. Code leaves a box by hand (D.185).
-PUSHED = ("hai-memoryfield", "memoryfield")
+PUSHED = ("memoryfield",)
 #: Within those, the only folder that leaves a box by itself: rules, hooks and skills beside it run on
 #: every box, so they reach the server through a pull request, like code (D.185).
 PAGES = "pages/"
@@ -288,7 +288,7 @@ def repos(root: Path = ROOT) -> list[Path]:
 
 
 #: Checkouts every instance should have beside the composition root, cloned from
-#: the same server as hai-os when absent. The shared memoryfield (D.52) is the
+#: the same server as pronis when absent. The shared memoryfield (D.52) is the
 #: one repository a box gains after it was set up, so without this a second box
 #: would need a hand-run clone or a reinstall to ever see it. It also carries the
 #: owner's skills (D.56): `~/.claude/skills` links into it, and Syncthing brings
@@ -305,13 +305,13 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """
     remote = remote_of(root)
     url = git(root, "remote", "get-url", remote, check=False) if remote else ""
-    server = url.removesuffix("/hai-os.git").removesuffix("/pronis.git")
+    server = url.removesuffix("/pronis.git")
     if server == url:
         return []
     reports = []
     for name in CLONED:
         target = root / name
-        # A box that has not renamed its folders still holds the checkout under the old name.
+        # A box that skipped the folder move holds it as `hai-<name>`; a second clone would strand its unpushed pages.
         if target.exists() or (root / f"hai-{name}").exists():
             continue
         source = f"{server}/{companions.repo_name(name, server)}.git"
@@ -350,7 +350,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
     "pronis-window": tuple(("surface", f"window/{m}.py") for m in (
-        "window", "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
+        "window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
         "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.
@@ -367,8 +367,8 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
 EXTRAS = {"engine": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
 
-#: hai-voice's engines live in their own environment, restated from install.sh's
-#: step 3: `uv sync` prunes what the groups it is given do not name (hai-voice
+#: voice's engines live in their own environment, restated from install.sh's
+#: step 3: `uv sync` prunes what the groups it is given do not name (voice
 #: README, "Run a live session").
 ENVIRONMENTS = {"voice": (".venv-live", ("--group", "live", "--group", "stt"))}
 
@@ -391,12 +391,12 @@ RUST_STAMP = ".venv/.hai-rust-build"
 #: a coding run the gateway's `code` tool started. The restart waits a tick.
 BUSY_PROGRAMS = ("omp", "claude")
 
-#: How long after a guest's last answer hai-context counts as in use (`guest_chatting`).
+#: How long after a guest's last answer context counts as in use (`guest_chatting`).
 GUEST_QUIET = timedelta(minutes=5)
 GUEST_QUEUE_URL = "http://127.0.0.1:18701/v1/guests/queue"
 
-#: The units an `@jarvis` turn runs through: hai-surface runs it, the engine streams it and
-#: hai-context carries its model calls. A restart of any of them cuts the turn off.
+#: The units an `@jarvis` turn runs through: surface runs it, the engine streams it and
+#: context carries its model calls. A restart of any of them cuts the turn off.
 JARVIS_UNITS = ("pronis-surface", "pronis-gateway", "pronis-context")
 #: A hit seen longer ago than this no longer defers a restart, so a row a crash left `running`
 #: cannot hold the units on old code forever.
@@ -405,7 +405,7 @@ JARVIS_TURN_MAX = timedelta(minutes=15)
 #: row not updated for this long is a tick that died, which the next tick takes over.
 AGENT_TICK_STALE = timedelta(minutes=10)
 
-#: The run ledgers git_sync reads, under `$XDG_STATE_HOME/hai` (hai-surface's `runs.SOURCES`,
+#: The run ledgers git_sync reads, under `$XDG_STATE_HOME/pronis` (surface's `runs.SOURCES`,
 #: restated: this file imports nothing from a sidecar). A `running` row whose process is still
 #: the one it recorded is work in flight.
 LEDGERS = {
@@ -414,7 +414,7 @@ LEDGERS = {
     # The messages addon's bridge installs; a state path, so core imports nothing of the addon.
     "bridge": "bridges/runs.jsonl",
     "job": "jobs/runs.jsonl",
-    # hai-surface's `runs.TALK_TURNS`: kept for this file alone, not one of `SOURCES`.
+    # surface's `runs.TALK_TURNS`: kept for this file alone, not one of `SOURCES`.
     "talk": "talk/turns.jsonl",
 }
 
@@ -423,7 +423,7 @@ LEDGERS = {
 #: a new unit needs a decision here (test_git_sync checks both sets are the same).
 UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
     # A research run, a coding goal and a bridge install (the messages addon, a QR or login the owner
-    # is in the middle of) run in hai-surface's cgroup; the first two call hai-context between steps.
+    # is in the middle of) run in surface's cgroup; the first two call context between steps.
     "pronis-surface": (("ledger_running", "a research run is live", "research"),
                     ("ledger_running", "a coding goal is running", "goal"),
                     ("ledger_running", "a bridge install is running", "bridge"),
@@ -454,7 +454,7 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
     "pronis-senses-machine": (),
     # A static file server.
     "pronis-cockpit": (),
-    # Their callers come through hai-context, which holds for every call in flight.
+    # Their callers come through context, which holds for every call in flight.
     "pronis-llama-server": (),
     "pronis-llama-embed": (),
 }
@@ -466,7 +466,7 @@ def systemctl(*args: str) -> subprocess.CompletedProcess:
 
 
 #: A model bench (`machine/scripts/tiiny_night.sh`, a split's launcher) runs in a transient
-#: user unit named this way. Its lane calls hai-context between steps and its omp tools go
+#: user unit named this way. Its lane calls context between steps and its omp tools go
 #: through the gateway's gate, so restarting either voids the cell (split4, 2026-11-13).
 BENCH_UNITS = "tiiny-*.service"
 
@@ -475,25 +475,6 @@ def bench_running() -> bool:
     """Whether a `BENCH_UNITS` unit is active; a systemctl that fails reads as none."""
     done = systemctl("list-units", "--state=active", "--no-legend", "--plain", BENCH_UNITS)
     return done.returncode == 0 and bool(done.stdout.strip())
-
-
-def _new_name(unit: str) -> str:
-    """`pronis-x` for `hai-x` (and `pronis.target` for `hai.target`); a name already new stays."""
-    return "pronis" + unit.removeprefix("hai") if unit == "hai" or unit.startswith(("hai-", "hai.")) else unit
-
-
-def live_unit(unit: str) -> str:
-    """The name systemd knows `unit` by on this box: the new one, unless the box has only the old link.
-
-    A box that has not run setup since the rename has `hai-x` links and no `pronis-x`; asking it for
-    the new name finds no unit. The old spelling goes with the links (plan F7b)."""
-    new = _new_name(unit)
-    stem = new.partition(".")[0]
-    old = "hai" + stem.removeprefix("pronis")
-    here = _user_units()
-    if not any(here.glob(f"{stem}.*")) and any(here.glob(f"{old}.*")):
-        return old + new.removeprefix(stem)
-    return new
 
 
 def unit_started(unit: str) -> int | None:
@@ -505,7 +486,7 @@ def unit_started(unit: str) -> int | None:
     costs a spare restart, one read too late leaves old code running.
     """
     done = systemctl("show", "--timestamp=unix", "-p", "ActiveState", "-p", "ActiveEnterTimestamp",
-                     "-p", "ActiveEnterTimestampMonotonic", live_unit(unit))
+                     "-p", "ActiveEnterTimestampMonotonic", unit)
     fields = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
     stamp = fields.get("ActiveEnterTimestamp", "")
     if fields.get("ActiveState") != "active" or not stamp.startswith("@"):
@@ -520,7 +501,7 @@ def unit_started(unit: str) -> int | None:
 
 def unit_pids(unit: str) -> list[str]:
     """The processes in `unit`'s cgroup; empty when it has none or cannot be read."""
-    group = systemctl("show", "-p", "ControlGroup", "--value", live_unit(unit)).stdout.strip()
+    group = systemctl("show", "-p", "ControlGroup", "--value", unit).stdout.strip()
     try:
         return Path(f"/sys/fs/cgroup{group}/cgroup.procs").read_text().split()
     except OSError:
@@ -563,9 +544,9 @@ def unit_sounding(unit: str) -> bool:
 
 
 def model_queue() -> dict:
-    """hai-context's owner-only `/v1/guests/queue`: each model lane (`card`, `boxes`) and the
-    cloud calls in flight; empty when it cannot be read (hai-context down, no surface token)."""
-    token_dir = Path(pronis_env("HAI_TOKEN_DIR", str(pronis_home("config") / "tokens"))).expanduser()
+    """context's owner-only `/v1/guests/queue`: each model lane (`card`, `boxes`) and the
+    cloud calls in flight; empty when it cannot be read (context down, no surface token)."""
+    token_dir = Path(pronis_env("PRONIS_TOKEN_DIR", str(pronis_home("config") / "tokens"))).expanduser()
     try:
         request = urllib.request.Request(
             GUEST_QUEUE_URL,
@@ -586,7 +567,7 @@ def model_lanes(queue: dict) -> list[dict]:
 
 
 def model_in_flight() -> bool:
-    """Whether a model call that is not a guest's is in flight through hai-context: one of the
+    """Whether a model call that is not a guest's is in flight through context: one of the
     owner's (a chat, a coding or research step), a scheduled job's, or one to the cloud. A
     restart answers it with a 500."""
     queue = model_queue()
@@ -595,9 +576,8 @@ def model_in_flight() -> bool:
 
 
 def _state_home() -> Path:
-    """The state folder under `$XDG_STATE_HOME`: `pronis`, or `hai` on a box whose folder move has not run."""
-    base = Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser()
-    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+    """The state folder under `$XDG_STATE_HOME`."""
+    return Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser() / "pronis"
 
 
 def ledger_running(lane: str) -> bool:
@@ -629,13 +609,13 @@ def ledger_running(lane: str) -> bool:
 
 
 def guest_chatting() -> bool:
-    """Whether a guest is chatting through hai-context's door: a chat queued or running on any
+    """Whether a guest is chatting through context's door: a chat queued or running on any
     model (the owner-only `/v1/guests/queue`), or a `guest_usage` row under `GUEST_QUIET` old
     (read-only; a chat that just ended, or one on a path the queue does not show). A queue that
-    cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
+    cannot be read (context down) does not count: the unit is not serving anyone then."""
     if any(lane.get("running") or lane.get("waiting") for lane in model_lanes(model_queue())):
         return True
-    path = Path(pronis_env("HAI_CONTEXT_DB",
+    path = Path(pronis_env("PRONIS_CONTEXT_DB",
                                str(pronis_home("share") / "context/transcripts.sqlite3"))).expanduser()
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
@@ -652,7 +632,6 @@ def holders(unit: str) -> list[str]:
     """Why `unit` must not restart now: one reason per live piece of work a restart would cut
     off, none when it is free. Probes are looked up by name when called, so a test can stand
     one in."""
-    unit = _new_name(unit)
     found = [reason for probe, reason in (("unit_busy", "a coding run is live"),
                                           ("unit_sounding", "sound is playing"))
              if globals()[probe](unit)]
@@ -661,7 +640,7 @@ def holders(unit: str) -> list[str]:
 
 
 def jarvis_turn_running() -> bool:
-    """Whether an `@jarvis` hit is waiting or running: a `new` or `running` row of hai-surface's
+    """Whether an `@jarvis` hit is waiting or running: a `new` or `running` row of surface's
     `hits.db` (read-only) seen under `JARVIS_TURN_MAX` ago. No store, or one that cannot be read,
     is no turn."""
     path = _state_home() / "jarvis" / "hits.db"
@@ -704,8 +683,8 @@ def approval_pending() -> bool:
 
 
 def brief_writing() -> bool:
-    """Whether a Morning page text is being written in hai-surface: one of its
-    `hai/brief/.<part>.generating` files is locked (`brief._generating`). A chat reading
+    """Whether a Morning page text is being written in surface: one of its
+    `pronis/brief/.<part>.generating` files is locked (`brief._generating`). A chat reading
     keeps nothing until it ends, so a restart mid-way started it over (2026-11-16)."""
     for path in (_state_home() / "brief").glob(".*.generating"):
         try:
@@ -720,7 +699,7 @@ def brief_writing() -> bool:
 
 def talk_turn_running() -> bool:
     """Whether a cockpit Talk turn is in flight and not parked on an approval. It runs in
-    hai-surface, streams from the engine and calls hai-context between tool runs."""
+    surface, streams from the engine and calls context between tool runs."""
     return ledger_running("talk") and not approval_pending()
 
 
@@ -783,7 +762,6 @@ def unit_aliases(unit: Path) -> list[str]:
 
 def _enable_new_unit(root: Path, name: str) -> bool:
     """Link one unit a pull brought and enable it; boot/install.sh is not run by a sync."""
-    # `name` may be the old name, a link in units/ to the renamed file: the unit is linked by its own.
     unit, dest = (root / "machine/boot/units" / name).resolve(), _user_units()
     if not unit.is_file():
         return False
@@ -866,9 +844,9 @@ def _state_dir() -> Path:
 
 
 def companions_lock_path() -> Path:
-    """companions.sh's lock (`HAI_COMPANIONS_LOCK`, else `companions.lock` in the state dir): held by a
+    """companions.sh's lock (`PRONIS_COMPANIONS_LOCK`, else `companions.lock` in the state dir): held by a
     heal worker, by the gateway's Marketplace run and by every hand-run companions.sh while it works."""
-    return Path(pronis_env("HAI_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
+    return Path(pronis_env("PRONIS_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
 
 
 def heal_state_path() -> Path:
@@ -924,7 +902,7 @@ def _needs_heal(row: dict) -> bool:
 
 def _spawn_heal(root: Path, ids: list[str]) -> None:
     """Start the worker in a transient user unit, so it survives this tick."""
-    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "HAI_COMPANIONS_LOCK", "HAI_GIT_BASE", "PRONIS_COMPANIONS_LOCK", "PRONIS_GIT_BASE") if k in os.environ]
+    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "PRONIS_COMPANIONS_LOCK", "PRONIS_GIT_BASE") if k in os.environ]
     done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={HEAL_UNIT}", *env, "--",
                            sys.executable, str(root / "machine/sync/git_sync.py"), "--root", str(root),
                            "--heal-companions", *ids], capture_output=True, text=True, timeout=TIMEOUT)
@@ -1039,7 +1017,7 @@ def addon_inputs(root: Path = ROOT) -> dict[str, list[str]]:
 
 def env_files(root: Path, unit: str) -> list[str]:
     """The `EnvironmentFile=` paths of the unit's tracked file, `%h` expanded. systemd reads them
-    only at start, so an edit after it (a `HAI_EDITOR` line) leaves the unit on the old values."""
+    only at start, so an edit after it (a `PRONIS_EDITOR` line) leaves the unit on the old values."""
     try:
         text = (root / "machine/boot/units" / f"{unit}.service").read_text()
     except FileNotFoundError:
@@ -1065,18 +1043,16 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     if dry_run or unit_started("pronis.target") is None:
         return []
     reports = []
-    canonical, live = root / "machine/sync/hai-os.stignore", root / ".stignore"
+    canonical, live = root / "machine/sync/pronis.stignore", root / ".stignore"
     if canonical.is_file() and live.is_file() and live.read_bytes() != canonical.read_bytes():
         tmp = live.with_name(".stignore.tmp")
         tmp.write_bytes(canonical.read_bytes())
         tmp.replace(live)
-        reports.append("syncthing: installed machine/sync/hai-os.stignore")
-    # Once linked it is hai.target's to start; a box without aw-sync is not asked again.
+        reports.append("syncthing: installed machine/sync/pronis.stignore")
+    # Once linked it is pronis.target's to start; a box without aw-sync is not asked again.
     for unit, why in (("pronis-aw-sync", "ActivityWatch shared between boxes"),
                       ("pronis-senses-machine", "the box's vitals reach the senses")):
-        linked = (_user_units() / f"{name}.service" for name in (unit, "hai" + unit.removeprefix("pronis")))
-        if (not any(link.is_symlink() for link in linked)
-                and _enable_new_unit(root, f"{unit}.service")):
+        if not (_user_units() / f"{unit}.service").is_symlink() and _enable_new_unit(root, f"{unit}.service"):
             reports.append(f"{unit}: enabled — {why}")
     return reports
 
@@ -1194,9 +1170,9 @@ def scripts_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             reports.append(f"{name}: {', '.join(missing)} missing, reinstall failed, retried next tick")
             continue
         for unit, pairs in RUNS.items():
-            if any(n == name for n, _ in pairs) and systemctl("is-failed", "--quiet", f"{live_unit(unit)}.service").returncode == 0:
-                systemctl("reset-failed", f"{live_unit(unit)}.service")
-                systemctl("start", f"{live_unit(unit)}.service")
+            if any(n == name for n, _ in pairs) and systemctl("is-failed", "--quiet", f"{unit}.service").returncode == 0:
+                systemctl("reset-failed", f"{unit}.service")
+                systemctl("start", f"{unit}.service")
         reports.append(f"{name}: put back {', '.join(missing)}")
     return reports
 
@@ -1274,7 +1250,7 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
             reports.append(f"{unit}: dependencies not synced in {', '.join(unsynced)}, "
                            f"left on its old code")
             continue
-        done = systemctl("try-restart", f"{live_unit(unit)}.service")
+        done = systemctl("try-restart", f"{unit}.service")
         if done.returncode != 0:
             reports.append(f"{unit}: restart failed ({done.stderr.strip()})")
         else:
@@ -1406,7 +1382,7 @@ def auto_update() -> bool:
     """Whether this box takes code updates without being asked; read on every call, false when unset
     or unreadable: an update waits for Run setup unless the person ticked "Update automatically"."""
     try:
-        return tomllib.loads(_unmoved(SETTINGS).read_text()).get("auto_update") is True
+        return tomllib.loads(SETTINGS.expanduser().read_text()).get("auto_update") is True
     except (OSError, tomllib.TOMLDecodeError):
         return False
 
@@ -1414,24 +1390,11 @@ def auto_update() -> bool:
 def set_auto_update(on: bool) -> None:
     """The setup card's "Update automatically" tick: this box's one sync setting, written whole
     and renamed into place, so a pass reading it never sees half a file."""
-    path = _unmoved(SETTINGS)
+    path = SETTINGS.expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(f"auto_update = {'true' if on else 'false'}\n")
     tmp.replace(path)
-
-
-def _unmoved(path: Path) -> Path:
-    """`path` expanded; its `pronis` folder swapped for `hai` while only `hai` exists, a box whose
-    folder move (`migrate_pronis.py`) has not run. The old name goes with that step (plan F7b)."""
-    path = path.expanduser()
-    if "pronis" in path.parts:
-        at = path.parts.index("pronis")
-        new = Path(*path.parts[:at + 1])
-        old = new.with_name("hai")
-        if not new.exists() and old.exists():
-            return Path(*path.parts[:at], "hai", *path.parts[at + 1:])
-    return path
 
 
 #: Where install.sh records the root commit it last finished on (`setup_changed`).
@@ -1448,7 +1411,7 @@ def setup_changed(root: Path = ROOT, paths: tuple[str, ...] = SETUP_PATHS) -> li
     with `paths=()`, of every root commit since then. Empty with no stamp (a box set up before
     install.sh wrote one) or one this checkout lacks."""
     try:
-        stamp = _unmoved(SETUP_HEAD).read_text().strip()
+        stamp = SETUP_HEAD.expanduser().read_text().strip()
     except OSError:
         return []
     if not stamp:
@@ -1467,8 +1430,8 @@ SETUP_ATTEMPT = Path("~/.local/state/pronis/setup-attempt")
 BOX_ROOT = Path("~/.local/share/pronis/root")
 #: The cockpit's terminal tabs: each tmux socket its server may run on, newest first, with the session name
 #: of its `install` launcher's tabs there (surface terminals.toml), so a run started here reads as that
-#: launcher's tab. A surface older than the rename (plan F5, D.196) runs `hai` and lists only `hai-` names;
-#: setup ends that server. Both read until R7.
+#: launcher's tab. A cockpit started before the rename (D.196) still runs `hai` with `hai-` names until setup ends
+#: that server, and surface follows it there: an install already running in it must be seen.
 TAB_SOCKETS = {"cockpit": "install", "hai": "hai-install"}
 SETUP_WHERE = f"in an install.sh tab in the cockpit, or journalctl --user -u {SETUP_UNIT} with the cockpit down"
 
@@ -1528,7 +1491,7 @@ def _spawn_setup(root: Path, line: str) -> None:
 def setup_started_for(root: Path) -> bool:
     """Whether `setup_by_itself` already started install.sh for the root's current commit."""
     try:
-        return _unmoved(SETUP_ATTEMPT).read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
+        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
     except OSError:
         return False
 
@@ -1550,9 +1513,9 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     Its last step (`--restart-only`) restarts only the units with nothing running in them; the rest
     wait for a later tick or the cockpit's restart button."""
     head = git(root, "rev-parse", "HEAD")
-    attempt = _unmoved(SETUP_ATTEMPT)
+    attempt = SETUP_ATTEMPT.expanduser()
     titles = "; ".join(pending)
-    box = _unmoved(BOX_ROOT)
+    box = BOX_ROOT.expanduser()
     if box.exists() and box.resolve() != root.resolve():
         return (f"{root.name}: this update changed setup ({titles}): this box runs {box.resolve()}, "
                 "so setup starts by itself only from there")
@@ -1786,6 +1749,8 @@ def main(argv: list[str] | None = None) -> int:
 
     reports: list[str] = []
     if not args.dry_run:
+        for line in migrate_pronis.bridge(Path.home()):  # before this pass writes anything under `pronis`
+            print(line, flush=True)
         try:
             if linked := ensure_root_link(args.root):
                 print(linked, flush=True)
@@ -1886,7 +1851,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.dry_run:
             # The setup card re-checks when the stamp's mtime moves; the commit inside stays install.sh's.
             with contextlib.suppress(OSError):
-                os.utime(_unmoved(SETUP_HEAD))
+                os.utime(SETUP_HEAD.expanduser())
         print("pronis update: done", flush=True)  # the line the person waits for in the Update tab
     return 0
 

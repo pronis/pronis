@@ -259,7 +259,7 @@ def test_no_dial_lowers_the_bar_of_a_less_trusted_one():
 
 
 def _surface(name: str, monkeypatch):
-    """One hai-surface module, imported as part of its package: the modules
+    """One surface module, imported as part of its package: the modules
     import their siblings (`dreamfile`), so a file loaded alone cannot run."""
     import importlib
     import sys
@@ -272,7 +272,7 @@ def _surface(name: str, monkeypatch):
 
 
 def test_the_surfaces_restated_caps_are_still_this_tables(monkeypatch):
-    """hai-surface's venv cannot import hai-os, so `caps.py` restates the
+    """surface's venv cannot import the root package, so `caps.py` restates the
     money of every level. This repo's venv can read both, so this is where a
     table edited here but not there is caught (surface/CLAUDE.md)."""
     surface = _surface("caps", monkeypatch)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The addons (marketplace seam): catalogue, manifests, the owner's enabled set, contributions.
 
-An addon is a repo carrying `addon.toml` (`hai-addon.toml` before the rename); `catalogue.toml` lists the supported ones.
+An addon is a repo carrying `addon.toml`; `catalogue.toml` lists the supported ones.
 The enabled ids live in `~/.config/pronis/addons` (space separated). No file means a fresh
 box: the catalogue's `default = true` ids are on. A file, even an empty one, is exactly
 what it says. See README.md for the manifest schema.
@@ -86,7 +86,7 @@ def state_path() -> Path:
 
 
 def _companions():
-    spec = importlib.util.spec_from_file_location("hai_companions", HERE.parent / "install/companions.py")
+    spec = importlib.util.spec_from_file_location("pronis_companions", HERE.parent / "install/companions.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -227,9 +227,7 @@ def _strs(value, where: str, key: str, pattern: re.Pattern | None = None) -> lis
     return value
 
 
-#: The manifest's file names, the new one first. The old name is read until every box has synced past
-#: the addons' renames (step R7 of docs/plans/2026-12-04-pronis-rename.md).
-MANIFEST_NAMES = ("addon.toml", "hai-addon.toml")
+MANIFEST_NAMES = ("addon.toml",)
 
 
 def manifest_file(addon_dir: Path) -> Path | None:
@@ -484,7 +482,7 @@ class LoginNeeded(CloneFailed):
 @functools.cache
 def _git_sync():
     """git_sync.py, the one resolver of the remote a checkout syncs with."""
-    spec = importlib.util.spec_from_file_location("hai_git_sync", HERE.parent / "sync/git_sync.py")
+    spec = importlib.util.spec_from_file_location("pronis_git_sync", HERE.parent / "sync/git_sync.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -492,7 +490,7 @@ def _git_sync():
 
 def repo_url(repo: str, root: Path) -> str:
     """A catalogue `repo` holding no "/" is a name on the box's own git server: `PRONIS_GIT_BASE` when set
-    (install.sh's variable), else the server the hai-os checkout itself pulls from (its sync remote),
+    (install.sh's variable), else the server the composition checkout itself pulls from (its sync remote),
     so a box built from one server takes its addons from the same one."""
     if "/" in repo:
         return repo
@@ -503,11 +501,7 @@ def repo_url(repo: str, root: Path) -> str:
 
 
 def checkout(row: dict, root: Path) -> Path:
-    """The row's checkout: under its `dir`, else under the old `hai-` name a box that has not
-    renamed its folders still holds it by; the plain `dir` path when neither exists (where a clone goes)."""
-    for path in (root / row["dir"], root / f"hai-{row['dir']}"):
-        if path.exists():
-            return path
+    """The row's checkout, under its `dir` (where a clone goes when it does not exist yet)."""
     return root / row["dir"]
 
 
@@ -879,10 +873,7 @@ def env_path() -> Path:
 
 
 def dropin_path() -> Path:
-    # A box that has not run setup's folder move still holds the drop-in folder under the old name; never a second real one beside it.
-    user = Path.home() / ".config/systemd/user"
-    old = user / "hai.target.d"
-    return (old if old.exists() and not (user / f"{TARGET}.d").exists() else user / f"{TARGET}.d") / "addons.conf"
+    return Path.home() / ".config/systemd/user" / f"{TARGET}.d" / "addons.conf"
 
 
 def _write_or_remove(path: Path, text: str | None) -> bool:
@@ -928,7 +919,7 @@ def unit_names(contrib: dict) -> list[str]:
 
 
 def startable(contrib: dict) -> list[str]:
-    """The units a target `Wants=` and a start can name: a template (`hai-bridge@.service`) is linked,
+    """The units a target `Wants=` and a start can name: a template (`pronis-bridge@.service`) is linked,
     but only its instances run, and systemd refuses the bare template name."""
     return [n for n in unit_names(contrib) if "@." not in n]
 
@@ -955,18 +946,18 @@ def _checkout_heads(repo: Path) -> list[str]:
 
 def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict[str, list[str]]:
     """Per running unit, the files that, changed after it started, leave it on addon code it did not
-    load (git_sync restarts it): the enabled set, the gateway's addons.env, and for hai-surface the
+    load (git_sync restarts it): the enabled set, the gateway's addons.env, and for pronis-surface the
     checkout HEAD of each addon whose handlers it imports (a clone or a new pin).
 
     shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
-    # An addon inside the surface checkout (morning) is left to git_sync's RUNS row for hai-surface, which
+    # An addon inside the surface checkout (morning) is left to git_sync's RUNS row for pronis-surface, which
     # reads that repo's commits by path, tests left out: its branch file moved on every surface commit, a
     # test-only one included, and the card asked for a restart that changed nothing (2026-12-08).
     own = (root / "surface").resolve()
     heads = [p for e in contrib["surface"] for repo in [checkout(catalogue[e["addon"]], root)]
              if repo.resolve() != own for p in _checkout_heads(repo)]
-    out = {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
+    out = {"pronis-gateway": [str(state), str(env_path())], "pronis-surface": [str(state), *heads]}
     # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
     # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.
     for unit in contrib["units"]:
@@ -976,7 +967,7 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
 
 def _repoint_dangling(contrib: dict, pairs: dict[str, str] | None = None) -> None:
     """A unit that left core leaves more dangling links than its own name: an instance of a template
-    (`hai-bridge@signal.service`) and the `pronis.target.wants/` entries `systemctl enable` made all point at
+    (`pronis-bridge@signal.service`) and the `pronis.target.wants/` entries `systemctl enable` made all point at
     the file the pull deleted, and `systemctl link` only recreates the template. Each dangling link whose
     target file name is one of the addon's units is pointed at the addon's file (made beside it, then
     renamed over it), so the instances stay enabled and nothing has to be stopped."""
@@ -996,14 +987,9 @@ def _repoint_dangling(contrib: dict, pairs: dict[str, str] | None = None) -> Non
 
 
 def _alias_pairs(contrib: dict) -> dict[str, str]:
-    """Old unit name to the new one, from each manifest unit's `Alias=` lines (git_sync's parser)."""
-    from machine.sync.git_sync import unit_aliases  # lazy: git_sync imports this module
-    pairs: dict[str, str] = {}
-    for u in contrib["units"]:
-        p = Path(u)
-        if p.is_file():
-            pairs.update({a: p.name for a in unit_aliases(p) if a != p.name})
-    return pairs
+    """Old unit name to the new one, for each of the manifest's `pronis-` units."""
+    names = [Path(u).name for u in contrib["units"]]
+    return {"hai-" + n.removeprefix("pronis-"): n for n in names if n.startswith("pronis-")}
 
 
 def _renamed(name: str, pairs: dict[str, str]) -> str | None:
@@ -1016,10 +1002,10 @@ def _renamed(name: str, pairs: dict[str, str]) -> str | None:
 
 
 def _alias_links(pairs: dict[str, str], base: Path) -> dict[Path, str]:
-    """Every link that must read `old name -> new name`, with its target: each alias and instance in the user folder
+    """Every old-name link this box still has, with the target it must read: each name and instance in the user folder
     (relative, as boot/install.sh writes it; only that makes systemd load one unit, not two) and, in each
     `*.wants/` folder, the old entry and the new one beside it, pointing at the new file one folder up."""
-    want: dict[Path, str] = {base / old: new for old, new in pairs.items()}
+    want: dict[Path, str] = {base / old: new for old, new in pairs.items() if (base / old).is_symlink()}
     for entry in base.glob("*@?*.service"):  # an instance linked in the folder itself, beside its template
         new = _renamed(entry.name, pairs)
         if new and "@." not in new and entry.is_symlink():
@@ -1050,10 +1036,10 @@ def _held_path() -> Path:
 def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
     """Write both files, link the enabled addons' units, unlink those of addons no longer enabled.
 
-    A unit an addon renamed keeps its old name as an `Alias=`; a box still holds an absolute link at the old
-    name, which systemd loads as a second unit, so one bridge or one Tuwunel could run twice on one session.
-    Those units are stopped under the old name first and, once the old name is a relative link to the new
-    file, started again under the new one: only what was running (a bridge the owner turned off stays off).
+    A box that has not run setup since the units were renamed still runs them under the old name, which systemd
+    takes for a second unit, so one bridge or one Tuwunel could run twice on one session. Those are stopped
+    first and, once the old name is a relative link to the new file, started again under the new one: only what
+    was running (a bridge the owner turned off stays off). rename_box then removes the old links.
     Returns what could not be done, one line each; the caller exits non-zero on any."""
     sync_files(contrib)
     # Only a switched-off addon's folder is swept: an enabled addon owns every link into its own
@@ -1086,15 +1072,13 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
     blocked: set[str] = set()
     # Units whose old link exists: what the owner had running comes back, what was off is not started.
     moving = {n for k in moves if (k.is_symlink() or k.exists()) and (n := _renamed(k.name, pairs))} | set(held)
-    if moves or held:
-        olds = {o for o in pairs if "@." not in o}
-        olds |= {p.name for p in base.glob("*.wants/*") if "@" in p.name and _renamed(p.name, pairs)}
-        templates = [o.replace("@.", "@*.") for o in pairs if "@." in o]
-        if templates:  # an instance started by hand has no link; ask the manager too
-            out = subprocess.run([systemctl, "--user", "list-units", "--plain", "--no-legend", "--state=active",
-                                  *templates], capture_output=True, text=True, check=False).stdout
-            olds |= {n for n in (ln.split()[0] for ln in out.splitlines() if ln.split()) if _renamed(n, pairs)}
-        ran = [o for o in sorted(olds, key=lambda n: ("@" not in n, n)) if ctl("is-active", "--quiet", o) == 0]
+    # Asked of the manager, not read off the links: a unit keeps running after its link is gone, and one that is
+    # already an alias is listed under its new name.
+    out = subprocess.run([systemctl, "--user", "list-units", "--plain", "--no-legend", "--state=active,activating",
+                          "hai-*"], capture_output=True, text=True, check=False).stdout if pairs else ""
+    ran = sorted({n for n in (ln.split()[0] for ln in out.splitlines() if ln.split()) if _renamed(n, pairs)},
+                 key=lambda n: ("@" not in n, n))
+    if moves or held or ran:
         held = sorted({*held, *(_renamed(o, pairs) for o in ran)}, key=lambda n: ("@" in n, n))
         moving |= set(held)
         if ran:
@@ -1114,10 +1098,10 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
             problems.append(f"nothing moved: {', '.join(stuck)} is still running; stop it and run setup again")
             blocked, moves, held = moving | set(held), {}, []
     for unit in contrib["units"]:
-        # A unit that left core (hai-wake) is still linked to the file the pull deleted, and
+        # A unit that left core (pronis-wake) is still linked to the file the pull deleted, and
         # `systemctl link` refuses a name that exists. A dangling link is cleared, and so is a live one
         # to an older copy of this unit inside the composition root (Desktop senses moved from
-        # senses/addons/sources to its own repo before hai-senses dropped the old files); a link
+        # senses/addons/sources to its own repo before senses dropped the old files); a link
         # to a file outside the root is the owner's and is never touched.
         if Path(unit).name in blocked:
             continue
@@ -1133,7 +1117,7 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
     # A running box starts what it just linked; during install.sh the target is not up yet and
     # starts them itself later, and starting pronis.target here would also restart core units stopped on purpose.
     names = [n for n in startable(contrib) if n not in moving]
-    if names and any(ctl("is-active", "--quiet", target) == 0 for target in ("pronis.target", "hai.target")):
+    if names and ctl("is-active", "--quiet", "pronis.target") == 0:
         subprocess.run([systemctl, "--user", "start", "--no-block", *names], check=True)
     if held and not problems:
         failed = [n for n in held if ctl("start", n) != 0]

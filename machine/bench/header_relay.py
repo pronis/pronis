@@ -1,9 +1,9 @@
-"""Inside a sandbox: hand a harness hai-context without handing it the key.
+"""Inside a sandbox: hand a harness context without handing it the key.
 
 Some harnesses (Villani Code's `villani run`) take the API key only as a command-line
 argument, which every process on the host can read in /proc, and send no custom header,
 so their calls would also lose the background priority. This listens on a loopback port
-inside the sandbox, forwards each POST to hai-context's bridged port with the bearer
+inside the sandbox, forwards each POST to context's bridged port with the bearer
 token and the priority header added and the tier's body fields (`extra`) set, and runs
 the harness with the key removed from its environment.
 
@@ -66,9 +66,9 @@ def main(argv: list[str]) -> int:
     split = argv.index("--")
     listen, upstream_port, extra, background = int(argv[0]), int(argv[1]), json.loads(argv[2]), argv[3] == "1"
     env = dict(os.environ)
-    # Both spellings leave the harness's environment; PRONIS_TOKEN wins when set.
-    new_token, old_token = env.pop("PRONIS_TOKEN", None), env.pop("HAI_TOKEN", "")
-    token = old_token if new_token is None else new_token
+    # Both spellings leave the harness's environment (an old file may still hold HAI_TOKEN); only PRONIS_TOKEN is used.
+    env.pop("HAI_TOKEN", None)
+    token = env.pop("PRONIS_TOKEN", "")
     server = ThreadingHTTPServer(("127.0.0.1", listen), handler(
         f"http://127.0.0.1:{upstream_port}", token, background, extra))
     threading.Thread(target=server.serve_forever, daemon=True).start()

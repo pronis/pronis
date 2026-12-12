@@ -18,8 +18,8 @@ import proposals  # noqa: E402
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("PRONIS_PROPOSALS_DIR", str(tmp_path / "proposals"))
     monkeypatch.setenv("PRONIS_MEMORYFIELD_REPO", str(tmp_path / "no-memoryfield"))
-    # An approved skill is reseeded through hai-memory: never the real one on the live field.
-    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
+    # An approved skill is reseeded through pronis-memory: never the real one on the live field.
+    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "no-pronis-memory"))
     monkeypatch.setenv("PRONIS_AGENT_SKILLS", str(tmp_path / "agent-skills"))
     return tmp_path / "proposals"
 
@@ -91,7 +91,7 @@ def test_a_file_change_from_another_box_is_refused_here(tmp_path, store):
 
 def fake_memory(tmp_path, monkeypatch) -> Path:
     log = tmp_path / "memory-calls.jsonl"
-    script = tmp_path / "hai-memory"
+    script = tmp_path / "pronis-memory"
     script.write_text(
         "#!/usr/bin/env python3\n"
         "import json, os, sys\n"
@@ -107,7 +107,7 @@ def fake_memory(tmp_path, monkeypatch) -> Path:
 
 
 def test_the_page_commands_open_the_shared_field_when_the_caller_names_none(tmp_path, monkeypatch):
-    """The cockpit runs this file with no PRONIS_MEMORYFIELD_ROOT, and hai-memory refuses to
+    """The cockpit runs this file with no PRONIS_MEMORYFIELD_ROOT, and pronis-memory refuses to
     open a field it was not named: every Approve and Cancel of a page failed there."""
     log = fake_memory(tmp_path, monkeypatch)
     monkeypatch.delenv("PRONIS_MEMORYFIELD_ROOT", raising=False)
@@ -240,10 +240,10 @@ def test_keep_works_from_another_box(tmp_path, monkeypatch):
 
 @pytest.fixture
 def market(tmp_path, monkeypatch) -> Path:
-    """A hai-memoryfield checkout with one local package and one upstream plugin listed."""
+    """A memoryfield checkout with one local package and one upstream plugin listed."""
     repo = tmp_path / "memoryfield"
     (repo / ".claude-plugin").mkdir(parents=True)
-    listing = {"name": "kit", "owner": {"name": "hai"}, "description": "d", "plugins": [
+    listing = {"name": "kit", "owner": {"name": "pronis"}, "description": "d", "plugins": [
         {"name": "dev", "description": "code", "source": "./plugins/dev"},
         {"name": "batman", "source": {"source": "url", "url": "https://example.invalid/batman.git"}},
     ]}
@@ -267,7 +267,7 @@ def drafted(tmp_path: Path, name: str = "html-to-md", text: str = "---\nname: ht
     return proposals.add("skill", name, "drafted for: a need", "learn-r1", change, state=proposals.PENDING)
 
 
-def test_approve_and_share_installs_here_and_publishes_to_hai_kit(tmp_path, market):
+def test_approve_and_share_installs_here_and_publishes_to_kit(tmp_path, market):
     record = drafted(tmp_path)
 
     done = proposals.approve_share(record["id"])
@@ -304,7 +304,7 @@ def test_a_second_share_lists_the_package_once(tmp_path, market):
 def test_a_skill_naming_this_box_or_its_owner_is_never_shared(tmp_path, market, leak, monkeypatch):
     import getpass
 
-    # The owner's list (`~/.config/pronis/private-words.txt`), the one hai-context's page check reads.
+    # The owner's list (`~/.config/pronis/private-words.txt`), the one context's page check reads.
     words = tmp_path / "private-words.txt"
     words.write_text("# other boxes\nGalaxy Book\n")
     monkeypatch.setenv("PRONIS_PRIVATE_WORDS", str(words))
@@ -365,19 +365,6 @@ def published(market: Path, name: str, body: str = "steps\n", package: str = "le
     (folder / ".hai-drafted").write_text("drafted by the learning chain, run r1\n")
     (folder / "scripts" / "run.sh").write_text("echo hi\n")
     return folder
-
-
-def test_a_skill_in_the_old_package_is_still_offered_once(tmp_path, market):
-    published(market, "old-only", package="hai-learned")
-    published(market, "both", package="hai-learned")
-    published(market, "both", "new body\n")
-
-    offers = {o["title"]: o for o in proposals.offer_shared()}
-
-    assert sorted(offers) == ["both", "old-only"]
-    assert offers["old-only"]["offered"] == "plugins/hai-learned/skills/old-only"
-    assert offers["both"]["offered"] == "plugins/learned/skills/both", "the new folder wins"
-    assert proposals.offer_shared() == []
 
 
 def test_each_shared_skill_this_box_lacks_is_offered_once(tmp_path, market):

@@ -10,7 +10,7 @@
 #
 # This is a report, not a gate. Nothing here forbids the edit; it makes it visible.
 #
-# Format: one path or glob per line, relative to the hai-os composition root,
+# Format: one path or glob per line, relative to the composition root,
 # matched right-anchored (so `.conductor-check` covers every repo's copy).
 # `#` comments and blank lines ignored. Read by security_surfaces.py.
 
@@ -27,11 +27,11 @@ engine/src/openjarvis/server/approval_routes.py
 engine/src/openjarvis/server/auth_middleware.py
 engine/src/openjarvis/server/app.py
 
-# --- hai-surface: the launcher allowlist is the coding agents' whole boundary,
+# --- surface: the launcher allowlist is the coding agents' whole boundary,
 #     including the argv that pins each one's policy hook (D.15) ---
 surface/terminals.toml
 
-# --- hai-context: the egress fence, its filter argument, its ledger and auth ---
+# --- context: the egress fence, its filter argument, its ledger and auth ---
 context/src/context/egress.py
 context/src/context/scroll.py
 context/src/context/cloud.py
@@ -39,7 +39,7 @@ context/src/context/ledger.py
 context/src/context/auth.py
 context/src/context/app.py
 
-# --- hai-senses: the door, its token, and the triage table ambient sources
+# --- senses: the door, its token, and the triage table ambient sources
 #     cannot escalate past ---
 senses/src/senses/ingest.py
 senses/src/senses/auth.py
@@ -47,7 +47,7 @@ senses/src/senses/config.py
 senses/src/senses/event.py
 senses/src/senses/triage.py
 
-# --- hai-hands: the only sinks that are physical ---
+# --- hands: the only sinks that are physical ---
 hands/src/hands/blocklist.py
 hands/src/hands/server.py
 hands/src/hands/a11y.py

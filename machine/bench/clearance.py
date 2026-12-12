@@ -10,7 +10,7 @@ evidence and a suggestion. Two sources, both read-only:
 - the coding lane's ledger (`track_record.load_rows`): a pass is `check == "pass"` and
   `verdict == "keep"`, as `tier_selection.fold_tiers` counts it; `answered_by` wins over `model`.
 
-A model's id is its last path part (`modeltier._name`), the key hai-context matches.
+A model's id is its last path part (`modeltier._name`), the key context matches.
 
     engine/.venv/bin/python machine/bench/clearance.py [--results PATH ...]
         [--usage DIR] [--min-runs N] [--min-pass X] [--json]
@@ -126,7 +126,7 @@ def judge(model: str, kind: str, entry: dict, min_runs: int, min_pass: float):
     """`(message, kinds or None)`: kinds is the list to put in `capabilities.json`."""
     runs, passes = entry["runs"], entry["passes"]
     if entry["cloud"]:
-        return "a cloud model: hai-context's table governs local models, no line", None
+        return "a cloud model: context's table governs local models, no line", None
     if runs < min_runs:
         return f"not enough runs to clear for {kind} (need {min_runs})", None
     have = sorted(modeltier.clearance(model)[0], key=KINDS.index)

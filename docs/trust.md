@@ -34,7 +34,7 @@ It takes effect only while the dial is on unsafe, and turning the dial down or l
 
 Open the **Trust** panel in the cockpit and click a position in its heading, between the panel's name and its **?**. The click takes effect at once, with no restart.
 
-- the money caps for that position are published to `hai-context`, which checks them before the next cloud call;
+- the money caps for that position are published to `context`, which checks them before the next cloud call;
 - the engine's approval bars (below) are set to that position's values;
 - dreaming reads the new position on its next run.
 
@@ -44,8 +44,8 @@ The panel's lines, top to bottom:
 
 - **The headline**, such as `$0.40/$2.00`, is the day's money spent against the daily cap, with a mode word beside it: the usage mode (normal, `terse` once the soft line is crossed, `blocked` at the cap), or `dial:` and a note when the dial could not be read. A dial with no cap reads "no cap for this dial". The bar under the caps fills with the same ratio. It turns amber at `terse` and red at `blocked`. A thin marker on it is the soft line, the fraction of the cap where dreaming starts giving short answers; it is hidden when there is no cap.
 - **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local and cloud together. It reads "no daily limit" on Experimental and "no allowance for this dial" when the dial is not one this build knows. It is a count, not money.
-- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `hai-context`, and the only figure the caps refuse on.
-- **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without passing through `hai-context`, with the number of runs today. Together with the cloud line it makes up the headline. It is empty when the gateway does not send it.
+- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `context`, and the only figure the caps refuse on.
+- **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without passing through `context`, with the number of runs today. Together with the cloud line it makes up the headline. It is empty when the gateway does not send it.
 - **The agents line**, `agents $3.10 · $40.00 month · uncapped`, values your own Claude Code sessions at list API prices. It is subscription work the box did not decide to do, so no cap refuses it and the headline leaves it out. In place of "uncapped" it says "N unpriced" when some models have no known price.
 - **The subscription line**, `subscription chat 4 turns today · 5h 12% · 7d 30%`, counts cockpit chat turns answered by a Claude tier, with the share of Claude's five-hour and seven-day usage windows as Claude last reported it ("usage unknown" until a call). It is a flat subscription, so it spends no money.
 - **The subscription limit** box under it takes a percent. Once a usage window reaches it, further subscription chat turns are refused; empty is off.
@@ -106,9 +106,9 @@ Local models cost nothing per call. The daily token limit above exists so backgr
 
 Only the cloud costs money, and a cloud call happens only when a lane explicitly asks for one for a named purpose (reasoning, code, long context, cheap, memory wrap). Each purpose maps to one fixed model, so where a request goes is known before it leaves. Every attempt is written to the cloud ledger, whether it was sent, refused or failed, with the model, the reason, the tokens and the cost.
 
-The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `hai-context`; no agent ever sees it.
+The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `context`; no agent ever sees it.
 
-The Trust panel shows three spends on three lines: hai-context's fenced ledger, the coder lane's own runs, and the owner's interactive Claude Code priced from its transcripts.
+The Trust panel shows three spends on three lines: context's fenced ledger, the coder lane's own runs, and the owner's interactive Claude Code priced from its transcripts.
 
 Under the token count, a dim line splits the day's tokens by where they ran, read from the system snapshot: for example "local 900 tokens in 12 calls · cloud 1,200 tokens in 3 calls today", followed by "both machines N tokens" when both of your machines report. The line is left out until a snapshot has been written.
 
@@ -117,10 +117,10 @@ Under the token count, a dim line splits the day's tokens by where they ran, rea
 Privacy mode keeps your requests on machines you chose. It has three positions, switched on the Trust panel:
 
 - **Off**: the cloud lanes above work as described.
-- **Cloud only**: every model call that goes through `hai-context` is refused a cloud model, whatever a lane asks. The coding lane's agents (`background/coder.py`) and its subscription tiers (`coder.py --ask <tier>`) do not go through it and are not covered. A friend's box still answers when you pick a model they lend you, since that is a person you chose. A new box starts here.
+- **Cloud only**: every model call that goes through `context` is refused a cloud model, whatever a lane asks. The coding lane's agents (`background/coder.py`) and its subscription tiers (`coder.py --ask <tier>`) do not go through it and are not covered. A friend's box still answers when you pick a model they lend you, since that is a person you chose. A new box starts here.
 - **Strict**: friends' boxes are refused too.
 
-In every position, your own computers and the box plugged into this one count as this machine and keep working. With a cloud key saved and privacy mode on, the key is kept but not used: the local model answers as usual, and a cloud request is refused with a message saying privacy mode is on. Switching restarts `hai-context`, which takes a few seconds and ends any guest chat in flight.
+In every position, your own computers and the box plugged into this one count as this machine and keep working. With a cloud key saved and privacy mode on, the key is kept but not used: the local model answers as usual, and a cloud request is refused with a message saying privacy mode is on. Switching restarts `pronis-context`, which takes a few seconds and ends any guest chat in flight.
 
 A box installed before this setting existed keeps privacy mode off until you switch it. The setting lives in `~/.config/pronis/privacy.env`, one line: `PRONIS_CONTEXT_LOCAL_ONLY=cloud` (cloud only) or `PRONIS_CONTEXT_LOCAL_ONLY=1` (strict); no file means off.
 
@@ -128,7 +128,7 @@ A box installed before this setting existed keeps privacy mode off until you swi
 
 The Trust panel has one line saying how many friends you lend to, what happens when you need the model yourself, and which model, such as "Sharing with 2 people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". The line ends in "..." when the column is narrow; hovering it shows the whole line. Who may use it and how much each person used is on the Sharing panel (see "Sharing your model with friends"). The dial does not limit what your friends use; their daily token limit does.
 
-When you pick a model a friend lends you, the request goes to their box through `hai-context` and is written to the egress record like any other call that leaves your machine, so the redaction and the record apply to it as they do to a cloud call. It costs you no money.
+When you pick a model a friend lends you, the request goes to their box through `context` and is written to the egress record like any other call that leaves your machine, so the redaction and the record apply to it as they do to a cloud call. It costs you no money.
 
 ## Settings
 
@@ -138,7 +138,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 | Money caps per position | Trust panel, same file | the table above |
 | Autonomous bar and per-tool rules | Agent gate panel, held by the engine | the dial's bar, no rules |
 | Privacy mode | Trust panel, saved to `~/.config/pronis/privacy.env` | cloud only on a new box, off on an older one |
-| Which model each cloud purpose uses | `PRONIS_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `context/README.md` |
+| Which model each cloud purpose uses | `PRONIS_CLOUD_MODEL_<PURPOSE>` on `context` | `context/README.md` |
 
 ## Not covered yet
 
@@ -148,7 +148,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 ## Technical details
 
-**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`engine/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
+**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`engine/src/openjarvis/security/approval_policy.py`), and `context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
 
 **Settings.** The positions' presets themselves are `TRUST_TABLE` in `background/trust.py`, and their default is the table above.
 

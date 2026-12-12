@@ -294,7 +294,7 @@ def test_an_exact_overlay_recovers_uncommitted_state(tmp_path):
 
 def test_a_backup_older_than_the_start_commit_is_not_laid_on_it(tmp_path):
     """The backup is the file before an edit; once a commit holds that edit, laying the
-    backup on the start state reverts committed work (seen live on hai-texting)."""
+    backup on the start state reverts committed work (seen live on texting)."""
     history_root = tmp_path / "file-history"
     session_dir = history_root / "sess-hist"
     session_dir.mkdir(parents=True)
@@ -329,7 +329,7 @@ def test_no_file_history_records_is_sha_only_and_unchanged(tmp_path):
 
 
 def test_a_session_started_above_the_repo_overlays_only_its_files_relative_to_it(tmp_path):
-    """A session launched in hai-os that later cds into a sidecar tracks
+    """A session launched in pronis that later cds into a sidecar tracks
     `texting/src/x.py`, relative to where it started, not to the turn's cwd;
     laid on the sidecar's copy unmapped it lands at `texting/texting/…`."""
     history_root = tmp_path / "file-history"
@@ -754,7 +754,7 @@ def test_a_gate_failing_on_no_named_test_fails_even_the_golden_patch(tmp_path):
 
 
 def _legs_gate(python_fails: bool) -> str:
-    """hai-surface's shape: legs run at once, the closing line names every failed
+    """surface's shape: legs run at once, the closing line names every failed
     one. Its cockpit leg always fails under that load and passes alone unless
     BROKEN_UI; its python leg fails `test_box`, which reads the live box."""
     python = "echo 'FAILED t.py::test_box - reads the live box'; echo 'FAIL: python (rc=1)'\n"
@@ -802,7 +802,7 @@ def _readable(path: Path) -> bytes:
 
 
 def test_a_gate_that_hangs_is_killed_with_what_it_started_and_fails_the_grade(tmp_path, monkeypatch):
-    """hai-surface's music check once deadlocked under the gate's load and held
+    """surface's music check once deadlocked under the gate's load and held
     its gate for hours. The sleeper is a grandchild holding the gate's pipes."""
     monkeypatch.setattr(bench_run, "CHECK_TIMEOUT", 2)
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nsleep 601.37 &\nwait\n")
@@ -819,7 +819,7 @@ def test_a_gate_that_hangs_is_killed_with_what_it_started_and_fails_the_grade(tm
 
 
 def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):
-    """hai-os's gate reads sidecars nested in it and a local SOUL.md, all gitignored."""
+    """pronis's gate reads sidecars nested in it and a local SOUL.md, all gitignored."""
     repo, start, golden = _mini_repo(
         tmp_path, gate="#!/bin/sh\ntest -f nested/local.md && ! test -e .venv\n"
     )
@@ -832,11 +832,11 @@ def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):
 
 
 def test_the_copy_is_named_as_its_source(fixture, tmp_path):
-    """hai-os's tests find the composition root by its directory name."""
-    source = tmp_path / "src" / "hai-os"
+    """pronis's tests find the composition root by its directory name."""
+    source = tmp_path / "src" / "pronis"
     subprocess.run(["git", "clone", "-q", str(fixture["repo"]), str(source)], check=True, capture_output=True)
     bench_run.bench(fixture["transcript"], source, StubCandidate(), results=tmp_path / "r.jsonl", workdir=tmp_path / "w")
-    assert (tmp_path / "w" / "hai-os").is_dir()
+    assert (tmp_path / "w" / "pronis").is_dir()
 
 
 def test_removing_the_copy_leaves_the_linked_source_state_alone(fixture, tmp_path, monkeypatch):
@@ -855,7 +855,7 @@ def test_removing_the_copy_leaves_the_linked_source_state_alone(fixture, tmp_pat
 
 def test_a_path_only_the_sources_own_exclude_ignores_leaves_the_copy_clean(tmp_path):
     """`.claude` ignored by the source's `.git/info/exclude` turned up untracked in the
-    copy, and hai-texting's dirty-tree check failed its golden patch on it."""
+    copy, and texting's dirty-tree check failed its golden patch on it."""
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\ntest -z \"$(git status --porcelain)\"\n")
     (repo / ".git" / "info").mkdir(exist_ok=True)
     (repo / ".git" / "info" / "exclude").write_text(".claude\n")

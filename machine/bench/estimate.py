@@ -2,23 +2,23 @@
 
 Four verbs, one JSON value on stdout (a failure: message on stderr, exit 1; bad arguments: exit 2):
 
-    estimate.py cost  [--model M] ID...    # calls, the most hai-context would reserve, minutes
+    estimate.py cost  [--model M] ID...    # calls, the most context would reserve, minutes
     estimate.py start [--model M] ID...    # launch the transient user unit, return its stamp
     estimate.py show                       # the state file, or {"state": "none"}
     estimate.py run --model M --stamp S ID...   # what the unit runs
 
 `ID` is qualified: `local/<gguf stem>` (a GGUF on this computer) or `box/<box>/<catalogue id>`.
-`M` is `reason` or `cheap` (a cloud model by hai-context's escalation purpose; the default
-`cheap`), `local`, or `box/<box>/<catalogue id>` (a model hai-context serves).
+`M` is `reason` or `cheap` (a cloud model by context's escalation purpose; the default
+`cheap`), `local`, or `box/<box>/<catalogue id>` (a model context serves).
 
 `run` gathers facts by code (each optional: a failure is recorded as `unknown` with its reason),
-runs `hai-research ask --no-save --where web` once per model (a cloud estimator escalates through
+runs `pronis-research ask --no-save --where web` once per model (a cloud estimator escalates through
 `PRONIS_RESEARCH_ESCALATE`, a local one is picked with `PRONIS_RESEARCH_MODEL`), then asks the estimator
-once through hai-context for a verdict and each model's kinds as JSON. Code checks that answer and
+once through context for a verdict and each model's kinds as JSON. Code checks that answer and
 retries once. The result goes to `PRONIS_ESTIMATE_FILE` (default `~/.local/state/pronis/model-estimate.json`),
 atomically. Nothing here changes `capabilities.json`: the owner applies a proposal from the panel.
 
-Stdlib, httpx and hai-context's `src`; runs on `engine/.venv/bin/python`.
+Stdlib, httpx and context's `src`; runs on `engine/.venv/bin/python`.
 """
 
 from __future__ import annotations
@@ -59,10 +59,10 @@ STAMP = re.compile(r"^\d{8}-\d{6}$")
 _BOX = r"box/[A-Za-z0-9_-]{1,32}/[A-Za-z0-9][A-Za-z0-9._/-]{0,127}"
 MODEL_ID = re.compile(rf"^(?:local/[A-Za-z0-9][A-Za-z0-9._-]{{0,127}}|{_BOX})$")
 ESTIMATOR = re.compile(rf"^(?:local|{_BOX})$")
-UNIT_PREFIX = "hai-model-estimate-"
+UNIT_PREFIX = "pronis-model-estimate-"
 #: One research run is the critic, three sources and the presenter; then one verdict call.
 CALLS_PER_MODEL, VERDICT_CALLS = 5, 1
-#: A call's prompt is about this long; the reservation also bounds what hai-context's caps allow.
+#: A call's prompt is about this long; the reservation also bounds what context's caps allow.
 PROMPT_TOKENS, DEFAULT_OUT_TOKENS = 6000, 2000
 #: Rough, measured nowhere yet.
 MINUTES_CLOUD, MINUTES_LOCAL = 1, 6
@@ -159,7 +159,7 @@ def cost(model: str, ids: list[str]) -> dict:
     reserve = None
     if is_cloud:
         r = route(model)
-        # A ceiling: hai-context's caps bound it too, and its ledger records the real cost.
+        # A ceiling: context's caps bound it too, and its ledger records the real cost.
         per_call = (PROMPT_TOKENS * r.usd_per_mtok_in + (r.max_tokens or DEFAULT_OUT_TOKENS) * r.usd_per_mtok_out) / 1e6
         reserve = math.ceil(round(calls * per_call * 100, 6)) / 100
     return {"model": model, "cloud": is_cloud, "models": len(ids), "calls": calls, "reserve_usd": reserve,
@@ -180,7 +180,7 @@ def unit_active(unit: str) -> bool:
 
 
 def box_queue() -> dict:
-    """hai-context's `/v1/guests/queue` boxes, as the surface principal. The seam a test replaces."""
+    """context's `/v1/guests/queue` boxes, as the surface principal. The seam a test replaces."""
     try:
         return clearance_bench.context_call("GET", "/v1/guests/queue").get("boxes") or {}
     except (clearance_bench.Refused, ConnectionError) as exc:
@@ -215,9 +215,9 @@ def start(model: str, ids: list[str], *, clock: datetime | None = None) -> dict:
              "step": "starting", "models": ids, "facts": None, "research": {}, "verdict": None,
              "proposals": {}, "error": None}
     write_state(state)
-    # The unit gets the user manager's environment, not the caller's: hai-research's settings
+    # The unit gets the user manager's environment, not the caller's: research's settings
     # (its SearXNG above all) are handed over by name, so no value reaches a command line.
-    research_env = [f"--setenv={name}" for name in sorted(os.environ) if name.startswith(("HAI_RESEARCH_", "PRONIS_RESEARCH_"))]
+    research_env = [f"--setenv={name}" for name in sorted(os.environ) if name.startswith("PRONIS_RESEARCH_")]
     argv = ["systemd-run", "--user", f"--unit={unit}", "--collect", *research_env, sys.executable, str(Path(__file__).resolve()),
             "run", "--model", model, "--stamp", stamp, *ids]
     done = systemd_run(argv)
@@ -352,7 +352,7 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
     size = f" ({params_b:g}B)" if params_b else ""
     question = (f"What is the language model {name}{size} built for, how does it score on benchmarks, "
                 "and what are its weaknesses?")
-    env = {k: v for k, v in os.environ.items() if k not in ("HAI_RESEARCH_MODEL", "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_MODEL", "PRONIS_RESEARCH_ESCALATE")}
+    env = {k: v for k, v in os.environ.items() if k not in ("PRONIS_RESEARCH_MODEL", "PRONIS_RESEARCH_ESCALATE")}
     if model in PURPOSES:
         env["PRONIS_RESEARCH_ESCALATE"] = model
     else:
@@ -388,7 +388,7 @@ def read_token() -> str:
 
 
 def ask_model(model: str, headers: dict[str, str], messages: list[dict]) -> str:
-    """One completion through hai-context. The seam a test replaces; the token is read here only."""
+    """One completion through context. The seam a test replaces; the token is read here only."""
     token = read_token()
     try:
         answer = httpx.post(CONTEXT.rstrip("/") + "/v1/chat/completions", timeout=VERDICT_TIMEOUT_S,

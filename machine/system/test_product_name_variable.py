@@ -1,6 +1,6 @@
 """The system's display name lives in `NAME`: no code file spells it out.
 
-The check walks every tracked `.py .js .kt .sh` file in hai-os, in each nested
+The check walks every tracked `.py .js .kt .sh` file in pronis, in each nested
 sidecar repo and in EvolveJarvis's Android sources, and fails on the name's
 literal. Files that cannot read a variable are listed in STATIC, which asserts
 each still holds the current name so a rename names the ones left to edit.
@@ -18,12 +18,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SUFFIXES = (".py", ".js", ".kt", ".sh")
 ANDROID = "engine/frontend/src-tauri-android"
 
-#: Path from the hai-os root -> why that file holds the literal name.
+#: Path from the pronis root -> why that file holds the literal name.
 STATIC = {
     "background/jobs.toml": "job descriptions are data the scheduler shows as written",
     "docs/hai-os-blueprint.json": "prose data of the blueprint page",
     "voice/pyproject.toml": "package description; TOML cannot read a variable",
-    "voice/units/hai-wake.service": "systemd Description= line",
+    "voice/units/pronis-wake.service": "systemd Description= line",
     "surface/terminals.toml": "a terminal's title, data the cockpit shows as written",
     f"{ANDROID}/tauri.conf.json": "the app's product name, read by the Tauri build",
     f"{ANDROID}/gen/android/app/src/main/res/values/strings.xml": "app_name, which Kotlin reads as R.string.app_name",
@@ -56,9 +56,9 @@ def offenders(repo: Path, rel_prefix: str, files: list[str]) -> list[str]:
     return found
 
 
-def test_hai_os_code_holds_no_literal_name():
+def test_pronis_code_holds_no_literal_name():
     files = tracked(ROOT)
-    assert files, "the walk found no tracked code files in hai-os"
+    assert files, "the walk found no tracked code files in pronis"
     assert offenders(ROOT, "", files) == []
 
 

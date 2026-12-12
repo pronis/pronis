@@ -24,31 +24,31 @@ def read(name: str) -> str:
 
 
 def test_socket_owns_the_public_port_and_the_proxy_forwards_to_the_backend_port():
-    embed = read("hai-llama-embed.service")
+    embed = read("pronis-llama-embed.service")
     public = re.search(r"^Environment=LLAMA_EMBED_PORT=(\d+)$", embed, re.M).group(1)
     backend = re.search(r"^Environment=LLAMA_EMBED_BACKEND_PORT=(\d+)$", embed, re.M).group(1)
     assert public == "18706" and public != backend
-    assert f"ListenStream=127.0.0.1:{public}" in read("hai-llama-embed-proxy.socket")
-    assert f"systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:{backend}" in read("hai-llama-embed-proxy.service")
-    assert re.search(r"^Wants=hai-llama-embed\.service$", read("hai-llama-embed-proxy.service"), re.M)
+    assert f"ListenStream=127.0.0.1:{public}" in read("pronis-llama-embed-proxy.socket")
+    assert f"systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:{backend}" in read("pronis-llama-embed-proxy.service")
+    assert re.search(r"^Wants=pronis-llama-embed\.service$", read("pronis-llama-embed-proxy.service"), re.M)
     assert '--port "$LLAMA_EMBED_BACKEND_PORT"' in LAUNCHER.read_text()
     assert "LLAMA_EMBED_PORT" not in LAUNCHER.read_text()
 
 
 def test_the_embedder_stops_with_its_idle_proxy_and_nothing_starts_it_at_login():
-    embed = read("hai-llama-embed.service")
+    embed = read("pronis-llama-embed.service")
     assert re.search(r"^StopWhenUnneeded=yes$", embed, re.M)
     assert not re.search(r"^(WantedBy|RequiredBy)=", embed, re.M)  # [Install] holds only the old name as Alias=
     assert "${LLAMA_EMBED_BACKEND_PORT}/health" in embed
-    for unit in UNITS.glob("hai*"):  # units name each other by the old name until R7
+    for unit in UNITS.glob("pronis*"):
         for line in unit.read_text(encoding="utf-8").splitlines():
-            if line.startswith(("Wants=", "Requires=")) and "hai-llama-embed.service" in line:
-                assert unit.name == "hai-llama-embed-proxy.service", f"{unit.name} starts the embedder at login"
-    assert "hai-llama-embed-proxy.socket" in read("hai.target")
+            if line.startswith(("Wants=", "Requires=")) and "pronis-llama-embed.service" in line:
+                assert unit.name == "pronis-llama-embed-proxy.service", f"{unit.name} starts the embedder at login"
+    assert "pronis-llama-embed-proxy.socket" in read("pronis.target")
 
 
 def test_the_unit_calls_the_launcher_and_hardcodes_no_device():
-    embed = read("hai-llama-embed.service")
+    embed = read("pronis-llama-embed.service")
     assert "machine/boot/llama-embed.sh" in re.search(r"^ExecStart=.*$", embed, re.M).group(0)
     assert re.search(r"^Environment=PRONIS_EMBED_DEVICE=auto$", embed, re.M)
     assert "VK_LOADER_DRIVERS" not in re.sub(r"(?m)^#.*$", "", embed)

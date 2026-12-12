@@ -40,19 +40,19 @@ def runs_elsewhere(tmp_path, monkeypatch):
     # are the owner's own: a test sees none of them unless it puts them there.
     patch(coder, "USAGE", tmp_path / "usage")
     monkeypatch.setenv("PRONIS_PROPOSALS_DIR", str(tmp_path / "proposals"))
-    # proposals.approve reseeds the memoryfield through hai-memory after an approved skill.
-    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "no-hai-memory"))
+    # proposals.approve reseeds the memoryfield through pronis-memory after an approved skill.
+    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "no-pronis-memory"))
     monkeypatch.delenv("PRONIS_CLAUDE_CONFIG_DIR", raising=False)
     patch(coder, "SKILL_ROOTS", ())
     patch(coder, "INSTALLED_PLUGINS", tmp_path / "no-plugins.json")
-    patch(coder, "PRONIS_MEMORY", tmp_path / "no-hai-memory")
-    patch(coder, "PRONIS_RESEARCH", tmp_path / "no-hai-research")
+    patch(coder, "PRONIS_MEMORY", tmp_path / "no-pronis-memory")
+    patch(coder, "PRONIS_RESEARCH", tmp_path / "no-pronis-research")
     patch(coder, "PAGES", tmp_path / "pages")
 
-    def no_hai_context(path, *args, **kwargs):
-        raise RuntimeError(f"the suite reaches no live hai-context ({path})")
+    def no_context(path, *args, **kwargs):
+        raise RuntimeError(f"the suite reaches no live context ({path})")
 
-    patch(coder, "context_call", no_hai_context)
+    patch(coder, "context_call", no_context)
     # A job that writes notes writes into the owner's vault unless pointed away.
     # Beside tmp_path, not in it: a repo under tmp_path may not contain a denied vault.
     vault = tmp_path.parent / f"{tmp_path.name}-vault"

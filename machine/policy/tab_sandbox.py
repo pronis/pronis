@@ -6,10 +6,10 @@ The cockpit puts this in front of a launcher marked `sandbox = true` in
 `terminals.toml` (`omp-hai`). Inside, the agent sees:
 
 - its tab's folder, writable, at the same path;
-- the composition root (its hooks, the memoryfield, hai-context's venv), read-only;
+- the composition root (its hooks, the memoryfield, context's venv), read-only;
 - `~/.bun` (omp and bun) read-only, and its omp profile (`--profile <name>`) writable;
 - the memoryfield's search index, and the local embedder through a proxy that adds its
-  key outside (`embed_proxy`), for hai-memory's read-only tools;
+  key outside (`embed_proxy`), for the memory server's read-only tools;
 - a home folder that is otherwise empty and thrown away when the tab closes, so
   `~/.ssh`, `~/.config/pronis` (the tokens and keys) and the rest of the owner's files are not there;
 - the internet, through pasta; on loopback, only the ports its model and its gate
@@ -56,15 +56,15 @@ PANE_STATE = ROOT / "machine" / "policy" / "pane_state.sh"
 #: What the agent may ask the relay to run: `pane_state.sh`'s own verbs, nothing else.
 RELAYED = {"working", "waiting", "done", "compact-start", "compact-end", "session",
            "subagent-start", "subagent-stop"}
-RELAY_INSIDE = "/run/hai-pane"
+RELAY_INSIDE = "/run/pronis-pane"
 #: Passed through to the agent, by name: a tab's environment also holds whatever the
 #: tmux server started with, keys included (`PRONIS_SURFACE_UPSTREAM_KEY`, measured).
-PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|(?:HAI|PRONIS)_(TOKEN|POLICY_URL"
+PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|PRONIS_(TOKEN|POLICY_URL"
                     r"|POLICY_AGENT|POLICY_CONTEXT|CONTEXT_URL|MEMORY_TOOLS|PREFILL))$")
-#: hai-context, the gate, and the embedder the hai-memory MCP server searches with.
+#: context, the gate, and the embedder the memory MCP server searches with.
 DEFAULT_PORTS = {"PRONIS_CONTEXT_URL": 18701, "PRONIS_POLICY_URL": 8000, "PRONIS_LLAMACPP_EMBED_URL": 18706}
 EMBED_PORT = DEFAULT_PORTS["PRONIS_LLAMACPP_EMBED_URL"]
-#: hai-context's `config.DEFAULT_BACKEND_KEY_FILE`: the key every local llama-server asks.
+#: context's `config.DEFAULT_BACKEND_KEY_FILE`: the key every local llama-server asks.
 LLAMA_KEY_FILE = str(pronis_home("config") / "credentials/llama")
 
 
@@ -83,7 +83,7 @@ def ports(profile: Path, env: dict[str, str]) -> list[int]:
     for models in profile.rglob("models.yml"):
         found |= loopback_ports(models.read_text(encoding="utf-8"))
     for key, default in DEFAULT_PORTS.items():
-        match = re.match(r"http://(?:127\.0\.0\.1|localhost):(\d+)", env.get("PRONIS_" + key[len("HAI_"):]) or env.get(key, ""))
+        match = re.match(r"http://(?:127\.0\.0\.1|localhost):(\d+)", env.get(key, ""))
         found.add(int(match.group(1)) if match else default)
     return sorted(found)
 
@@ -177,10 +177,10 @@ def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]]
     link = home / ".local" / "share" / "pronis" / "root"
     if link.is_symlink() and link.resolve() == ROOT:
         ro.append((ROOT, str(link)))  # the hooks are named by the link's path in terminals.toml
-    # A renamed checkout keeps a link at its old name, which its venvs' shebangs still carry.
+    # A link to the checkout under another name (a venv's shebang may carry it) is mounted at that name too.
     ro += [(ROOT, str(alias)) for alias in ROOT.parent.iterdir()
            if alias.is_symlink() and alias.resolve() == ROOT]
-    # The memoryfield's search index, read-only: the tab's hai-memory tools only search and read.
+    # The memoryfield's search index, read-only: the tab's memory tools only search and read.
     for extra in (home / ".bun", home / ".omp" / "natives", home / ".local" / "share" / "uv" / "python",
                   home / ".local" / "state" / "pronis" / "memoryfield"):
         if extra.exists():
@@ -225,7 +225,7 @@ def main(argv: list[str]) -> int:
     stop = threading.Event()
     with ExitStack() as scope:
         relay_dir = Path(scope.enter_context(tempfile.TemporaryDirectory(
-            prefix="hai-pane-", dir=os.environ.get("XDG_RUNTIME_DIR") or None)))
+            prefix="pronis-pane-", dir=os.environ.get("XDG_RUNTIME_DIR") or None)))
         relay_file = relay_dir / "relay"
         relay_file.touch()
         if env.get("TMUX_PANE"):

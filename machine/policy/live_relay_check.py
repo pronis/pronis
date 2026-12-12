@@ -61,7 +61,7 @@ def call(path, method="GET", body=None, principal="cockpit"):
         return exc.code, json.loads(exc.read() or b"{}")
 
 
-def start_hook(tool="Bash", command="touch /tmp/hai-relay-check"):
+def start_hook(tool="Bash", command="touch /tmp/pronis-relay-check"):
     event = {
         "hook_event_name": "PermissionRequest",
         "tool_name": tool,

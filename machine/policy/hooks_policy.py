@@ -26,7 +26,7 @@ each call `evaluate()` once per proposed action —
 themselves. `evaluate()` is the whole of the call shape; `layers` is the only
 state a caller has to hold, and it is just three optional paths.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps pronis python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
