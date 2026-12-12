@@ -300,6 +300,27 @@ def test_the_old_unit_links_go_and_a_person_s_files_stay(home, capsys):
     assert rename_box.old_links(home) == []
 
 
+def test_an_old_link_an_addon_s_unit_at_its_old_pin_still_names_stays(home, tmp_path):
+    """An addon held at its old pin links a unit that says `Requires=hai-senses.service`; setup runs this step
+    before it moves the pins, so the alias stays until a run finds no unit naming it, and the output says so."""
+    u = _units(home)
+    (u / "pronis-senses.service").symlink_to("/checkout/units/pronis-senses.service")
+    (u / "hai-senses.service").symlink_to("pronis-senses.service")
+    (u / "hai-context.service").symlink_to("pronis-context.service")
+    addon = tmp_path / "senses-sources" / "units"
+    addon.mkdir(parents=True)
+    (addon / "pronis-senses-watchdog.service").write_text(
+        "[Unit]\n# Requires=hai-context.service in a comment counts for nothing\nRequires=hai-senses.service\n")
+    (u / "pronis-senses-watchdog.service").symlink_to(addon / "pronis-senses-watchdog.service")
+    said = rename_box.run(home, reload=lambda: None)
+    assert os.readlink(u / "hai-senses.service") == "pronis-senses.service"
+    assert not os.path.lexists(u / "hai-context.service")
+    assert any("hai-senses.service" in l and "pronis-senses-watchdog.service" in l for l in said), said
+    (addon / "pronis-senses-watchdog.service").write_text("[Unit]\nRequires=pronis-senses.service\n")
+    rename_box.run(home, reload=lambda: None)
+    assert not os.path.lexists(u / "hai-senses.service")
+
+
 def test_an_old_link_a_person_s_unit_still_names_stays_and_is_said(home):
     """A person's own unit or drop-in ordered against an old name (`After=hai-surface.service` in a
     plasmashell drop-in, `After=hai-tuwunel.service` in a unit of their own) loses that ordering the

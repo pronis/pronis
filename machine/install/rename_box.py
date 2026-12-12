@@ -255,12 +255,13 @@ _OLD_UNIT_REF = re.compile(r"(?<![\w.@-])(hai(?:-[A-Za-z0-9_@-]+)?\.(?:service|s
 
 
 def named_by_person(home: Path | None = None) -> dict[str, Path]:
-    """Each old unit name a person's own file in the units folder still names outside a comment (a unit of theirs, or
-    a drop-in in a real folder), with the first such file: removing that alias would drop their ordering silently."""
+    """Each old unit name a unit in the units folder still names outside a comment, with the first such file: a person's
+    own unit or drop-in in a real folder, or a linked unit of an addon still at its old pin (setup moves the pins after
+    this step). Removing that alias would drop their ordering, or their `Requires=`, silently."""
     units = user_units(home)
     if not units.is_dir():
         return {}
-    files = [p for p in units.iterdir() if p.is_file() and not p.is_symlink()]
+    files = [p for p in units.iterdir() if p.is_file() and not _own_link(p)]
     files += [f for d in units.glob("*.d") if d.is_dir() and not d.is_symlink()
               for f in d.glob("*.conf") if f.is_file() and not f.is_symlink()]
     found: dict[str, Path] = {}
@@ -300,7 +301,12 @@ def remove_old_links(home: Path | None = None, dry_run: bool = False) -> list[st
             link.unlink()
         say.append(f"{'would remove' if dry_run else 'removed'} the old link {link.parent.name}/{link.name}")
     for name, path in sorted(named_by_person(home).items()):
-        if _own_link(units / name):
+        if not _own_link(units / name):
+            continue
+        if path.is_symlink():
+            say.append(f"kept the old link {name}: the linked unit {path.name} still names it (its addon has not "
+                       "moved to its new pin yet); a later setup run removes the link")
+        else:
             say.append(f"kept the old link {name}: {path} names it; change it there to {_new_name(name)}, then the "
                        "next setup run removes the link")
     for folder in sorted(units.glob("hai*.wants")) if units.is_dir() else []:
