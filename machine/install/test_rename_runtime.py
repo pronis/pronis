@@ -493,6 +493,7 @@ def test_a_tab_state_tmux_cannot_read_counts_as_at_work(monkeypatch):
         sys.path.insert(0, str(path))
     import git_sync
     from machine.policy import tabs_at_work
+    real_holders = git_sync.holders
     monkeypatch.setattr(git_sync, "holders", lambda unit: [])
     monkeypatch.setattr(git_sync, "setup_running", lambda: False)
     monkeypatch.setattr(tabs_at_work, "at_work", lambda **kw: None)
@@ -501,6 +502,11 @@ def test_a_tab_state_tmux_cannot_read_counts_as_at_work(monkeypatch):
     assert rename_runtime._cut_off() == ["2 terminals at work"]
     monkeypatch.setattr(tabs_at_work, "at_work", lambda **kw: [])
     assert rename_runtime._cut_off() == []
-    monkeypatch.setattr(git_sync, "holders", lambda unit: ["a Talk turn is running"] if unit == "hai-surface" else [])
+    # The real `holders`, so the unit name `_cut_off` asks about must be one it knows.
+    monkeypatch.setattr(git_sync, "holders", real_holders)
+    for probe in ("unit_busy", "unit_sounding", "ledger_running", "jarvis_turn_running",
+                  "brief_writing"):
+        monkeypatch.setattr(git_sync, probe, lambda *a: False)
+    monkeypatch.setattr(git_sync, "talk_turn_running", lambda: True)
     monkeypatch.setattr(git_sync, "setup_running", lambda: True)
     assert rename_runtime._cut_off() == ["a Talk turn is running", "setup is still running"]
