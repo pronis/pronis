@@ -3169,3 +3169,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Teaching Cinny several accounts: one client and one store run through the whole app, so it would be a fork to carry forever. Another Matrix client with several accounts: it would replace the panel and its patches for one feature. The upstream bridge as it was: it did not verify its device, showed no history or invitations and published no binaries.
 
 **Known limit.** The bridge is young, its author and Claude are its only reviewers, and it holds the account's keys. It is pinned by sha256, listens on loopback only and is updated by hand.
+
+## D.202 — A room bot reads an encrypted room through the Matrix bridge
+
+**Date:** 2026-12-12 · **Files:** texting `surface/messages/room_bot.py`, `surface/messages/bot_bridge.py`, `src/texting/bot_login.py`, `docs/pages/jarvis-mentions.md`; https://github.com/Hurleveur/matrix-matrix `tests/e2e/bot_test.go`
+
+**Decision.** A Matrix room bot with `via = "bridge"` in `bots.toml` signs its account in to the box's Matrix bridge (D.201) under a local account of its own, `bot_<name>`, with `hai-texting matrix bot-login <name>`. The bridge holds the account's keys, decrypts its rooms into portals of that login, and encrypts the bot's plain replies out as the bot. The room bot reads those portals with the decrypt path `@jarvis` already uses, and the ids in `bots.toml` stay the ones people see on their server.
+
+**Why.** An encrypted room cannot be read without an Olm client, and the box already runs one we reviewed, that verifies its device with a recovery key and bridges threads and invitations. One crypto client on the box, not two.
+
+**Rejected.** pantalaimon, maubot and matrix-nio's encryption: all on libolm, deprecated with unfixed side-channel issues, and pantalaimon is archived. Vodozemac proxies (pantalaimon-rs, ement-e2ee): young single-author code that would hold the bot's keys, with no stated coverage of threads and relations. mindroom-nio: a rewrite of the bot's sync loop on a new compiled dependency with a crypto store of its own.
+
+**Known limit.** Everything said in the bot's rooms from its sign-in on is decrypted on the box, as the owner's own bridged chats are; the room should be told before the bot joins. Without the account's recovery key its session shows as unverified. A sign-out is seen only by the bot's ten-minute check, which notifies once.
