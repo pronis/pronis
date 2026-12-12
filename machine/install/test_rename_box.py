@@ -61,6 +61,20 @@ def test_a_second_run_changes_nothing(home):
     assert f.read_bytes() == before
 
 
+def test_the_composition_root_s_local_env_is_renamed_too(home):
+    """`local.env` beside the code (surface's shutdown minutes) is a box file too: F7b reads only
+    `PRONIS_SHUTDOWN_IDLE_MINUTES` there."""
+    root = home / "checkout"
+    root.mkdir()
+    (home / ".local/share/pronis").mkdir(parents=True)
+    (home / ".local/share/pronis/root").symlink_to(root)
+    (root / "local.env").write_text("OPENROUTER_KEY=\nHAI_SHUTDOWN_IDLE_MINUTES=5\n")
+    assert any("HAI_SHUTDOWN_IDLE_MINUTES" in line for line in rename_box.pending(home))
+    rename_box.run(home, reload=lambda: None)
+    assert (root / "local.env").read_text() == "OPENROUTER_KEY=\nPRONIS_SHUTDOWN_IDLE_MINUTES=5\n"
+    assert rename_box.pending(home) == []
+
+
 def test_an_unmigrated_box_is_read_under_its_old_folder(tmp_path):
     (tmp_path / ".config/hai").mkdir(parents=True)
     f = tmp_path / ".config/hai/push.env"

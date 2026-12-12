@@ -5,7 +5,7 @@ by `pending` while something is still held under an old name. Four changes, each
 (temp file, then rename) so a run killed halfway is finished by the next one; stdlib only, since it runs on the
 system python3 before the engine exists. Values are never printed: a line names a file and a key, never what it holds.
 
-1. `HAI_X=` becomes `PRONIS_X=` in the box's env files (`~/.config/pronis/*.env`), `~/.config/environment.d/*hai*.conf`
+1. `HAI_X=` becomes `PRONIS_X=` in the box's env files (`~/.config/pronis/*.env`, the root's `local.env`), `~/.config/environment.d/*hai*.conf`
    and the `Environment=` lines of the unit drop-ins. Every other line, comment, order and the file's mode stay. A key
    present under both names keeps the new one's value and loses the old line. Readers take `PRONIS_X` first and `HAI_X`
    second, so a box mid-way keeps working; the new name matters because a drop-in saying `HAI_X` loses to a unit that
@@ -130,6 +130,8 @@ def env_files(home: Path | None = None) -> list[tuple[Path, bool]]:
     cfg = config_dir(home)
     candidates: list[tuple[Path, bool]] = [(p, False) for p in sorted(cfg.glob("*.env"))]
     candidates += [(p, False) for p in sorted((home / ".config" / "environment.d").glob("*hai*.conf"))]
+    # The composition root's `local.env` (surface's shutdown minutes), through the box's root link.
+    candidates += [(home / ".local" / "share" / d / "root" / "local.env", False) for d in ("pronis", "hai")]
     units = user_units(home)
     for folder in sorted(units.glob("*.d")) if units.is_dir() else []:
         if folder.name.startswith(("hai", "pronis")):
