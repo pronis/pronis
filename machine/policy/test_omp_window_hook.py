@@ -37,6 +37,9 @@ def test_a_new_window_re_registers_every_model_and_switches_once() -> None:
     register, switch = out["calls"]
     assert register["provider"] == "hai"
     assert register["config"]["apiKey"] == "PRONIS_TOKEN" and register["config"]["authHeader"] is True
+    # Re-registering replaces the provider whole: without its headers a lane's calls stop
+    # being background and hold the box as the owner (2026-12-12).
+    assert register["config"]["headers"] == {"x-pronis-priority": "background", "x-pronis-kind": "code"}
     by_id = {m["id"]: m for m in register["config"]["models"]}
     assert sorted(by_id) == ["any-local", "any-shared", "hai-local"]
     assert by_id["any-local"]["contextWindow"] == 131072
