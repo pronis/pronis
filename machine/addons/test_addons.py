@@ -643,7 +643,7 @@ def test_an_addon_in_a_subfolder_contributes_from_there_and_its_inputs_name_the_
     world.on("sub")
     contrib = addons.contributions(*world.args())
     assert [p["js"] for p in contrib["panels"]] == [str(inner / "p.js")]
-    assert addons.unit_inputs(contrib, *world.args())["hai-surface"][-1] == str(d / ".git/HEAD")
+    assert addons.unit_inputs(contrib, *world.args())["pronis-surface"][-1] == str(d / ".git/HEAD")
 
 
 def test_an_addon_inside_the_surface_checkout_leaves_its_commits_to_git_sync(world):
@@ -660,7 +660,7 @@ def test_an_addon_inside_the_surface_checkout_leaves_its_commits_to_git_sync(wor
     world.on("sub")
     contrib = addons.contributions(*world.args())
     assert [e["addon"] for e in contrib["surface"]] == ["sub"]
-    assert addons.unit_inputs(contrib, *world.args())["hai-surface"] == [str(world.state_path)]
+    assert addons.unit_inputs(contrib, *world.args())["pronis-surface"] == [str(world.state_path)]
 
 
 def test_the_real_catalogue_names_repos_on_the_boxs_server():
@@ -1026,8 +1026,8 @@ def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checko
     world.add("panel-only")
     world.on("events", "panel-only")
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
-    assert got == {"hai-gateway": [str(world.state_path), str(addons.env_path())],
-                   "hai-surface": [str(world.state_path), str(world.repos / "hai-events/.git/HEAD")]}
+    assert got == {"pronis-gateway": [str(world.state_path), str(addons.env_path())],
+                   "pronis-surface": [str(world.state_path), str(world.repos / "hai-events/.git/HEAD")]}
 
 
 def test_inputs_name_the_branch_file_of_a_handler_addon_checked_out_on_a_branch(world):
@@ -1038,7 +1038,7 @@ def test_inputs_name_the_branch_file_of_a_handler_addon_checked_out_on_a_branch(
     (d / ".git/HEAD").write_text("ref: refs/heads/main\n")
     world.on("events")
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
-    assert got["hai-surface"] == [str(world.state_path), str(d / ".git/HEAD"), str(d / ".git/refs/heads/main")]
+    assert got["pronis-surface"] == [str(world.state_path), str(d / ".git/HEAD"), str(d / ".git/refs/heads/main")]
 
 
 def test_inputs_name_an_enabled_addons_unit_file_under_the_unit_s_own_name(world):
@@ -1417,3 +1417,12 @@ def test_every_catalogue_checkout_is_ignored_by_hai_os():
     unignored = [p for p in paths if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", p],
                                                     check=False).returncode != 0]
     assert not unignored, f"add to hai-os .gitignore: {unignored}"
+
+
+def test_inputs_are_keyed_by_the_units_git_sync_restarts(world):
+    # 2026-12-12: keyed by the old hai- names after the rename, so git_sync's lookup by unit never
+    # matched and a Messages commit left pronis-surface on old code on every box.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sync"))
+    import git_sync
+    got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
+    assert got and set(got) <= set(git_sync.RUNS)
