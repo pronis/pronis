@@ -58,6 +58,12 @@ def _id(model: str) -> str:
     return modeltier._name(model)
 
 
+#: The model a tier alias named until the day its tier moved to another: a bench row records the alias,
+#: never the model, so the new model must not take the old one's results. A row with no `ts` predates it.
+ALIAS_UNTIL = {tier: ("2026-12-12", "qwen3.6-35b-a3b") for tier in (
+    "tiiny", "tiiny-think", "tiiny-helped", "tiiny-60", "tiiny-reply16k", "tiiny-greenfield")}
+
+
 def tier_models(path: Path = TIERS) -> dict[str, str]:
     """`{tier: model id}`: `hai/box/tiiny/Qwen/Qwen3.6-35B-A3B` is `qwen3.6-35b-a3b`. A tier
     that names a route (`hai/any-local`) stays under that name: the box it picked is not
@@ -81,7 +87,9 @@ def bench_runs(rows: list[dict], tiers: dict[str, str]) -> list[tuple[str, str, 
         setup, _, alias = model.partition("@")
         # A lane cell is `@<planner>+<coder>` (candidate.py): its coder wrote the fix.
         alias = alias.partition("+")[2 if setup.startswith("lane/") else 0]
-        name = tiers.get(alias, alias)
+        until, before = ALIAS_UNTIL.get(alias, ("", ""))
+        ts = row.get("ts")
+        name = before if until and not (isinstance(ts, str) and ts >= until) else tiers.get(alias, alias)
         out.append((name, setup, kind, row.get("resolved") is True, bool(CLOUD.match(name))))
     return out
 

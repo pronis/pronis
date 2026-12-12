@@ -44,7 +44,7 @@ def _tier(name):
 
 def test_qwen_code_gets_the_tiers_thinking_sampling_cap_and_window():
     gen = cli_agent.qwen_settings(_tier("tiiny-think"), background=True, max_time_s=1800)["modelProviders"]["openai"][0]
-    assert gen["id"] == "box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    assert gen["id"] == "box/tiiny/orcarouter/Qwen4-35B-A3B-Uncensored"
     assert gen["baseUrl"] == "http://127.0.0.1:18701/v1" and gen["envKey"] == "PRONIS_TOKEN"
     config = gen["generationConfig"]
     assert config["contextWindowSize"] == 131072
@@ -98,11 +98,11 @@ def test_little_coder_reaches_hai_context_with_the_tiers_settings_and_no_gate_or
     assert model["headers"] == {"x-pronis-priority": "background"} and "headers" not in provider
     assert model["reasoning"] is True and model["compat"] == {"thinkingFormat": "qwen-chat-template"}
     assert (model["contextWindow"], model["maxTokens"]) == (131072, 16384)
-    assert data["default"] == "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    assert data["default"] == "hai/box/tiiny/orcarouter/Qwen4-35B-A3B-Uncensored"
     assert "headers" not in cli_agent.little_coder_models(_tier("tiiny"), background=False)["providers"]["hai"]["models"][0]
     argv = cli_agent.inner_argv("little-coder", _tier("tiiny"), "the goal", max_time_s=60)
     assert argv[0].endswith("/node_modules/.bin/little-coder") and "-p" in argv
-    assert argv[argv.index("--model") + 1] == "hai/box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    assert argv[argv.index("--model") + 1] == "hai/box/tiiny/orcarouter/Qwen4-35B-A3B-Uncensored"
     assert argv[argv.index("--thinking") + 1] == "off" and argv[-1] == "the goal"
     # The Pi little-coder 1.20 bundles (0.83) has no `--` end of options: it read `--` as a flag and ran nothing.
     assert "--" not in argv
@@ -128,7 +128,7 @@ def test_villani_runs_its_own_headless_cli_behind_the_relay_with_no_key_on_its_c
                                  "top_p": 0.95, "top_k": 20}
     assert villani[:3] == [f"{cli_agent.SANDBOX_HARNESS}/villani-code/villani-code", "run", "the goal"]
     assert villani[villani.index("--base-url") + 1] == f"http://127.0.0.1:{listen}/v1"
-    assert villani[villani.index("--model") + 1] == "box/tiiny/Qwen/Qwen3.6-35B-A3B"
+    assert villani[villani.index("--model") + 1] == "box/tiiny/orcarouter/Qwen4-35B-A3B-Uncensored"
     assert villani[villani.index("--max-tokens") + 1] == "16384"
     assert "--auto-approve" in villani and "--api-key" not in villani
     assert "--no-stream" not in villani, "a reply streamed keeps Villani's 300 s read timeout from firing"
