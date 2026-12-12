@@ -9,7 +9,7 @@ Measured 2026-12-11 and the night after, with this repository's routing battery 
 - **d3.1-nano has a price.** It needs torch and transformers in their own 5.4 GB environment beside the engine's, it runs Python it downloads, so it must stay sandboxed (here: bubblewrap, no network, no home folder), and on the processor a turn takes about 30 seconds instead of 0.13. It makes sense only on a box with a graphics card. Whether to adopt it is the owner's call.
 - **Between the general models, the larger ones are surer but not by much, and much slower on this card.** Over the 70 single-turn tasks, Qwen3.5-4B, Qwen3.5-9B and granite-4.1-8b each passed between 0.57 and 1.0 in every cell; the 8B and 9B files do not fit the 6 GB card and run partly on the processor, so a heavy code task took them 20 to 60 seconds against 6 for the 4B. Each cell has 7 tasks, so one task moves a rate by 0.14 and most gaps between these three are within that.
 - **Lucy is a search model, and it searches well, but no better than a general model of its speed.** On single-turn research, where the text is handed over whole, Lucy (1.7B) passed 0.43 of the light tasks against 0.86 for Qwen3.5-4B. Given search tools, it passed 7 of 7 light and 5 of 7 heavy searches in about a second each; Ministral-3-3B passed 7 and 6 at the same speed, and granite-4.1-8b all 14 at four to nine seconds. The larger Qwen models skipped the search on 3 of 14 tasks and answered from memory, wrongly.
-- **Applied as it stands, the proposed order would break the owner's rule.** The battery proposes, for a light cell, the quickest model over the 0.7 bar, and on light cells the quickest are the 3B general models. Suggested by Claude: the ranking should only consider general models from about 4B up, and specialists only for their job; the owner decides.
+- **The proposed order puts quality first.** The owner's rule (2026-12-12): a model that answers better ranks higher, and speed counts only once a model is too slow to use (a median over 10 seconds for a light cell, 60 for a heavy one) and between models that pass equally. Folded that way, Qwen3.5-4B leads both code cells and research heavy, and a smaller model leads a cell only where it passed as many tasks and was quicker: Ministral-3-3B on research light, granite-4.1-3b on human light and memory heavy, Lucy on memory light. With seven tasks a cell those ties are one task wide, so the order is a starting point to look at, not to apply blind.
 
 ## What was measured
 
@@ -95,7 +95,6 @@ Suggested by Claude:
 
 - **The Tiiny's models and a cloud arm** on the same sets, in a window the owner picks, so the ranking covers the models Talk actually uses (the battery sizes it with `cost`; a cloud arm spends at most `--max-usd`).
 - **d3.1-nano as the sorter backend**, if the owner accepts its runtime: it would run on the laptop's card behind the `sorter` setting the plan's chunk 4 describes, with the rules as the fallback when it times out.
-- **A floor in the proposed order**: general models under about 4B left out of every cell, specialists only in their own (Lucy for search, d3.1-nano for sorting).
 - **Two more runs of the best three general models** before a ranking is applied, to see whether their gaps survive the noise.
 
 ## How to rerun
