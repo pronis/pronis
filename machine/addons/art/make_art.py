@@ -1,6 +1,6 @@
 """Make the Marketplace's addon card art with the local picture model, through hai-context.
 
-    EvolveJarvis/.venv/bin/python machine/addons/art/make_art.py [addon-id ...]
+    engine/.venv/bin/python machine/addons/art/make_art.py [addon-id ...]
 
 Each picture is drawn by the box that makes pictures (the Tiiny's Z-Image-Turbo), reached
 through hai-context on this computer (:18701) as `evals`, then cut to 640x360 WebP beside this
@@ -14,6 +14,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 
 from PIL import Image
 
@@ -41,7 +42,7 @@ SUBJECTS = {
 
 
 def draw(subject: str) -> Image.Image:
-    token = (Path.home() / ".config/hai/tokens/evals").read_text().strip()
+    token = (pronis_home("config") / "tokens/evals").read_text().strip()
     body = json.dumps({"prompt": f"{subject}. {STYLE}", "size": f"{SIZE[0]}x{SIZE[1]}"}).encode()
     req = urllib.request.Request(URL, data=body, method="POST", headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json"})

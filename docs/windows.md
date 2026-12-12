@@ -67,7 +67,7 @@ Follow [Your first Pronis box](tutorials/first-box.md) from an Ubuntu terminal, 
 The tutorial's `xdg-open` step has no Linux desktop to open into. Print the address instead and paste it into your Windows browser; WSL forwards `127.0.0.1` ports to Windows by default:
 
 ```sh
-echo "http://127.0.0.1:18704/?token=$(cat ~/.config/hai/tokens/cockpit)"
+echo "http://127.0.0.1:18704/?token=$(cat ~/.config/pronis/tokens/cockpit)"
 ```
 
 ### Models and the GPU
@@ -88,7 +88,7 @@ Whether every voice engine (sherpa-onnx, Kokoro, Whisper) ships a Windows wheel;
 
 **What this page covers.** The native-port inventory was made on 2026-11-15, and the decision is D.137 in `DECISIONS.md`.
 
-**What runs on Windows today.** `EvolveJarvis/scripts/windows/build-installer.sh` cross-builds an NSIS installer on Linux (`cargo-xwin`, target `x86_64-pc-windows-msvc`). It carries the engine as a `git archive`, the Rust wheel and a pinned `uv.exe`. `scripts/windows/setup-guest.ps1` installs Tailscale and uv. The engine inherits upstream OpenJarvis's phase-1 native Windows support (upstream RFC #298; `docs/getting-started/windows-native.md`), with its scheduled-task service in `deploy/windows/`.
+**What runs on Windows today.** `engine/scripts/windows/build-installer.sh` cross-builds an NSIS installer on Linux (`cargo-xwin`, target `x86_64-pc-windows-msvc`). It carries the engine as a `git archive`, the Rust wheel and a pinned `uv.exe`. `scripts/windows/setup-guest.ps1` installs Tailscale and uv. The engine inherits upstream OpenJarvis's phase-1 native Windows support (upstream RFC #298; `docs/getting-started/windows-native.md`), with its scheduled-task service in `deploy/windows/`.
 
 **On Windows, use WSL2.** The cockpit is served by `machine/boot/cockpit_server.py`.
 
@@ -104,8 +104,8 @@ No code in pronis or its sidecars checks for Windows (no `sys.platform` or `os.n
 | hai-voice | Audio through `parec` and `pacat` (`devices.py`) | sounddevice (WASAPI) | small |
 | hai-context, hai-research, hai-texting corpus | Mostly plain HTTP and Python | as is, after the import fixes; tuwunel (Matrix) has no Windows build, so WSL or Docker | small |
 | Installer | 2,158 lines of POSIX shell in 18 scripts (`machine/install/install.sh` is 826), apt and pacman hints, chmod-protected token files, symlinked units | PowerShell or Python installer, winget, ACLs | weeks |
-| Supervision | 32 systemd units under `hai.target`, three socket-activated proxies that load a model on demand and unload it when idle, timers, `pronis` (the control command) and `git_sync` reading systemctl and cgroup state | a supervisor of our own, or NSSM or WinSW plus custom ordering, health checks and idle unload | weeks |
-| Cockpit window and terminals | GTK3 and WebKit2 window (`hai-surface/window/window.py`), KWin and Hyprland placement, terminals as tmux over a pty (`terminals/serve.py`) | WebView2 (pywebview or Tauri), Win32 placement, ConPTY through pywinpty, losing terminals that survive a restart | weeks |
+| Supervision | 32 systemd units under `pronis.target`, three socket-activated proxies that load a model on demand and unload it when idle, timers, `pronis` (the control command) and `git_sync` reading systemctl and cgroup state | a supervisor of our own, or NSSM or WinSW plus custom ordering, health checks and idle unload | weeks |
+| Cockpit window and terminals | GTK3 and WebKit2 window (`surface/window/window.py`), KWin and Hyprland placement, terminals as tmux over a pty (`terminals/serve.py`) | WebView2 (pywebview or Tauri), Win32 placement, ConPTY through pywinpty, losing terminals that survive a restart | weeks |
 | hai-hands | Every backend: xdotool, uinput, KWin scripting, spectacle, AT-SPI | a new backend on SendInput, UI Automation and screenshots; the blocklist keyed on executable names | weeks |
 | Notification capture | D-Bus (`hai-surface dbus_notify.py`, `hai-senses-sources adapters/dbus_notify.py`) | UserNotificationListener needs packaged app identity: effectively lost | lost |
 | Coding-lane sandbox | bwrap and pasta (`machine/bench/sandbox.py`): namespaces, a tmpfs home, a loopback fence and an egress allowlist; `background/coder.py` and `scout.py` refuse to run without it | no unprivileged Windows equivalent; the lane would run under WSL2 or be switched off | hardest |

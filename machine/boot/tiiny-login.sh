@@ -3,7 +3,7 @@
 # keeps its data encrypted and answers 502 until `tiiny login` runs; with a stored login that
 # needs no password (the CLI calls /api/v1/account/unlock_with_auth_key), so nothing waits on
 # the owner typing it (seen 2026-11-14: the box stayed locked until he ran it by hand).
-# Run by hai-tiiny-login.timer. Never types a password: without a stored login it does
+# Run by pronis-tiiny-login.timer. Never types a password: without a stored login it does
 # nothing, and stdin is /dev/null, so a password prompt fails instead of counting a wrong try
 # (three lock the box out).
 set -u

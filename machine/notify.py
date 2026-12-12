@@ -46,20 +46,20 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: git_sync imports this before the engine is pulled
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: git_sync imports this before the engine is pulled
 
 APP_NAME = "HAI OS"
-SURFACE_URL = pronis_env("HAI_SURFACE_URL") or "ws://127.0.0.1:18700"
+SURFACE_URL = pronis_env("PRONIS_SURFACE_URL") or "ws://127.0.0.1:18700"
 #: This composition's own principal, with the pre-migration shared file behind it.
 TOKEN_FILES = (
-    Path.home() / ".config" / "hai" / "tokens" / "gateway",
-    Path.home() / ".config" / "hai" / "token",
+    pronis_home("config") / "tokens" / "gateway",
+    pronis_home("config") / "token",
 )
 #: freedesktop's urgency names, as the surface's `notification` frame numbers them.
 URGENCY = {"low": 0, "normal": 1, "critical": 2}
 #: Per-box, not synced — the same shape as every other per-box state file
 #: under this prefix (background/plugin.py's SESSION_DIR, hai-senses' queue).
-STATE_FILE = Path(pronis_env("HAI_NOTICE_STATE") or "~/.local/state/hai/notices.json").expanduser()
+STATE_FILE = Path(pronis_env("PRONIS_NOTICE_STATE") or "~/.local/state/pronis/notices.json").expanduser()
 #: A stuck condition repeats at most this often: often enough that six days of
 #: silence (T12) cannot happen again, rare enough that a laptop asleep
 #: overnight does not toast on every tick.
@@ -80,7 +80,7 @@ def surface_socket(*, token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SU
     # max_queue=None: the snapshot is followed by the whole Activity feed (80-odd frames).
     # Past the default 16 unread, the client stops reading the socket, never sees the
     # surface's close reply, and every sender waited out the 10 s close timeout.
-    with connect(url, additional_headers={"x-hai-token": token}, open_timeout=3,
+    with connect(url, additional_headers={"x-pronis-token": token}, open_timeout=3,
                  max_queue=None) as ws:
         ws.recv(timeout=3)
         yield ws
@@ -142,10 +142,10 @@ def send(
 def report(line: str) -> None:
     """One line a background job writes about the work it finished, which
     ``background/runner.py`` sends as a quiet Activity row once the job exits
-    cleanly (``HAI_JOB_REPORT``). Nothing when the job runs by hand. Only jobs
+    cleanly (``PRONIS_JOB_REPORT``). Nothing when the job runs by hand. Only jobs
     whose work the owner reads (a model wrote something) call this; routine
     housekeeping stays silent."""
-    path = pronis_env("HAI_JOB_REPORT")
+    path = pronis_env("PRONIS_JOB_REPORT")
     if path:
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")

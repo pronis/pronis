@@ -4,7 +4,7 @@ The cockpit has a group of tiles that only report: they never ask for an answer.
 
 ## Gateway runs
 
-The gateway is the process that carries the engine's turns. The tile lists its recent runs: how long ago each one happened, how many events it produced beyond the poll, and, for a long run, the "beyond the poll, over N minutes" note. "Beyond the poll" is the number that matters: the gateway writes a budget update every 30 seconds, so a run with events beyond that did real work. If the gateway has never run, the tile says so and names `systemctl --user start hai-gateway.service`.
+The gateway is the process that carries the engine's turns. The tile lists its recent runs: how long ago each one happened, how many events it produced beyond the poll, and, for a long run, the "beyond the poll, over N minutes" note. "Beyond the poll" is the number that matters: the gateway writes a budget update every 30 seconds, so a run with events beyond that did real work. If the gateway has never run, the tile says so and names `systemctl --user start pronis-gateway.service`.
 
 ## Engine thread
 

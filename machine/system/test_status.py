@@ -301,12 +301,12 @@ def now_box(box, monkeypatch, gpu, tabs=TABS, shutdown=None):
     monkeypatch.setattr(status.time, "time", lambda: 1_000_000.0)
     context = box / "context"
     context.mkdir(exist_ok=True)
-    monkeypatch.setenv("HAI_CONTEXT_DIR", str(context))
+    monkeypatch.setenv("PRONIS_CONTEXT_DIR", str(context))
     (context / "machine.json").write_text(json.dumps({
         "cpu_temp_c": 85, "cpu_pct": 99, "ram_pct": 72, "on_mains": True, "battery_pct": 89,
         "battery": "Charging", "gpu_awake": gpu["card"] == "active", "written_at": 1_000_000 - 3}))
-    answers = {"hai_surface.gpu": gpu, "hai_surface.terminals.records": tabs,
-               "hai_surface.shutdown": shutdown or {"armed": False, "at": None}}
+    answers = {"surface.gpu": gpu, "surface.terminals.records": tabs,
+               "surface.shutdown": shutdown or {"armed": False, "at": None}}
     monkeypatch.setattr(status, "_surface", lambda module, flag: answers[module])
 
 
@@ -339,7 +339,7 @@ def test_a_sleeping_card_and_no_tab_are_one_short_line_each(box, monkeypatch):
 
 def test_readings_that_cannot_be_had_say_so(box, monkeypatch):
     write_doctor(box, ["up"])
-    monkeypatch.setenv("HAI_CONTEXT_DIR", str(box / "nowhere"))
+    monkeypatch.setenv("PRONIS_CONTEXT_DIR", str(box / "nowhere"))
     out = status.summary()
     assert "The machine's readings (temperature, load) are not available." in out
     assert "The GPU could not be read." in out and "The agent tabs could not be read." in out

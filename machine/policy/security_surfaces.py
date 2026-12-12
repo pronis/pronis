@@ -12,7 +12,7 @@ fact reaches the batch report instead of only the diff.
 "something to surface", exit 0 means nothing matched.
 
     # a task's commits, from inside the repo the task ran in
-    machine/policy/security_surfaces.py -C ../hai-context abc123..HEAD
+    machine/policy/security_surfaces.py -C ../context abc123..HEAD
 
     # any diff at all
     git diff --name-only | machine/policy/security_surfaces.py -
@@ -52,9 +52,7 @@ def prefix_for(repo: Path | None) -> str:
     repo = repo.resolve()
     if repo == ROOT or repo.parent != ROOT:
         return ""
-    # The list still names sidecars by their old `hai-*` folder, now a link to the renamed one.
-    link = next((s for s in sorted(ROOT.iterdir()) if s.is_symlink() and s.resolve() == repo), None)
-    return f"{(link or repo).name}/"
+    return f"{repo.name}/"  # the folder itself, never an old `hai-*` link beside it: the list names folders
 
 
 def touched(names, prefix: str = "", patterns: list[str] | None = None) -> list[str]:

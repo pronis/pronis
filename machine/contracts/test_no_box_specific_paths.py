@@ -15,7 +15,7 @@ can be `${HOME}/…`: Claude Code expands `${HOME}` in `command` and `env` alike
 measured by connecting a server so configured with nothing else set. What it
 does not expand is a `${VAR}` nested in a `:-` default — `${X:-${HOME}/y}`
 reaches the spawn as `${X}/y}` — which is why the file's old
-`${HAI_MEMORY_BIN:-/home/<author>/…}` could not simply be rewritten in place.
+`${PRONIS_MEMORY_BIN:-/home/<author>/…}` could not simply be rewritten in place.
 """
 
 from __future__ import annotations
@@ -41,10 +41,11 @@ ALLOWED: set[str] = set()
 
 def _checkouts() -> list[Path]:
     """This repo and every sidecar beside it — each one is its own checkout, so
-    a single `git ls-files` here sees none of `hai-surface/terminals.toml`."""
-    roots = [ROOT]
-    roots += sorted(p for p in ROOT.glob("hai-*") if (p / ".git").exists())
-    return roots
+    a single `git ls-files` here sees none of `surface/terminals.toml`."""
+    # An old `hai-*` link beside a folder is the same checkout: one entry each, under the folder's name.
+    repos = {p.parent.resolve(): p.parent for p in sorted(ROOT.glob("*/.git"), reverse=True)}
+    repos.pop((ROOT / "engine").resolve(), None)
+    return [ROOT, *sorted(repos.values())]
 
 
 def _shipped_files() -> list[Path]:
@@ -56,7 +57,7 @@ def _shipped_files() -> list[Path]:
             capture_output=True, text=True, check=True,
         ).stdout
         for name in out.split("\0"):
-            if not name or name.startswith("EvolveJarvis/"):
+            if not name or name.startswith("engine/"):
                 continue  # the engine fork is upstream's, not this composition's
             rel = (root / name).relative_to(ROOT)
             path = Path(name)

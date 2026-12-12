@@ -62,7 +62,7 @@ class Docker:
 
 @pytest.fixture(autouse=True)
 def _name(monkeypatch):
-    monkeypatch.delenv("HAI_MYST_CONTAINER", raising=False)
+    monkeypatch.delenv("PRONIS_MYST_CONTAINER", raising=False)
 
 
 def test_target_keeps_the_flavour():

@@ -14,7 +14,7 @@ question or plan (machine/policy/claude_permission_hook.py) often reaches the su
 terminal: its session is the one the hook's `claude-approvals.log` names within a few seconds. Only those
 labels leave the store: never a summary, a body or a sender.
 
-    EvolveJarvis/.venv/bin/python machine/scripts/activity.py [--hours 6] [--unread]
+    engine/.venv/bin/python machine/scripts/activity.py [--hours 6] [--unread]
 """
 
 from __future__ import annotations
@@ -29,14 +29,14 @@ from pathlib import Path
 
 STORE = "~/.local/state/hai-surface/sessions.db"
 SESSIONS = "~/.claude/sessions"
-QUESTIONS = "~/.local/state/hai/claude-approvals.log"
+QUESTIONS = "~/.local/state/pronis/claude-approvals.log"
 TRANSCRIPTS = "~/.claude/projects"
 #: How far a hook's log line may sit from its notice and still name it.
 JOIN_S = 5.0
 
 
 def _store() -> Path:
-    return Path(pronis_env("HAI_SURFACE_SESSION_LOG", STORE)).expanduser()
+    return Path(pronis_env("PRONIS_SURFACE_SESSION_LOG", STORE)).expanduser()
 
 
 def session_names(folder: Path) -> dict[str, str]:

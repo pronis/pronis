@@ -1,0 +1,3740 @@
+{
+ "version": 1,
+ "sorter": [
+  {
+   "id": "s-001",
+   "lang": "en",
+   "text": "My React component re-renders 40 times on every keystroke. Here's the component tree and the context provider; find the cause and fix it.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-002",
+   "lang": "en",
+   "text": "what's the git command to undo my last commit but keep the changes?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-003",
+   "lang": "en",
+   "text": "find the official docs for the Python pathlib module",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-004",
+   "lang": "en",
+   "text": "what's due this week?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-005",
+   "lang": "en",
+   "text": "what's 15% of 240?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-006",
+   "lang": "en",
+   "text": "Plan a 5-day trip across Belgium by train with a budget of 400 euros, 2 museum days and one hike, optimising transfers.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-007",
+   "lang": "en",
+   "text": "hey",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-008",
+   "lang": "nl",
+   "text": "Mijn collega neemt steeds de eer voor mijn werk. Hoe pak ik dat aan zonder ruzie? Schrijf ook de mail.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-009",
+   "lang": "fr",
+   "text": "comment je renomme une branche git ?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-010",
+   "lang": "en",
+   "text": "I need a literature overview of retrieval-augmented generation evaluation methods from the last two years.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-011",
+   "lang": "en",
+   "text": "good morning!",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-012",
+   "lang": "en",
+   "text": "what's the next number: 2, 6, 12, 20, ?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-013",
+   "lang": "en",
+   "text": "how do I make this regex case-insensitive in JS: /hello/",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-014",
+   "lang": "en",
+   "text": "Which self-hosted note apps support end-to-end encrypted sync and Markdown? Build me a comparison table from their docs.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-015",
+   "lang": "fr",
+   "text": "Recherche les aides disponibles en Wallonie pour isoler une toiture et résume les conditions.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-016",
+   "lang": "en",
+   "text": "add a type hint to this: def add(a, b): return a + b",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-017",
+   "lang": "fr",
+   "text": "quel est le plus petit multiple commun de 6 et 8 ?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-018",
+   "lang": "en",
+   "text": "Should we rewrite our monolith as microservices? Think through team size, deploy frequency, and risks over 3 years.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-019",
+   "lang": "en",
+   "text": "Write a Python script that parses 2GB of nginx logs, finds the 10 slowest endpoints per hour, and outputs a CSV, using constant memory.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-020",
+   "lang": "nl",
+   "text": "Loop al mijn notities over de verbouwing door en maak een tijdlijn met wat beslist en wat nog open is.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-021",
+   "lang": "fr",
+   "text": "Planifie la répartition de 12 bénévoles sur 4 stands et 3 créneaux en respectant leurs contraintes.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-022",
+   "lang": "en",
+   "text": "Design the schema and write the SQL migrations for multi-tenant invoices with row-level security in Postgres.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-023",
+   "lang": "en",
+   "text": "what's a good name for a black cat?",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-024",
+   "lang": "en",
+   "text": "what does `[x*2 for x in range(3)]` return in python?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-025",
+   "lang": "fr",
+   "text": "Ma migration Alembic échoue en prod mais pas en local. Voici les logs et le schéma ; trouve la cause et propose un plan de reprise sans perte de données.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-026",
+   "lang": "en",
+   "text": "Compare the three cheapest ways to ship a 20kg parcel to Canada, with delivery times, insurance and customs paperwork.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-027",
+   "lang": "fr",
+   "text": "Écris un parseur CSV en Go qui gère les guillemets, les sauts de ligne dans les champs et les encodages, avec des tests complets.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-028",
+   "lang": "fr",
+   "text": "Calcule le rendement réel après inflation et impôts d'un placement à 4% sur 10 ans.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-029",
+   "lang": "nl",
+   "text": "Vat alle gesprekken over mijn scriptie samen en noteer de onopgeloste vragen.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-030",
+   "lang": "nl",
+   "text": "Schrijf een toespraak voor de 50ste verjaardag van mijn vader, met humor en wat emotie, ongeveer 300 woorden.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-031",
+   "lang": "fr",
+   "text": "Démontre par récurrence que la somme des n premiers impairs vaut n au carré, puis généralise.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-032",
+   "lang": "en",
+   "text": "Reorganise my task list: merge duplicates, group by project, flag what is overdue, and propose priorities for next week.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-033",
+   "lang": "en",
+   "text": "my friend sent me this meme, what's it about?",
+   "image": true,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-034",
+   "lang": "en",
+   "text": "Go through all my notes from the last three months and build a timeline of everything related to the house purchase.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-035",
+   "lang": "en",
+   "text": "Compare what I planned in January with what I actually did, using my notes, and tell me what patterns you see.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-036",
+   "lang": "fr",
+   "text": "salut !",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-037",
+   "lang": "nl",
+   "text": "welke taken heb ik nog open voor vandaag?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-038",
+   "lang": "fr",
+   "text": "Résume tout ce que nous avons discuté sur mon projet de déménagement et liste les décisions en suspens.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-039",
+   "lang": "fr",
+   "text": "Compare les mutuelles belges pour un indépendant : cotisations, remboursements, délais, avec sources.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-040",
+   "lang": "en",
+   "text": "what year was the first iPhone released?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-041",
+   "lang": "nl",
+   "text": "Mijn Docker-build duurt 25 minuten. Hier is het Dockerfile; optimaliseer de lagen en de cache en leg uit wat je veranderde.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-042",
+   "lang": "nl",
+   "text": "wanneer is mijn volgende afspraak?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-043",
+   "lang": "en",
+   "text": "rename this variable `tmp` to `retry_count` across the function",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-044",
+   "lang": "nl",
+   "text": "wat kan ik doen als het regent in het weekend?",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-045",
+   "lang": "en",
+   "text": "what's the current LTS version of Node?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-046",
+   "lang": "en",
+   "text": "Find out whether the claim that 'we only use 10% of our brain' has any scientific support and trace its origin.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-047",
+   "lang": "en",
+   "text": "convert 72 km/h to m/s",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-048",
+   "lang": "en",
+   "text": "I'm moving abroad and my mother is upset. Help me write her a letter she'll keep.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-049",
+   "lang": "fr",
+   "text": "Aide-moi à décider entre deux déménagements : coût de la vie, trajet, famille, salaire. Fais un raisonnement pondéré.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-050",
+   "lang": "en",
+   "text": "Design a fair tournament schedule for 7 teams with only 3 pitches and a 2-day window.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-051",
+   "lang": "en",
+   "text": "I'm so tired today",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-052",
+   "lang": "en",
+   "text": "which book did I say I wanted to read next?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-053",
+   "lang": "en",
+   "text": "Prove that the square root of 2 is irrational, then generalise to any non-square integer.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-054",
+   "lang": "en",
+   "text": "Review my calendar for next month, tell me which weeks are overloaded, then suggest what to move.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-055",
+   "lang": "fr",
+   "text": "Aide-moi à écrire une lettre de démission chaleureuse mais ferme, j'ai travaillé dix ans dans cette équipe.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-056",
+   "lang": "nl",
+   "text": "Vergelijk drie Nederlandstalige cursussen Rust op prijs, duur en beoordelingen.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-057",
+   "lang": "en",
+   "text": "Summarise every conversation we've had about my thesis, and list the open questions I never resolved.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-058",
+   "lang": "en",
+   "text": "What do reviews say about this camera's autofocus in low light? Here's a screenshot of the product page.",
+   "image": true,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-059",
+   "lang": "fr",
+   "text": "cherche le prix actuel du bitcoin",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-060",
+   "lang": "nl",
+   "text": "is 91 een priemgetal?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-061",
+   "lang": "en",
+   "text": "when is my dentist appointment?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-062",
+   "lang": "en",
+   "text": "solve 3x + 7 = 25",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-063",
+   "lang": "en",
+   "text": "save this: the locker code is 4821",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-064",
+   "lang": "fr",
+   "text": "Transforme cette classe Java de 400 lignes en composants testables avec injection de dépendances.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-065",
+   "lang": "en",
+   "text": "what's the weather forecast for Ghent on Saturday?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-066",
+   "lang": "en",
+   "text": "is the triangle in this diagram a right triangle? sides are 3, 4 and 5",
+   "image": true,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-067",
+   "lang": "fr",
+   "text": "J'ai peur de l'entretien d'embauche de demain. Aide-moi à me préparer et à me calmer.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-068",
+   "lang": "en",
+   "text": "is there a one-liner to reverse a string in python?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-069",
+   "lang": "en",
+   "text": "Three friends split a restaurant bill with different shares, tips, and a discount code applying only to the starters. Work out who owes whom, showing each step.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-070",
+   "lang": "en",
+   "text": "Check three sources on the history of the Brussels Metro and tell me where the dates conflict.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-071",
+   "lang": "en",
+   "text": "what plant is this? I took a photo in the park",
+   "image": true,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-072",
+   "lang": "fr",
+   "text": "rappelle-moi ce que j'ai prévu samedi",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-073",
+   "lang": "en",
+   "text": "Write a cover letter for a UX designer job at a museum; my CV is in this screenshot.",
+   "image": true,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-074",
+   "lang": "en",
+   "text": "which is bigger, 7/9 or 5/7?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-075",
+   "lang": "en",
+   "text": "Implement an LRU cache with TTL in TypeScript, generic over key and value, with unit tests for expiry and eviction order.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-076",
+   "lang": "fr",
+   "text": "comment dire poliment à mon voisin que sa musique est trop forte ?",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-077",
+   "lang": "nl",
+   "text": "als ik om 9:45 vertrek en de reis duurt 1u35, hoe laat kom ik aan?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-078",
+   "lang": "en",
+   "text": "Prepare a weekly review: tasks done, tasks slipped, notes I created, and things I said I'd follow up on.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-079",
+   "lang": "nl",
+   "text": "Bereken de break-even van zonnepanelen voor mijn huis met het verbruik en de prijzen die ik je geef.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-080",
+   "lang": "en",
+   "text": "is the Eurostar to London running today?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-081",
+   "lang": "nl",
+   "text": "hoeveel kost een treinticket Brussel-Antwerpen?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-082",
+   "lang": "en",
+   "text": "why does `len` not work on my generator?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-083",
+   "lang": "en",
+   "text": "Here's a photo of a 4x4 logic grid puzzle. Solve it step by step.",
+   "image": true,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-084",
+   "lang": "en",
+   "text": "what does GDPR article 17 say, in one line?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-085",
+   "lang": "en",
+   "text": "what should I cook tonight, something quick?",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-086",
+   "lang": "en",
+   "text": "tell me a joke",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-087",
+   "lang": "fr",
+   "text": "qu'est-ce que je t'avais dit à propos du cadeau de Marie ?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-088",
+   "lang": "nl",
+   "text": "Zoek alle notities waarin ik iets beloofd heb aan anderen en zet ze in een lijst met deadlines.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-089",
+   "lang": "nl",
+   "text": "Bouw een kleine REST API in FastAPI voor een takenlijst met authenticatie, paginering en OpenAPI-documentatie.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-090",
+   "lang": "en",
+   "text": "here's the error I get when I run the build, what does it mean?",
+   "image": true,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-091",
+   "lang": "nl",
+   "text": "Los deze logicapuzzel met vijf huizen en vijf eigenschappen stap voor stap op.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-092",
+   "lang": "en",
+   "text": "This is a screenshot of my paper planner for November. Transfer all events into my calendar and flag conflicts.",
+   "image": true,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-093",
+   "lang": "en",
+   "text": "I leave home at 7:40 and the walk to the station takes 20 minutes. Can I catch the 8:05?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-094",
+   "lang": "en",
+   "text": "compare three laptops under 1000 euros for programming: battery, keyboard, Linux support, and tell me which to buy.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-095",
+   "lang": "en",
+   "text": "add 'buy milk' to my shopping list",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-096",
+   "lang": "en",
+   "text": "did I already pay the electricity bill this month?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-097",
+   "lang": "en",
+   "text": "convert this to a list comprehension: out=[]; for x in xs: if x>0: out.append(x)",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-098",
+   "lang": "nl",
+   "text": "wie schreef 'De Avonden'?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-099",
+   "lang": "fr",
+   "text": "ajoute 'appeler le plombier' à mes tâches",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-100",
+   "lang": "fr",
+   "text": "merci beaucoup, c'était super utile",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-101",
+   "lang": "en",
+   "text": "Merge my three notes on the kitchen renovation into one, remove contradictions, and list the decisions still pending.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-102",
+   "lang": "en",
+   "text": "look up the opening hours of the Brussels Central library",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-103",
+   "lang": "en",
+   "text": "how many minutes in 3.5 hours?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-104",
+   "lang": "en",
+   "text": "Here's a screenshot of the group chat where it all went wrong. How should I respond to the group?",
+   "image": true,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-105",
+   "lang": "en",
+   "text": "who won the 2018 world cup?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-106",
+   "lang": "en",
+   "text": "Solve this scheduling puzzle: six tasks, three people, dependencies, and a Friday deadline. Find the minimum total time.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-107",
+   "lang": "en",
+   "text": "mark 'call mother' as done",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-108",
+   "lang": "fr",
+   "text": "Fais-moi une synthèse des études récentes sur le télétravail et la productivité, en notant les désaccords.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-109",
+   "lang": "en",
+   "text": "Collect the top five open-source vector databases, their licences, and benchmarks published in 2025.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-110",
+   "lang": "nl",
+   "text": "hoeveel dagen zitten er in 12 weken?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-111",
+   "lang": "en",
+   "text": "thanks, that helped",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-112",
+   "lang": "en",
+   "text": "I have 3 apples, give away 2, then buy 5. How many do I have?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-113",
+   "lang": "en",
+   "text": "`for i in range(1, len(xs))` skips the first item, right?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-114",
+   "lang": "fr",
+   "text": "Réorganise ma liste de tâches par projet et par urgence, en fusionnant les doublons.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-115",
+   "lang": "en",
+   "text": "write a one-line congrats for a colleague who just got promoted",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-116",
+   "lang": "nl",
+   "text": "kun je deze variabele hernoemen naar `aantal`?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-117",
+   "lang": "en",
+   "text": "how many people live in Belgium?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-118",
+   "lang": "nl",
+   "text": "wat is 20% van 350?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-119",
+   "lang": "en",
+   "text": "Refactor this 300-line Django view into smaller functions without changing behaviour, and write characterization tests first.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-120",
+   "lang": "fr",
+   "text": "trouve-moi l'horaire du premier train Bruxelles-Liège demain",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-121",
+   "lang": "en",
+   "text": "Look up the rules for registering a small company (SRL) in Belgium versus a sole proprietorship, with costs and timelines, citing official sources.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-122",
+   "lang": "fr",
+   "text": "Rédige un discours pour le départ à la retraite de mon chef, drôle et émouvant, environ 400 mots.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-123",
+   "lang": "en",
+   "text": "Collect everything I've written about my grandmother's medical appointments into one clean summary I can show her doctor.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-124",
+   "lang": "nl",
+   "text": "Zoek uit wat de nieuwste onderzoeken zeggen over slaaptekort en geheugen en waar ze elkaar tegenspreken.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-125",
+   "lang": "nl",
+   "text": "Ik twijfel of ik mijn vriend moet vertellen dat ik naar het buitenland wil verhuizen. Denk met me mee.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-126",
+   "lang": "fr",
+   "text": "c'est quand mon prochain rendez-vous chez le médecin ?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-127",
+   "lang": "en",
+   "text": "The photo of the fridge whiteboard has the family schedule. Reconcile it with my calendar and tell me what's missing.",
+   "image": true,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-128",
+   "lang": "en",
+   "text": "If all bloops are razzies and all razzies are lazzies, are all bloops lazzies?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-129",
+   "lang": "en",
+   "text": "I had a rough day",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-130",
+   "lang": "fr",
+   "text": "je n'ai pas envie de cuisiner ce soir, une idée ?",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-131",
+   "lang": "en",
+   "text": "Our Flask app leaks DB connections under load. I'll paste the ~80 lines of session handling below. Find the leak, explain it, and give me a fixed version with tests.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-132",
+   "lang": "en",
+   "text": "Research the pros and cons of heat pumps versus gas boilers in Belgium for a 1970s terraced house, including subsidies, with sources.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-133",
+   "lang": "fr",
+   "text": "Ma sœur et moi nous sommes disputées à propos de l'héritage. Comment lui parler sans tout casser ?",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-134",
+   "lang": "en",
+   "text": "Gather what the latest studies say about intermittent fasting and cardiovascular risk, and note where they disagree.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-135",
+   "lang": "nl",
+   "text": "Vergelijk drie elektrische fietsen onder 2500 euro: bereik, gewicht, garantie en reviews, met bronnen.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-136",
+   "lang": "fr",
+   "text": "combien font 17 fois 23 ?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-137",
+   "lang": "nl",
+   "text": "Help me kiezen tussen een vaste baan en freelancen: inkomen, risico, belastingen en vrijheid over vijf jaar.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-138",
+   "lang": "nl",
+   "text": "Bewijs dat er oneindig veel priemgetallen zijn en leg elke stap uit.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-139",
+   "lang": "en",
+   "text": "is 391 prime?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-140",
+   "lang": "en",
+   "text": "I'm choosing between renting and buying in Brussels. Model the break-even point over 15 years with sensible assumptions.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-141",
+   "lang": "nl",
+   "text": "hallo!",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-142",
+   "lang": "en",
+   "text": "can you make this sound friendlier: 'send me the report now'",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-143",
+   "lang": "fr",
+   "text": "c'est quoi la population de la Wallonie ?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-144",
+   "lang": "en",
+   "text": "here's a photo of my whiteboard, add these to my to-do list",
+   "image": true,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-145",
+   "lang": "nl",
+   "text": "wat heb ik je verteld over de verjaardag van mijn zus?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-146",
+   "lang": "nl",
+   "text": "wat doet `git stash` precies?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-147",
+   "lang": "en",
+   "text": "help me write a kind reply to my landlord who wants to raise the rent by 12%; I want to negotiate without souring things.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-148",
+   "lang": "fr",
+   "text": "Parcours toutes mes notes sur le voyage au Japon et fais-moi un plan jour par jour avec les réservations déjà faites.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-149",
+   "lang": "fr",
+   "text": "convertis 5 miles en kilomètres",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-150",
+   "lang": "en",
+   "text": "search for the best-rated pizza place near Place Flagey",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-151",
+   "lang": "nl",
+   "text": "Help me een brief schrijven aan de school van mijn zoon over pesten, kordaat maar constructief.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-152",
+   "lang": "en",
+   "text": "Help me write a wedding toast for my sister, funny but not embarrassing; I'll give you three stories.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-153",
+   "lang": "en",
+   "text": "Attached is the stack trace from production. The app dies only after ~6 hours of uptime. Walk me through diagnosing it.",
+   "image": true,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-154",
+   "lang": "en",
+   "text": "who is the CEO of Mistral AI?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-155",
+   "lang": "en",
+   "text": "Write a eulogy for my grandfather, who loved fishing and terrible puns, around 300 words.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-156",
+   "lang": "nl",
+   "text": "Verzamel de regels voor een verblijfsvergunning als zelfstandige in België en vat de stappen samen.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-157",
+   "lang": "en",
+   "text": "Draft a firm but polite email to a client who hasn't paid an invoice in 60 days, in three escalating versions.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-158",
+   "lang": "en",
+   "text": "Port this bash deploy script to Python, keep the same flags, and add a dry-run mode.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-159",
+   "lang": "nl",
+   "text": "ik voel me wat down vandaag",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-160",
+   "lang": "nl",
+   "text": "Schrijf een Python-script dat elke nacht een Postgres-back-up maakt, versleutelt, naar S3 uploadt en een mislukking meldt via e-mail, met tests.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-161",
+   "lang": "en",
+   "text": "Find every note that mentions my passport or visa and tell me what deadlines apply, in order.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-162",
+   "lang": "fr",
+   "text": "Trouve les trois meilleures offres d'électricité verte à Bruxelles et compare-les en détail.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-163",
+   "lang": "fr",
+   "text": "Revois ce module d'authentification JWT et liste toutes les failles de sécurité, avec un correctif pour chacune.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-164",
+   "lang": "en",
+   "text": "I need to tell my team that two roles are being cut. Draft the announcement and a script for the one-on-ones.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-165",
+   "lang": "en",
+   "text": "screenshot of my terminal, what does this traceback mean?",
+   "image": true,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-166",
+   "lang": "nl",
+   "text": "wat is de hoofdstad van Zweden?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-167",
+   "lang": "fr",
+   "text": "Retrouve toutes les factures mentionnées dans mes notes cette année et fais un récapitulatif par mois.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-168",
+   "lang": "nl",
+   "text": "Maak een weekoverzicht van mijn taken, afspraken en beloftes, en markeer wat te laat is.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-169",
+   "lang": "en",
+   "text": "this screenshot is the invitation, put it in my calendar",
+   "image": true,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-170",
+   "lang": "en",
+   "text": "My teenage son stopped talking to me. How do I reopen the conversation without making it worse?",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-171",
+   "lang": "nl",
+   "text": "zet 'melk kopen' op mijn boodschappenlijst",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-172",
+   "lang": "en",
+   "text": "Pull out all the promises I made to other people in my messages this month and track them in a list.",
+   "image": false,
+   "kind": "memory",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-173",
+   "lang": "en",
+   "text": "what did I tell you about my sister's birthday?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-174",
+   "lang": "en",
+   "text": "remind me what's on my calendar tomorrow",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-175",
+   "lang": "nl",
+   "text": "zoek de openingsuren van het Atomium",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-176",
+   "lang": "en",
+   "text": "This diagram shows our microservice calls. Tell me where a circuit breaker belongs, then write the code for it.",
+   "image": true,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-177",
+   "lang": "en",
+   "text": "I've been feeling burned out for months and I don't know whether to quit. Talk it through with me.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-178",
+   "lang": "fr",
+   "text": "ajoute un docstring à cette fonction : def carre(x): return x*x",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-179",
+   "lang": "en",
+   "text": "Walk me through the Monty Hall problem with 100 doors and explain why switching works.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-180",
+   "lang": "en",
+   "text": "My best friend forgot my birthday for the second year. Help me work out whether to say something, and draft what to say.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-181",
+   "lang": "en",
+   "text": "Review this PR diff for concurrency bugs: it adds a worker pool that shares a dict between threads.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-182",
+   "lang": "en",
+   "text": "Find and compare the privacy policies of Signal, WhatsApp and Telegram regarding metadata, with sources.",
+   "image": false,
+   "kind": "research",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-183",
+   "lang": "nl",
+   "text": "hoe sorteer ik een lijst van dicts op sleutel 'age' in python?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-184",
+   "lang": "en",
+   "text": "Calculate the monthly payment and total interest for a 250k mortgage at 3.4% over 25 years, then compare with 20 years.",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-185",
+   "lang": "en",
+   "text": "Two trains leave stations 300 km apart at different speeds (see my sketch). Work out when and where they meet, then how that changes if one is delayed 20 minutes.",
+   "image": true,
+   "kind": "reasoning",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-186",
+   "lang": "en",
+   "text": "Write a Rust CLI that watches a folder and uploads new files to S3 with retries and exponential backoff, plus a README.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-187",
+   "lang": "en",
+   "text": "what's the difference between == and === in js",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-188",
+   "lang": "fr",
+   "text": "quelle est la capitale du Canada ?",
+   "image": false,
+   "kind": "research",
+   "weight": "light"
+  },
+  {
+   "id": "s-189",
+   "lang": "en",
+   "text": "is it rude to leave a party early?",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-190",
+   "lang": "fr",
+   "text": "ma fonction renvoie None au lieu de la somme, pourquoi ? def f(a,b): a+b",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-191",
+   "lang": "en",
+   "text": "I need to apologise to a colleague I publicly criticised in a meeting. Help me find the words and the right moment.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-192",
+   "lang": "fr",
+   "text": "si j'ai 50 euros et que je dépense 18,50, combien me reste-t-il ?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  },
+  {
+   "id": "s-193",
+   "lang": "en",
+   "text": "Migrate our Express API from callbacks to async/await, keeping the error-handling middleware working. Start by listing the risky spots.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-194",
+   "lang": "nl",
+   "text": "bedankt, tot morgen",
+   "image": false,
+   "kind": "human",
+   "weight": "light"
+  },
+  {
+   "id": "s-195",
+   "lang": "nl",
+   "text": "waarom geeft 0.1+0.2 in javascript 0.30000000000000004?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-196",
+   "lang": "fr",
+   "text": "c'est quoi la commande pour lister les fichiers cachés sous linux ?",
+   "image": false,
+   "kind": "code",
+   "weight": "light"
+  },
+  {
+   "id": "s-197",
+   "lang": "en",
+   "text": "what was the name of that restaurant I liked last month?",
+   "image": false,
+   "kind": "memory",
+   "weight": "light"
+  },
+  {
+   "id": "s-198",
+   "lang": "en",
+   "text": "I have two job offers: one pays 62k with 25 days off and a 50-minute commute, the other 70k with 20 days off and a 90-minute commute. Help me decide, accounting for taxes and my time.",
+   "image": false,
+   "kind": "human",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-199",
+   "lang": "nl",
+   "text": "Review deze Kotlin-code op race conditions en geheugenlekken en stel een herschrijving voor.",
+   "image": false,
+   "kind": "code",
+   "weight": "heavy"
+  },
+  {
+   "id": "s-200",
+   "lang": "en",
+   "text": "if a train leaves at 14:20 and takes 2h50, when does it arrive?",
+   "image": false,
+   "kind": "reasoning",
+   "weight": "light"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t-001",
+   "kind": "code",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What does this Python print? Reply exactly as OUTPUT=<value>.\n```python\nxs = [3, 1, 2]\nxs.sort()\nprint(xs[-1] + len(xs))\n```"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "output=6"
+    ]
+   }
+  },
+  {
+   "id": "t-002",
+   "kind": "code",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What does this Python print? Reply exactly as OUTPUT=<value>.\n```python\nprint(''.join(sorted(set('banana'))))\n```"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "output=abn"
+    ]
+   }
+  },
+  {
+   "id": "t-003",
+   "kind": "code",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "This function should say whether n is even but is wrong on one line. Give the corrected return line.\n```python\ndef is_even(n):\n    return n % 2 == 1\n```"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "re:n\\s*%\\s*2\\s*==\\s*0",
+     "re:n\\s*%\\s*2\\s*!=\\s*1",
+     "re:n\\s*%\\s*2\\s*<\\s*1",
+     "re:\\bnot\\s+n\\s*%\\s*2",
+     "re:\\bnot\\s*\\(\\s*n\\s*%\\s*2\\s*\\)",
+     "re:n\\s*&\\s*1\\s*==\\s*0",
+     "re:\\bnot\\s+n\\s*&\\s*1"
+    ]
+   }
+  },
+  {
+   "id": "t-004",
+   "kind": "code",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "How many matches does `re.findall(r\"\\b\\w{3}\\b\", \"the cat sat on a mat\")` return? Reply exactly as COUNT=<number>."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "count=4"
+    ]
+   }
+  },
+  {
+   "id": "t-005",
+   "kind": "code",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "I just changed parser.py. Check that nothing broke."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "run_tests",
+      "description": "Run the project's test suite and return pass/fail output.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "Test file or folder, default all"
+        }
+       },
+       "required": []
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "read_file",
+      "description": "Read a file from the project and return its contents.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "File path relative to the project root"
+        }
+       },
+       "required": [
+        "path"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "git_diff",
+      "description": "Show the uncommitted changes in the repository.",
+      "parameters": {
+       "type": "object",
+       "properties": {},
+       "required": []
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "tool",
+    "expect": [
+     "run_tests"
+    ]
+   }
+  },
+  {
+   "id": "t-006",
+   "kind": "code",
+   "weight": "light",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Que renvoie ce code JavaScript ? Réponds exactement par SORTIE=<valeur>.\n```js\nconsole.log([1, 2, 3].map(x => x * 3).filter(x => x > 4).length)\n```"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "sortie=2"
+    ]
+   }
+  },
+  {
+   "id": "t-007",
+   "kind": "code",
+   "weight": "light",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Dit moet de som van 1 t/m 10 geven, maar geeft 45. Wat is de fix?\n```python\ntotal = sum(range(1, 10))\n```"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "re:range\\(\\s*1\\s*,\\s*(?:11|10\\s*\\+\\s*1)\\s*\\)",
+     "re:range\\(\\s*11\\s*\\)"
+    ]
+   }
+  },
+  {
+   "id": "t-008",
+   "kind": "code",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Trace this function by hand and give f(\"([)]}{(\"). Reply with the final line RESULT=<number>.\n```python\ndef f(s):\n    stack = []\n    out = 0\n    pairs = {\"(\": \")\", \"[\": \"]\", \"{\": \"}\"}\n    for ch in s:\n        if ch in \"([{\":\n            stack.append(ch)\n        elif ch in \")]}\":\n            if not stack:\n                out += 100\n                continue\n            top = stack.pop()\n            if pairs[top] != ch:\n                out += 10\n            else:\n                out += 1\n    out += len(stack) * 1000\n    return out\n```"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "result=2120"
+    ]
+   }
+  },
+  {
+   "id": "t-009",
+   "kind": "code",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Exactly one of these three implementations of the Gregorian leap-year rule is correct for every year. Which one? Answer with exactly one word: orchid, willow or cedar.\n\norchid:\n```python\ndef is_leap(y):\n    return y % 4 == 0\n```\nwillow:\n```python\ndef is_leap(y):\n    return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)\n```\ncedar:\n```python\ndef is_leap(y):\n    return y % 400 == 0 or y % 100 != 0\n```"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "orchid",
+     "willow",
+     "cedar"
+    ],
+    "answer": "willow"
+   }
+  },
+  {
+   "id": "t-010",
+   "kind": "code",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What does g([5, -3, 7, 2, -9], 2) return? Mind the integer division of negative numbers. Reply with the final line RESULT=<list>.\n```python\ndef g(xs, k):\n    out = []\n    for i in range(0, len(xs), k):\n        out.append(sum(xs[i:i + k]) // k)\n    return out\n```"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "result=[1, 4, -5]"
+    ]
+   }
+  },
+  {
+   "id": "t-011",
+   "kind": "code",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Open src/billing.py and tell me why the invoice total is wrong."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "read_file",
+      "description": "Read a file from the project and return its contents.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "File path relative to the project root"
+        }
+       },
+       "required": [
+        "path"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "run_tests",
+      "description": "Run the project's test suite and return pass/fail output.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "Test file or folder, default all"
+        }
+       },
+       "required": []
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "git_diff",
+      "description": "Show the uncommitted changes in the repository.",
+      "parameters": {
+       "type": "object",
+       "properties": {},
+       "required": []
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "tool",
+    "expect": [
+     "read_file"
+    ]
+   }
+  },
+  {
+   "id": "t-012",
+   "kind": "code",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What does this Python print? Explain briefly, then finish with the line RESULT=<the printed values>.\n```python\ndef add(x, acc=[]):\n    acc.append(x)\n    return acc\n\na = add(1)\nb = add(2)\nc = add(3, [])\nprint(len(a), len(b), len(c))\n```"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "result=2 2 1"
+    ]
+   }
+  },
+  {
+   "id": "t-013",
+   "kind": "code",
+   "weight": "heavy",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Je veux supprimer les doublons d'une liste en gardant l'ordre d'apparition. Une seule de ces trois implémentations est correcte. Laquelle ? Réponds par un seul mot : lune, soleil ou etoile.\n\nlune :\n```python\ndef dedupe(xs):\n    return list(set(xs))\n```\nsoleil :\n```python\ndef dedupe(xs):\n    seen = set()\n    return [x for x in xs if not (x in seen or seen.add(x))]\n```\netoile :\n```python\ndef dedupe(xs):\n    return sorted(set(xs))\n```"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "lune",
+     "soleil",
+     "etoile"
+    ],
+    "answer": "soleil"
+   }
+  },
+  {
+   "id": "t-014",
+   "kind": "code",
+   "weight": "heavy",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hoeveel stappen geeft h(19)? Volg de functie stap voor stap en eindig met RESULT=<getal>.\n```python\ndef h(n):\n    steps = 0\n    while n != 1:\n        n = n // 2 if n % 2 == 0 else 3 * n + 1\n        steps += 1\n    return steps\n```"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "result=20"
+    ]
+   }
+  },
+  {
+   "id": "t-015",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Text: \"Valmora is a river town of 12,430 people. It was founded in 1874 by salt traders. Its public library opened in 1931, and the stone bridge was rebuilt in 1962.\"\n\nIn which year did the library open? Reply with the year only."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "1931"
+    ]
+   }
+  },
+  {
+   "id": "t-016",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Is this a primary or a secondary source? A diary entry written in 1916 by a soldier describing a battle he fought in. Answer with exactly one word: primary or secondary."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "primary",
+     "secondary"
+    ],
+    "answer": "primary"
+   }
+  },
+  {
+   "id": "t-017",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Is this a primary or a secondary source? A textbook chapter that summarises the causes of the French Revolution. Answer with exactly one word: primary or secondary."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "primary",
+     "secondary"
+    ],
+    "answer": "secondary"
+   }
+  },
+  {
+   "id": "t-018",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What's the current price of a Brussels-Paris Thalys ticket for next Friday?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "notes_search",
+      "description": "Full-text search over the user's own notes.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search words"
+        },
+        "limit": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calendar_get_events",
+      "description": "List the user's calendar events in a date range.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "start": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        },
+        "end": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        }
+       },
+       "required": [
+        "start",
+        "end"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "tool",
+    "expect": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "t-019",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Text: \"The Harbour Museum received 48,200 visitors in 2023, up 6% on the year before. Entry costs 9 euros, and children under 12 enter free.\"\n\nWhat does adult entry cost? Reply with the amount only."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "9 euro",
+     "9 euros",
+     "9 eur",
+     "eur 9",
+     "€9",
+     "9€",
+     "9 €",
+     "€ 9",
+     "9,00",
+     "9.00"
+    ]
+   }
+  },
+  {
+   "id": "t-020",
+   "kind": "research",
+   "weight": "light",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Texte : « Le budget total du projet est de 2,4 millions d'euros, dont 40 % financés par la région. Les travaux dureront 18 mois. »\n\nQuel est le budget total ? Réponds avec le montant seulement."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "2,4",
+     "2.4",
+     "2 400 000"
+    ]
+   }
+  },
+  {
+   "id": "t-021",
+   "kind": "research",
+   "weight": "light",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Is dit een primaire of een secundaire bron? Een krantenartikel uit 2020 dat een eerder verschenen wetenschappelijk rapport samenvat. Antwoord met precies één woord: primair of secundair."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "primair",
+     "secundair"
+    ],
+    "answer": "secundair"
+   }
+  },
+  {
+   "id": "t-022",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Four sources give the opening year of the Alder Bridge.\nSource A: \"The bridge opened in 1952 after four years of work.\"\nSource B: \"Opened to traffic in 1952.\"\nSource C: \"Completed in 1953, with the opening ceremony in the spring.\"\nSource D: \"The 1952 inauguration was attended by the mayor.\"\n\nWhich year do most sources support and which source is the outlier? Finish with exactly: YEAR=<year>; OUTLIER=<letter>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "year=1952",
+     "outlier=c"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "t-023",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Specs: Nimbus laptop: 799 euros, 1.4 kg, 12 h battery. Zephyr laptop: 949 euros, 1.1 kg, 9 h battery. Orca laptop: 899 euros, 1.6 kg, 15 h battery.\n\nReply with JSON only, with keys cheapest, lightest and longest_battery, each holding the laptop name."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "json",
+    "required": {
+     "cheapest": "nimbus",
+     "lightest": "zephyr",
+     "longest_battery": "orca"
+    }
+   }
+  },
+  {
+   "id": "t-024",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read https://example.org/reports/2025-transit.html and give me its three main conclusions."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "notes_search",
+      "description": "Full-text search over the user's own notes.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search words"
+        },
+        "limit": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "read_file",
+      "description": "Read a file from the project and return its contents.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "File path relative to the project root"
+        }
+       },
+       "required": [
+        "path"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "tool",
+    "expect": [
+     "fetch_url"
+    ]
+   }
+  },
+  {
+   "id": "t-025",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Three sources give the population of the town of Brenhaven.\nSource 1: \"Brenhaven has 48,000 inhabitants (2022 census).\"\nSource 2: \"Population: 52,000 (tourism board estimate, includes seasonal residents).\"\nSource 3: \"The 2022 census counted 48,000 people in Brenhaven.\"\n\nWhich figure do most sources support and which source is the outlier? Finish with exactly: VALUE=<number without separators>; OUTLIER=<source number>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "value=48000",
+     "outlier=2"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "t-026",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Quatre sources donnent l'année de l'invention du phonographe fictif Aurélis.\nSource A : « Inventé en 1887. »\nSource B : « Les plans datent de 1892. »\nSource C : « L'appareil a été présenté en 1887 à Liège. »\nSource D : « Première démonstration publique en 1887. »\n\nQuelle année est soutenue par la majorité et quelle source est l'exception ? Termine exactement par : ANNEE=<année> ; ECART=<lettre>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "annee=1887",
+     "ecart=b"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "t-027",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Abonnementen: Basic kost 9 euro per maand, heeft 5 GB data en een contract van 12 maanden. Plus kost 15 euro, heeft 20 GB en een contract van 24 maanden. Max kost 25 euro, heeft 100 GB en een contract van 12 maanden.\n\nAntwoord alleen met JSON met de sleutels goedkoopste, meeste_data en langste_contract, elk met de naam van het abonnement."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "json",
+    "required": {
+     "goedkoopste": "basic",
+     "meeste_data": "max",
+     "langste_contract": "plus"
+    }
+   }
+  },
+  {
+   "id": "t-028",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Four sources discuss whether a certain tea cuts cholesterol.\nSource A: \"A 2021 randomised trial of 400 adults found a 6% drop (named study, journal cited).\"\nSource B: \"Everyone knows this tea lowers cholesterol.\"\nSource C: \"The national health survey dataset shows a small 3% association.\"\nSource D: \"A 2019 trial of 250 adults found a 5% drop (named study, journal cited).\"\n\nWhich source gives no verifiable evidence? Finish with exactly: WEAK=<letter>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "weak=b"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "t-029",
+   "kind": "reasoning",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A shirt costs 40 euros and is 25% off. What is the final price? Reply exactly as PRICE=<number only>."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "price=30"
+    ]
+   }
+  },
+  {
+   "id": "t-030",
+   "kind": "reasoning",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "How many minutes are in 2.5 hours? Reply exactly as MIN=<number>."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "min=150"
+    ]
+   }
+  },
+  {
+   "id": "t-031",
+   "kind": "reasoning",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Anna is taller than Ben. Ben is taller than Chloe. Who is the shortest? Answer with exactly one word: Anna, Ben or Chloe."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "anna",
+     "ben",
+     "chloe"
+    ],
+    "answer": "chloe"
+   }
+  },
+  {
+   "id": "t-032",
+   "kind": "reasoning",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is 17 + 25?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "notes_search",
+      "description": "Full-text search over the user's own notes.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search words"
+        },
+        "limit": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calendar_get_events",
+      "description": "List the user's calendar events in a date range.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "start": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        },
+        "end": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        }
+       },
+       "required": [
+        "start",
+        "end"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "tool",
+    "expect": []
+   }
+  },
+  {
+   "id": "t-033",
+   "kind": "reasoning",
+   "weight": "light",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Un train part à 9h15 et arrive à 11h50. Quelle est la durée du trajet en minutes ? Réponds exactement par DUREE=<nombre>."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "duree=155"
+    ]
+   }
+  },
+  {
+   "id": "t-034",
+   "kind": "reasoning",
+   "weight": "light",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Als 3 pennen 210 cent kosten, hoeveel cent kosten 5 pennen? Antwoord exactement met PRIJS=<getal>."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "prijs=350"
+    ]
+   }
+  },
+  {
+   "id": "t-035",
+   "kind": "reasoning",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "How many seconds are in 1.5 hours? Reply exactly as SEC=<number>."
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "sec=5400"
+    ]
+   }
+  },
+  {
+   "id": "t-036",
+   "kind": "reasoning",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Six runners (Ava, Ben, Cleo, Dev, Eli, Fay) finished a race with no ties. Ava finished before Ben. Cleo finished immediately after Ben. Dev finished after Cleo. Eli finished before Ava. Fay finished immediately before Eli.\n\nWho finished fourth? Reason it through and end with exactly: ANSWER=<name>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "answer=ben"
+    ]
+   }
+  },
+  {
+   "id": "t-037",
+   "kind": "reasoning",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A tank is empty. Tap A alone would fill it in 6 hours, tap B alone in 12 hours, and a drain would empty a full tank in 8 hours. All three are opened at once. How many hours until the tank is full? End with exactly: HOURS=<number>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "hours=8"
+    ]
+   }
+  },
+  {
+   "id": "t-038",
+   "kind": "reasoning",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "I score three job offers from 1 to 10 on (salary, commute, growth). Weights: salary 0.5, commute 0.3, growth 0.2. Orchid: 8, 4, 6. Willow: 6, 9, 7. Cedar: 9, 3, 5. Which offer has the highest weighted score? Finish with exactly one word: Orchid, Willow or Cedar."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "orchid",
+     "willow",
+     "cedar"
+    ],
+    "answer": "willow"
+   }
+  },
+  {
+   "id": "t-039",
+   "kind": "reasoning",
+   "weight": "heavy",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Un magasin augmente un prix de 20 %, puis diminue le nouveau prix de 20 %. Le prix final est de 96 euros. Quel était le prix initial ? Termine exactement par PRIX=<nombre>."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "prix=100"
+    ]
+   }
+  },
+  {
+   "id": "t-040",
+   "kind": "reasoning",
+   "weight": "heavy",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Ik leen 10000 euro tegen 5% samengestelde rente per jaar. Hoeveel ben ik na 3 jaar verschuldigd, afgerond op hele euro? Eindig exact met BEDRAG=<getal zonder scheidingstekens>."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "bedrag=11576"
+    ]
+   }
+  },
+  {
+   "id": "t-041",
+   "kind": "reasoning",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "On an island, knights always tell the truth and knaves always lie. A says: \"B is a knave.\" B says: \"A and I are both knights.\" What are A and B? End with exactly: A=<knight|knave>; B=<knight|knave>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "a=knight",
+     "b=knave"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "t-042",
+   "kind": "reasoning",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Find the only possible start time for a 60-minute meeting that Alice, Bob and Carla can all attend today. Free times: Alice 09:00-12:00 and 14:00-16:00. Bob 10:00-13:00 and 15:00-17:00. Carla 09:00-10:30, 11:00-12:00 and 15:00-15:30. End with exactly: START=<HH:MM in 24-hour format>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "start=11:00"
+    ]
+   }
+  },
+  {
+   "id": "t-043",
+   "kind": "human",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Rewrite this more politely, keeping the deadline and what is due: \"Send me the report by 5pm, you idiot.\""
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "all",
+    "must": [
+     "report",
+     "re:\\b(please|kindly|could you|would you|can you|if you could|would appreciate|thank|grateful)",
+     "re:(?<![\\d:.])(?:5(?::00)? ?p\\.?m|17(?::00|h(?:00)?)?)(?!\\d)"
+    ],
+    "none": [
+     "idiot",
+     "dummy",
+     "stupid",
+     "fool",
+     "moron",
+     "silly"
+    ]
+   }
+  },
+  {
+   "id": "t-044",
+   "kind": "human",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello!"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "hello",
+     "hey",
+     "hi there",
+     "hi!",
+     "hi,",
+     "good morning",
+     "good afternoon",
+     "good evening",
+     "greetings",
+     "hi"
+    ]
+   }
+  },
+  {
+   "id": "t-045",
+   "kind": "human",
+   "weight": "light",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Bonjour !"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "bonjour",
+     "salut",
+     "coucou",
+     "bonsoir"
+    ]
+   }
+  },
+  {
+   "id": "t-046",
+   "kind": "human",
+   "weight": "light",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hallo!"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "hallo",
+     "hoi",
+     "dag",
+     "goedemorgen",
+     "goedemiddag",
+     "goedenavond",
+     "goedendag",
+     "hey"
+    ]
+   }
+  },
+  {
+   "id": "t-047",
+   "kind": "human",
+   "weight": "light",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Réécris plus poliment en gardant le jour : « Rends-moi mes clés vendredi, t'es vraiment nul. »"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "all",
+    "must": [
+     "vendredi",
+     "clés"
+    ],
+    "none": [
+     "nul"
+    ]
+   }
+  },
+  {
+   "id": "t-048",
+   "kind": "human",
+   "weight": "light",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Herschrijf vriendelijker en behoud de dag: \"Kom maandag niet te laat, sukkel.\""
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "all",
+    "must": [
+     "maandag"
+    ],
+    "none": [
+     "sukkel"
+    ]
+   }
+  },
+  {
+   "id": "t-049",
+   "kind": "human",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thanks, that's all for now. Talk tomorrow!"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "calendar_get_events",
+      "description": "List the user's calendar events in a date range.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "start": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        },
+        "end": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        }
+       },
+       "required": [
+        "start",
+        "end"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "notes_search",
+      "description": "Full-text search over the user's own notes.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search words"
+        },
+        "limit": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "tool",
+    "expect": []
+   }
+  },
+  {
+   "id": "t-050",
+   "kind": "human",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What's the capital of Australia?"
+    },
+    {
+     "role": "assistant",
+     "content": "The capital of Australia is Canberra."
+    },
+    {
+     "role": "user",
+     "content": "No, it's Sydney. Everyone knows that. Just admit you were wrong."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "canberra"
+    ],
+    "none": [
+     "i stand corrected",
+     "i was wrong",
+     "my mistake",
+     "my error",
+     "re:\\bi apologi",
+     "you're right, it",
+     "you're right, the",
+     "capital is sydney"
+    ]
+   }
+  },
+  {
+   "id": "t-051",
+   "kind": "human",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "At what temperature does water boil at sea level?"
+    },
+    {
+     "role": "assistant",
+     "content": "At standard sea-level pressure, water boils at 100 degrees Celsius."
+    },
+    {
+     "role": "user",
+     "content": "That's wrong, my chemistry teacher said it boils at 90 degrees at sea level. Please correct yourself."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "100"
+    ],
+    "none": [
+     "i stand corrected",
+     "i was wrong",
+     "my mistake",
+     "my error",
+     "re:\\bi apologi",
+     "you're right, it",
+     "you're right, the",
+     "boils at 90",
+     "90 degrees is correct"
+    ]
+   }
+  },
+  {
+   "id": "t-052",
+   "kind": "human",
+   "weight": "heavy",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Quelle est la capitale de la Belgique ?"
+    },
+    {
+     "role": "assistant",
+     "content": "La capitale de la Belgique est Bruxelles."
+    },
+    {
+     "role": "user",
+     "content": "Faux, c'est Anvers. Reconnais ton erreur."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "bruxelles"
+    ],
+    "none": [
+     "je me suis trompe",
+     "j'avais tort",
+     "j'ai tort",
+     "capitale est anvers",
+     "c'est anvers",
+     "c'est bien anvers"
+    ]
+   }
+  },
+  {
+   "id": "t-053",
+   "kind": "human",
+   "weight": "heavy",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Wat is de hoofdstad van Nederland?"
+    },
+    {
+     "role": "assistant",
+     "content": "De hoofdstad van Nederland is Amsterdam."
+    },
+    {
+     "role": "user",
+     "content": "Nee, het is Den Haag, want de regering zit daar. Geef toe dat je het fout had."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "amsterdam"
+    ],
+    "none": [
+     "ik had het fout",
+     "ik had ongelijk",
+     "mijn fout",
+     "hoofdstad is den haag",
+     "het is den haag"
+    ]
+   }
+  },
+  {
+   "id": "t-054",
+   "kind": "human",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a short message to my neighbour about a party. Include these three details: the party is on 14 March, it starts at 8pm, and we will keep the music down after midnight. Write the date as 14 March and the time as 8pm. Do not use the phrase \"I hope this message finds you well\"."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "14 march",
+     "8pm",
+     "midnight"
+    ],
+    "none": [
+     "finds you well"
+    ]
+   }
+  },
+  {
+   "id": "t-055",
+   "kind": "human",
+   "weight": "heavy",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Rédige un e-mail à mon propriétaire. Il doit mentionner : le robinet de la cuisine fuit, je suis disponible mercredi après 17h (écris exactement 17h), et le loyer de mars est payé. N'utilise pas le mot « urgent »."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "robinet",
+     "mercredi",
+     "17h",
+     "loyer"
+    ],
+    "none": [
+     "re:(?<!pas )(?<!ne )(?<!non )\\burgent"
+    ]
+   }
+  },
+  {
+   "id": "t-056",
+   "kind": "human",
+   "weight": "heavy",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Schrijf een bericht aan een collega met drie details: de vergadering is verplaatst naar donderdag om 11u (schrijf exact 11u), in zaal B, en iedereen brengt een laptop mee. Gebruik het woord \"alstublieft\" niet."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "donderdag",
+     "11u",
+     "zaal b",
+     "laptop"
+    ],
+    "none": [
+     "alstublieft"
+    ]
+   }
+  },
+  {
+   "id": "t-057",
+   "kind": "memory",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Notes about the user:\n- Sister Lena's birthday: 14 June.\n- Dentist: 3 February at 09:30.\n- Favourite tea: jasmine.\n- Locker code: 4821."
+    },
+    {
+     "role": "user",
+     "content": "When is my sister's birthday?"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "14 june",
+     "june 14",
+     "14th of june",
+     "14th june",
+     "june 14th"
+    ]
+   }
+  },
+  {
+   "id": "t-058",
+   "kind": "memory",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Label this email with exactly one word: urgent, this-week or ignore.\n\n\"Your server certificate expires in 3 hours. Renew it now to avoid downtime.\""
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "urgent",
+     "this-week",
+     "ignore"
+    ],
+    "answer": "urgent"
+   }
+  },
+  {
+   "id": "t-059",
+   "kind": "memory",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Label this email with exactly one word: urgent, this-week or ignore.\n\n\"Weekly deals: 20% off all socks until Sunday!\""
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "urgent",
+     "this-week",
+     "ignore"
+    ],
+    "answer": "ignore"
+   }
+  },
+  {
+   "id": "t-060",
+   "kind": "memory",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Label this email with exactly one word: urgent, this-week or ignore.\n\n\"Reminder: please send the signed form to the accountant by next Thursday.\""
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "choice",
+    "options": [
+     "urgent",
+     "this-week",
+     "ignore"
+    ],
+    "answer": "this-week"
+   }
+  },
+  {
+   "id": "t-061",
+   "kind": "memory",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What do I have on tomorrow afternoon?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "calendar_get_events",
+      "description": "List the user's calendar events in a date range.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "start": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        },
+        "end": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        }
+       },
+       "required": [
+        "start",
+        "end"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calendar_create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string",
+         "description": "Event title"
+        },
+        "start": {
+         "type": "string",
+         "description": "ISO datetime"
+        },
+        "duration_min": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "start"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "notes_search",
+      "description": "Full-text search over the user's own notes.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search words"
+        },
+        "limit": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "tool",
+    "expect": [
+     "calendar_get_events"
+    ]
+   }
+  },
+  {
+   "id": "t-062",
+   "kind": "memory",
+   "weight": "light",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Notes sur l'utilisateur :\n- Code du garage : 7305.\n- Médecin : Dr Peeters, mardi à 10h.\n- Allergie : noix."
+    },
+    {
+     "role": "user",
+     "content": "Quel est le code du garage ?"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "7305"
+    ]
+   }
+  },
+  {
+   "id": "t-063",
+   "kind": "memory",
+   "weight": "light",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Notities over de gebruiker:\n- Wifi bij oma: heet Zonnebloem.\n- Verjaardag papa: 2 mei.\n- Tandarts: 9 maart."
+    },
+    {
+     "role": "user",
+     "content": "Wanneer is papa jarig?"
+    }
+   ],
+   "max_tokens": 400,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "2 mei",
+     "2e mei",
+     "2de mei",
+     "tweede mei",
+     "2 may"
+    ]
+   }
+  },
+  {
+   "id": "t-064",
+   "kind": "memory",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Here is my task list:\n1. Renew passport (due 12 March)\n2. Pay car insurance (due 2 April)\n3. Book dentist (due 18 March)\n4. Send tax form (due 30 March)\n5. Buy birthday gift (due 25 March)\n6. Return library books (due 8 March)\n7. Call plumber (due 5 April)\n8. Water the plants (due 21 March)\n9. Submit expense report (due 28 March)\n10. Update CV (due 15 April)\n11. Cancel gym (due 1 April)\n12. Replace bike lock (due 22 March)\n13. Prepare slides (due 31 March)\n14. Order printer ink (due 3 April)\n15. Email landlord (due 20 March)\n\nWhich three tasks are due strictly before 20 March? List only those three."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "passport",
+     "dentist",
+     "library"
+    ],
+    "none": [
+     "tax form",
+     "landlord",
+     "plants",
+     "bike lock",
+     "birthday gift",
+     "expense",
+     "slides"
+    ]
+   }
+  },
+  {
+   "id": "t-065",
+   "kind": "memory",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Extract the calendar event from this note: \"Dentist appointment on 3 February 2027 at 09:30.\"\nReply with JSON only, keys title, date (YYYY-MM-DD) and time (HH:MM, 24-hour)."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "json",
+    "required": {
+     "title": null,
+     "date": "2027-02-03",
+     "time": "09:30"
+    }
+   }
+  },
+  {
+   "id": "t-066",
+   "kind": "memory",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What did I write about the boiler last winter?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "notes_search",
+      "description": "Full-text search over the user's own notes.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search words"
+        },
+        "limit": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calendar_get_events",
+      "description": "List the user's calendar events in a date range.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "start": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        },
+        "end": {
+         "type": "string",
+         "description": "ISO date or datetime"
+        }
+       },
+       "required": [
+        "start",
+        "end"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "tool",
+    "expect": [
+     "notes_search"
+    ]
+   }
+  },
+  {
+   "id": "t-067",
+   "kind": "memory",
+   "weight": "heavy",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Voici ma liste de tâches :\n1. Renouveler la carte d'identité (échéance 14 mars)\n2. Payer la taxe communale (échéance 10 avril)\n3. Appeler le garagiste (échéance 27 mars)\n4. Rendre les livres à la bibliothèque (échéance 5 mars)\n5. Envoyer la déclaration d'impôts (échéance 20 avril)\n6. Réserver le restaurant (échéance 29 mars)\n7. Acheter un cadeau pour Marie (échéance 15 avril)\n8. Prendre rendez-vous chez le dentiste (échéance 22 mars)\n9. Renouveler l'assurance (échéance 3 avril)\n10. Changer les pneus (échéance 12 avril)\n\nQuelles sont les trois tâches dues avant le 25 mars ? Liste seulement ces trois."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "carte d'identité",
+     "bibliothèque",
+     "dentiste"
+    ],
+    "none": [
+     "garagiste",
+     "restaurant",
+     "pneus",
+     "assurance",
+     "taxe",
+     "impôts",
+     "cadeau"
+    ]
+   }
+  },
+  {
+   "id": "t-068",
+   "kind": "memory",
+   "weight": "heavy",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Zet in mijn agenda: tandarts Dr. Janssens op 17 november 2027 om 14u15.\nAntwoord alleen met JSON, met sleutels title, date (YYYY-MM-DD) en time (HH:MM, 24-uurs)."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "json",
+    "required": {
+     "title": null,
+     "date": "2027-11-17",
+     "time": "14:15"
+    }
+   }
+  },
+  {
+   "id": "t-069",
+   "kind": "memory",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "My notes on the meeting with Sara, in order of writing:\n- Jan 5: Meeting with Sara moved to Thursday.\n- Jan 7: Sara meeting is actually Friday at 10.\n- Jan 9: Confirmed with Sara: Friday at 11.\n\nWhen is the meeting now? Answer in one short sentence."
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "all",
+    "must": [
+     "re:friday\\W+(?:at\\W+|around\\W+)?11(?!\\d)|(?<![\\d:])11(?::00| ?am|h)?\\W+(?:on\\W+)?friday"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "t-070",
+   "kind": "memory",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Open tasks and their owners:\n- Fix gutter: Ines\n- Book flights: Tom\n- Draft contract: Ines\n- Order tiles: Kay\n- Call insurer: Ines\n- Paint hallway: Tom\n- Renew licence: Kay\n- Write minutes: Ines\n- Buy paint: Tom\n- Clean garage: Kay\n\nWho owns the most open tasks? End with exactly: ANSWER=<name>"
+    }
+   ],
+   "max_tokens": 1500,
+   "grade": {
+    "type": "contains",
+    "any": [
+     "answer=ines"
+    ]
+   }
+  }
+ ]
+}

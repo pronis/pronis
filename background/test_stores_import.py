@@ -22,9 +22,9 @@ def _run(script: str, home: Path, stores: Path, *args: str) -> subprocess.Comple
         [sys.executable, str(BG / script), *args],
         env={
             **os.environ,
-            "HAI_HOME_OVERRIDE": str(home.parent),
+            "PRONIS_HOME_OVERRIDE": str(home.parent),
             "OPENJARVIS_HOME": str(home),
-            "HAI_STORES_DIR": str(stores),
+            "PRONIS_STORES_DIR": str(stores),
         },
         capture_output=True, text=True, timeout=30,
     )

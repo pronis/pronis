@@ -20,7 +20,7 @@
 [jobs.dream-tick]
 description = "Runs the dream: the idle-time pass that works on the anneal memory and the repo with every gate in front, writing notes to the vault and review files for you."
 enabled = false
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "background/dream_tick.py"
 trigger = "idle"
 gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
@@ -32,7 +32,7 @@ model = "ctx-any-local"
 [jobs.dream-wrap]
 description = "Every hour, rewrites the anneal-memory file one day of episodes at a time (up to seven days a run), on the free OpenRouter model, writing into the composition's anneal store."
 enabled = false
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "background/dream_wrap.py"
 trigger = "idle"
 gates = ["soft-budget"]
@@ -41,8 +41,8 @@ min_interval = "1h"
 # voice-transcribe is not registered: hai-voice's transcribe_queue.py takes
 # no manifest-suppliable input today (`run_job` invokes an entrypoint as
 # `subprocess.run([python, script])`, no args, no env) and hard-requires a
-# vault, exiting with "no vault: pass --vault or set HAI_TEXTING_VAULT"
-# (measured on this box 2026-09-07, took hai-scheduler.service down with it).
+# vault, exiting with "no vault: pass --vault or set PRONIS_TEXTING_VAULT"
+# (measured on this box 2026-09-07, took pronis-scheduler.service down with it).
 # Re-add once a manifest entry can supply either.
 
 # X5's bench plan runner (machine/bench/plan.py), one cell of the matrix per
@@ -50,7 +50,7 @@ min_interval = "1h"
 [jobs.bench-slice]
 description = "Runs one cell of the bench plan's matrix per tick, writing its result to the plan's results file so the next tick resumes where it stopped."
 enabled = false
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "machine/bench/bench_slice.py"
 trigger = "idle"
 gates = ["afk", "battery", "soft-budget"]
@@ -62,7 +62,7 @@ gates = ["afk", "battery", "soft-budget"]
 [jobs.observe]
 description = "Writes one read-only JSON snapshot of what this box holds, which the cockpit's status page reads; costs no tokens."
 enabled = true
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "background/observe.py"
 trigger = "idle"
 gates = []
@@ -75,7 +75,7 @@ gates = []
 [jobs.docs-index]
 description = "Indexes every Pronis doc into the engine's knowledge store so the cockpit can search them; rewrites only what changed and costs no tokens."
 enabled = true
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "machine/system/system_map.py"
 trigger = "idle"
 gates = []
@@ -88,7 +88,7 @@ min_interval = "1h"
 [jobs.stores]
 description = "Writes dumps of the engine's knowledge, document and chat-session stores and its facts into .hai-shared/stores so the other box can read them; costs no tokens."
 enabled = true
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "background/stores.py"
 trigger = "idle"
 gates = []
@@ -99,7 +99,7 @@ gates = []
 [jobs.stores-import]
 description = "Merges the other box's store dumps (knowledge, documents, chat sessions, facts) from .hai-shared/stores into this box's engine stores; costs no tokens."
 enabled = true
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "background/stores_import.py"
 trigger = "idle"
 gates = []
@@ -111,7 +111,7 @@ gates = []
 [jobs.offer-shared-skills]
 description = "Offers each skill another Pronis box shared through kit as a pending card in your evening review; nothing is installed until you approve it. Costs no tokens."
 enabled = true
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "machine/proposals.py"
 args = ["offer-shared"]
 trigger = "idle"
@@ -127,7 +127,7 @@ min_interval = "1h"
 [jobs.anneal-sync]
 description = "Moves the client laptop's offline anneal episodes into the server's store, and puts the server's continuity beside them for the client, through the dot-levain Syncthing folder; costs no tokens."
 enabled = true
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "background/anneal_sync.py"
 trigger = "idle"
 gates = ["afk", "battery"]
@@ -142,7 +142,7 @@ min_interval = "15m"
 [jobs.calendar-mirror]
 description = "Copies calendars you only have as an address (any number: work Google calendars, a Luma feed) into a calendar of your own mail account, every 15 minutes, so they show in that account's calendar app and on your phone. Set up on Home: in the Agenda panel press + (top right), add the mail account's calendar (Add its calendar, once the mailbox is connected with the Mail panel's +) and each calendar by its address, then pick a target in each one's Copy into list. Unanswered invitations show (?) and tentative; declined ones and guest lists are left out; choosing not copied deletes that calendar's copies. Does nothing until a Copy into is chosen. Runs on the box where it is on, so turn it on on one box only. Any CalDAV provider that takes the mail login should work; tested with GMX only."
 enabled = false
-repo = "~/.local/share/hai/root/hai-surface"
+repo = "~/.local/share/pronis/root/surface"
 entrypoint = "scripts/calendar_mirror.py"
 trigger = "idle"
 min_interval = "15m"
@@ -154,12 +154,12 @@ min_interval = "15m"
 # minute, competing with the cockpit while the owner types (2026-10-14); the list waits
 # until he steps away. No `soft-budget`: hai-context's `own-local` costs no tokens
 # against the cloud caps. `battery`: waking the local model drains a laptop.
-# `model` (the picker; `HAI_JOB_MODEL` in the script) is `ctx-any-local`: whichever local
+# `model` (the picker; `PRONIS_JOB_MODEL` in the script) is `ctx-any-local`: whichever local
 # model is loaded, the inference box's first, with the local tuning brief sends.
 [jobs.work-summary]
 description = "From the evening, summarises each repository you committed to today with the local model, for the Morning page's Work list and the journal's day, then has it grade the remembered facts and read the machine's changes for the evening review."
 enabled = true
-repo = "~/.local/share/hai/root/hai-surface"
+repo = "~/.local/share/pronis/root/surface"
 entrypoint = "scripts/work_summary.py"
 trigger = "idle"
 gates = ["afk", "change", "battery"]
@@ -171,11 +171,11 @@ model = "ctx-any-local"
 # at the last finished work week from its five journal notes, shown by the page's Week button.
 # Kept per week, so every run after the week's first asks the model nothing. Gate: `battery`
 # only, like morning-brief: the inference box's model costs this laptop nothing. `model`
-# (`HAI_JOB_MODEL`) is `ctx-any-local`: the inference box's model first.
+# (`PRONIS_JOB_MODEL`) is `ctx-any-local`: the inference box's model first.
 [jobs.week-review]
 description = "Writes the Morning page's look back at the last work week from that week's journal notes, once per week, for the Week button beside the direction."
 enabled = true
-repo = "~/.local/share/hai/root/hai-surface"
+repo = "~/.local/share/pronis/root/surface"
 entrypoint = "scripts/week_review.py"
 trigger = "idle"
 gates = ["battery"]
@@ -190,7 +190,7 @@ model = "ctx-any-local"
 [jobs.chat-review]
 description = "Writes the Morning page's How you chatted text in the evening: the local model reads today's chats and flags your tone, people left waiting, who you neglect and promises you made. Does nothing unless you ticked it under that button."
 enabled = true
-repo = "~/.local/share/hai/root/hai-surface"
+repo = "~/.local/share/pronis/root/surface"
 entrypoint = "scripts/chat_review.py"
 trigger = "idle"
 gates = ["battery"]
@@ -203,11 +203,11 @@ model = "ctx-any-local"
 # the owner has not chosen for; this drafts every waiting thread of an app ticked in
 # the Inbox menu, whatever that switch says, then exits. Same gates as work-summary:
 # it wakes the local model, so only while he is away and not on battery. `model` is
-# `ctx-any-local` (`HAI_JOB_MODEL`): whichever local model is loaded, the inference box's first.
+# `ctx-any-local` (`PRONIS_JOB_MODEL`): whichever local model is loaded, the inference box's first.
 [jobs.inbox-drafts]
 description = "Drafts a reply for every waiting Inbox thread of an app ticked in the Inbox menu, once each, with the local model, whatever the app's Instant draft switch says."
 enabled = false
-repo = "~/.local/share/hai/root/hai-surface"
+repo = "~/.local/share/pronis/root/surface"
 entrypoint = "scripts/inbox_drafts.py"
 trigger = "idle"
 gates = ["afk", "battery"]
@@ -225,7 +225,7 @@ model = "ctx-any-local"
 # exits at once, so only one box takes a recording from a folder every box sees. A box
 # without the whisperX checkout fails this job alone (the runner isolates it). Gates: `afk`,
 # because the box serves one request at a time and the owner's own live use comes first, and
-# `battery`. No `soft-budget`: nothing is metered. `model` (`HAI_JOB_MODEL`) is
+# `battery`. No `soft-budget`: nothing is metered. `model` (`PRONIS_JOB_MODEL`) is
 # `ctx-any-local`, whichever chat model the box runs, or a `box/...` model picked in the
 # panel; a box that is off fails the run, never falling back to this machine's CPU, and the
 # transcript resumes from the clip it reached on the next run. The Tiiny's transcript has
@@ -249,7 +249,7 @@ model = "ctx-any-local"
 [jobs.myst-update]
 description = "Daily, pulls the newest image of the Mysterium node's Docker container; when it is newer, recreates the container with the same settings, checks its services come up Running and puts the old one back if not. Does nothing on a box without the node."
 enabled = false
-repo = "~/.local/share/hai/root"
+repo = "~/.local/share/pronis/root"
 entrypoint = "background/myst_update.py"
 trigger = "idle"
 gates = []
@@ -261,16 +261,16 @@ min_interval = "1d"
 # pass: it restarts units, hai-scheduler among them, and would end the pass it ran in.
 # A box's own timers (a website deploy) go in its jobs.local.toml the same way, through the
 # panel's "Not in this list" Add. `machine/boot/units/*.timer` must each be named here
-# (background/test_runner.py), hai-scheduler.timer excepted: it is the runner itself.
+# (background/test_runner.py), pronis-scheduler.timer excepted: it is the runner itself.
 # `every` is the timer's shipped period, and naming it lets the panel switch the timer off
 # and pick another period on this box (hai-surface jobs.py `_save_timer`, a systemd drop-in).
 [jobs.git-sync]
 description = "Pulls and pushes every Pronis checkout with the git server, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
-timer = "hai-git-sync.timer"
+timer = "pronis-git-sync.timer"
 trigger = "timer"
 every = "1d"
 
 [jobs.tiiny-login]
 description = "Every minute, checks whether the Tiiny inference box needs unlocking and unlocks it with the key from the setup card; does nothing on a box without a Tiiny."
-timer = "hai-tiiny-login.timer"
+timer = "pronis-tiiny-login.timer"
 trigger = "timer"

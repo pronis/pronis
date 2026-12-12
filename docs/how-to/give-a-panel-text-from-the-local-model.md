@@ -2,7 +2,7 @@
 
 For a cockpit panel that should show a few sentences written by the local model from several sources (the way the Morning page shows its direction). Why it is built in stages rather than one prompt: [Small questions, then one answer](../local-model.md).
 
-The code is in `hai-surface/src/surface/`; `brief.py` is the worked example.
+The code is in `surface/src/surface/`; `brief.py` is the worked example.
 
 ## 1. Write one gather function per source
 
@@ -29,7 +29,7 @@ INVOICES_SYSTEM = ("You read the owner's unpaid invoices. Say in one or two line
 The stages run in the order listed; the final prompt reads only their notes, each in a `<data name="…">` block named after its stage, and writes the text the panel shows. Name the stages in the final prompt so the model knows what each block is.
 
 ```python
-from hai_surface import stages
+from surface import stages
 
 PIPELINE = stages.Pipeline(final=WEEK_SYSTEM, stages=(
     stages.Stage("invoices", _invoices, INVOICES_SYSTEM),
@@ -57,4 +57,4 @@ finally:
 
 ## 5. Test it
 
-Replace the model with a function that records its calls, as `hai-surface/tests/test_stages.py` and `tests/test_brief.py` do. Check that each stage was asked with its own material alone, that an empty source asks nothing, and that a second run with the same material calls only the final prompt.
+Replace the model with a function that records its calls, as `surface/tests/test_stages.py` and `tests/test_brief.py` do. Check that each stage was asked with its own material alone, that an empty source asks nothing, and that a second run with the same material calls only the final prompt.

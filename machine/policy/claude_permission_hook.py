@@ -36,8 +36,8 @@ Verified on Claude Code 2.1.272 (2026-09-15): the dialog shows while the hook
 runs, a hook decision closes it, and a terminal answer kills the hook.
 
 Environment:
-  HAI_POLICY_URL         the engine (default http://127.0.0.1:8000)
-  HAI_CLAUDE_TOKEN_FILE  this caller's token (default ~/.config/hai/tokens/claude-code);
+  PRONIS_POLICY_URL         the engine (default http://127.0.0.1:8000)
+  PRONIS_CLAUDE_TOKEN_FILE  this caller's token (default ~/.config/pronis/tokens/claude-code);
                          read here rather than handed over in the environment,
                          so Claude Code's own tool calls never inherit it
 """
@@ -47,7 +47,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import signal
 import subprocess
@@ -61,17 +61,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine import notify  # noqa: E402 — needs the hai-os root on sys.path first
 from machine.name import NAME  # noqa: E402
 
-POLICY_URL = pronis_env("HAI_POLICY_URL", "http://127.0.0.1:8000").rstrip("/")
+POLICY_URL = pronis_env("PRONIS_POLICY_URL", "http://127.0.0.1:8000").rstrip("/")
 TOKEN_FILE = Path(
-    pronis_env("HAI_CLAUDE_TOKEN_FILE", "~/.config/hai/tokens/claude-code")
+    pronis_env("PRONIS_CLAUDE_TOKEN_FILE", str(pronis_home("config") / "tokens/claude-code"))
 ).expanduser()
 #: One HTTP call. Past this the engine counts as unreachable for that call.
 CALL_TIMEOUT_S = 5.0
 #: How often the parked row is re-read.
-POLL_S = float(pronis_env("HAI_APPROVAL_POLL_S", "1"))
+POLL_S = float(pronis_env("PRONIS_APPROVAL_POLL_S", "1"))
 #: How long to wait before giving the card up: inside the engine's one-hour row
 #: TTL and inside the hook timeout `claude_hooks.json` gives Claude Code.
-WAIT_S = float(pronis_env("HAI_APPROVAL_WAIT_S", str(55 * 60)))
+WAIT_S = float(pronis_env("PRONIS_APPROVAL_WAIT_S", str(55 * 60)))
 #: What Claude is told when the owner denied without writing anything.
 PLAIN_DENIAL = f"The owner denied this from {NAME}."
 #: Dialogs whose answer is more than yes or no: announced, never parked.
@@ -81,7 +81,7 @@ PANE_STATE = Path(__file__).resolve().parent / "pane_state.sh"
 #: retire it when the dialog closes without this process being killed. Per box,
 #: never synced: a row is only live on the machine whose engine holds it.
 STATE_DIR = Path(
-    pronis_env("HAI_APPROVAL_STATE_DIR")
+    pronis_env("PRONIS_APPROVAL_STATE_DIR")
     or (Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser()
         / "hai" / "claude-approvals")
 ).expanduser()
@@ -91,8 +91,8 @@ STATE_DIR = Path(
 ANNOUNCED_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "claude-notified"
 #: The owner's chat-send gate (a PreToolUse hook in hai-memoryfield): its `describe`
 #: turns a send command into who gets what, which the card shows instead of a file path.
-SEND_GATE = Path(pronis_env("HAI_SEND_GATE") or (
-    Path(__file__).resolve().parents[2] / "hai-memoryfield/claude/hooks/matrix-send-gate.py"))
+SEND_GATE = Path(pronis_env("PRONIS_SEND_GATE") or (
+    Path(__file__).resolve().parents[2] / "memoryfield/claude/hooks/matrix-send-gate.py"))
 
 
 def _safe(value: object) -> str:

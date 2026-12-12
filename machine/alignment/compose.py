@@ -53,7 +53,7 @@ USER_TEMPLATE = HERE / "proposals" / "USER.template.md"
 #: under the composition's interpreter, not the fork's, the same reason `dial.py`
 #: restates the trust dial's names.
 AUDIENCES = ("owner", "trusted", "unknown")
-#: The kinds of work a lane declares with `x-hai-kind` (D.84).
+#: The kinds of work a lane declares with `x-pronis-kind` (D.84).
 KINDS = ("code", "research", "reasoning", "human", "memory")
 #: Who-reads tags, at most one per heading. Neither means everyone.
 #: hai-context's `memory/sections.py` restates this parser for memoryfield pages;

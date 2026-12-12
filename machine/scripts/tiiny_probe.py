@@ -1,13 +1,13 @@
 """Ask a real Tiiny each question the box lane could only guess at, and report what it answered.
 
-Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_probe.py [--box tiiny] [--load MODEL]
+Usage: engine/.venv/bin/python machine/scripts/tiiny_probe.py [--box tiiny] [--load MODEL]
        [--out FILE]   (run unsandboxed, on the box the Tiiny is plugged into)
 
-hai-context's box lane (`hai-context/src/context/boxes.py`, D.105) was built against a
+hai-context's box lane (`context/src/context/boxes.py`, D.105) was built against a
 contract read from third-party clients' source; every line marked `tiiny:` there is a guess
 until a unit answers. Run this once the Tiiny is plugged in, unlocked in the TiinyOS app and its
 key saved in the cockpit's setup card (machine/TIINY.md). It reads the box's address from
-`~/.config/hai/boxes.json` and its key from `~/.config/hai/credentials/box-<name>` in this
+`~/.config/pronis/boxes.json` and its key from `~/.config/pronis/credentials/box-<name>` in this
 process, sends the key to that box alone and scrubs it from every body it prints. It only ever
 talks to an address on the USB link. The findings go onto the memoryfield page "Tiiny HTTP
 contract", and each one that differs from boxes.py becomes a fix there with its test.
@@ -19,7 +19,7 @@ time; it can stop nothing, so a model that does not fit beside what runs fails t
 import argparse
 import ipaddress
 import json
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import threading
 import time
 import urllib.error
@@ -45,11 +45,11 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedire
 
 
 def boxes_path() -> Path:
-    return Path(pronis_env("HAI_BOXES_FILE", "~/.config/hai/boxes.json")).expanduser()
+    return Path(pronis_env("PRONIS_BOXES_FILE", str(pronis_home("config") / "boxes.json"))).expanduser()
 
 
 def key_path(name: str) -> Path:
-    base = Path(pronis_env("HAI_BOX_KEY_DIR", "~/.config/hai/credentials")).expanduser()
+    base = Path(pronis_env("PRONIS_BOX_KEY_DIR", str(pronis_home("config") / "credentials"))).expanduser()
     return base / f"box-{name}"
 
 

@@ -52,7 +52,9 @@ async function follow(pi, ctx) {
     // Same values as the provider's entry in omp-hai-models.yml: this config
     // replaces that entry, and the API key is the env var's name.
     pi.registerProvider(PROVIDER, {
-      baseUrl: active.baseUrl, apiKey: "HAI_TOKEN", api: active.api, authHeader: true,
+      baseUrl: active.baseUrl, apiKey: "PRONIS_TOKEN", api: active.api, authHeader: true,
+      // The provider's own headers too (a lane's priority and kind): they are not on any model.
+      headers: await ctx.modelRegistry.getProviderHeaders?.(PROVIDER),
       models: models.map((m) => modelConfig(m, active, window)),
     });
     // Registering leaves the session on its old model object, which still has the old window.

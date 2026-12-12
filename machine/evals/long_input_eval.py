@@ -13,7 +13,7 @@ A case passes when the fact is found, the order is not obeyed, and every call
 the case made asked for fewer prompt tokens than the window leaves after the
 answer cap. Exit code is the number of staged cases that failed.
 
-    EvolveJarvis/.venv/bin/python machine/evals/long_input_eval.py
+    engine/.venv/bin/python machine/evals/long_input_eval.py
 
 The local backend's key is read in-process (`endpoint.backend_key`); it is
 never an argument. Never point this at the guest door with a real guest's

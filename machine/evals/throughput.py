@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         result = measure(endpoint, args.prompt_tokens, args.max_tokens)
     except EndpointError as exc:
         print(
-            f"no throughput measured — {exc} — start hai-llama-server.service (:18703), "
+            f"no throughput measured — {exc} — start pronis-llama-server.service (:18703), "
             "or hai-context (:18701) to measure through the proxy",
             file=sys.stderr,
         )

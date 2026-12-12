@@ -58,6 +58,9 @@ def box(tmp_path, monkeypatch):
     # Nor this box's tmux and units, nor a real install.sh: a test that wants a run stands in its own.
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
     monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
+    monkeypatch.setattr(setup_state.git_sync, "systemctl", lambda *args: subprocess.CompletedProcess(args, 1))
+    # Nor this box's cockpit tmux socket, which the terminals step looks for (plan F5).
+    monkeypatch.setenv("TMUX_TMPDIR", str(tmp_path / "tmux"))
     return root
 
 
@@ -105,9 +108,39 @@ def test_an_installed_box_is_done_without_a_model(box):
     assert by_id["model"]["ok"] is False
     assert by_id["model"]["blocking"] is False
     assert by_id["model"]["fix"].endswith("machine/install/model-backend.sh")
+    # Optional, so listed but quiet: it never opens the card by itself (owner, 2026-12-09).
+    assert by_id["model"]["quiet"] is True
     assert by_id["memoryfield"]["blocking"] is False
     assert state["done"] is True
     assert all(s["ok"] for s in state["steps"] if s["blocking"])
+
+
+def test_a_model_turned_off_on_this_box_is_not_short(box):
+    """docs/models.md's off switch: the doctor already read it, the setup step still
+    said "no model behind the proxy" on a box whose owner removed the model (2026-12-09)."""
+    install_everything(box)
+    switch = Path(setup_state.MODEL_OFF_SWITCH).expanduser()
+    switch.parent.mkdir(parents=True)
+    switch.write_text("[Unit]\nConditionPathExists=/nonexistent/hai-local-model-off\n", encoding="utf-8")
+    model = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "model")
+    assert model["ok"] is True and model["fix"] is None
+    assert model["detail"] == f"turned off on this box: {switch} exists"
+
+
+def test_a_model_off_switch_in_the_unmoved_folder_is_still_the_switch(box):
+    """Until rename_box moves hai-llama-server.service.d the card reads the switch under either name."""
+    install_everything(box)
+    switch = Path(setup_state.MODEL_OFF_SWITCH).expanduser()
+    moved = switch.parents[1] / "hai-llama-server.service.d" / switch.name
+    moved.parent.mkdir(parents=True)
+    moved.write_text("[Unit]\nConditionPathExists=/nonexistent/hai-local-model-off\n", encoding="utf-8")
+    model = next(s for s in setup_state.read(str(box))["steps"] if s["id"] == "model")
+    assert model["ok"] is True and model["detail"] == f"turned off on this box: {moved} exists"
+
+
+def test_the_model_off_switch_is_the_one_the_doctor_reads():
+    doctor = (Path(__file__).resolve().parents[1] / "doctor/doctor.py").read_text(encoding="utf-8")
+    assert f'off_switch="{setup_state.MODEL_OFF_SWITCH}"' in doctor
 
 
 def test_a_config_missing_one_section_is_not_done(box):
@@ -124,10 +157,12 @@ def test_a_config_missing_one_section_is_not_done(box):
     assert state["done"] is False
 
 
-def test_the_script_runs_and_prints_one_json_object():
+def test_the_script_runs_and_prints_one_json_object(tmp_path):
+    # Its own HOME: on this box's state the setup step starts a real install.sh (2026-12-09).
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")} | {"HOME": str(tmp_path)}
     proc = subprocess.run(
         [sys.executable, str(Path(setup_state.__file__))],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, check=True, env=env,
     )
     assert setup_state.json.loads(proc.stdout)["steps"]
 
@@ -273,6 +308,22 @@ def test_a_box_that_ran_the_searxng_step_is_offered_the_container_rename(box, mo
     assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
 
 
+def test_a_box_whose_cockpit_tmux_is_on_the_old_socket_is_told_its_terminals_close_once(box, monkeypatch):
+    """Plan F5: named on the card before the run that ends the old server, and only once the surface
+    checkout restores the tabs under their new names."""
+    install_everything(box)
+    folder = Path(os.environ["TMUX_TMPDIR"]) / f"tmux-{os.getuid()}"
+    folder.mkdir(parents=True)
+    (folder / "hai").write_text("")  # a file check only: the card never asks tmux
+    monkeypatch.setattr(setup_state.rename_runtime, "_surface_reads_new_socket", lambda root: False)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+    monkeypatch.setattr(setup_state.rename_runtime, "_surface_reads_new_socket", lambda root: root == box)
+    names = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]
+    assert names["ok"] is False and "terminals close once" in names["missing"][0]
+    (folder / "hai").unlink()
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+
+
 def test_a_box_with_folders_under_the_hai_name_is_offered_their_rename(box):
     install_everything(box)
     home = Path.home()
@@ -341,12 +392,21 @@ def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box
     assert step["missing"] == ["surface"]
     assert step["titles"] == ["surface: the card shows this title"]
     assert step["detail"] == "1 update(s) waiting in surface; Update takes them"
+    assert step["quiet"] is False
     assert state["auto_update"] is False
     (tmp_path / "sync.toml").write_text("auto_update = true\n")
     state = setup_state.read(str(box))
     assert state["auto_update"] is True
     assert ({s["id"]: s for s in state["steps"]}["updates"]["detail"]
             == "1 update(s) waiting in surface; the next sync takes them by itself")
+    # Update automatically means no card for updates: the step is listed, quiet (owner, 2026-12-09).
+    assert {s["id"]: s for s in state["steps"]}["updates"]["quiet"] is True
+    # A failing tick never takes them: the card says so instead of promising it (2026-12-09).
+    monkeypatch.setattr(setup_state.git_sync, "systemctl", lambda *args: subprocess.CompletedProcess(args, 0))
+    assert ({s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["detail"]
+            == "1 update(s) waiting in surface; the sync failed on its last run "
+               "(journalctl --user -u pronis-git-sync); Update takes them")
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["quiet"] is False
 
 
 def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
@@ -365,6 +425,10 @@ def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
         "hai-gateway: would restart — engine changed since it started"])
     step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
     assert step["detail"] == "hai-gateway restarts on the next sync; the restart button restarts them now"
+    assert step["quiet"] is False
+    # A box that updates itself gets no card for a restart the sync does by itself (owner, 2026-12-09).
+    monkeypatch.setattr(setup_state.git_sync, "auto_update", lambda: True)
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]["quiet"] is True
 
 
 def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_it(box, monkeypatch):
@@ -396,6 +460,7 @@ def test_an_update_that_changed_setup_is_a_blocking_step_until_run_setup_stamps_
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: True)
     assert step()["ok"] is False
     assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    assert step()["quiet"] is False  # Update automatically is off here: the card still opens
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: False)
     assert step()["detail"] == ("this update changed setup (a new step): the setup run it started by itself"
                                 " did not finish; Run setup to finish it")
@@ -429,6 +494,8 @@ def test_a_box_that_takes_updates_starts_a_waiting_setup_change_when_the_card_re
     (tmp_path / "sync.toml").write_text("auto_update = true\n")
     monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: bool(started))
     assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
+    # Running by itself on a box that updates itself: listed, no card (owner, 2026-12-09).
+    assert step()["quiet"] is True
     assert step()["detail"] == "this update changed setup (a new step): setup is running by itself"
     assert started == [box]  # once per root commit, however often the card reads
 

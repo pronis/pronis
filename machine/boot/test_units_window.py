@@ -14,5 +14,5 @@ def env_value(unit: str, key: str) -> int:
 
 
 def test_context_window_matches_llama_ctx_size():
-    window = env_value("hai-context.service", "HAI_CONTEXT_WINDOW")
+    window = env_value("hai-context.service", "PRONIS_CONTEXT_WINDOW")
     assert window == env_value("hai-llama-server.service", "LLAMA_CTX_SIZE")

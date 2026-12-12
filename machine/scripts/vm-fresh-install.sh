@@ -179,7 +179,7 @@ probe() {
     -o BatchMode=yes -o ExitOnForwardFailure=yes -o ControlMaster=yes -o ControlPath="$RUN/tunnel.sock" \
     -f -N -L 28704:127.0.0.1:18704 -L 28700:127.0.0.1:18700 "$GUSER@127.0.0.1" || return 1
   rc=0
-  PRONIS_VM_TOKEN=$(g 'cat ~/.config/hai/tokens/cockpit') PRONIS_VM_CHAT=$MODEL \
+  PRONIS_VM_TOKEN=$(g 'cat ~/.config/pronis/tokens/cockpit') PRONIS_VM_CHAT=$MODEL \
     "$py" -I "$SELF_DIR/vm_probe.py" http://127.0.0.1:28704 ws://127.0.0.1:28700 || rc=$?
   ssh -o ControlPath="$RUN/tunnel.sock" -O exit "$GUSER@127.0.0.1" >/dev/null 2>&1 || true
   return $rc

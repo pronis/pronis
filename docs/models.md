@@ -2,7 +2,7 @@
 
 One picker, drawn the same everywhere, and one list behind it. The cockpit has five places where the owner chooses what answers. The play button left of the Local model panel's **?** plays a short narrated tour of it ([The tour](surface.md#the-tour)).
 
-Every picker lists models, built from the tiers of `background/tiers.toml` (and, in the header, the GGUFs on this computer), with the same names, in groups always shown in the same order: `local` (this computer), one group per box of your own, `shared` (friends' models), `cloud` (paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A model a picker cannot run is left out of that picker, never greyed (D.90).
+Every picker lists models, built from the tiers of `background/tiers.toml` (and, in the header, the GGUFs on this computer), with the same names, in groups always shown in the same order: in the header only, `best` (a model chosen per turn, below); `local` (this computer), one group per box of your own, `shared` (friends' models), `cloud` (paid per token through OpenRouter), then `subscription` (a Claude tier, flat-rate). A model a picker cannot run is left out of that picker, never greyed (D.90).
 
 Clicking a picker opens its menu under it. Each row starts with a dot that says whether the model is ready: green when it is loaded on its machine and answers right away, amber when its box is busy answering someone's request, hollow when it is not loaded, so the first answer waits while it loads. A grey word on the right says the same in words: `loaded`, `busy`, or `loads on pick` for a model on this computer or your own box, where picking it loads it there and unloads the one loaded before. A friend's model shows whose box it is, then its state (`friend · loaded`, `friend · not loaded`, `friend · busy`); a friend whose box does not report it shows only the name. "any shared" takes the dot of the model it would use now. The model in use is teal, with a bar on its left. A box such as a Tiiny rests between requests (see its page), and while it does, its group's heading says so on the right, counting down while the menu is open (`resting 0:40`), with the number of requests waiting for it (`2 waiting`). While a benchmark runs a task on the box, the heading says `bench running`; a friend who picked another model than the one loaded there waits, without an error, for the gap between two tasks, and the heading counts them (`1 waiting for a gap`). In that gap the friend's model loads and answers, and the benchmark's own model is loaded back before its next task starts. A name too long for the menu ends in "…"; resting the pointer on it, or moving onto it with the arrow keys, shows the whole name and what picking it does. Typing filters the rows by name, grey word or group. The arrow keys move, Enter picks, and Escape closes the menu without changing anything.
 
@@ -16,17 +16,19 @@ Clicking a picker opens its menu under it. Each row starts with a dot that says 
 
   These four come last, under **settings**, each with a small switch that is lit when it is on. The models come first.
 
+  **best** heads the models. With it picked, each turn you send goes to the model that fits it, chosen when you send it ([Best: a model per turn](#best-a-model-per-turn)).
+
   The `local` group lists the GGUFs on this computer by name, and picking one loads it. How the chat runs on it, agent (the engine chat, with its tools and memory) or one completion, is the switch beside the compose box ([Talk](talk.md)); a cloud or subscription pick answers with no tools (below). Left out: omp agents (they cannot answer without tools), a cloud model no hai-context route serves, and everything that leaves the box while privacy mode is on. The pick survives a gateway restart.
 
 - **Coder, "reasoning" menu.** The tier that plans a coding run. Only tiers marked as planners are listed (an omp agent cannot promise not to write). "reasoning: auto" leaves the choice to the lane.
 - **Coder, "coding" menu.** The one tier every task of the run uses. "coding: auto" leaves it to the plan.
 - **Morning page, beside the write-again arrow.** The model that writes the direction and the reflection; applies on the next write. The local tier is the request the brief always sent. **any loaded, box first** and the models on your box are offered too, as in the Background panel. omp agents are left out, as in the header, and so are cloud tiers: hai-context lets only the gateway drive a cloud model, and the brief does not run as the gateway.
 - **Background panel, one per job.** The tier a job's model calls run on. Only a job that calls a model shows it (`prospect-event`, `prospect-news`, `bridges-update`, `work-summary`, `inbox-drafts`, `meeting-inbox`), once its `model` is set: by the shipped default, or by this machine's own choice, which the picker writes. Every other job shows nothing there.
-  - Under **local**, beside the loaded GGUF's name, the picker offers **any loaded, box first**. Each call goes to the chat model running on your inference box (a Tiiny plugged in by USB, `~/.config/hai/boxes.json`) when one runs there, then to one running on a box plugged into another of your computers on the tailnet. The local-model jobs (`prospect-event`, `prospect-news`, `work-summary`, `inbox-drafts`) ship on it. Which model answered is whatever runs on the box at that moment; the header's box rows choose it.
+  - Under **local**, beside the loaded GGUF's name, the picker offers **any loaded, box first**. Each call goes to the chat model running on your inference box (a Tiiny plugged in by USB, `~/.config/pronis/boxes.json`) when one runs there, then to one running on a box plugged into another of your computers on the tailnet. The local-model jobs (`prospect-event`, `prospect-news`, `work-summary`, `inbox-drafts`) ship on it. Which model answered is whatever runs on the box at that moment; the header's box rows choose it.
   - When no box runs a chat model, for example just after it was switched on, the call starts the model the box last ran (this computer's box first, then another computer's) and is answered once it runs, which takes up to a minute. The laptop's own model answers only when no box is reachable (unplugged, locked, no key, the other computer off, or its box answering busy) or a box has never run a chat model.
   - A job that takes one completion (all of these but `bridges-update`) can also name a model on the box itself. Opening its menu lists the box's models in a group named after the box, the loaded one with a green dot, and picking one that is installed but not loaded loads it there, as the header does. A job named onto one model fails while the box runs another, so **any loaded, box first** suits a job that does not care which.
   - An agent job (omp) cannot run on a box model yet: omp's `door` profile names its models in advance.
-  - `meeting-inbox` takes only a box model (**any loaded, box first** or one named), reached through the owner door (`~/.config/hai/door`) from whichever machine runs it. When no model runs on the box it fails the run rather than fall back to the machine's own model.
+  - `meeting-inbox` takes only a box model (**any loaded, box first** or one named), reached through the owner door (`~/.config/pronis/door`) from whichever machine runs it. When no model runs on the box it fails the run rather than fall back to the machine's own model.
 
 OpenJarvis's own model picker (the model name near the top of its left menu, in the browser and in the desktop app) has a **Download** tab listing models to pull from the Ollama registry. It shows only the models whose download fits the memory this computer can give one: the graphics card's memory when there is one, otherwise about four fifths of the RAM left after 4 GB for the system. The line under the list says how many larger ones are hidden. **Or enter any Ollama model name** still pulls any model you type.
 
@@ -36,13 +38,26 @@ The dot right of the header's model picker is the NVIDIA card. Faint grey means 
 
 Hovering the dot says how long the card has been on, which programs hold it, and who asked the local model. The asker is the task a caller named (`morning`, `research`, a background job's id), the caller's own name when it named none (`surface`, `gateway`), or `context` for hai-context's own work, such as counting a request's words before forwarding it. The model unloads 90 seconds after its last request, so the last asker stays named until the card is released. The desktop bar's GPU label shows the same names; how a caller names its task is in [Small questions, then one answer](local-model.md#seeing-who-is-using-the-model).
 
-With a box configured (see below), a second ring round the dot means a model is loaded on the box: grey while it waits, teal while it answers a request, and the hover adds a line such as `tiiny: Qwen3.6-35B-A3B running`, `tiiny: no model running` or `tiiny: is starting up or locked; …`. The box state is refreshed every 30 seconds by asking the boxes plugged into this computer alone, never a friend's, so a box just plugged in can take that long to show. With no box configured there is no ring and no line.
+With a box configured (see below), a second ring round the dot means a model is loaded on the box: grey while it waits, teal while it answers a request, and the hover adds a line such as `tiiny: Qwen4-35B-A3B-Uncensored running`, `tiiny: no model running` or `tiiny: is starting up or locked; …`. The box state is refreshed every 30 seconds by asking the boxes plugged into this computer alone, never a friend's, so a box just plugged in can take that long to show. With no box configured there is no ring and no line.
 
 ## Chatting on another tier
 
 Picking a Claude tier in the header sends the chat as one read-only call with no tools and no memory. The turn never passes through the engine, so nothing of it reaches long-term memory. It runs only with privacy mode confirmed off: an unreadable ledger refuses the turn, since the turn leaves the box. Every turn is recorded as a run of its own kind, which is how the Trust panel counts them apart from coding runs.
 
 Picking a cloud tier sends the turn up hai-context's escalation lane as the gateway, on the purpose whose route is that tier's model. A cloud tier whose model no route serves is left out of the menu; to chat on it, point a route at its model or add a tier for a routed one.
+
+## Best: a model per turn
+
+With **best** picked in the header, each turn asks hai-context once which model should take it. hai-context reads your words and sorts the turn by the kind of work it is (code, research, reasoning, a chat with you, or memory) and by whether it is light or heavy. It then takes, among the models that answer now and are cleared for that kind, the first in your ranking for that kind and weight, or by default the smallest loaded one for a light turn and the biggest for a heavy one. The turn, with its tools if any, stays on that model to its end. A spoken turn and a turn from the phone go the same way.
+
+A talk keeps the model it is on while the kind of work stays the same, the turns do not get heavier, and the model still answers; otherwise the next turn is chosen again. An answer from a cloud model is never kept: the next turn is chosen afresh.
+
+Under each answer, at the end of its row of buttons, grey text names the model that answered (`via qwen3.6-35b`); resting the pointer on it, or moving onto it with Tab, shows why it was chosen (`human · light: qwen3.6-35b on tiiny, kept from the last turn`).
+
+- A talk that read your notes asks for a model on your own computers only, so its turns never leave them.
+- When hai-context cannot answer (it is restarting, too old to know best, or slower than 8 seconds), the turn goes to the model loaded on this computer, and the line under the answer says why.
+- A cloud model is chosen only through a route hai-context serves, under its caps and ledger; with privacy mode on, never. When no route takes the model hai-context named, the loaded model answers.
+- An `@jarvis` talk answers from its own agent whatever the pick, as before.
 
 ## The Trust panel's subscription lines
 
@@ -54,16 +69,16 @@ Picking a cloud tier sends the turn up hai-context's escalation lane as the gate
 The **Local model** tile on the system page answers the first question about the local brain: is there a model on disk to answer with. It reads the llama-server unit to learn which GGUF file the unit is set to serve, and looks for that file.
 
 - **No model on disk.** The tile says so and names the model the unit is set to serve, with the command that fetches it (`machine/install/model-backend.sh --dry-run`). Under "Already in that directory" it lists any other model files found beside the missing one, which is what a swap would have to choose from.
-- **A model on disk.** One line, such as `This computer: Nemotron-….gguf — 2.92 GB, 32768 token window`: the model this computer serves, its size in gigabytes and its token window (raised in `hai-llama-server.service`; hovering the line says so). When the llama-server program is missing, a hint under it says to run `machine/install/model-backend.sh`. The other model files on this computer are not listed here: each has its own row under **What each model may do**.
-- **Each model box.** Under that, one line per model box whose models are listed below, such as `tiiny: Qwen3.6-35B-A3B`, names the models it is running now, or says `no model running`.
+- **A model on disk.** One line, such as `This computer: Nemotron-….gguf — 2.92 GB, 32768 token window`: the model this computer serves, its size in gigabytes and its token window (raised in `pronis-llama-server.service`; hovering the line says so). When the llama-server program is missing, a hint under it says to run `machine/install/model-backend.sh`. The other model files on this computer are not listed here: each has its own row under **What each model may do**.
+- **Each model box.** Under that, one line per model box whose models are listed below, such as `tiiny: Qwen4-35B-A3B-Uncensored`, names the models it is running now, or says `no model running`.
 
 The header's model menu (above) is the way to switch between GGUF files already on disk without editing the unit.
 
 ## Your own box on the USB link
 
-A small inference box, a Tiiny Pocket Lab for example, joins your laptop over a USB-C cable and shows up as a network link of its own. Each time you open the model menu (and when the cockpit's setup card is read), Pronis looks for such a box on that link and writes the one it finds into `~/.config/hai/boxes.json` under the name `tiiny` (a second box becomes `tiiny-2`). If the box gets another address the next time it is plugged in, the same entry is updated.
+A small inference box, a Tiiny Pocket Lab for example, joins your laptop over a USB-C cable and shows up as a network link of its own. Each time you open the model menu (and when the cockpit's setup card is read), Pronis looks for such a box on that link and writes the one it finds into `~/.config/pronis/boxes.json` under the name `tiiny` (a second box becomes `tiiny-2`). If the box gets another address the next time it is plugged in, the same entry is updated.
 
-The one thing the box cannot tell the laptop is its API key. Until you give it, the setup card says "A Tiiny is plugged in by USB" and offers a field. The key is stored in `~/.config/hai/credentials/box-<name>`, readable by you alone, and is never shown again by the card. To get it:
+The one thing the box cannot tell the laptop is its API key. Until you give it, the setup card says "A Tiiny is plugged in by USB" and offers a field. The key is stored in `~/.config/pronis/credentials/box-<name>`, readable by you alone, and is never shown again by the card. To get it:
 
 - On Linux the key comes from Tiiny's own command-line tool. Install it once with `curl -fsSL https://tiiny-cli.tiiny.cloud/install-linux.sh | bash` (it lands in `~/.local/tiiny/bin`, which the installer adds to the PATH of bash but not zsh), run `tiiny auth key`, paste what it prints into the field and press Save key.
 - A box that is new first needs `tiiny connect <its address>`, `tiiny init` and `tiiny login`. `tiiny init` creates its account and asks how a forgotten password is recovered: by email, which needs the box on Wi-Fi through `tiiny wifi connect`, or on the box only, where a forgotten password cannot be recovered.
@@ -77,7 +92,7 @@ A box that is unplugged, locked or has no key is left out of the menu; the Shari
 
 Once a box answers after being switched on, it runs no chat model. A request that names one of its models (your header pick, or a job named onto it) starts that model first and is answered once it runs, which takes up to a minute (the 35B took 42 seconds after a power-on and 15.6 seconds after a stop). A request never stops a model running there to start its own; it is refused instead.
 
-A laptop with a box can go without a local model of its own. Anything that names no model (the Morning text, reply drafts, the engine's default, the coding lane's bottom rung) asks hai-context for "whichever local model", which answers on the box first and only falls back to the laptop's own model when no box is plugged in. To stop the laptop's model from ever loading, add a drop-in `~/.config/systemd/user/hai-llama-server.service.d/off.conf` holding `[Unit]` and `ConditionPathExists=/nonexistent/hai-local-model-off`, then run `systemctl --user daemon-reload` and `systemctl --user stop hai-llama-proxy.service hai-llama-server.service`. From then on systemd skips the server ("unmet condition"), and a request that would have needed it gets an error instead of the small model. The engine still starts, because hai-context's model list then names "any-local". The doctor reads the same file: it reports the model endpoint as turned off, without asking it (which would start the model), and the cockpit shows no impaired chip for it. The **local** group in the menu still lists its files, but picking one fails while the drop-in is there. Delete the file and reload to bring the laptop's model back.
+A laptop with a box can go without a local model of its own. Anything that names no model (the Morning text, reply drafts, the engine's default, the coding lane's bottom rung) asks hai-context for "whichever local model", which answers on the box first and only falls back to the laptop's own model when no box is plugged in. To stop the laptop's model from ever loading, add a drop-in `~/.config/systemd/user/pronis-llama-server.service.d/off.conf` holding `[Unit]` and `ConditionPathExists=/nonexistent/hai-local-model-off`, then run `systemctl --user daemon-reload` and `systemctl --user stop pronis-llama-proxy.service pronis-llama-server.service`. From then on systemd skips the server ("unmet condition"), and a request that would have needed it gets an error instead of the small model. The engine still starts, because hai-context's model list then names "any-local". The doctor reads the same file: it reports the model endpoint as turned off, without asking it (which would start the model), and the cockpit shows no impaired chip for it; the setup card counts the model step as done. The **local** group in the menu still lists its files, but picking one fails while the drop-in is there. Delete the file and reload to bring the laptop's model back.
 
 If the card never offers the key field, the box did not answer on its discovery port. For its first few minutes after being switched on, the box refuses everything, exactly as it does while locked, so the two read the same: "starting up or locked". If that lasts past a few minutes, the box keeps its data encrypted and has not been unlocked since it was switched on. Pronis unlocks it by itself: each minute it asks Tiiny's command-line tool whether the box is locked and, if so, runs `tiiny login`, which needs no password once you have logged in there once. If it still reads locked, run `tiiny login` in a terminal yourself.
 
@@ -85,7 +100,7 @@ If the card never offers the key field, the box did not answer on its discovery 
 
 Every computer of yours that runs Pronis can use the models of every other one: its own model, and the models of a box such as a Tiiny plugged into it. Nothing needs setting up. Each time you open the model menu, Pronis asks Tailscale which other computers on your tailnet belong to you (the same login as this one, switched on, and not a tagged server) and asks each of them, through its sharing door, what it runs. A computer that does not answer, like your phone, is left out.
 
-Each such computer is a group of its own in the menu, named after it, directly below **local**: first the computer itself, such as `hai · now Qwen3.6-35B-A3B`, then the models of any box plugged into it, the one loaded there with a green dot. Picking a box model that is not loaded loads it there first, which can take a minute or two. Chat then answers there; this laptop's own model stays loaded, and picking it again in **local** points chat back. Picking the computer itself instead answers on whichever model it answers with at the time, so the pick holds when that computer's model changes; `now` names that model, the one a box plugged into it runs, or the one it would start, else the computer's own.
+Each such computer is a group of its own in the menu, named after it, directly below **local**: first the computer itself, such as `hai · now Qwen4-35B-A3B-Uncensored`, then the models of any box plugged into it, the one loaded there with a green dot. Picking a box model that is not loaded loads it there first, which can take a minute or two. Chat then answers there; this laptop's own model stays loaded, and picking it again in **local** points chat back. Picking the computer itself instead answers on whichever model it answers with at the time, so the pick holds when that computer's model changes; `now` names that model, the one a box plugged into it runs, or the one it would start, else the computer's own.
 
 The other computer knows it is you from the login Tailscale puts on the request, so it serves you whether its sharing is on or off, with no daily limit, and your requests go before any friend's there, as they do on this computer. It counts as local: nothing is redacted or written to the egress ledger, and privacy mode allows it, because the link is Tailscale's encrypted tunnel between two of your own machines. If an entry in your list of friends' boxes has the same name as one of your computers, your computer is used.
 
@@ -99,7 +114,7 @@ A web app you run can use the same door from a browser, with no key: a page serv
 
 ## A model server on your tailnet
 
-Besides the Tiiny on its USB link, a box can be any of your own computers on your tailnet (one your Tailscale account owns, not a friend's shared in) that runs only an OpenAI-compatible server, for example llama-server published with `tailscale serve`. Mark it `"kind": "openai"` in `~/.config/hai/boxes.json`, with the HTTPS address `tailscale serve` gives it:
+Besides the Tiiny on its USB link, a box can be any of your own computers on your tailnet (one your Tailscale account owns, not a friend's shared in) that runs only an OpenAI-compatible server, for example llama-server published with `tailscale serve`. Mark it `"kind": "openai"` in `~/.config/pronis/boxes.json`, with the HTTPS address `tailscale serve` gives it:
 
 ```json
 {
@@ -109,7 +124,7 @@ Besides the Tiiny on its USB link, a box can be any of your own computers on you
 }
 ```
 
-Its models then appear as `box/studio/<model>` beside the Tiiny's and count as local: nothing is redacted or logged as leaving, so list only a computer you control. Your requests go first there and guests wait, as on the Tiiny. If the server wants a key, save it as `~/.config/hai/credentials/box-studio`; with no file, none is sent.
+Its models then appear as `box/studio/<model>` beside the Tiiny's and count as local: nothing is redacted or logged as leaving, so list only a computer you control. Your requests go first there and guests wait, as on the Tiiny. If the server wants a key, save it as `~/.config/pronis/credentials/box-studio`; with no file, none is sent.
 
 An `openai` box only lists its models and answers chats. It cannot load or switch models, speak, transcribe or draw, and what it lists is what it is running. Pronis does not turn its thinking off, so start its llama-server with `--reasoning off` (or `LLAMA_ARG_REASONING=off`) if you want short answers. A Tiiny entry (no `kind`, or `"kind": "tiiny"`) still takes only the USB range. Only you edit this file; no chat, tool or guest can.
 
@@ -117,7 +132,7 @@ Its address must be an `https://` name ending in `.ts.net`: a LAN address, a pla
 
 ## Which model may take which work
 
-A request can say what kind of work it carries with the header `x-hai-kind`: `code`, `research`, `reasoning`, `human` (a chat with you) or `memory`. hai-context then serves it only with a model cleared for that kind. `any-local` passes over a model that is not cleared and takes the next one in its usual order; a model named outright that is not cleared is refused. A request with no `x-hai-kind`, or a kind outside that list, is not checked. The clearances come from testing, not from a guess about each task:
+A request can say what kind of work it carries with the header `x-pronis-kind`: `code`, `research`, `reasoning`, `human` (a chat with you) or `memory`. hai-context then serves it only with a model cleared for that kind. `any-local` passes over a model that is not cleared and takes the next one in its usual order; a model named outright that is not cleared is refused. A request with no `x-pronis-kind`, or a kind outside that list, is not checked. The clearances come from testing, not from a guess about each task:
 
 | Model | Cleared for |
 | --- | --- |
@@ -131,7 +146,7 @@ A request can say what kind of work it carries with the header `x-hai-kind`: `co
 
 While the laptop's model server sleeps, its alias `own-local` counts as the default Nemotron 4B. If your card runs a bigger model, clear `own-local` yourself.
 
-To change what a model is cleared for, use `machine/install/capabilities.py` (`list`, `set`, `reset`), the only writer of `~/.config/hai/capabilities.json`. The file is read on every request; a file or entry that cannot be read is ignored and the table stands:
+To change what a model is cleared for, use `machine/install/capabilities.py` (`list`, `set`, `reset`), the only writer of `~/.config/pronis/capabilities.json`. The file is read on every request; a file or entry that cannot be read is ignored and the table stands:
 
 ```json
 { "models": { "nemotron-3-nano-4b": ["human", "memory", "research"] } }
@@ -139,7 +154,7 @@ To change what a model is cleared for, use `machine/install/capabilities.py` (`l
 
 `machine/bench/clearance.py` folds the measured coding results per model and per bench setup, judges them on the setup the lane runs, and prints the kinds to set; nothing applies them for you. See [Clear a new model for coding](how-to/clear-a-new-model.md). The cockpit's Local model panel does the same from switches (below).
 
-When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-hai-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
+When nothing cleared is left, the answer is HTTP 422 with the code `model_not_cleared`, naming the model and the kind and saying that a cloud tier or a bigger box can take it. Every completion carries the header `x-pronis-answered-by` with the id of the model that served it; a request to the laptop's model with no kind reports the name the caller sent. The door your phone and other boxes reach does not pass a kind on yet.
 
 ### The switches in the Local model panel
 
@@ -147,7 +162,7 @@ Under the file facts, the **Local model** panel lists every model on this comput
 
 Under the switches a line says who decided:
 
-- **set by you.** You flipped a switch, and the choice is stored in `~/.config/hai/capabilities.json`. A "reset to default" button appears only on these models and removes your choice.
+- **set by you.** You flipped a switch, and the choice is stored in `~/.config/pronis/capabilities.json`. A "reset to default" button appears only on these models and removes your choice.
 - **built-in table.** The model is in the table above.
 - **by its size.** The model is not in the table, so the size its name gives decides, kind by kind, as the table above says.
 - **default: everything but code.** The name gives no size, so every kind is allowed except code.
@@ -198,16 +213,18 @@ The result is stored in a file, written atomically, with the verdict, each model
 
 ## Technical details
 
-**Opening.** They are built from `hai-surface/src/surface/choices.py` (the lists) and `hai-surface/cockpit/model-select.js` (the drawing), and the gateway sends every picker its own list with the `models.list` event. The choice to add the subscription is D.90, which supersedes D.80's "no subscription model". Listing the same tiers everywhere is D.90's 2026-10-21 addendum. An option's id is `tier:<name>`; the header adds two power choices, `none` and `on-demand`.
+**Opening.** They are built from `surface/src/surface/choices.py` (the lists) and `surface/cockpit/model-select.js` (the drawing), and the gateway sends every picker its own list with the `models.list` event. The choice to add the subscription is D.90, which supersedes D.80's "no subscription model". Listing the same tiers everywhere is D.90's 2026-10-21 addendum. An option's id is `tier:<name>`; the header adds two power choices, `none` and `on-demand`.
 
-**The five pickers.** The header pick is kept in `~/.local/state/hai/surface/model.json`, so a gateway restart keeps it. The Morning page's pick is kept in `~/.local/state/hai/brief/settings.json`. A Background panel job's `model` is set by the shipped default in `background/jobs.toml`, or by this machine's own choice in `background/jobs.local.toml`, which the picker writes. A job's script reads the tier from `HAI_JOB_MODEL` (`hai_surface/llm.py`); with none set, `brief.py` and `inbox.py` call hai-context's `own-local` as before. The **any loaded, box first** option is the tiers `ctx-any-local` and `any-local`.
+**The five pickers.** The header pick is kept in `~/.local/state/pronis/surface/model.json`, so a gateway restart keeps it. The Morning page's pick is kept in `~/.local/state/pronis/brief/settings.json`. A Background panel job's `model` is set by the shipped default in `background/jobs.toml`, or by this machine's own choice in `background/jobs.local.toml`, which the picker writes. A job's script reads the tier from `PRONIS_JOB_MODEL` (`hai_surface/llm.py`); with none set, `brief.py` and `inbox.py` call hai-context's `own-local` as before. The **any loaded, box first** option is the tiers `ctx-any-local` and `any-local`.
 
-**Chatting on another tier.** A Claude tier goes through `coder.py --ask <tier>`. Every turn adds a row to `~/.local/state/hai/coder/runs.jsonl` tagged `surface-chat`. A cloud tier's example route is `ctx-reasoner` on `reason`. The coding lane cannot carry a cloud turn: it calls hai-context as `scheduler`, which may not drive a cloud model.
+**Best.** The `best` row is `choices.BEST`; `gateway.run_chat` calls `best.resolve`, which posts the turn's text, whether it carries an image, `local_only` for a talk that read notes, and the talk's last local answer as `last` to hai-context's `POST /v1/route` (`sources.route_turn`, as `surface`). A cloud answer is sent as `cloud:<purpose>` of the route serving that model; a card alias (`own-local`) as the loaded model. The talk's last answer is held in memory per talk (`Gateway._best_last`), so a gateway restart starts each talk fresh. The reason is sent as the `talk.routed` event after the answer closes and kept as `routed` on the answer in the talk's file. Talk sends no `x-pronis-kind`: hai-context's gate counts a `code` request as background work, which would queue your own turn behind jobs.
+
+**Chatting on another tier.** A Claude tier goes through `coder.py --ask <tier>`. Every turn adds a row to `~/.local/state/pronis/coder/runs.jsonl` tagged `surface-chat`. A cloud tier's example route is `ctx-reasoner` on `reason`. The coding lane cannot carry a cloud turn: it calls hai-context as `scheduler`, which may not drive a cloud model.
 
 **The Trust panel's subscription lines.** The subscription limit is stored as `operator.subscription.limit_percent` in `dream.local.toml`, the owner's overlay, never in the tracked `dream.toml`.
 
-**Your other boxes on the tailnet.** The one-second wait is `HAI_OWN_LOAD_S` on `hai-context.service`. The tool is in every computer's tool list from 2026-11-14 (an install rerun or the cockpit's setup card adds it to an older one).
+**Your other boxes on the tailnet.** The one-second wait is `PRONIS_OWN_LOAD_S` on `pronis-context.service`. The tool is in every computer's tool list from 2026-11-14 (an install rerun or the cockpit's setup card adds it to an older one).
 
-**Which model may take which work.** The clearances are D.150. The code threshold of 24B is `HAI_CODE_MIN_PARAMS_B`.
+**Which model may take which work.** The clearances are D.150. The code threshold of 24B is `PRONIS_CODE_MIN_PARAMS_B`.
 
-**Ask a model what fits.** The work itself is done by `machine/bench/estimate.py`, which the panel starts. The search is `hai-research ask --where web`. On 2026-11-23 a run over seven models cost $0.09 with Flash and $0.73 with DeepSeek V4 Pro (`reason`), most of it the web research, which runs on the judge too. The result file is `~/.local/state/hai/model-estimate.json` (`HAI_ESTIMATE_FILE` moves it).
+**Ask a model what fits.** The work itself is done by `machine/bench/estimate.py`, which the panel starts. The search is `hai-research ask --where web`. On 2026-11-23 a run over seven models cost $0.09 with Flash and $0.73 with DeepSeek V4 Pro (`reason`), most of it the web research, which runs on the judge too. The result file is `~/.local/state/pronis/model-estimate.json` (`PRONIS_ESTIMATE_FILE` moves it).

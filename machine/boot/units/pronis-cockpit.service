@@ -3,7 +3,7 @@ Description=HAI OS cockpit page (static root for cockpit/ and avatar/, :18704)
 # The page is useless without the token the socket demands, and the token file
 # is what the rest of the composition conditions on — skip cleanly, same as D4's
 # other units, rather than serve a page that can only fail to connect.
-ConditionPathExists=%h/.config/hai/token
+ConditionPathExists=%h/.config/pronis/token
 After=hai-surface.service
 Wants=hai-surface.service
 PartOf=hai.target
@@ -21,9 +21,9 @@ Type=exec
 # (its ExecStart names the sidecar's directory), and this keeps either repo from
 # hardcoding the other's layout. The doctor's last report (machine/doctor/last.json)
 # is joined the same way, so the impaired strip reads it behind the same token.
-ExecStartPre=/bin/sh -c 'test -L %h/.local/share/hai/root && mkdir -p %h/.local/share/hai/root/hai-surface/cockpit/data %h/.local/state/hai && ln -sfn %h/.local/state/hai/snapshot.json %h/.local/share/hai/root/hai-surface/cockpit/data/snapshot.json && ln -sfn %h/.local/share/hai/root/machine/doctor/last.json %h/.local/share/hai/root/hai-surface/cockpit/data/doctor.json'
-ExecStart=/usr/bin/python3 %h/.local/share/hai/root/machine/boot/cockpit_server.py 18704 %h/.local/share/hai/root/hai-surface/cockpit
-ExecStartPost=/bin/sh %h/.local/share/hai/root/machine/boot/wait-healthy.sh http://127.0.0.1:18704/ 20 strict
+ExecStartPre=/bin/sh -c 'test -L %h/.local/share/pronis/root && mkdir -p %h/.local/share/pronis/root/surface/cockpit/data %h/.local/state/pronis && ln -sfn %h/.local/state/pronis/snapshot.json %h/.local/share/pronis/root/surface/cockpit/data/snapshot.json && ln -sfn %h/.local/share/pronis/root/machine/doctor/last.json %h/.local/share/pronis/root/surface/cockpit/data/doctor.json'
+ExecStart=/usr/bin/python3 %h/.local/share/pronis/root/machine/boot/cockpit_server.py 18704 %h/.local/share/pronis/root/surface/cockpit
+ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh http://127.0.0.1:18704/ 20 strict
 Restart=on-failure
 RestartSec=2
 

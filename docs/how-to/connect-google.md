@@ -11,7 +11,7 @@ Google lets a program read your account only through a Google "app": a client ID
 
 ## Use the owner's app on a box
 
-The app is a file Google lets you download, `client_secret_….json`. On a Pronis box it lives at `~/.config/hai/google-client.json`; the engine reads it from there, and the guest app's build embeds it. To use it on a second box of your own, copy that file to the same path there (it is a secret: copy it over a private channel, never through a shared folder or a git repository), then restart the engine with `systemctl --user restart hai-gateway`.
+The app is a file Google lets you download, `client_secret_….json`. On a Pronis box it lives at `~/.config/pronis/google-client.json`; the engine reads it from there, and the guest app's build embeds it. To use it on a second box of your own, copy that file to the same path there (it is a secret: copy it over a private channel, never through a shared folder or a git repository), then restart the engine with `systemctl --user restart hai-gateway`.
 
 To let a friend sign in with it, add their Google address as a test user: in the Google Cloud console, open your project, then **Google Auth Platform**, then **Audience**, and add the address under **Test users**.
 
@@ -22,7 +22,7 @@ To let a friend sign in with it, add their Google address as a test user: in the
 3. Describe the app. Open **Google Auth Platform**. Under **Branding**, give the app a name and your email address. Under **Audience**, choose **External**, and under **Test users** add your own Google address (and anyone else who will sign in with this app).
 4. Make the client. Under **Clients**, choose **Create client**, set **Application type** to **Desktop app**, and create it. A Desktop app accepts the sign-in coming back to your own computer at any port, which is what the assistant needs.
 5. Download it. Choose the download button next to the client to get the `client_secret_….json` file.
-6. Give it to the assistant. On a Pronis box, save the file as `~/.config/hai/google-client.json` and restart the engine as above. In the OpenJarvis app without Pronis, open **Data Sources**, open any Google card, and paste the client ID and client secret from the file.
+6. Give it to the assistant. On a Pronis box, save the file as `~/.config/pronis/google-client.json` and restart the engine as above. In the OpenJarvis app without Pronis, open **Data Sources**, open any Google card, and paste the client ID and client secret from the file.
 
 ## Sign in
 

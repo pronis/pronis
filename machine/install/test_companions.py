@@ -371,3 +371,15 @@ def test_anneal_is_pinned_to_4_0_5_and_older_copies_are_outdated(home):
         assert companions.outdated(row) is True, old
     _anneal(home, "4.0.5")
     assert companions.outdated(row) is False
+
+
+def test_downloads_go_where_the_boxs_folder_is_and_never_beside_it(monkeypatch, tmp_path):
+    """A real `pronis` made beside a real `hai` makes migrate_pronis refuse the box's move."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    dests = lambda: {a["dest"].split("/")[2] for r in companions.table() for a in r.get("release", []) if a["dest"].startswith(".local/share/")}
+    assert dests() == {"pronis"}  # a fresh box
+    (tmp_path / ".local/share/hai").mkdir(parents=True)
+    assert dests() == {"hai"}  # not moved yet
+    (tmp_path / ".local/share/hai").rename(tmp_path / ".local/share/pronis")
+    (tmp_path / ".local/share/hai").symlink_to("pronis")
+    assert dests() == {"pronis"}

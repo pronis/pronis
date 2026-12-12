@@ -201,7 +201,7 @@ First check which operating system this computer runs. Pronis runs on Linux only
 8. When everything is up, open the cockpit at the address the tutorial gives and send one chat message to confirm it answers.
 
 Rules while you work:
-- Never paste, print or move a secret (API keys, tokens under ~/.config/hai/tokens). If a step needs a key, tell me where to put it and let me do it.
+- Never paste, print or move a secret (API keys, tokens under ~/.config/pronis/tokens). If a step needs a key, tell me where to put it and let me do it.
 - Never add a cloud model key unless I ask; the local model is the default.
 - Fix bugs in the repo checkout as small, focused changes with a test where the repo has tests (run them with that repo's .venv). Keep a list of every change you made and why.
 - If the bug is in Pronis itself rather than my machine, write it up for me as an issue for the matching repo at https://github.com/pronis (what you ran, what happened, the error, your fix), and I will file it.

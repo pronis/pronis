@@ -10,8 +10,8 @@ Type=exec
 # this box and read the tensors sent to it. Loopback reaches nobody, so a box that
 # lends its memory names its own tailnet address in a drop-in, and the tailnet
 # policy limits the port to the owner's own nodes (docs/how-to/pool-laptops.md).
-Environment=HAI_RPC_HOST=127.0.0.1
-Environment=HAI_RPC_PORT=50052
+Environment=PRONIS_RPC_HOST=127.0.0.1
+Environment=PRONIS_RPC_PORT=50052
 # -c keeps received weights in ~/.cache/llama.cpp/rpc, so a restart of the head
 # box does not resend gigabytes over the link.
 ExecStart=/bin/sh -c 'exec %h/Documents/GitHub/llama.cpp/build-vulkan/bin/ggml-rpc-server -H "$${PRONIS_RPC_HOST:-$$HAI_RPC_HOST}" -p "$${PRONIS_RPC_PORT:-$$HAI_RPC_PORT}" -c'

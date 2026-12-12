@@ -8,6 +8,7 @@ touched only by importing the module, which is what the plugin loader does.
 from __future__ import annotations
 
 import contextvars
+import io
 import json
 import os
 import subprocess
@@ -61,6 +62,12 @@ class Recorder:
 # --- notify ---------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _acts_off(monkeypatch):
+    """Off as on a fresh box: this one's own switch and dial never decide a test."""
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: False)
+
+
 def test_a_notification_reaches_the_bus_with_the_app_name_every_surface_filters_on() -> None:
     sent = Recorder()
     result = plugin.NotifyTool(notify=sent).execute(
@@ -88,6 +95,25 @@ def test_a_notification_that_did_not_land_is_reported_as_a_failure() -> None:
 
 def test_a_titleless_notification_is_refused() -> None:
     assert not plugin.NotifyTool(notify=Recorder()).execute(title="  ", body="y").success
+
+
+def test_a_notification_from_the_owners_own_talk_is_refused() -> None:
+    # A Talk turn notified the owner of the message he had just sent while he watched
+    # the reply (2026-12-09): the reply is where he reads it.
+    sent = Recorder()
+
+    def in_talk(asker: str = ""):
+        plugin.talk_scope.begin("talk-1")
+        plugin.talk_scope.ASKER.set(asker)
+        return plugin.NotifyTool(notify=sent).execute(title="x", body="y")
+
+    refused = contextvars.copy_context().run(in_talk)
+    assert not refused.success and "reply" in refused.content
+    assert sent.calls == []
+    # Someone else's turn (a trusted @jarvis caller) and a job outside any talk still notify.
+    assert contextvars.copy_context().run(in_talk, "a friend").success
+    assert plugin.NotifyTool(notify=sent).execute(title="x", body="y").success
+    assert len(sent.calls) == 2
 
 
 # --- system_status ----------------------------------------------------------
@@ -315,6 +341,63 @@ def test_ask_runs_read_only_on_the_ask_tier(tmp_path: Path, monkeypatch) -> None
     assert seen["prompt"].endswith("read the journal") and "headless" in seen["prompt"]
 
 
+# --- code: the act runner, Claude Code that may change things ----------------
+
+
+@pytest.fixture
+def acts_on(monkeypatch):
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: True)
+
+
+def test_act_is_neither_offered_nor_run_until_the_owner_turned_it_on(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: False)
+    asked: list = []
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=lambda: [], ask=lambda *a, **k: asked.append(a) or _step())
+    assert tool.spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask"]
+    assert "`act`" not in tool.spec.description
+    call = {"levels": ["x"], "cwd": str(tmp_path), "runner": "act"}
+    assert "pronis trust claude-acts" in tool.precheck(call)
+    assert not tool.execute(**call).success and asked == []
+
+
+def test_act_runs_with_full_access_and_its_answer_is_relayed(tmp_path: Path, monkeypatch, acts_on) -> None:
+    seen: dict = {}
+
+    def run_tier(tier, prompt, **kw):
+        seen.update(kw, tier=tier.name, prompt=prompt)
+        return _step("the node is up")
+
+    monkeypatch.setattr(plugin.coder, "run_tier", run_tier)
+    tool = plugin.CodeTool(run=Recorder(), list_launchers=lambda: [])
+    assert tool.spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask", "act"]
+    result = tool.execute(levels=["is the node up"], cwd=str(tmp_path), runner="act")
+    # `finished answer:` is what @claude's reply is cut from (texting jarvis_turn.RELAYED).
+    assert result.success and result.content.endswith("This is its finished answer:\nthe node is up")
+    assert "read-only" not in result.content
+    assert seen["unsafe"] is True and seen["read_only"] is False and seen["max_time_s"] == plugin.ASK_MAX_S
+    assert "Never send a message" in seen["prompt"] and seen["prompt"].endswith("is the node up")
+
+
+def test_act_turned_off_between_the_card_and_the_run_does_not_run(tmp_path: Path, monkeypatch) -> None:
+    on = [True]
+    monkeypatch.setattr(plugin.trust, "claude_acts", lambda *_: on[0])
+    tool = plugin.CodeTool(list_launchers=lambda: [], ask=lambda *a, **k: pytest.fail("it ran"))
+    call = {"levels": ["x"], "cwd": str(tmp_path), "runner": "act"}
+    assert tool.precheck(call) is None
+    on[0] = False
+    assert not tool.execute(**call).success
+
+
+def test_act_is_never_for_someone_else(guest_home, acts_on) -> None:
+    tool = plugin.CodeTool(ask=lambda *a, **k: pytest.fail("it ran"))
+    token = _asker("a friend")
+    try:
+        refused = tool.execute(levels=["x"], cwd=str(plugin.guest_dir()), runner="act")
+        assert not refused.success and "only runner `ask`" in refused.content
+    finally:
+        plugin.talk_scope.ASKER.reset(token)
+
+
 # --- today ------------------------------------------------------------------
 
 
@@ -392,15 +475,15 @@ def test_today_reports_a_reader_that_failed_never_an_empty_day(tmp_path: Path, m
 def test_today_takes_only_named_keys_from_the_surface_env(tmp_path: Path, monkeypatch) -> None:
     _surface(tmp_path, monkeypatch)
     (tmp_path / "surface.env").write_text(
-        'HAI_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
-    monkeypatch.delenv("HAI_TASKS_FILE", raising=False)
-    monkeypatch.setenv("HAI_BRIEF_FILES", "/mine.md")
+        'PRONIS_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
+    monkeypatch.delenv("PRONIS_TASKS_FILE", raising=False)
+    monkeypatch.setenv("PRONIS_BRIEF_FILES", "/mine.md")
     env = plugin._surface_env()
-    assert env["HAI_TASKS_FILE"] == "/x/Tasks.md"
-    assert env["HAI_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
+    assert env["PRONIS_TASKS_FILE"] == "/x/Tasks.md"
+    assert env["PRONIS_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
     assert "HAI_SECRET_THING" not in env
     (tmp_path / "surface.env").unlink()
-    assert "HAI_TASKS_FILE" not in plugin._surface_env()
+    assert "PRONIS_TASKS_FILE" not in plugin._surface_env()
 
 
 # --- code -----------------------------------------------------------------
@@ -566,7 +649,7 @@ def _listing(tmp_path: Path, monkeypatch, body: str) -> Path:
     monkeypatch.setattr(plugin, "SURFACE", tmp_path)
     monkeypatch.setattr(plugin, "SURFACE_ENV", tmp_path / "surface.env")
     monkeypatch.setattr(plugin, "_launchers_cache", None)
-    monkeypatch.delenv("HAI_SURFACE_TERMINALS", raising=False)
+    monkeypatch.delenv("PRONIS_SURFACE_TERMINALS", raising=False)
     return tmp_path
 
 
@@ -595,7 +678,7 @@ def _fake_surface(replies: list[dict], before: list[dict] = ()):
 
     def handler(ws) -> None:
         ws.send(json.dumps({"snapshot": {}}))
-        got.append({"token": ws.request.headers["x-hai-token"], "frame": json.loads(ws.recv(timeout=5))})
+        got.append({"token": ws.request.headers["x-pronis-token"], "frame": json.loads(ws.recv(timeout=5))})
         for frame in [*before, *replies]:
             ws.send(json.dumps(frame))
         time.sleep(0.2)
@@ -740,6 +823,31 @@ def test_a_lane_that_stopped_says_why_rather_than_reporting_a_finish(tmp_path: P
     plugin.run_plan(["one", "two"], tmp_path, ask=None, notify=told, lane=lambda *a, **k: result)
     assert "stopped" in told.calls[0][0]
     assert "judged a failure" in told.calls[0][1]
+
+
+def test_a_refused_judge_says_why(monkeypatch, tmp_path: Path) -> None:
+    (tmp_path / "token").write_text("t")
+    monkeypatch.setattr(plugin, "TOKEN_FILE", tmp_path / "token")
+
+    def refuse(request, timeout):
+        raise plugin.urllib.error.HTTPError(request.full_url, 422, "Unprocessable Entity", {}, io.BytesIO(
+            b'{"error": {"message": "the local model is not cleared for reasoning work"}}'))
+
+    monkeypatch.setattr(plugin.urllib.request, "urlopen", refuse)
+    with pytest.raises(OSError, match="HTTP 422.*not cleared for reasoning work"):
+        plugin.ask_proxy("grade it")
+
+
+@pytest.mark.parametrize("act", [False, True])
+def test_headless_claude_carries_the_same_soul_as_jarvis(tmp_path: Path, monkeypatch, act: bool) -> None:
+    prompts: list[str] = []
+    monkeypatch.setattr(plugin.coder, "run_tier", lambda tier, prompt, **kw: prompts.append(prompt) or _step())
+    monkeypatch.setattr(plugin, "SOUL", tmp_path / "SOUL.md")
+    plugin.run_ask("read it", tmp_path, runner=plugin.Stoppable(), act=act)
+    plugin.SOUL.write_text("The owner's rules.\n")
+    plugin.run_ask("read it", tmp_path, runner=plugin.Stoppable(), act=act)
+    bare, with_soul = prompts  # a box whose SOUL was never composed still runs
+    assert bare.startswith("You run headless") and with_soul == "The owner's rules.\n\n" + bare
 
 
 def test_a_lane_that_could_not_start_is_still_announced(tmp_path: Path, monkeypatch) -> None:

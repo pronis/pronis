@@ -36,7 +36,7 @@ def test_the_gateway_creates_a_store_the_dream_may_wrap(tmp_path):
     argv = re.match(r"/bin/sh -c '(.*)'$", command)
     assert argv, command
     subprocess.run(["/bin/sh", "-c", argv.group(1)], check=True, capture_output=True)
-    db = tmp_path / ".local" / "state" / "hai" / "anneal" / "memory.db"
+    db = tmp_path / ".local" / "state" / "pronis" / "anneal" / "memory.db"
     status = subprocess.run([binary, "--db", str(db), "baton", "status"], check=True,
                             capture_output=True, text=True).stdout
     assert "Policy: open" in status, status

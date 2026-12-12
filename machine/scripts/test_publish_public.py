@@ -68,11 +68,21 @@ def test_added_file_with_rule_value_refused(box):
     assert SECRET not in "".join(out)
 
 
+def test_a_refusal_names_the_line_and_the_rule_line_but_not_the_value(box):
+    repo, conf = box
+    (conf / "name-rules.txt").write_text("# people\n\nliteral:Bobby\n")
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, path="docs/plan.md", body="one\ntwo\nask Bobby first\n")
+    out = check(box, base)
+    assert len(out) == 1 and out[0].endswith(": docs/plan.md line 3 matches name-rules.txt line 3 (rule 3)"), out
+    assert "Bobby" not in "".join(out)
+
+
 def test_commit_message_refused(box):
     base = git(box[0], "rev-parse", "HEAD")
     commit(box[0], msg=f"note {SECRET}")
     out = check(box, base)
-    assert any("message or author matches rule 1" in l for l in out) and SECRET not in "".join(out)
+    assert any("message or author matches base-rules.txt line 1 (rule 1)" in l for l in out) and SECRET not in "".join(out)
 
 
 def test_author_email_refused(box):
@@ -136,8 +146,8 @@ def test_the_hook_checks_a_push_to_github_and_lets_one_to_another_server_through
     base = git(repo, "rev-parse", "HEAD")
     commit(repo, body=f"{SECRET}\n")
     home = tmp_path / "home"
-    (home / ".config/hai").mkdir(parents=True)
-    (home / ".config/hai/publish").symlink_to(conf)
+    (home / ".config/pronis").mkdir(parents=True)
+    (home / ".config/pronis/publish").symlink_to(conf)
     hook = Path(__file__).with_name("pre-push-check.sh")
 
     def push(name, url):
@@ -187,7 +197,7 @@ def test_the_hook_holds_main_in_hai_os_only(tmp_path):
     (hai / "machine/scripts").mkdir(parents=True)
     for name in ("pre-push-check.sh", "publish_public.py"):
         (hai / "machine/scripts" / name).write_bytes((scripts / name).read_bytes())
-    (hai / "EvolveJarvis").symlink_to(scripts.parents[1] / "EvolveJarvis")
+    (hai / "engine").symlink_to(scripts.parents[1] / "engine")
     git(hai, "init", "-q", "-b", "main")
     git(hai, "add", "-A")
     git(hai, "commit", "-qm", "base")
@@ -236,4 +246,4 @@ def test_a_rebased_branch_is_not_held_for_commits_already_on_the_destination(box
     assert pp.check_push(lines, repo, conf, remote="origin") == []
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     git(repo, "update-ref", "refs/remotes/private/main", public)
-    assert pp.check_push(lines, repo, conf, remote="origin") == [f"commit {public[:10]}: message or author matches rule 3"]
+    assert pp.check_push(lines, repo, conf, remote="origin") == [f"commit {public[:10]}: message or author matches name-rules.txt line 1 (rule 3)"]

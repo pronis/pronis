@@ -59,7 +59,7 @@ def test_no_default_nests_another_variable():
 
 
 def test_the_memoryfield_server_is_pointed_at_a_field():
-    root = _expand(_servers()["hai-memory"]["env"]["HAI_MEMORYFIELD_ROOT"])
+    root = _expand(_servers()["hai-memory"]["env"]["PRONIS_MEMORYFIELD_ROOT"])
     assert "${" not in root, f"{root} has no default to fall back on"
     assert Path(root).is_absolute(), f"{root} is relative"
 

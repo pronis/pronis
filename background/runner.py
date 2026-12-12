@@ -26,13 +26,12 @@ import fcntl
 import json
 import math
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import signal
 import subprocess
 import sys
 import tempfile
-import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -51,7 +50,7 @@ from dream_tick import (
 
 # The siblings above import by bare name because this runs with `background/` as
 # the working directory; `machine.` needs the repo root as well, and nothing put
-# it there. hai-scheduler.service has failed on that import every time it fired
+# it there. pronis-scheduler.service has failed on that import every time it fired
 # -- `ModuleNotFoundError: No module named 'machine'` -- which is why
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -63,6 +62,7 @@ from machine.doctor.doctor import (  # noqa: E402
     read_tokens,
     token_for,
 )
+from machine.policy import tabs_at_work  # noqa: E402
 from trust import (  # noqa: E402
     Dial,
     JobManifestError,
@@ -126,10 +126,10 @@ class Job:
     #: the order they are offered a turn.
     priority: int = 0
     #: The tier (`tiers.toml`) the job's model calls run on, picked in the
-    #: Background panel and handed to the entrypoint as `HAI_JOB_MODEL`. Empty
+    #: Background panel and handed to the entrypoint as `PRONIS_JOB_MODEL`. Empty
     #: for a job that calls no model, or one that has not been taught to read it.
     model: str = ""
-    #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-hai-kind` so
+    #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-pronis-kind` so
     #: hai-context serves them only from a model cleared for it. Empty sends none.
     kind: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
@@ -270,9 +270,9 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
 
 #: The entrypoint every prompt job runs, relative to the composition root.
 PROMPT_ENTRYPOINT = "background/prompt_job.py"
-PROMPT_ENV = "HAI_JOB_PROMPT"
-WORKDIR_ENV = "HAI_JOB_WORKDIR"
-EDITS_ENV = "HAI_JOB_EDITS"
+PROMPT_ENV = "PRONIS_JOB_PROMPT"
+WORKDIR_ENV = "PRONIS_JOB_WORKDIR"
+EDITS_ENV = "PRONIS_JOB_EDITS"
 
 
 def _own_job(job_id: str, entry: dict, repos_base: Path) -> dict:
@@ -307,90 +307,47 @@ def _own_job(job_id: str, entry: dict, repos_base: Path) -> dict:
 _ALWAYS_TRUE: Callable[[], bool] = lambda: True  # noqa: E731
 
 
-#: hai-surface's tmux server for the cockpit's tabs (`terminal.TMUX_SOCKET`).
-CODING_SOCKET = "hai"
-#: `terminal.STALE_WORKING_S`: a pane the hooks call `working` that drew nothing
-#: for this long is a hook that never ran, not an agent at work.
-CODING_FRESH_S = 20.0
-#: `terminal.SUBAGENT_DIR` / `SUBAGENT_MAX_S`, written by `pane_state.sh`.
-CODING_SUBAGENT_MAX_S = 4 * 3600.0
-
-
 def coding_sessions(
     *,
     now: float | None = None,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     subagents: Path | None = None,
 ) -> int | None:
-    """How many cockpit coding sessions are at work: an agent mid-turn, or one
-    whose subagents are still running after its turn ended. hai-surface's
-    `terminal.effective_state` and `has_subagents` read the same, restated here
-    because this environment does not carry that package.
+    """How many cockpit coding sessions are at work (`tabs_at_work.at_work`); None when tmux did not
+    answer, which the caller reads as "cannot tell"."""
+    panes = tabs_at_work.at_work(now=now, run=run, subagents=subagents)
+    return None if panes is None else len(panes)
 
-    No tmux, or no server running, is no session; a tmux that does not answer
-    is None, which the caller reads as "cannot tell".
-    """
-    try:
-        result = run(
-            ["tmux", "-L", CODING_SOCKET, "list-panes", "-a", "-F",
-             "#{pane_id}\t#{pane_dead}\t#{window_activity}\t#{@hai_state}"],
-            capture_output=True, text=True, timeout=5,
-        )
-    except FileNotFoundError:
-        return 0
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return 0  # "no server running": nothing is open
-    clock = time.time() if now is None else now
-    root = subagents or Path.home() / ".local" / "state" / "hai" / "subagents"
-    count = 0
-    for line in result.stdout.splitlines():
-        pane, dead, activity, state = (line.split("\t") + [""] * 4)[:4]
-        if dead == "1" or not state:
-            continue
-        try:
-            fresh = clock - float(activity) <= CODING_FRESH_S
-        except ValueError:
-            fresh = False
-        try:
-            helpers = any(clock - f.stat().st_mtime <= CODING_SUBAGENT_MAX_S
-                          for f in (root / pane).iterdir())
-        except OSError:
-            helpers = False
-        if (state == "working" and fresh) or helpers:
-            count += 1
-    return count
 
 #: hai-context's own token meter (README: "The token meter"), env-overridable
 #: the way `machine/doctor` overrides its own endpoints and token file.
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
-TOKEN_METER_URL = pronis_env("HAI_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
+TOKEN_METER_URL = pronis_env("PRONIS_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
 #: The cloud ledger beside it: dollars spent today, which the dial's `daily_usd`
 #: cap is checked against. Derived from the meter URL so one env var moves both.
 CLOUD_LEDGER_URL = TOKEN_METER_URL.removesuffix("/v1/tokens/spent") + "/v1/cloud/ledger"
-TOKEN_FILE = Path(pronis_env("HAI_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
-TOKEN_DIR = Path(pronis_env("HAI_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
+TOKEN_FILE = Path(pronis_env("PRONIS_TOKEN_FILE") or DEFAULT_TOKEN_FILE)
+TOKEN_DIR = Path(pronis_env("PRONIS_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
 #: Set in a job's environment to its id, so an entrypoint that can also run by
 #: hand (dream_tick.py) knows the gates jobs.toml names were asked already.
-GATED_ENV = "HAI_RUNNER_JOB"
+GATED_ENV = "PRONIS_RUNNER_JOB"
 #: One line per job run for the cockpit's run ledger: `running` when the
 #: entrypoint starts, then `done` or `failed` under the same id (the reader keeps
 #: the last line per id). hai-surface's `runs.py` names this path.
-JOB_RUNS = Path.home() / ".local" / "state" / "hai" / "jobs" / "runs.jsonl"
+JOB_RUNS = pronis_home("state") / "jobs" / "runs.jsonl"
 #: The run id handed to the entrypoint, so a coder or research run it starts
 #: records the job as its parent (`coder.record_run`, hai-research's `cmd_ask`).
-PARENT_ENV = "HAI_RUN_PARENT"
+PARENT_ENV = "PRONIS_RUN_PARENT"
 #: The job's picked tier name (`Job.model`), set only when the manifest names one.
-MODEL_ENV = "HAI_JOB_MODEL"
-#: The job's `kind`, which `dream_ports.ask_model` sends as `x-hai-kind`.
-KIND_ENV = "HAI_RUNNER_KIND"
+MODEL_ENV = "PRONIS_JOB_MODEL"
+#: The job's `kind`, which `dream_ports.ask_model` sends as `x-pronis-kind`.
+KIND_ENV = "PRONIS_RUNNER_KIND"
 #: hai-context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
 JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 #: A file the child may write what it did into. A run that leaves text there is
 #: announced as finished on Activity, quietly; one that leaves it empty did
 #: nothing worth a row (observe every five minutes, an empty meeting inbox).
-REPORT_ENV = "HAI_JOB_REPORT"
+REPORT_ENV = "PRONIS_JOB_REPORT"
 #: Read off the module per call, so the suite's conftest can replace it.
 NOTIFY = notify.send
 #: This job runner's own principal. It reads hai-context's meter and nothing else,
@@ -766,6 +723,37 @@ def _stamp_last_run(store_path: Path, job_id: str, when: datetime) -> None:
         _atomic_write(store_path, {j: w.isoformat() for j, w in stamped.items()})
 
 
+#: A job that failed is asked again after `RETRY_AFTER`, at most `MAX_RETRIES` times before its
+#: full `min_interval` applies: a restart or a slow box under one model call left the morning brief
+#: failed until the next day (2026-12-12). A success clears the count.
+RETRY_AFTER = timedelta(minutes=30)
+MAX_RETRIES = 2
+RETRIES_STORE = "jobs_retries.json"
+
+
+def _retries(store_path: Path) -> dict[str, int]:
+    try:
+        raw = json.loads(store_path.with_name(RETRIES_STORE).read_text())
+        return {j: int(n) for j, n in raw.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _count_retry(store_path: Path, job_id: str, failed: bool) -> bool:
+    """Record one run's outcome; true while the failed job still has a retry left."""
+    with open(store_path.with_name(store_path.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        counts = _retries(store_path)
+        used = counts.get(job_id, 0)
+        retry = failed and used < MAX_RETRIES
+        if retry:
+            counts[job_id] = used + 1
+        else:
+            counts.pop(job_id, None)
+        _atomic_write(store_path.with_name(RETRIES_STORE), counts)
+        return retry
+
+
 def _atomic_write(path: Path, payload: dict) -> None:
     """Unique temp file in the same directory, then rename: a write torn by a
     kill never leaves the store half-written, and two writers never share a temp."""
@@ -806,6 +794,65 @@ def _write_status(store_path: Path, statuses: dict[str, str], now: datetime) -> 
             "ran_at": stamp if status == "ran" else ran_at,
         }
     _atomic_write(store_path, payload)
+
+
+FAILING_STORE = "jobs_failing.json"
+
+
+def _unit_result(service: str) -> str | None:
+    """systemd's verdict on a timer job's last finished run (`success`, `exit-code`, ...); None while
+    it runs, when its verdict is not in yet, or when systemd cannot be asked."""
+    try:
+        shown = subprocess.run(["systemctl", "--user", "show", "-p", "ActiveState", "-p", "Result", service],
+                               capture_output=True, text=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    props = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    if props.get("ActiveState") in (None, "activating", "deactivating"):
+        return None
+    return props.get("Result") or None
+
+
+UNIT_RESULT = _unit_result
+
+
+def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> None:
+    """One notice when a job starts failing, none while it keeps failing, and the next only after a run
+    that worked: pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its
+    panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
+    whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
+    failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
+    judged = set(statuses)
+    store = manifest.with_name(FAILING_STORE)
+    try:
+        for job_id, entry in load_jobs_table(manifest).items():
+            timer = entry.get("timer")
+            if not (isinstance(timer, str) and timer.endswith(".timer")):
+                continue
+            result = UNIT_RESULT(timer.removesuffix(".timer") + ".service")
+            if result is None:
+                continue  # running or unknown: what was known stands
+            judged.add(job_id)
+            if result != "success":
+                failing.add(job_id)
+        try:
+            before = json.loads(store.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            before = {}
+        if not isinstance(before, dict):
+            before = {}
+        after = {job_id: since for job_id, since in before.items() if job_id in failing or job_id not in judged}
+        for job_id in sorted(failing - set(before)):
+            after[job_id] = now.isoformat()
+            try:
+                NOTIFY(f"{job_id} is failing", "Its last run failed; the Background panel shows its row. You are"
+                       " told once, and again only if it fails after a run that worked.", "normal")
+            except Exception as err:  # noqa: BLE001 - a lost notice must not stop the tick
+                print(f"{job_id}: could not announce the failure: {err}", file=sys.stderr)
+        if after != before:
+            _atomic_write(store, after)
+    except (OSError, ValueError) as err:
+        print(f"could not check for failing jobs: {err}", file=sys.stderr)
 
 
 class JobRunError(Exception):
@@ -861,10 +908,14 @@ def run_all(
             failures[job.id] = failed
             # A failed run is a run: unstamped, a broken paid job would pay every tick.
             if job.min_interval is not None and store_path is not None:
-                _stamp_last_run(store_path, job.id, now)
+                # Stamped back so the retry falls RETRY_AFTER from now, not a whole interval.
+                retry = _count_retry(store_path, job.id, True) and job.min_interval > RETRY_AFTER
+                _stamp_last_run(
+                    store_path, job.id, now - (job.min_interval - RETRY_AFTER) if retry else now)
             continue
         results[job.id] = ran
         if ran and job.min_interval is not None and store_path is not None:
+            _count_retry(store_path, job.id, False)
             _stamp_last_run(store_path, job.id, now)
     if failures:
         raise JobRunError(results, failures)
@@ -939,6 +990,7 @@ def main(argv: list[str] | None = None) -> int:
         for job_id, ran in results.items()
     }
     _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
+    _notice_failing(args.manifest, statuses, _utcnow())
     for job_id, status in statuses.items():
         print(f"{job_id}: {status}")
     if failures:

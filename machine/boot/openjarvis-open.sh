@@ -6,7 +6,7 @@
 # app's view with advanced pages on (VITE_GUEST_MODE=1), and rebuilt whenever
 # the frontend's source changed since the last build, so it never lags the
 # engine. The page gets the cockpit's token once through `?token=`. Backs the
-# cockpit's `openjarvis` terminal entry (hai-surface/terminals.toml).
+# cockpit's `openjarvis` terminal entry (surface/terminals.toml).
 # Every run is in the journal: journalctl --user -t openjarvis-open
 set -eu
 . "$(dirname "$0")/journal-tee.sh"
@@ -14,17 +14,26 @@ journal_tee openjarvis-open
 ENGINE="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis"
 URL="${PRONIS_OPENJARVIS_URL:-${HAI_OPENJARVIS_URL:-http://127.0.0.1:8000}}"
 
-if ! curl -fs "$URL/health" >/dev/null 2>&1; then
-  echo "engine down — starting hai-gateway.service"
-  systemctl --user start hai-gateway.service
+# Any HTTP answer is the engine running: /health is 503 while no model answers
+# (a box with its local model off), and `serve --allow-engine-down` serves the page then.
+health() { curl -s -o /dev/null -w '%{http_code}' "$URL/health" 2>/dev/null || true; }
+up() { [ "$(health)" != 000 ]; }
+
+if ! up; then
+  echo "engine down — starting pronis-gateway.service"
+  systemctl --user start pronis-gateway.service
   i=0
-  until curl -fs "$URL/health" >/dev/null 2>&1; do
+  until up; do
     i=$((i + 1))
     [ "$i" -le 60 ] || { echo "engine did not answer $URL/health in 60s"; exit 1; }
     sleep 1
   done
 fi
-echo "engine up"
+if [ "$(health)" = 503 ]; then
+  echo "engine up, but its own model (any-local) does not answer: the page opens on the cockpit's pick if it is a shared or box model"
+else
+  echo "engine up"
+fi
 
 STATIC="$ENGINE/src/openjarvis/server/static"
 STAMP="$STATIC/.built-from"
@@ -36,7 +45,7 @@ if [ "$first" = 1 ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$SOURCE" ]; then
   echo "web UI missing or older than the frontend source — building it"
   command -v npx >/dev/null 2>&1 || { echo "cannot build the web UI: node is missing (sudo apt install nodejs npm, or sudo pacman -S nodejs npm)"; exit 1; }
   # the frontend's engines.node is newer than some distros' nodejs (Ubuntu 24.04: 18); use nvm/mise/fnm's when PATH's is too old
-  NODE_BIN="$("$(dirname "$0")/modern-node.sh")" || { echo "cannot build the web UI: node $(node -v) is older than the frontend's engines.node (EvolveJarvis/frontend/package.json); install a newer one without sudo: nvm install --lts"; exit 1; }
+  NODE_BIN="$("$(dirname "$0")/modern-node.sh")" || { echo "cannot build the web UI: node $(node -v) is older than the frontend's engines.node (engine/frontend/package.json); install a newer one without sudo: nvm install --lts"; exit 1; }
   PATH="$NODE_BIN:$PATH"
   # node_modules is not synced between boxes, so a box can lack it or hold one
   # older than the lockfile (a dependency added since); npm records the installed
@@ -54,10 +63,10 @@ if [ "$first" = 1 ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$SOURCE" ]; then
 fi
 if [ "$first" = 1 ]; then
   # the engine mounts the bundle at startup only; a rebuild over one it already serves needs no restart
-  echo "restarting hai-gateway.service to serve it"
-  systemctl --user restart hai-gateway.service
+  echo "restarting pronis-gateway.service to serve it"
+  systemctl --user restart pronis-gateway.service
   i=0
-  until curl -fs "$URL/health" >/dev/null 2>&1; do
+  until up; do
     i=$((i + 1))
     [ "$i" -le 60 ] || { echo "engine did not come back in 60s"; exit 1; }
     sleep 1
@@ -68,8 +77,16 @@ fi
 # xdg-open with it before the browser has the request.
 # The engine 401s every /v1 call without a token. The cockpit's own principal: an
 # owner page that does not write long-term memory (only `surface` does).
-TOKEN_FILE="${PRONIS_OPENJARVIS_TOKEN_FILE:-${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/hai/tokens/cockpit}}"
+TOKEN_FILE="${PRONIS_OPENJARVIS_TOKEN_FILE:-${HAI_OPENJARVIS_TOKEN_FILE:-$HOME/.config/pronis/tokens/cockpit}}"
 OPEN="$URL/"
+# The page opens on the model the cockpit picked; the engine's own default is `any-local`,
+# which another box's model never is. Only a pick the engine routes: a `tier:` or `cloud:` one
+# answers through coder.py or context instead.
+PICK="$(python3 -c 'import json, sys
+try: print(json.load(open(sys.argv[1])).get("model", ""))
+except (OSError, ValueError, AttributeError): pass' "${XDG_STATE_HOME:-$HOME/.local/state}/pronis/surface/model.json" 2>/dev/null || true)"
+case "$PICK" in shared/*|box/*) case "$PICK" in *[!A-Za-z0-9._/:-]*) PICK="" ;; esac ;; *) PICK="" ;; esac
+MODEL="${PICK:+&model=$PICK}"
 if [ -r "$TOKEN_FILE" ]; then
   TOKEN="$(cat "$TOKEN_FILE")"
   case "$TOKEN$URL" in *[\"\'\<\>\\]*) echo "token or URL holds a quote or bracket — not writing it into a page"; exit 1 ;; esac
@@ -87,9 +104,9 @@ if [ -r "$TOKEN_FILE" ]; then
   done
   if [ "$CONFINED" = 0 ] && [ -d "${XDG_RUNTIME_DIR:-}" ]; then
     OPEN="$XDG_RUNTIME_DIR/hai/openjarvis-open.html"
-    (umask 077 && mkdir -p "$XDG_RUNTIME_DIR/hai" && printf '<!doctype html><script>location.replace("%s/?token=%s")</script>\n' "$URL" "$TOKEN" >"$OPEN")
+    (umask 077 && mkdir -p "$XDG_RUNTIME_DIR/hai" && printf '<!doctype html><script>location.replace("%s/?token=%s%s")</script>\n' "$URL" "$TOKEN" "$MODEL" >"$OPEN")
   else
-    OPEN="$URL/?token=$TOKEN"
+    OPEN="$URL/?token=$TOKEN$MODEL"
   fi
 fi
 echo "opening $URL"

@@ -25,11 +25,17 @@ import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-EVOLVE = REPO / "EvolveJarvis"
+EVOLVE = REPO / "engine"
 
 def _real(name: str) -> str:
     """A repo's folder as it is on this box: `hai-voice` on a fresh clone, `voice` once renamed (a link keeps the old name)."""
-    return REPO.name if name == "hai-os" else (REPO / name).resolve().name
+    if name == "hai-os":
+        return REPO.name
+    path = REPO / name
+    # A box renamed without the old-name link has only the plain folder.
+    if not path.exists() and (REPO / name.removeprefix("hai-")).exists():
+        path = REPO / name.removeprefix("hai-")
+    return path.resolve().name
 
 
 # Every repo in the composition carries one, per RULES.md "Checks".
@@ -109,7 +115,7 @@ def test_the_evolve_pass_floor_never_drops_below_a_value_it_already_held():
     # committing in one step — comparing against HEAD alone would be vacuous
     # exactly when conductor runs the gate, which is after the commit.
     current = FLOOR_LINE.search((EVOLVE / ".conductor-check").read_text())
-    assert current, "no FLOOR= line in EvolveJarvis/.conductor-check"
+    assert current, "no FLOOR= line in engine/.conductor-check"
     log = subprocess.run(
         ["git", "-C", str(EVOLVE), "log", "-p", "--", ".conductor-check"],
         capture_output=True,

@@ -13,7 +13,7 @@ import clearance
 
 @pytest.fixture(autouse=True)
 def no_owner_file(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_CAPABILITIES_FILE", str(tmp_path / "none.json"))
+    monkeypatch.setenv("PRONIS_CAPABILITIES_FILE", str(tmp_path / "none.json"))
 
 
 def bench(model, resolved, task_type="code"):
@@ -29,10 +29,18 @@ def ledger(model, ok=True, runner="omp", **extra):
 TIERS = {"tiiny": "qwen3.6-35b-a3b", "tiiny-think": "qwen3.6-35b-a3b", "any-local": "any-local"}
 
 
+def test_an_alias_names_the_model_it_named_when_the_row_was_measured():
+    rows = [{"model": "agent/coder@tiiny", "task_type": "code", "resolved": True, "ts": ts}
+            for ts in ("2026-11-20T10:00:00+00:00", "2026-12-12T16:00:00+00:00")]
+    tiers = {"tiiny": "qwen4-35b-a3b-uncensored"}
+    assert [r[0] for r in clearance.bench_runs(rows, tiers)] == ["qwen3.6-35b-a3b", "qwen4-35b-a3b-uncensored"]
+
+
 def test_the_real_tiers_file_maps_the_aliases_the_published_bench_used():
     tiers = clearance.tier_models()
     assert tiers, "tiers.toml read as empty"
-    assert tiers["tiiny"] == tiers["tiiny-think"] == "qwen3.6-35b-a3b"
+    # The tiers moved to Qwen4 on 2026-12-12; the published rows, which name only the alias, stay Qwen3.6's.
+    assert tiers["tiiny"] == tiers["tiiny-think"] == "qwen4-35b-a3b-uncensored"
     rows = clearance.read_rows(clearance.PUBLISHED)
     assert len(rows) > 200, "the published results are missing"
     runs = clearance.bench_runs(rows, tiers)

@@ -1,8 +1,10 @@
 [Unit]
 Description=HAI OS embedder endpoint proxy (:18706 -> llama-server)
-# As hai-llama-proxy.service: Requires pulls the embedder up when the socket's first
-# connection starts this, and nothing starts this unit but the socket.
-Requires=hai-llama-embed.service
+# As hai-llama-proxy.service: Wants pulls the embedder up when the socket's first
+# connection starts this, Wants (not Requires) so a missing GGUF refuses callers rather
+# than hanging them, and nothing starts this unit but the socket.
+Wants=hai-llama-embed.service
+PartOf=hai-llama-embed.service
 After=hai-llama-embed.service
 
 [Service]

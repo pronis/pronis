@@ -14,7 +14,7 @@ A sidecar owns its own code, gate and `docs/ARCHITECTURE.md`. This repo never ed
 
 ## How it enters OpenJarvis
 
-It writes the engine's config and does not load into it. On a fresh config, `machine/install/install.sh` writes the `[engine.llamacpp] host` pointing at `hai-context`, the `[plugins] modules` + `[channel]` pair, and the trust dial's approval-policy bars from `--trust` (default `assistant`, rendered by `background/trust.py`, never a second copy of the table). On an existing config it prints each block to paste in and does not edit it. `machine/boot/units/*` bring the set up under `hai.target`.
+It writes the engine's config and does not load into it. On a fresh config, `machine/install/install.sh` writes the `[engine.llamacpp] host` pointing at `hai-context`, the `[plugins] modules` + `[channel]` pair, and the trust dial's approval-policy bars from `--trust` (default `assistant`, rendered by `background/trust.py`, never a second copy of the table). On an existing config it prints each block to paste in and does not edit it. `machine/boot/units/*` bring the set up under `pronis.target`.
 
 `machine/system/system_map.py index` writes this page and every other `docs/ARCHITECTURE.md` into OpenJarvis's `KnowledgeStore` under provenance `system:<repo>`.
 
@@ -36,7 +36,7 @@ It writes the engine's config and does not load into it. On a fresh config, `mac
 | `machine/system/system_map.py` | `SYSTEM.md` as data: component table, size lint, KnowledgeStore index |
 | `machine/system/run_all_gates.py` | runs every component's `.conductor-check` |
 | `machine/install/install.sh` | fresh account to a running box; `model-backend.sh` builds llama.cpp and serves `:18703` |
-| `machine/boot/haictl.py`, `machine/boot/units/` | one-command boot; systemd user units under `hai.target` |
+| `machine/boot/haictl.py`, `machine/boot/units/` | one-command boot; systemd user units under `pronis.target` |
 | `machine/doctor/` | what every part of the composition actually says, stdlib-only |
 | `machine/policy/hooks_policy.py` | the policy evaluator |
 | `machine/alignment/` | constitution proposals (`proposals/SOUL.md`) and the seed |
@@ -44,7 +44,7 @@ It writes the engine's config and does not load into it. On a fresh config, `mac
 | `machine/bench/` | measured facts (sandbox escape, `bwrap`) |
 | `machine/self-change/` | the `hai-self-change` skill and its change proposer |
 | `machine/scripts/profile_hardware.py` | generates `machine/PROFILE.md` |
-| `background/runner.py`, `dream_tick.py`, `trust.py` | the operator: `jobs.toml` off `hai-scheduler.timer`, `dream.toml` off the engine's own `TaskScheduler` |
+| `background/runner.py`, `dream_tick.py`, `trust.py` | the operator: `jobs.toml` off `pronis-scheduler.timer`, `dream.toml` off the engine's own `TaskScheduler` |
 | `background/observe.py` | the observability snapshot: every store this box holds, read read-only into one JSON file the cockpit's board fetches |
 | `memory/memory_policy.py` | Spec 5 guards a/b — instruction-grade memory policy |
 | `scripts/` | one-off maintenance run by hand, unsandboxed |

@@ -36,6 +36,9 @@ if (name === "non_hai") models.forEach((m) => { m.provider = "openai"; });
 
 const registry = {
   getAll: () => models,
+  // The provider's own `headers` (omp-hai-models.yml), kept on the provider, never on a model.
+  getProviderHeaders: async (provider) => (provider === "hai"
+    ? { "x-pronis-priority": "background", "x-pronis-kind": "code" } : undefined),
   find: (provider, id) => {
     const m = models.find((x) => x.provider === provider && x.id === id);
     return m && { ...m, fresh: true };
@@ -47,7 +50,7 @@ const pi = {
   registerProvider: (provider, config) => calls.push({ fn: "registerProvider", provider, config }),
   setModel: async (model) => { calls.push({ fn: "setModel", model }); return true; },
 };
-if (name === "no_token") delete process.env.HAI_TOKEN; else process.env.HAI_TOKEN = "tok";
+if (name === "no_token") delete process.env.PRONIS_TOKEN; else process.env.PRONIS_TOKEN = "tok";
 
 hook(pi);
 const ctx = { model: models[1], modelRegistry: registry };

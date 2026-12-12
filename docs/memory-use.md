@@ -14,17 +14,16 @@ All numbers below were measured on one box, a laptop with 15.5 GB of RAM and a 1
 | Network process (shared by all pages) | about 60 MB              |
 | The orb page                          | about 65 MB when healthy |
 | The cockpit page                      | about 225 MB             |
-| Messages, the HAI account (Cinny)     | about 400 MB             |
-| Messages, the other account (Cinny)   | about 140 MB             |
+| Messages (Cinny)                      | about 400 MB             |
 
-Both Messages views start with the window, even if you never open them, so that switching to them is instant and the other account's notifications arrive. Together they are about half of the window's cost.
+Messages starts with the window, even if you never open it, so that opening it is instant. It is nearly half of the window's cost.
 
 **The services behind the window:**
 
 | Service | RAM + swap |
 | --- | --- |
 | `hai-surface` (the cockpit's gateway, terminals, background loops) | about 280 MB |
-| `hai-tuwunel` (the Matrix server) | about 245 MB (400 MB before 2026-11-30) |
+| `hai-tuwunel` (the Matrix server) | about 240 MB, 125 MB of it resident (400 MB before 2026-11-30) |
 | `hai-context` (model calls, caps, ledger) | about 310 MB |
 | `hai-gateway` (the engine) | about 260 MB |
 | `hai-wake` (wake word) | about 210 MB |
@@ -44,7 +43,7 @@ Both Messages views start with the window, even if you never open them, so that 
 
 ## What changed on 2026-11-30
 
-- **The Matrix server's threads.** Tuwunel sizes its database worker pool by the disk's queue count, which gave 1,642 threads on a 20-queue NVMe drive, and its cache by the core count. The installer now caps the pool at 64 workers and the cache at 256 MB. Measured 4 minutes after the restart: 106 threads, 132 MB resident plus 113 MB swapped, against about 130 MB resident plus 250 MB swapped before.
+- **The Matrix server's threads.** Tuwunel sizes its database worker pool by the disk's queue count, which gave 1,642 threads on a 20-queue NVMe drive, and its cache by the core count. The installer now caps the pool at 64 workers, sets `db_cache_capacity_mb = 128` and `cache_capacity_modifier = 0.1` (256 and 0.5 until 2026-12-12). The 128 MB covers only the row cache and the shared block cache, half each; the twelve per-table block caches are sized by `cache_capacity_modifier` and the core count, and their ceilings add up to about 985 MiB on a 12-core box and 1,450 MiB on a 20-core one at 0.5, so about 200 and 290 MiB at 0.1. They fill only with data actually read, so the ceiling is not what the server holds: the 20-core laptop's caches held 135 MiB, plus 54 MiB of write buffers, 2.5 hours after a restart (`!admin server memory-usage`, Tuwunel 1.9.3, 2026-12-11). Tuwunel 2.x renames the three keys and still honours these names. The laptop has run 2.1.0 with the lower caps since 2026-12-12: an hour after the upgrade it held 123 MiB resident plus 114 MiB swapped, with 106 threads. Measured 4 minutes after the restart: 106 threads, 132 MB resident plus 113 MB swapped, against about 130 MB resident plus 250 MB swapped before.
 - **The cockpit's panels** kept their entrance animation's last frame (`animation-fill-mode: both`), which keeps each panel a composited layer with its own graphics tiles; they now fill only backwards. Fix applied, effect unverified: it shows only once the cockpit has been open a while.
 - **Tried and taken back:** keeping 10 events per room instead of 50 in the HAI Messages view's sync store. The view measured 403 MB both before and after, so the store is not where its memory goes.
 - **Where the HAI Messages view's memory goes**, measured on 2026-11-30 with JavaScriptCore's GC log (`JSC_logGC=1` in the window's environment), 8 minutes after a restart, when the view's web process held 441 MB: about 183 MB is live JavaScript objects after each collection, 10 MB the encryption module's WebAssembly memory, 23 MB shared libraries, and the remaining ~220 MB is native memory the processes' maps cannot split further (the page's own structures, and pages the allocator kept after the JavaScript heap peaked at 544 MB while the view loaded). The JavaScript heap follows the account's size: it holds 399 rooms, tracks 7,351 users' devices and saved a 14.6 MB sync snapshot, against 9 rooms, 6 users and 223 KB for the other account, whose view keeps a 33 MB JavaScript heap. Which kind of room data fills those 183 MB would take a heap snapshot.
@@ -59,6 +58,6 @@ Both Messages views start with the window, even if you never open them, so that 
 
 ## Still open
 
-- **The orb with no face**, as of 2026-11-30: fix applied above, effect unverified on the desktop. The next time the screen switches off with the orb showing, `~/.local/state/hai/orbsample.tsv` (`machine/scripts/orbsample.sh`, one row a minute: time, process, MB, CPU ticks, screens, screen power, locked and idle) should stay flat, and the orb should keep its face when the screen comes back.
+- **The orb with no face**, as of 2026-11-30: fix applied above, effect unverified on the desktop. The next time the screen switches off with the orb showing, `~/.local/state/pronis/orbsample.tsv` (`machine/scripts/orbsample.sh`, one row a minute: time, process, MB, CPU ticks, screens, screen power, locked and idle) should stay flat, and the orb should keep its face when the screen comes back.
 - The window's memory group holds 600 to 800 MB of graphics buffers (see "Graphics memory" above), most of it the cockpit page's. Swapped out, they move from `shmem` to `swap`, which is why the window's swap read about 2 GB overnight while its processes' own swap was far lower.
 - Whether to start the Messages views only when first opened, or unload them after a while hidden, is undecided: it would save 140 to 400 MB each, but an unloaded view sends no notifications.

@@ -33,7 +33,7 @@ While any of these is `running`, the sync job does not restart the services it r
 
 ## What it keeps, and for how long
 
-A freshly started cockpit shows the fifty most recent runs from the coding lane, research and jobs. Each lane keeps every run in its own file under `~/.local/state/hai/` (`coder/runs.jsonl`, `coder/goals.jsonl`, `research/runs.jsonl`, `jobs/runs.jsonl`, `bridges/runs.jsonl`), one line per run, which you can read or search directly.
+A freshly started cockpit shows the fifty most recent runs from the coding lane, research and jobs. Each lane keeps every run in its own file under `~/.local/state/pronis/` (`coder/runs.jsonl`, `coder/goals.jsonl`, `research/runs.jsonl`, `jobs/runs.jsonl`, `bridges/runs.jsonl`), one line per run, which you can read or search directly.
 
 Conversation turns are the exception. They are not written to a file, only held in memory by the cockpit's server: reloading the page keeps them, but restarting the cockpit's server clears them.
 
@@ -45,8 +45,8 @@ Conversation turns are the exception. They are not written to a file, only held 
 
 ## Technical details
 
-**Opening.** The code lives in `hai-surface/src/surface/runs.py` (reads the lanes' records), `hai-surface/src/surface/translate.py` (turns them into ledger rows) and the ledger section of `hai-surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
+**Opening.** The code lives in `surface/src/surface/runs.py` (reads the lanes' records), `surface/src/surface/translate.py` (turns them into ledger rows) and the ledger section of `surface/cockpit/app.js` (draws the table). The decision behind it is D.61 in `DECISIONS.md`.
 
 **What appears here.** The sync job's wait for a running row is described in `machine/sync/README.md`.
 
-A lane joins the ledger by appending lines `{id, at, status, seconds, cost_usd?, parent?, pid?, argv?}` to its own `runs.jsonl` and getting a line in `runs.SOURCES`. `parent` is the `HAI_RUN_PARENT` that `background/runner.py` hands a job's child. A `running` line carries the working process's `pid` and `/proc` argv; without them a run killed before its closing line reads `running` forever instead of `lost`.
+A lane joins the ledger by appending lines `{id, at, status, seconds, cost_usd?, parent?, pid?, argv?}` to its own `runs.jsonl` and getting a line in `runs.SOURCES`. `parent` is the `PRONIS_RUN_PARENT` that `background/runner.py` hands a job's child. A `running` line carries the working process's `pid` and `/proc` argv; without them a run killed before its closing line reads `running` forever instead of `lost`.

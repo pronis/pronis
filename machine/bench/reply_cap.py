@@ -1,6 +1,6 @@
 """How long one streamed reply may run on the Tiiny before the box cuts it.
 
-  EvolveJarvis/.venv/bin/python machine/bench/reply_cap.py [--tokens 16000] [--whole]
+  engine/.venv/bin/python machine/bench/reply_cap.py [--tokens 16000] [--whole]
 
 A non-streamed reply longer than 600 seconds comes back as a 504 "Upstream model server
 timed out." from the box itself (Terminal-Bench dry run, 2026-11-26); hai-context sets no
@@ -26,7 +26,7 @@ sys.path[:0] = [str(HERE), str(HERE.parents[1] / "machine/scripts")]
 import clearance_bench as cb  # noqa: E402
 import tiiny_bench  # noqa: E402
 
-MODEL = "Qwen/Qwen3.6-35B-A3B"
+MODEL = "orcarouter/Qwen4-35B-A3B-Uncensored"
 PROMPT = "Count upward from 1, one number per line, and never stop."
 
 

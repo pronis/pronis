@@ -20,6 +20,6 @@ printf 'Restart hai-gateway now so the engine loads the change? [y/N] '
 answer=""
 read -r answer || true
 case "$answer" in
-  y|Y|yes|YES) systemctl --user restart hai-gateway.service && echo "hai-gateway restarted." ;;
-  *) echo "Not restarted: run 'systemctl --user restart hai-gateway.service' when ready." ;;
+  y|Y|yes|YES) systemctl --user restart pronis-gateway.service && echo "hai-gateway restarted." ;;
+  *) echo "Not restarted: run 'systemctl --user restart pronis-gateway.service' when ready." ;;
 esac

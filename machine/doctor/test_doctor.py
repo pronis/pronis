@@ -24,10 +24,10 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _never_the_real_token_store(tmp_path, monkeypatch):
-    """A test must never read the owner's live ~/.config/hai/tokens. Point the store
+    """A test must never read the owner's live ~/.config/pronis/tokens. Point the store
     at a directory that does not exist, so every probe falls to the file branch a
-    test controls through HAI_TOKEN_FILE."""
-    monkeypatch.setenv("HAI_TOKEN_DIR", str(tmp_path / "no-token-store"))
+    test controls through PRONIS_TOKEN_FILE."""
+    monkeypatch.setenv("PRONIS_TOKEN_DIR", str(tmp_path / "no-token-store"))
 
 
 @pytest.fixture(autouse=True)
@@ -144,13 +144,13 @@ def test_bearer_sent_only_when_the_part_authenticates():
 
 
 def test_token_missing_is_absent(tmp_path, monkeypatch):
-    monkeypatch.delenv("HAI_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("PRONIS_TOKEN_FILE", raising=False)
     result = doctor.probe_token(str(tmp_path / "token"))
     assert result.status == doctor.ABSENT
 
 
 def test_token_empty_is_impaired(tmp_path, monkeypatch):
-    monkeypatch.delenv("HAI_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("PRONIS_TOKEN_FILE", raising=False)
     path = tmp_path / "token"
     path.write_text("\n")
     path.chmod(0o600)
@@ -160,7 +160,7 @@ def test_token_empty_is_impaired(tmp_path, monkeypatch):
 
 
 def test_token_world_readable_is_impaired(tmp_path, monkeypatch):
-    monkeypatch.delenv("HAI_TOKEN_FILE", raising=False)
+    monkeypatch.delenv("PRONIS_TOKEN_FILE", raising=False)
     path = tmp_path / "token"
     path.write_text("deadbeef")
     path.chmod(0o644)
@@ -173,8 +173,8 @@ def test_token_ok_and_never_printed(tmp_path, monkeypatch):
     path = tmp_path / "token"
     path.write_text("deadbeefdeadbeef")
     path.chmod(0o600)
-    monkeypatch.setenv("HAI_TOKEN_FILE", str(path))
-    result = doctor.probe_token("~/.config/hai/token")
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(path))
+    result = doctor.probe_token("~/.config/pronis/token")
     assert result.status == doctor.UP
     assert "deadbeef" not in result.output
     assert "16 bytes, mode 0600" in result.output
@@ -406,11 +406,11 @@ def test_queue_a_file_that_is_not_a_queue_is_impaired(tmp_path):
 
 
 def test_queue_env_override_redirects_the_path(tmp_path, monkeypatch):
-    """hai-senses reads $HAI_SENSES_QUEUE (config.py:36); the doctor must ask
+    """hai-senses reads $PRONIS_SENSES_QUEUE (config.py:36); the doctor must ask
     about the queue that sidecar is actually writing, not the default one."""
     now = 10_000_000.0
     path = senses_queue(tmp_path, [(now - 7200, 0)] * doctor.QUEUE_DEPTH_LIMIT)
-    monkeypatch.setenv("HAI_SENSES_QUEUE", str(path))
+    monkeypatch.setenv("PRONIS_SENSES_QUEUE", str(path))
     assert doctor.probe_queue("~/nope.db", now=now).status == doctor.IMPAIRED
 
 
@@ -420,7 +420,7 @@ def test_queue_row_is_wired_and_reds_the_exit_code(tmp_path, monkeypatch):
     it last time did not have to."""
     now = 10_000_000.0
     path = senses_queue(tmp_path, [(now - 7200, 0)] * doctor.QUEUE_DEPTH_LIMIT)
-    monkeypatch.setenv("HAI_SENSES_QUEUE", str(path))
+    monkeypatch.setenv("PRONIS_SENSES_QUEUE", str(path))
     monkeypatch.setattr(doctor.time, "time", lambda: now)
     part = next(p for p in doctor.PARTS if p.name == "senses queue")
     assert part.wired
@@ -433,8 +433,8 @@ def test_queue_row_is_wired_and_reds_the_exit_code(tmp_path, monkeypatch):
 
 def test_port_table_read_from_d4_units():
     table = doctor.load_port_table()
-    assert table["hai-context.service"] == ("http://127.0.0.1:18701/healthz", "strict")
-    assert table["hai-surface.service"] == ("http://127.0.0.1:18700/", "any")
+    assert table["pronis-context.service"] == ("http://127.0.0.1:18701/healthz", "strict")
+    assert table["pronis-surface.service"] == ("http://127.0.0.1:18700/", "any")
 
 
 def test_model_rows_probe_the_socket_not_the_backend_that_idles_off():
@@ -448,12 +448,12 @@ def test_model_rows_probe_the_socket_not_the_backend_that_idles_off():
 
 
 def test_port_table_resolves_environment_substitution(tmp_path):
-    unit = tmp_path / "hai-llama-server.service"
+    unit = tmp_path / "pronis-llama-server.service"
     unit.write_text(
         "[Service]\nEnvironment=LLAMA_PORT=9099\n"
         "ExecStartPost=/bin/sh wait-healthy.sh http://127.0.0.1:${LLAMA_PORT}/health 30 strict\n"
     )
-    assert doctor.load_port_table(tmp_path)["hai-llama-server.service"] == (
+    assert doctor.load_port_table(tmp_path)["pronis-llama-server.service"] == (
         "http://127.0.0.1:9099/health",
         "strict",
     )
@@ -468,7 +468,7 @@ def test_port_table_absent_falls_back_to_the_local_table(tmp_path):
 def test_d4_table_overrides_the_local_one():
     parts = {
         part.name: part
-        for part in doctor.resolve(table={"hai-context.service": ("http://127.0.0.1:1/healthz", "any")})
+        for part in doctor.resolve(table={"pronis-context.service": ("http://127.0.0.1:1/healthz", "any")})
     }
     assert parts["context :18701"].target == "http://127.0.0.1:1/healthz"
     assert parts["context :18701"].strict is False
@@ -593,7 +593,7 @@ def test_agent_launchers_row_names_the_program_a_tab_cannot_start(tmp_path, monk
     part = _real_part("agent launchers")
     _skip_unless_present(part.target)
     table = tmp_path / "terminals.toml"
-    monkeypatch.setenv("HAI_SURFACE_TERMINALS", str(table))
+    monkeypatch.setenv("PRONIS_SURFACE_TERMINALS", str(table))
     good = tmp_path / "claude"
     good.write_text("#!/bin/sh\necho 'claude 9.9'\n")
     good.chmod(0o700)
@@ -670,7 +670,16 @@ def test_part_switched_off_on_this_box_is_never_probed_nor_red(tmp_path):
 
 def test_model_endpoint_reads_the_documented_off_switch():
     part = next(p for p in doctor.PARTS if p.name == "model endpoint")
-    assert part.off_switch == "~/.config/systemd/user/hai-llama-server.service.d/off.conf"
+    assert part.off_switch == "~/.config/systemd/user/pronis-llama-server.service.d/off.conf"
+
+
+def test_the_off_switch_holds_under_the_old_folder_name_too(tmp_path):
+    part = next(p for p in doctor.PARTS if p.name == "model endpoint")
+    old = tmp_path / "hai-llama-server.service.d/off.conf"
+    old.parent.mkdir()
+    old.write_text("")
+    row = doctor.check(replace(part, off_switch=str(tmp_path / "pronis-llama-server.service.d/off.conf")))
+    assert row["off"] is True and str(old) in row["output"]
 
 
 def test_model_endpoint_waits_out_a_cold_load(tmp_path):
@@ -707,7 +716,7 @@ def test_main_writes_the_twin_and_returns_zero(tmp_path, monkeypatch, capsys):
     out = tmp_path / "last.json"
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
     patch_urlopen(monkeypatch, urlopen_returning(200, b"ok"))
-    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
     assert doctor.main(["--json", str(out)]) == 0
     twin = json.loads(out.read_text())
     assert [part["name"] for part in twin["parts"]] == ["context :18701", "voice"]
@@ -716,14 +725,14 @@ def test_main_writes_the_twin_and_returns_zero(tmp_path, monkeypatch, capsys):
 
 
 def test_env_override_redirects_the_default_json_path(tmp_path, monkeypatch, capsys):
-    """No ``--json`` given: ``HAI_DOCTOR_JSON`` must win over ``DEFAULT_JSON``, or
+    """No ``--json`` given: ``PRONIS_DOCTOR_JSON`` must win over ``DEFAULT_JSON``, or
     any unattended caller of ``main()`` with no flag (the installer's step 6,
     a test driving it) overwrites the live last.json a real run produced."""
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
     patch_urlopen(monkeypatch, urlopen_returning(200, b"ok"))
-    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
     out = tmp_path / "doctor-last.json"
-    monkeypatch.setenv("HAI_DOCTOR_JSON", str(out))
+    monkeypatch.setenv("PRONIS_DOCTOR_JSON", str(out))
     before = doctor.DEFAULT_JSON.stat().st_mtime_ns if doctor.DEFAULT_JSON.exists() else None
 
     assert doctor.main([]) == 0
@@ -736,8 +745,8 @@ def test_env_override_redirects_the_default_json_path(tmp_path, monkeypatch, cap
 def test_cli_flag_still_wins_over_the_env_override(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
     patch_urlopen(monkeypatch, urlopen_returning(200, b"ok"))
-    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
-    monkeypatch.setenv("HAI_DOCTOR_JSON", str(tmp_path / "env-path.json"))
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
+    monkeypatch.setenv("PRONIS_DOCTOR_JSON", str(tmp_path / "env-path.json"))
     flag_path = tmp_path / "flag-path.json"
 
     assert doctor.main(["--json", str(flag_path)]) == 0
@@ -749,16 +758,76 @@ def test_cli_flag_still_wins_over_the_env_override(tmp_path, monkeypatch, capsys
 def test_main_returns_one_and_names_the_first_red_line(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
     patch_urlopen(monkeypatch, urlopen_raising(urllib.error.URLError("refused")))
-    monkeypatch.setenv("HAI_TOKEN_FILE", str(tmp_path / "no-token"))
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
     assert doctor.main(["--no-json"]) == 1
     assert "first red line: context :18701" in capsys.readouterr().out
+
+
+def recheck(tmp_path, monkeypatch, rows, answer):
+    """``main --recheck`` over a report holding ``rows``; the rows it leaves, and the parts it asked."""
+    out = tmp_path / "last.json"
+    out.write_text(json.dumps({"generated_at": "2026-12-11T16:54:59+0100", "parts": rows}))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    monkeypatch.setattr(doctor, "addon_parts", lambda *a, **k: [])
+    asked = []
+    real = doctor.check
+    monkeypatch.setattr(doctor, "check", lambda part, **k: asked.append(part.name) or real(part, **k))
+    patch_urlopen(monkeypatch, answer)
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
+    doctor.main(["--recheck", "--json", str(out)])
+    twin = json.loads(out.read_text())
+    assert twin["generated_at"] == "2026-12-11T16:54:59+0100"  # the up rows are still that old
+    return {row["name"]: row for row in twin["parts"]}, asked
+
+
+def saved_row(name, status, **extra):
+    return {"name": name, "status": status, "wired": True, "off": False, "output": "then", **extra}
+
+
+def test_recheck_asks_only_the_red_part_and_clears_it(tmp_path, monkeypatch):
+    """A cockpit down for one minute during install.sh stayed "absent" on its own page for 85 (2026-12-11)."""
+    rows, asked = recheck(tmp_path, monkeypatch, [saved_row("context :18701", "absent"), saved_row("voice", "up")],
+                          urlopen_returning(200, b"ok"))
+    assert asked == ["context :18701"]
+    assert rows["context :18701"]["status"] == "up" and rows["context :18701"]["checked_at"]
+    assert rows["voice"] == saved_row("voice", "up")
+
+
+def test_recheck_of_a_part_still_down_says_when_it_looked(tmp_path, monkeypatch):
+    rows, _ = recheck(tmp_path, monkeypatch, [saved_row("context :18701", "absent")],
+                      urlopen_raising(urllib.error.URLError("refused")))
+    assert rows["context :18701"]["status"] == "absent" and rows["context :18701"]["checked_at"]
+
+
+def test_recheck_leaves_an_off_part_alone_and_drops_one_that_is_gone(tmp_path, monkeypatch):
+    """Asking a part the owner turned off would start it; a disabled addon's red row has nothing to ask."""
+    rows, asked = recheck(tmp_path, monkeypatch, [
+        saved_row("context :18701", "absent", wired=False, off=True), saved_row("an addon gone", "absent")],
+        urlopen_returning(200, b"ok"))
+    assert asked == [] and list(rows) == ["context :18701"]
+
+
+def test_recheck_never_writes_over_a_full_run_that_finished_meanwhile(tmp_path, monkeypatch):
+    out = tmp_path / "last.json"
+    out.write_text(json.dumps({"generated_at": "before", "parts": [saved_row("context :18701", "absent")]}))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
+    newer = json.dumps({"generated_at": "after", "parts": [saved_row("context :18701", "up")]})
+    monkeypatch.setattr(doctor, "check", lambda part, **k: out.write_text(newer) and saved_row(part.name, "absent"))
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
+    doctor.main(["--recheck", "--json", str(out)])
+    assert out.read_text() == newer
+
+
+def test_recheck_without_a_report_writes_none(tmp_path, monkeypatch):
+    assert doctor.main(["--recheck", "--json", str(tmp_path / "last.json")]) == 0
+    assert not (tmp_path / "last.json").exists()
 
 
 def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
     token = tmp_path / "token"
     token.write_text("t0kenvalue")
     token.chmod(0o600)
-    monkeypatch.setenv("HAI_TOKEN_FILE", str(token))
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(token))
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts() + [
         doctor.Part("shared local token", "token", str(token))
     ])
@@ -856,9 +925,9 @@ def test_no_store_at_all_is_empty_not_an_error(tmp_path):
 
 def test_the_probe_reports_the_principals_by_name_and_never_a_secret(tmp_path, monkeypatch):
     token_dir = store(tmp_path, gateway="g0ldenticket", doctor="d0ctorsecret")
-    monkeypatch.setenv("HAI_TOKEN_DIR", str(token_dir))
+    monkeypatch.setenv("PRONIS_TOKEN_DIR", str(token_dir))
 
-    result = doctor.probe_token("~/.config/hai/token")
+    result = doctor.probe_token("~/.config/pronis/token")
 
     assert result.status == doctor.UP
     assert "2 principals (doctor, gateway)" in result.output
@@ -868,9 +937,9 @@ def test_the_probe_reports_the_principals_by_name_and_never_a_secret(tmp_path, m
 def test_a_world_readable_principal_token_impairs_the_probe(tmp_path, monkeypatch):
     token_dir = store(tmp_path, gateway="g", doctor="d")
     (token_dir / "doctor").chmod(0o644)
-    monkeypatch.setenv("HAI_TOKEN_DIR", str(token_dir))
+    monkeypatch.setenv("PRONIS_TOKEN_DIR", str(token_dir))
 
-    result = doctor.probe_token("~/.config/hai/token")
+    result = doctor.probe_token("~/.config/pronis/token")
 
     assert result.status == doctor.IMPAIRED
     assert "readable by other users: doctor" in result.output
@@ -878,7 +947,7 @@ def test_a_world_readable_principal_token_impairs_the_probe(tmp_path, monkeypatc
 
 def test_main_sends_the_doctors_own_token_not_the_gateways(tmp_path, monkeypatch):
     token_dir = store(tmp_path, gateway="gateway-secret", doctor="doctor-secret")
-    monkeypatch.setenv("HAI_TOKEN_DIR", str(token_dir))
+    monkeypatch.setenv("PRONIS_TOKEN_DIR", str(token_dir))
     monkeypatch.setattr(doctor, "resolve", lambda *a, **k: fake_parts())
     seen: list = []
     patch_urlopen(monkeypatch, urlopen_returning(200, b"ok", seen=seen))
@@ -896,7 +965,7 @@ def test_main_sends_the_doctors_own_token_not_the_gateways(tmp_path, monkeypatch
 def addon_box(tmp_path, monkeypatch):
     """A catalogue with one enabled addon whose manifest carries two doctor rows, in a fake HOME."""
     home = tmp_path / "home"
-    (home / ".config/hai").mkdir(parents=True)
+    (home / ".config/pronis").mkdir(parents=True)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     repos = tmp_path / "repos"
     (repos / "stand-in").mkdir(parents=True)
@@ -908,10 +977,10 @@ def addon_box(tmp_path, monkeypatch):
         '[[doctor]]\nname = "always :2"\nurl = "http://127.0.0.1:2/v"\n')
     catalogue = tmp_path / "catalogue.toml"
     catalogue.write_text('[addons.stand-in]\nrepo = "x"\ncommit = "0" \ndir = "stand-in"\ndefault = true\n')
-    monkeypatch.setenv("HAI_ADDONS_CATALOGUE", str(catalogue))
-    monkeypatch.setenv("HAI_REPOS", str(repos))
+    monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(catalogue))
+    monkeypatch.setenv("PRONIS_REPOS", str(repos))
     monkeypatch.setattr(doctor, "addon_parts", ADDON_PARTS)
-    return home / ".config/hai"
+    return home / ".config/pronis"
 
 
 def test_an_addon_row_with_a_condition_appears_only_while_the_choice_says_so(addon_box):
@@ -932,24 +1001,24 @@ def test_a_box_with_no_addon_rows_has_none_and_core_lists_no_messages_row():
 
 def test_addon_rows_find_the_checkout_by_its_plain_name_and_by_the_old_one(tmp_path, monkeypatch):
     # A fresh VM (2026-12-08) clones the addons as research/ and hands/; the rows looked only under
-    # hai-research/ and hai-hands/ and reported them absent. A box not yet renamed holds the old names.
-    monkeypatch.setenv("HAI_REPOS", str(tmp_path))
+    # research/ and hands/ and reported them absent. A box not yet renamed holds the old names.
+    monkeypatch.setenv("PRONIS_REPOS", str(tmp_path))
     hands = _real_part("hands")
     assert doctor.check(hands)["status"] == doctor.ABSENT
     (tmp_path / "hands/src").mkdir(parents=True)
     assert doctor.check(hands)["status"] == doctor.UP
     (tmp_path / "hands/src").rmdir()
     (tmp_path / "hands").rmdir()
-    (tmp_path / "hai-hands/src").mkdir(parents=True)
+    (tmp_path / "hands/src").mkdir(parents=True)
     assert doctor.check(hands)["status"] == doctor.UP
     assert {_real_part(name).target for name in ("texting", "research")} == {"@addon:texting/src", "@addon:research/src"}
 
 
 def test_vault_row_probes_the_vault_the_box_configures(tmp_path, monkeypatch):
     (tmp_path / "AGENTS.md").write_text("x")
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path))
     assert doctor.check(_real_part("vault"))["status"] == doctor.UP
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "moved"))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "moved"))
     assert doctor.check(_real_part("vault"))["status"] == doctor.ABSENT
 
 

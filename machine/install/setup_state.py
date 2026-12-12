@@ -40,10 +40,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import companions  # noqa: E402
 import engine_config  # noqa: E402
 import migrate_pronis  # noqa: E402
+import rename_box  # noqa: E402
 import rename_runtime  # noqa: E402
 import rename_folders  # noqa: E402
 from machine.name import NAME  # noqa: E402
-from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: install.sh runs this on python3
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: install.sh runs this on python3
 from machine.sync import git_sync  # noqa: E402
 
 _ADDONS = Path(__file__).resolve().parents[1] / "addons/addons.py"
@@ -59,7 +60,7 @@ REPOS = (
     "hai-voice", "hai-texting",
 )
 
-#: install.sh's PRINCIPALS: one token file per caller under ~/.config/hai/tokens.
+#: install.sh's PRINCIPALS: one token file per caller under ~/.config/pronis/tokens.
 PRINCIPALS = (
     "gateway", "surface", "senses", "scheduler", "doctor",
     "evals", "cockpit", "research", "claude-code", "omp", "jarvis", "phone",
@@ -135,7 +136,10 @@ def _setup(root: Path) -> dict:
         detail = head + "setup is running by itself"
     else:
         detail = head + "the setup run it started by itself did not finish; Run setup to finish it"
-    return _step("setup", "setup", pending, detail)
+    step = _step("setup", "setup", pending, detail)
+    # A run the sync started by itself on a box that updates itself opens no card; one that failed does (owner, 2026-12-09).
+    step["quiet"] = bool(pending) and git_sync.auto_update() and git_sync.setup_running()
+    return step
 
 
 def _updates(root: Path) -> dict:
@@ -160,10 +164,16 @@ def _updates(root: Path) -> dict:
         titles += [f"{name}: {t}" for t in git(repo, "log", "--format=%s", "-n", "5", "HEAD..@{u}").splitlines()]
     # A box that takes updates pulls on its next tick: asking for the button there read as broken.
     taker = "the next sync takes them by itself" if git_sync.auto_update() else "Update takes them"
+    # Unless the tick itself fails: the card promised it for two hours while every run died (2026-12-09).
+    failed = git_sync.systemctl("is-failed", "--quiet", "pronis-git-sync.service").returncode == 0
+    if git_sync.auto_update() and failed:
+        taker = "the sync failed on its last run (journalctl --user -u pronis-git-sync); Update takes them"
     detail = (f"{count} update(s) waiting in {', '.join(waiting)}; {taker}"
               if waiting else "every checkout has what was last fetched")
     step = _step("updates", "updates", waiting, detail, blocking=False)
     step["titles"] = titles
+    # Quiet: listed, never a reason to open the card. Update automatically means no card for updates (owner, 2026-12-09).
+    step["quiet"] = git_sync.auto_update() and not failed
     return step
 
 
@@ -184,7 +194,9 @@ def _restarts(root: Path) -> dict:
     after = "once setup finishes, " if git_sync.setup_changed(root) else ""
     held = any(" waits: " in w for w in why)
     detail = f"{after}{'; '.join(why)}; the restart button restarts them now{' and cuts that work off' if held else ''}"
-    return _step("restarts", "restarts", waiting, detail, blocking=False)
+    step = _step("restarts", "restarts", waiting, detail, blocking=False)
+    step["quiet"] = git_sync.auto_update()  # the sync restarts them by itself: no card on a box that updates itself
+    return step
 
 
 def _repositories(root: Path) -> dict:
@@ -199,7 +211,7 @@ def _names(root: Path) -> dict:
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())
     units = migrate_pronis.units_pending(root, _user_units())
-    runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending()
+    runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending() + rename_runtime.terminals_pending(root) + rename_box.pending()
     missing = sorted({*old_names, *folders, *units, *runtime})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
@@ -238,7 +250,7 @@ def _dependencies(root: Path) -> dict:
 
 
 def _tokens() -> dict:
-    directory = Path(pronis_env("HAI_TOKEN_DIR", "~/.config/hai/tokens")).expanduser()
+    directory = Path(pronis_env("PRONIS_TOKEN_DIR") or pronis_home("config") / "tokens").expanduser()
     missing = [p for p in PRINCIPALS
                if not (directory / p).is_file() or (directory / p).stat().st_size == 0]
     return _step("tokens", "tokens", missing,
@@ -363,8 +375,20 @@ def _new_addons(root: Path) -> dict:
     return step
 
 
+#: docs/models.md's switch for a box with no local model by choice; doctor.py's model endpoint
+#: reads the same file (doctor imports openjarvis, so the path is restated; the test holds them).
+MODEL_OFF_SWITCH = "~/.config/systemd/user/pronis-llama-server.service.d/off.conf"
+
+
 def _model(root: Path) -> dict:
     """The seventh step, read out of the unit that serves it (`observe.model`)."""
+    switch = Path(MODEL_OFF_SWITCH).expanduser()
+    # a box that has not run rename_box still holds the folder under its old name; either is the switch until F7b
+    old = switch.parents[1] / "hai-llama-server.service.d" / switch.name
+    if old.exists() and not switch.exists():
+        switch = old
+    if switch.exists():
+        return _step("model", "model backend", [], f"turned off on this box: {switch} exists", blocking=False)
     unit = root / "machine/boot/units/pronis-llama-server.service"
     try:
         text = unit.read_text(encoding="utf-8")
@@ -375,13 +399,15 @@ def _model(root: Path) -> dict:
     gguf, server = Path(field("Environment=LLAMA_MODEL")), Path(field("ConditionPathExists"))
     missing = ([] if server.is_file() else ["llama-server"]) + \
               ([] if gguf.is_file() else [gguf.name or "model"])
-    return _step(
+    step = _step(
         "model", "model backend", missing,
         f"{gguf.name} behind {server}" if not missing
         else "no model behind the proxy — hai-llama-server skips silently",
         blocking=False,
         fix=str(root / "machine/install/model-backend.sh") if missing else None,
     )
+    step["quiet"] = True  # a local model is optional: listed on the card, never a reason to open it
+    return step
 
 
 def _unit_field(text: str):

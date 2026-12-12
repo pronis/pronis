@@ -39,7 +39,7 @@ permissions = { defaultMode = "acceptEdits" }
 
 # --- Measuring a WHOLE setup against none (see README "Measuring a whole setup") ---
 # `config_dir` names a Claude Code profile (a CLAUDE_CONFIG_DIR, e.g. built by
-# hai-memoryfield/claude/install-profile.sh). Each cell runs against a private
+# memoryfield/claude/install-profile.sh). Each cell runs against a private
 # copy of it; the bare lane gets an empty config dir holding only the login.
 # Neither lane can see ~/.claude. The first variant is cloned as the
 # `-selfcheck` twin, so put `bare` first: the twin then measures the noise floor

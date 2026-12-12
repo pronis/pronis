@@ -15,8 +15,8 @@ Two callers share `search()`, so the model reads the same passages either way:
 - the `docs` tool (`background/plugin.py`), for a closer search or one whole
   page when the passage handed in is not enough.
 
-    EvolveJarvis/.venv/bin/python machine/system/docs.py "how does omp work"
-    EvolveJarvis/.venv/bin/python machine/system/docs.py --page terminal
+    engine/.venv/bin/python machine/system/docs.py "how does omp work"
+    engine/.venv/bin/python machine/system/docs.py --page terminal
 """
 
 from __future__ import annotations

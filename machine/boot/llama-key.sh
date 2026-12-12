@@ -7,7 +7,7 @@
 # minted would never start. Callers read the same file per request:
 # hai-context (config.backend_key), hai-surface gpu.py, machine/evals/endpoint.py.
 set -eu
-key="${PRONIS_LLAMA_KEY_FILE:-${HAI_LLAMA_KEY_FILE:-$HOME/.config/hai/credentials/llama}}"
+key="${PRONIS_LLAMA_KEY_FILE:-${HAI_LLAMA_KEY_FILE:-$HOME/.config/pronis/credentials/llama}}"
 [ -s "$key" ] && exit 0
 umask 077
 mkdir -p "$(dirname "$key")"

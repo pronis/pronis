@@ -181,6 +181,15 @@ def test_a_gpu_box_syncs_hai_voice_with_the_gpu_group_and_enables_the_socket(tmp
     assert "GPU transcription is skipped" not in result.stdout
 
 
+def test_a_driver_updated_but_not_rebooted_keeps_the_gpu_group(tmp_path: Path) -> None:
+    """2026-12-05: until the reboot nvidia-smi only errors, and each setup run removed the GPU engine."""
+    error = "echo 'Failed to initialize NVML: Driver/library version mismatch'; exit 18"
+    result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, error))
+    assert result.returncode == 0, result.stderr
+    voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l and ".venv-live" not in l]
+    assert len(voice) == 1 and "--group gpu" in voice[0], voice
+
+
 def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path) -> None:
     result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, "echo 'No devices were found'"))
     assert result.returncode == 0, result.stderr
@@ -188,6 +197,12 @@ def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path)
     assert len(voice) == 1 and "--group gpu" not in voice[0], voice
     assert "hai-whisper" not in result.stdout.replace("GPU transcription is skipped", "")
     assert result.stdout.count("GPU transcription is skipped") == 1
+
+
+def test_an_oom_kill_in_a_tab_no_longer_ends_the_whole_tab(tmp_path: Path) -> None:
+    result = _dry_run(tmp_path, os.environ["PATH"])
+    assert result.returncode == 0, result.stderr
+    assert "would: write " + str(tmp_path / "home/.config/systemd/user/tmux-spawn-.scope.d/oom-policy.conf") in result.stdout
 
 
 def test_voice_engines_sync_only_when_ticked_or_already_there(tmp_path: Path) -> None:
@@ -222,7 +237,7 @@ def _dry_run_with(tmp_path: Path, sessions: Path) -> subprocess.CompletedProcess
     cargo.write_text("#!/bin/sh\necho cargo 1.94.1\n")
     cargo.chmod(0o755)
     home = tmp_path / "home"
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", HOME=str(home),
                HAI_REPOS=str(tmp_path / "repos"), HAI_DESKTOP_SESSIONS=str(sessions))
     for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
@@ -276,9 +291,83 @@ def test_an_install_over_ssh_ends_with_the_tunnel_to_the_cockpit() -> None:
     tunnel = next(l for l in out.splitlines() if l.strip().startswith("ssh -N"))
     assert shlex.split(tunnel) == ["ssh", "-N", "-L", "18704:127.0.0.1:18704", "-L", "18700:127.0.0.1:18700",
                                    "hai@<this", "box>"]
-    assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/hai/tokens/cockpit)"' in out
+    assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/pronis/tokens/cockpit)"' in out
     assert "run-hai-os-in-a-vm.md" in out
 
 
 def test_a_local_install_prints_no_tunnel() -> None:
     assert _closing_ssh_hint(None) == ""
+
+
+def _copy_of_the_installer(tmp_path: Path, name: str, git: str) -> Path:
+    """A checkout holding just what install.sh reads before its first step; `git` is `.git`'s kind."""
+    copy = tmp_path / name
+    (copy / "machine" / "install").mkdir(parents=True)
+    (copy / "machine" / "boot").mkdir()
+    shutil.copy(INSTALL, copy / "machine" / "install" / "install.sh")
+    shutil.copy(ROOT / "machine" / "boot" / "journal-tee.sh", copy / "machine" / "boot")
+    shutil.copy(ROOT / "NAME", copy / "NAME")
+    if git == "worktree":
+        (copy / ".git").write_text("gitdir: /elsewhere/.git/worktrees/x\n")
+    else:
+        (copy / ".git").mkdir()
+    return copy
+
+
+def _install_from(copy: Path, home: Path, **extra: str) -> subprocess.CompletedProcess:
+    env = dict(os.environ, HOME=str(home), PRONIS_GIT_BASE="https://example.invalid", **extra)
+    for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
+        env.pop(key, None)
+    return subprocess.run(
+        ["sh", str(copy / "machine" / "install" / "install.sh"), "--dry-run"],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+
+
+def test_a_worktree_never_takes_over_a_box_whose_root_is_another_checkout(tmp_path: Path) -> None:
+    # 2026-12-09: install.sh run from a peer's rename worktree repointed the live root link and
+    # every unit at a checkout with no engine, and every Claude hook on the box failed.
+    home = tmp_path / "home"
+    live = _copy_of_the_installer(tmp_path, "pronis", "repo")
+    (home / ".local" / "share" / "hai").mkdir(parents=True)
+    (home / ".local" / "share" / "hai" / "root").symlink_to(live)
+    worktree = _copy_of_the_installer(tmp_path, "pronis-f5", "worktree")
+
+    refused = _install_from(worktree, home)
+    assert refused.returncode != 0
+    assert "is a git worktree" in refused.stderr and str(live) in refused.stderr
+    assert "== 1/" not in refused.stdout
+
+    # The box's own checkout, a box with no root yet, and an explicit override all go on.
+    assert "is a git worktree" not in _install_from(live, home).stderr
+    assert "is a git worktree" not in _install_from(worktree, tmp_path / "fresh").stderr
+    assert "is a git worktree" not in _install_from(worktree, home, PRONIS_INSTALL_FROM_WORKTREE="1").stderr
+
+
+def test_a_fresh_box_starts_in_privacy_mode_for_the_cloud_only(tmp_path: Path) -> None:
+    """Privacy mode ships on (owner, 2026-12-11, D.199): a box with no token yet gets
+    `PRONIS_CONTEXT_LOCAL_ONLY=cloud` in the file context's unit reads, said in the output."""
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "PRONIS_CONTEXT_LOCAL_ONLY=cloud" in result.stdout
+    assert "privacy mode is on" in result.stdout
+
+
+def test_an_installed_box_keeps_its_privacy_setting(tmp_path: Path) -> None:
+    """No invisible changes: a box that already has its tokens is never switched on."""
+    tokens = tmp_path / "home" / ".config" / "hai" / "tokens"
+    tokens.mkdir(parents=True)
+    (tokens / "gateway").write_text("secret")
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "PRONIS_CONTEXT_LOCAL_ONLY=cloud" not in result.stdout
+    assert "privacy mode is off on this box" in result.stdout  # how to turn it on is named
+
+
+def test_the_privacy_file_is_written_before_any_token_is_minted(tmp_path: Path) -> None:
+    """A first run that mints `gateway` and dies before the privacy file leaves a rerun that
+    reads the box as installed, and it would stay off. The file comes first."""
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    privacy, token = (result.stdout.find(s) for s in ("PRONIS_CONTEXT_LOCAL_ONLY=cloud", "token_hex"))
+    assert 0 <= privacy < token

@@ -48,7 +48,7 @@ def taskset(tmp_path) -> Path:
 @pytest.fixture
 def state(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
     (tmp_path / "tokens").mkdir(exist_ok=True)
     (tmp_path / "tokens" / "surface").write_text(SECRET + "\n")
     return tmp_path / "state" / "hai" / "bench"
@@ -112,10 +112,10 @@ def test_hh_mm_is_the_next_such_time():
 
 
 def test_queue_schedules_one_unit_without_a_shell_and_writes_the_plans(results, taskset, state, fake_systemd, monkeypatch):
-    monkeypatch.setattr(cb, "box_models", lambda box: ["Ornith-1.0-35B", "Qwen/Qwen3.6-35B-A3B", "Tiny-4B"])
+    monkeypatch.setattr(cb, "box_models", lambda box: ["Ornith-1.0-35B", "orcarouter/Qwen4-35B-A3B-Uncensored", "Tiny-4B"])
     monkeypatch.setattr(cb.clearance, "PUBLISHED", results)
     monkeypatch.setattr(cb, "cost", lambda models, tasks, **kw: {"tasks": 4, "seconds_per_cell": 200.0, "load_seconds_per_model": None})
-    out = cb.queue(["Ornith-1.0-35B", "Qwen/Qwen3.6-35B-A3B"], "2026-11-23T02:00:00", 4, taskset=taskset, now=NOW, base=state)
+    out = cb.queue(["Ornith-1.0-35B", "orcarouter/Qwen4-35B-A3B-Uncensored"], "2026-11-23T02:00:00", 4, taskset=taskset, now=NOW, base=state)
     argv = fake_systemd.read_text().split("\n")[:-1]
     assert argv[0] == "--user" and f"--unit=tiiny-clearance-{out['stamp']}" in argv
     assert out["unit"].startswith("tiiny-") and out["timer"] == out["unit"] + ".timer"
@@ -125,7 +125,7 @@ def test_queue_schedules_one_unit_without_a_shell_and_writes_the_plans(results, 
     directory = Path(out["dir"])
     assert directory == state / f"clearance-{out['stamp']}"
     meta = json.loads((directory / "meta.json").read_text())
-    assert meta["models"] == {"Ornith-1.0-35B": "ornith-1.0-35b", "Qwen/Qwen3.6-35B-A3B": "tiiny"}  # tiiny reused
+    assert meta["models"] == {"Ornith-1.0-35B": "ornith-1.0-35b", "orcarouter/Qwen4-35B-A3B-Uncensored": "tiiny"}  # tiiny reused
     new = (directory / "ornith-1.0-35b.toml").read_text()
     assert 'agent = "ornith-1.0-35b"' in new and "context = true" in new and "max_tasks = 4" in new
     assert "repeats = 1" in new and f'taskset = "{taskset}"' in new
@@ -181,7 +181,7 @@ class Fakes:
     def plan(self, argv, **kw):
         plan = Path(argv[2])
         self.calls.append(("plan", plan.stem))
-        self.tokens.append(kw["env"].get("HAI_TOKEN"))
+        self.tokens.append(kw["env"].get("PRONIS_TOKEN"))
         with (plan.parent / "results.jsonl").open("a") as out:
             out.write(json.dumps({"plan": f"{plan.parent.name}-{plan.stem}", "variant": cb.VARIANT}) + "\n")
         return type("Done", (), {"returncode": self.plan_code})()
@@ -191,7 +191,7 @@ class Fakes:
 def prepared(tmp_path, monkeypatch) -> Path:
     directory = tmp_path / "state" / "clearance-20261122-130000"
     directory.mkdir(parents=True)
-    monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
     (tmp_path / "tokens").mkdir(exist_ok=True)
     (tmp_path / "tokens" / "gateway").write_text(GATEWAY + "\n")
     cost = {"seconds_per_cell": 100.0, "load_seconds_per_model": None, "repeats": 3}
@@ -233,7 +233,7 @@ def test_run_clears_the_declaration_and_puts_back_even_when_plan_fails(prepared,
 
 
 def test_run_hands_plan_py_the_gateway_token_read_from_its_file(prepared, monkeypatch):
-    # a timer's unit has no HAI_TOKEN in its environment; plan.py refuses omp cells without it
+    # a timer's unit has no PRONIS_TOKEN in its environment; plan.py refuses omp cells without it
     fakes = Fakes(monkeypatch, [IDLE])
     assert cb.run(prepared, sleep=lambda s: None) == 0
     assert fakes.tokens == [GATEWAY, GATEWAY]
@@ -305,7 +305,7 @@ def test_a_catalogue_override_adds_a_tier_without_editing_the_tracked_one(tmp_pa
         "max_time_s = 1800\nwindow = 32768\nbench_only = true\n")
     path = tmp_path / "tiers.toml"
     path.write_text(extra)
-    monkeypatch.delenv("HAI_TIERS_FILE", raising=False)
+    monkeypatch.delenv("PRONIS_TIERS_FILE", raising=False)
     assert "x-30b" not in coder.load_catalogue().tiers
-    monkeypatch.setenv("HAI_TIERS_FILE", str(path))
+    monkeypatch.setenv("PRONIS_TIERS_FILE", str(path))
     assert coder.load_catalogue().tier("x-30b").model == "hai/box/tiiny/X-30B"

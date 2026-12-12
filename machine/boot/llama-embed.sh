@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts the memoryfield embedder on the device HAI_EMBED_DEVICE picks (D.67):
+# Starts the memoryfield embedder on the device PRONIS_EMBED_DEVICE picks (D.67):
 # auto (default), integrated, discrete or cpu. Execs llama-server and nothing else.
 #
 # The choice reads /sys/class/drm and never asks a driver: nvidia-smi, a Vulkan
@@ -14,7 +14,7 @@ sysfs="${PRONIS_EMBED_SYSFS:-${HAI_EMBED_SYSFS:-/sys}}"
 want="${PRONIS_EMBED_DEVICE:-${HAI_EMBED_DEVICE:-auto}}"
 case "$want" in
   auto|integrated|discrete|cpu) ;;
-  *) echo "llama-embed: HAI_EMBED_DEVICE=$want is not auto, integrated, discrete or cpu" >&2; exit 2 ;;
+  *) echo "llama-embed: PRONIS_EMBED_DEVICE=$want is not auto, integrated, discrete or cpu" >&2; exit 2 ;;
 esac
 
 # Integrated = an Intel or AMD GPU that is also the boot display. ponytail: a desktop

@@ -9,7 +9,7 @@ the harness with the key removed from its environment.
 
     python3 -I header_relay.py <listen port> <upstream port> <extra json> <background 0|1> -- cmd...
 
-The key is read from `HAI_TOKEN`; `background` 1 sends the priority header a lane job
+The key is read from `PRONIS_TOKEN`; `background` 1 sends the priority header a lane job
 sends (`coder.py`). Stdlib only: it runs on the sandbox's system Python.
 """
 
@@ -32,7 +32,7 @@ def handler(upstream: str, token: str, background: bool, extra: dict) -> type[Ba
             body.update(extra)
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
             if background:
-                headers["x-hai-priority"] = "background"
+                headers["x-pronis-priority"] = "background"
             request = urllib.request.Request(upstream + self.path, json.dumps(body).encode(), headers)
             try:
                 # No timeout of its own: the harness's client and the cell's wall clock own that.

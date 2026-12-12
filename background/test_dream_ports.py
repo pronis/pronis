@@ -2,7 +2,7 @@
 
 Nothing here reaches hai-context, the engine's stores or the model: every
 network call goes through an injected `urlopen` or `fetch`, and the token
-lookup is replaced so the real `~/.config/hai/tokens` is never read.
+lookup is replaced so the real `~/.config/pronis/tokens` is never read.
 """
 
 from __future__ import annotations
@@ -141,11 +141,11 @@ def test_an_escalated_ask_names_its_purpose_and_its_own_session(monkeypatch):
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
     urlopen, sent = _answer("## State\n")
     ask_model("compress", urlopen=urlopen, escalate="wrap", session="dream-wrap-x")
-    assert sent[0].get_header("X-hai-escalate") == "wrap"
-    assert sent[0].get_header("X-hai-session") == "dream-wrap-x"
+    assert sent[0].get_header("X-pronis-escalate") == "wrap"
+    assert sent[0].get_header("X-pronis-session") == "dream-wrap-x"
     urlopen, local = _answer("# Briefing\n")
     ask_model("brief", urlopen=urlopen)
-    assert local[0].get_header("X-hai-escalate") is None
+    assert local[0].get_header("X-pronis-escalate") is None
 
 
 def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch):
@@ -154,13 +154,13 @@ def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch)
     monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "work-summary")
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") == "work-summary"
-    assert sent[0].get_header("X-hai-priority") == "background"
+    assert sent[0].get_header("X-pronis-task") == "work-summary"
+    assert sent[0].get_header("X-pronis-priority") == "background"
     monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") is None
-    assert sent[0].get_header("X-hai-priority") is None
+    assert sent[0].get_header("X-pronis-task") is None
+    assert sent[0].get_header("X-pronis-priority") is None
 
 
 def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):
@@ -522,7 +522,7 @@ def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
 
 
 def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
-    """The Background panel's pick (`HAI_JOB_MODEL`) is a tier name; hai-context routes on
+    """The Background panel's pick (`PRONIS_JOB_MODEL`) is a tier name; hai-context routes on
     that tier's model. No pick keeps `local`; an agent tier names an omp slug hai-context
     cannot route, so it is refused before any call."""
     monkeypatch.delenv(dream_ports.JOB_MODEL_ENV, raising=False)
@@ -669,6 +669,57 @@ def test_a_503_that_is_not_a_cut_is_not_asked_again(monkeypatch):
     assert len(calls) == 1
 
 
+def _fails_then_answers(failures):
+    """A urlopen that raises each of `failures` in turn (an exception, or an HTTP status), then answers."""
+    import urllib.error
+
+    ok, _ = _answer("done\n")
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request)
+        if len(calls) > len(failures):
+            return ok(request, timeout)
+        failure = failures[len(calls) - 1]
+        if isinstance(failure, int):
+            raise urllib.error.HTTPError(request.full_url, failure, "x", {}, io.BytesIO(b"{}"))
+        raise failure
+
+    return urlopen, calls
+
+
+@pytest.mark.parametrize("failure", [
+    TimeoutError("timed out"), ConnectionRefusedError(111, "refused"), ConnectionResetError(),
+    __import__("urllib.error").error.URLError(ConnectionRefusedError(111, "refused")), 500, 502, 504,
+])
+def test_a_call_that_hit_a_restart_or_a_timeout_is_asked_again_after_a_wait(monkeypatch, failure):
+    """hai-context restarted under morning-brief (500, then ConnectError) and the Tiiny's queue outran the
+    read timeout; each failed a whole job that the next call would have served (2026-12-12)."""
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([failure])
+    slept = []
+    assert ask_model("hi", urlopen=urlopen, sleep=slept.append) == "done"
+    assert len(calls) == 2 and slept == [dream_ports.TRANSIENT_WAITS_S[0]]
+
+
+def test_a_call_that_fails_every_time_raises_after_the_last_try(monkeypatch):
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([TimeoutError("timed out")] * 9)
+    slept = []
+    with pytest.raises(TimeoutError):
+        ask_model("hi", urlopen=urlopen, sleep=slept.append)
+    assert len(calls) == dream_ports.TRANSIENT_TRIES and slept == list(dream_ports.TRANSIENT_WAITS_S)
+
+
+@pytest.mark.parametrize("status", [400, 401, 422, 503])
+def test_a_refusal_that_waiting_cannot_change_is_not_asked_again(monkeypatch, status):
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([status, status])
+    with pytest.raises(RuntimeError, match=f"answered {status}"):
+        ask_model("hi", urlopen=urlopen, sleep=lambda s: pytest.fail("slept"))
+    assert len(calls) == 1
+
+
 def test_the_briefing_note_goes_to_the_vault_the_box_configures(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "mine"))
     assert VaultNotes()._root == tmp_path / "mine"

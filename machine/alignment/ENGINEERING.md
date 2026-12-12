@@ -18,6 +18,8 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.
 - Work a small local model carries is cut by code into small steps: each distinct item judged once and cached, against a fixed list it must pick from, its answer checked by code; group and overall steps read numbers the code computed, never compute them. A length or count is asked as a number, never "more" or "short". One document that fits the model's window is handed whole, never split into halves merged blind.
 - A pipeline handed off runs to its end unattended: a step that fails retries or is marked for review, and the run goes on; a person reviews the result, never a step.
+- Nothing is fragile: every dependency (a model, a service, a box, the network, a restart) fails sometimes, so a call across a process boundary has a timeout and retries a passing failure after a wait, and a failure that stays is shown where the person looks, never left silent or for them to retry.
+- A restart breaks nothing: a service stops only after its in-flight work ends or hands it back, and work a restart cut off (a model call, a job, a run, a chat turn) retries or resumes by itself.
 - A control that deletes, overwrites, sends or spends something hard to take back is armed by its first press and acts only on a second press of the same control; the armed state says what will happen and falls back after a few seconds.
 - Never work around a rule, a gate or a check; blocked means report blocked.
 
@@ -29,5 +31,5 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
 - A step a person must run is documented in the same change.
 - What a person sees is explained in the same change: the panel's `?` page (`docs/*.md`, named in `library.py`), and `docs/pronis.html` for a new system. A change its page does not describe is not done.
-- A new documentation page names its hub in `hai-surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; hai-surface's `tests/test_library.py` fails either half.
+- A new documentation page names its hub in `surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; hai-surface's `tests/test_library.py` fails either half.
 - The intent outlives the code: why goes in the commit or `DECISIONS.md`.

@@ -13,7 +13,7 @@
  * On every `tool_call` — which omp fires at arg-prep time, before its own
  * approval gate — the tool and its arguments go to the engine:
  *
- *     POST <HAI_POLICY_URL>/v1/policy/decide
+ *     POST <PRONIS_POLICY_URL>/v1/policy/decide
  *       {"tool": ..., "input": {...}, "agent": "omp-hai"}
  *     -> {"decision": "allow"|"deny"|"ask", "class": ..., "reason": ...,
  *         "approval": {"action_id": ..., "poll": "/v1/approvals/<id>"}}
@@ -38,12 +38,12 @@
  *
  * Environment (both inherited from the gateway's own service; neither is ever
  * written to a file or a command line):
- *   HAI_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
- *   HAI_TOKEN       the agents' own bearer token (principal `omp`), handed to
+ *   PRONIS_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
+ *   PRONIS_TOKEN       the agents' own bearer token (principal `omp`), handed to
  *                   the child by `terminals.toml`'s `token_env`
- *   HAI_POLICY_AGENT  optional; the launcher named on the approval card.
+ *   PRONIS_POLICY_AGENT  optional; the launcher named on the approval card.
  *                   Unset is `omp-hai`; omp-cloud carries the same gate.
- *   HAI_POLICY_CONTEXT  optional; the engine context the call is judged in.
+ *   PRONIS_POLICY_CONTEXT  optional; the engine context the call is judged in.
  *                   Unset is `autonomous`. The coder lane sets `sandboxed` for a
  *                   run it confined under bwrap, which meets its own bar.
  */
@@ -264,8 +264,8 @@ export async function decide(event, opts = {}) {
   const end = Date.now() + (opts.budgetMs ?? HANDLER_BUDGET_MS);
   const base = String(env.PRONIS_POLICY_URL ?? env.HAI_POLICY_URL ?? "").replace(/\/+$/, "");
   const token = String(env.PRONIS_TOKEN ?? env.HAI_TOKEN ?? "");
-  if (!base) return block("HAI_POLICY_URL is unset, so there is no gate to ask.");
-  if (!token) return block("HAI_TOKEN is unset, so the gate cannot be authenticated to.");
+  if (!base) return block("PRONIS_POLICY_URL is unset, so there is no gate to ask.");
+  if (!token) return block("PRONIS_TOKEN is unset, so the gate cannot be authenticated to.");
 
   // Each call gets the smaller of its own timeout and what the budget has left,
   // so no single call can run the handler past omp's ceiling.
