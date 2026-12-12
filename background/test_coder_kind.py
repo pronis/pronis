@@ -129,6 +129,15 @@ def test_an_omp_run_profile_sends_code_through_its_provider_headers(tmp_path: Pa
     assert "x-pronis-kind" not in shipped
 
 
+def test_only_the_owners_own_omp_profile_says_owner(tmp_path: Path):
+    """hai-context counts a request as the owner only when it says so (2026-12-12): the shipped
+    profile, which his own omp terminal links, carries the mark; a lane run's copy never does."""
+    shipped = yaml.safe_load((coder.REPO / "surface" / "omp-hai-models.yml").read_text())
+    assert shipped["providers"]["hai"]["headers"] == {coder.PRIORITY_HEADER: "owner"}
+    for root in (coder.sandbox_profile(tmp_path / "plain"), coder.sandbox_profile(tmp_path / "lane", kind="code")):
+        assert _headers(root)[coder.PRIORITY_HEADER] == "background"
+
+
 def test_an_omp_run_profile_keeps_the_background_priority_beside_the_kind(tmp_path: Path, monkeypatch):
     monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "job")
     assert _headers(coder.sandbox_profile(tmp_path / "x", kind="code")) == {

@@ -377,7 +377,7 @@ def test_the_sandbox_routes_by_the_shipped_catalogue_not_a_stale_installed_one(
     root = coder.sandbox_profile(tmp_path / "home")
     copied = (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
     shipped = (coder.REPO / "surface" / "omp-hai-models.yml").read_text()
-    assert copied.replace("    headers:\n      x-pronis-priority: background\n", "") == shipped
+    assert copied.replace("x-pronis-priority: background", "x-pronis-priority: owner") == shipped
 
 
 def test_the_shipped_qwen_has_room_to_think_and_still_answer() -> None:

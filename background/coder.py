@@ -492,6 +492,8 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
         # competes with his own job as if it were him at the keyboard (2026-12-10). omp sends a
         # provider's `headers` on every request, and `resolveConfigValue` sends a literal as is
         # (an env var of that exact name wins, none is set).
+        # The shipped profile is the owner's own terminal's and says `owner`; a lane run never does.
+        text = text.replace(f"    headers:\n      {PRIORITY_HEADER}: owner\n", "")
         anchor = "    authHeader: true\n"
         if text.count(anchor) != 1:
             raise CoderError(f"{models} has no single `hai` provider block to mark with headers")
