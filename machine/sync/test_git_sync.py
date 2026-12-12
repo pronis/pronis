@@ -2376,3 +2376,87 @@ def test_a_restart_goes_to_the_old_link_on_a_box_that_has_only_that(tmp_path, mo
     monkeypatch.setattr(git_sync, "addon_inputs", lambda root: {})
     git_sync._restart_units(root)
     assert ("try-restart", "hai-gateway.service") in calls
+
+
+def engine_copy(root: Path, name: str = "texting", installed: bool = True, extra: bool = False) -> Path:
+    """A sidecar that copies openjarvis from ../engine (a uv path source), as texting does; with
+    `extra`, only behind an optional extra, as senses does."""
+    repo = root / name
+    repo.mkdir(exist_ok=True)
+    needs = '[project.optional-dependencies]\nbridge = ["openjarvis"]\n' if extra else ""
+    (repo / "pyproject.toml").write_text(f'[project]\nname = "{name}"\n'
+                                         f'dependencies = {"[]" if extra else '["openjarvis"]'}\n{needs}'
+                                         '[tool.uv.sources]\nopenjarvis = { path = "../engine" }\n')
+    site = repo / ".venv" / "lib" / "python3.12" / "site-packages"
+    site.mkdir(parents=True)
+    if installed:
+        (site / "openjarvis-0.1.0.dist-info").mkdir()
+    return repo
+
+
+def test_a_sidecar_copy_of_the_engine_is_reinstalled_when_the_engine_src_moves(
+        composition, no_real_units, monkeypatch):
+    """uv sync keeps a path dependency whose version did not move: texting's copy stayed on the
+    2 December engine, and bridges-update died importing coder for 16 hours (2026-12-11)."""
+    engine = engine_checkout(composition)
+    texting = engine_copy(composition)
+    (composition / "hai-texting").symlink_to("texting")  # the old name, not a second sidecar
+    engine_copy(composition, "senses", installed=False)  # an extra this box never installed
+    synced: list[tuple] = []
+
+    def fake_sync(path, groups, environment=None, reinstall=None):
+        synced.append((path.name, reinstall))
+        return True
+
+    monkeypatch.setattr(git_sync, "_uv_sync", fake_sync)
+
+    assert git_sync.restart_stale(composition, dry_run=True) == ["texting: would reinstall the engine it copies"]
+    assert synced == []
+    assert "texting: reinstalled the engine it copies" in git_sync.restart_stale(composition)
+    assert synced == [("texting", "openjarvis")]
+    assert (texting / ".venv" / git_sync.ENGINE_STAMP).read_text().strip() == run(engine, "rev-parse", "HEAD:src")
+    assert restarted(no_real_units) == []  # no unit runs from texting
+    assert git_sync.restart_stale(composition) == []
+    change(engine, "docs.md")  # outside src/: the copy is still current
+    assert git_sync.restart_stale(composition) == []
+    change(engine, "src/code.py")
+    git_sync.restart_stale(composition)
+    assert synced == [("texting", "openjarvis")] * 2
+
+
+def test_a_failed_reinstall_is_retried_and_a_held_unit_defers_it(composition, no_real_units, monkeypatch):
+    engine_checkout(composition)
+    senses = engine_copy(composition, "senses")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis-senses" else None)
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda path, groups, environment=None, reinstall=None: False)
+    reports = git_sync.restart_stale(composition)
+    assert "senses: the engine it copies did not reinstall, retried next tick" in reports
+    assert not (senses / ".venv" / git_sync.ENGINE_STAMP).exists() and restarted(no_real_units) == []
+
+    monkeypatch.setattr(git_sync, "holders", lambda unit: ["a recording"] if unit == "pronis-senses" else [])
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda *a, **k: pytest.fail("reinstalled under a held unit"))
+    assert any("senses: engine copy left as it is" in r and "a recording" in r
+               for r in git_sync.restart_stale(composition))
+
+    monkeypatch.setattr(git_sync, "holders", lambda unit: [])
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda path, groups, environment=None, reinstall=None: True)
+    assert "senses: reinstalled the engine it copies" in git_sync.restart_stale(composition)
+    assert "pronis-senses.service" in restarted(no_real_units)
+
+
+def test_only_a_unit_running_from_the_sidecar_venv_restarts_and_an_extra_only_copy_is_left(
+        composition, no_real_units, monkeypatch):
+    """The gateway lists research's src/ but runs from the engine's venv: restarting it here, before
+    the engine's own uv.lock sync and Rust build, put it on new code with old dependencies (review,
+    2026-12-12). senses copies the engine only behind an extra install.sh never asks for: a sync
+    without that extra does not reinstall it, so it is not this step's to stamp."""
+    engine_checkout(composition)
+    engine_copy(composition, "research")
+    engine_copy(composition, "senses", extra=True)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis-gateway" else None)
+    monkeypatch.setattr(git_sync, "holders", lambda unit: pytest.fail(f"asked {unit}, which runs elsewhere"))
+    synced = []
+    monkeypatch.setattr(git_sync, "_uv_sync",
+                        lambda path, groups, environment=None, reinstall=None: synced.append(path.name) or True)
+    assert git_sync.engine_copies_stale(composition) == ["research: reinstalled the engine it copies"]
+    assert synced == ["research"] and restarted(no_real_units) == []

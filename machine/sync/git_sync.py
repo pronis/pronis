@@ -386,6 +386,8 @@ RUST_CRATE = "rust/crates/openjarvis-python/Cargo.toml"
 #: started — so a box that pulled Rust changes before this check existed, or
 #: whose last build failed, is still caught up.
 RUST_STAMP = ".venv/.hai-rust-build"
+#: In a sidecar's venv: the engine `src/` tree its copy of openjarvis was installed from.
+ENGINE_STAMP = ".pronis-engine-src"
 
 #: A process in a unit's cgroup that means a restart would kill work in flight:
 #: a coding run the gateway's `code` tool started. The restart waits a tick.
@@ -1117,7 +1119,7 @@ def restart_stale(root: Path = ROOT, dry_run: bool = False, from_chat: bool = Fa
 
 def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> list[str]:
     return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + scripts_stale(root, dry_run)
-            + _restart_units(root, dry_run, from_chat, force)
+            + engine_copies_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
 
@@ -1164,6 +1166,60 @@ def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     if not _browser_install(engine):
         return ["engine: the browser tools' Chromium did not download, retried next tick"]
     return ["engine: the browser tools' Playwright and Chromium installed"]
+
+
+def engine_copies_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Reinstall openjarvis in each sidecar that copies it from ../engine once the engine's src/ moved; one line each.
+
+    A uv path source is copied into the venv, and `uv sync` keeps it while its version stays put, so a
+    sidecar whose own uv.lock never moved kept the engine it first got: texting's bridges-update died
+    importing coder for 16 hours (2026-12-11). A unit running from that sidecar's venv (a RUNS row naming
+    its uv.lock) is restarted; one a holder keeps busy defers the whole sidecar to the next tick, so no
+    process runs beside a new copy. The gateway only imports research's src/ from the engine's venv,
+    so it is `_restart_units`' to restart, after the engine's own sync and build.
+    """
+    tree = _git_tree(root / "engine", "src")
+    if tree is None:
+        return []
+    reports = []
+    for repo in sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink()):
+        try:
+            project = tomllib.loads((repo / "pyproject.toml").read_text())
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        source = project.get("tool", {}).get("uv", {}).get("sources", {}).get("openjarvis")
+        if not isinstance(source, dict) or source.get("path") != "../engine":
+            continue
+        needs = project.get("project", {}).get("dependencies", [])
+        # Only behind an extra (senses): a sync without that extra leaves the copy as it is, and install.sh
+        # never asks for it, so a copy there was put by hand.
+        if not any(re.match(r"openjarvis\b", d) for d in needs):
+            continue
+        environment, groups = ENVIRONMENTS.get(repo.name, (None, EXTRAS.get(repo.name, ())))
+        venv = repo / (environment or ".venv")
+        if not any(venv.glob("lib/python*/site-packages/openjarvis-*.dist-info")):
+            continue  # not installed on this box (an extra), or never set up: install.sh's step
+        try:
+            if (venv / ENGINE_STAMP).read_text().strip() == tree:
+                continue
+        except OSError:
+            pass
+        if dry_run:
+            reports.append(f"{repo.name}: would reinstall the engine it copies")
+            continue
+        units = [u for u, pairs in RUNS.items() if (repo.name, "uv.lock") in pairs and unit_started(u) is not None]
+        held = [f"{u}: {'; '.join(h)}" for u in units if (h := holders(u))]
+        if held:
+            reports.append(f"{repo.name}: engine copy left as it is, retried next tick — {'; '.join(held)}")
+            continue
+        if not _uv_sync(repo, groups, environment, reinstall="openjarvis"):
+            reports.append(f"{repo.name}: the engine it copies did not reinstall, retried next tick")
+            continue
+        (venv / ENGINE_STAMP).write_text(tree + "\n")
+        for unit in units:
+            systemctl("try-restart", f"{live_unit(unit)}.service")
+        reports.append(f"{repo.name}: reinstalled the engine it copies")
+    return reports
 
 
 def scripts_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
@@ -1328,11 +1384,18 @@ def _browser_install(repo: Path) -> bool:
     return True
 
 
-def _rust_tree(repo: Path) -> str | None:
+def _git_tree(repo: Path, path: str) -> str | None:
+    """The checked-out tree of `path` in `repo`, None when there is none to read."""
+    if not (repo / ".git").exists():
+        return None
     try:
-        return git(repo, "rev-parse", "HEAD:rust").strip() or None
+        return git(repo, "rev-parse", f"HEAD:{path}").strip() or None
     except (GitError, subprocess.TimeoutExpired):
         return None
+
+
+def _rust_tree(repo: Path) -> str | None:
+    return _git_tree(repo, "rust")
 
 
 def _rust_stale(repo: Path) -> bool:
