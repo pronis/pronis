@@ -1,6 +1,6 @@
 """Check live that the owner goes first on a lent box, and that the laptop's model still answers.
 Usage: engine/.venv/bin/python machine/scripts/tiiny_priority_check.py GUEST_URL
-       [--box tiiny] [--box-model Qwen3.6-35B-A3B] [--laptop-model NAME]   (unsandboxed)
+       [--box tiiny] [--box-model Qwen4-35B-A3B-Uncensored] [--laptop-model NAME]   (unsandboxed)
 
 GUEST_URL is the door as a guest reaches it: a loopback proxy adding a guest's identity header
 in front of the door (the door trusts that header only on loopback), or the tailnet URL from a
@@ -56,8 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("guest_url")
     parser.add_argument("--box", default="tiiny")
-    parser.add_argument("--box-model", default="Qwen3.6-35B-A3B")
-    parser.add_argument("--box-id", default="Qwen/Qwen3.6-35B-A3B",
+    parser.add_argument("--box-model", default="Qwen4-35B-A3B-Uncensored")
+    parser.add_argument("--box-id", default="orcarouter/Qwen4-35B-A3B-Uncensored",
                         help="the model's id on the box, for the owner's box lane")
     parser.add_argument("--guest-delay", type=float, default=5.0,
                         help="seconds after the owner's request the guests ask")

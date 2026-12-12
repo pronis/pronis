@@ -1381,3 +1381,12 @@ def test_every_catalogue_checkout_is_ignored_by_the_composition_root():
     unignored = [p for p in paths if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", p],
                                                     check=False).returncode != 0]
     assert not unignored, f"add to the root .gitignore: {unignored}"
+
+
+def test_inputs_are_keyed_by_the_units_git_sync_restarts(world):
+    # 2026-12-12: keyed by the old hai- names after the rename, so git_sync's lookup by unit never
+    # matched and a Messages commit left pronis-surface on old code on every box.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sync"))
+    import git_sync
+    got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
+    assert got and set(got) <= set(git_sync.RUNS)

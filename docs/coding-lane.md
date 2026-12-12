@@ -366,6 +366,7 @@ It prints one JSON object (`verdict`, `adopted`, `candidates` with each step's e
 - Qwen3.6 on the Tiiny wrote omp's `hashline` patch syntax wrong four times in a row until the run monitor stopped it (2026-11-13).
 - On 2026-11-13 the Tiiny's Qwen finished a whole task, with its tests passing, just as 900 seconds ran out, and the lane undid it.
 - Every lane run sends every omp request with `x-pronis-priority: background`, whether or not `PRONIS_RUNNER_JOB` is set: a run started by hand interleaved with the owner's meeting job one request each on 2026-12-09, being the owner as far as the gate could tell.
+- A lane run's omp profile never carries the `x-pronis-priority: owner` mark of the shipped profile (surface's `omp-hai-models.yml`, which the owner's own omp terminal links): hai-context counts a request as the owner only by that mark or a person's principal, since 2026-12-12, when the lane's headers were dropped, its calls passed as the owner's and the Tiiny owed four hours of rest.
 - On 2026-11-13 Qwen spent a whole attempt on `pip install` before the no-network notice existed.
 - Until 2026-11-17 neither `python` (the host's bare interpreter) nor `.venv/bin/python` could import the repository's package in the sandbox, and agents that ran their tests that way spent their runs on `pip install` retries. The test command is `background/run_tests.py`.
 - The budget notice is built by `agent_budget`. In run C (2026-11-17) six of ten agents reached the time limit and two were stopped after five failed commands, told none of this.

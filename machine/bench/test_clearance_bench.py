@@ -112,10 +112,10 @@ def test_hh_mm_is_the_next_such_time():
 
 
 def test_queue_schedules_one_unit_without_a_shell_and_writes_the_plans(results, taskset, state, fake_systemd, monkeypatch):
-    monkeypatch.setattr(cb, "box_models", lambda box: ["Ornith-1.0-35B", "Qwen/Qwen3.6-35B-A3B", "Tiny-4B"])
+    monkeypatch.setattr(cb, "box_models", lambda box: ["Ornith-1.0-35B", "orcarouter/Qwen4-35B-A3B-Uncensored", "Tiny-4B"])
     monkeypatch.setattr(cb.clearance, "PUBLISHED", results)
     monkeypatch.setattr(cb, "cost", lambda models, tasks, **kw: {"tasks": 4, "seconds_per_cell": 200.0, "load_seconds_per_model": None})
-    out = cb.queue(["Ornith-1.0-35B", "Qwen/Qwen3.6-35B-A3B"], "2026-11-23T02:00:00", 4, taskset=taskset, now=NOW, base=state)
+    out = cb.queue(["Ornith-1.0-35B", "orcarouter/Qwen4-35B-A3B-Uncensored"], "2026-11-23T02:00:00", 4, taskset=taskset, now=NOW, base=state)
     argv = fake_systemd.read_text().split("\n")[:-1]
     assert argv[0] == "--user" and f"--unit=tiiny-clearance-{out['stamp']}" in argv
     assert out["unit"].startswith("tiiny-") and out["timer"] == out["unit"] + ".timer"
@@ -125,7 +125,7 @@ def test_queue_schedules_one_unit_without_a_shell_and_writes_the_plans(results, 
     directory = Path(out["dir"])
     assert directory == state / f"clearance-{out['stamp']}"
     meta = json.loads((directory / "meta.json").read_text())
-    assert meta["models"] == {"Ornith-1.0-35B": "ornith-1.0-35b", "Qwen/Qwen3.6-35B-A3B": "tiiny"}  # tiiny reused
+    assert meta["models"] == {"Ornith-1.0-35B": "ornith-1.0-35b", "orcarouter/Qwen4-35B-A3B-Uncensored": "tiiny"}  # tiiny reused
     new = (directory / "ornith-1.0-35b.toml").read_text()
     assert 'agent = "ornith-1.0-35b"' in new and "context = true" in new and "max_tasks = 4" in new
     assert "repeats = 1" in new and f'taskset = "{taskset}"' in new

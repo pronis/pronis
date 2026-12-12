@@ -669,6 +669,57 @@ def test_a_503_that_is_not_a_cut_is_not_asked_again(monkeypatch):
     assert len(calls) == 1
 
 
+def _fails_then_answers(failures):
+    """A urlopen that raises each of `failures` in turn (an exception, or an HTTP status), then answers."""
+    import urllib.error
+
+    ok, _ = _answer("done\n")
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request)
+        if len(calls) > len(failures):
+            return ok(request, timeout)
+        failure = failures[len(calls) - 1]
+        if isinstance(failure, int):
+            raise urllib.error.HTTPError(request.full_url, failure, "x", {}, io.BytesIO(b"{}"))
+        raise failure
+
+    return urlopen, calls
+
+
+@pytest.mark.parametrize("failure", [
+    TimeoutError("timed out"), ConnectionRefusedError(111, "refused"), ConnectionResetError(),
+    __import__("urllib.error").error.URLError(ConnectionRefusedError(111, "refused")), 500, 502, 504,
+])
+def test_a_call_that_hit_a_restart_or_a_timeout_is_asked_again_after_a_wait(monkeypatch, failure):
+    """hai-context restarted under morning-brief (500, then ConnectError) and the Tiiny's queue outran the
+    read timeout; each failed a whole job that the next call would have served (2026-12-12)."""
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([failure])
+    slept = []
+    assert ask_model("hi", urlopen=urlopen, sleep=slept.append) == "done"
+    assert len(calls) == 2 and slept == [dream_ports.TRANSIENT_WAITS_S[0]]
+
+
+def test_a_call_that_fails_every_time_raises_after_the_last_try(monkeypatch):
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([TimeoutError("timed out")] * 9)
+    slept = []
+    with pytest.raises(TimeoutError):
+        ask_model("hi", urlopen=urlopen, sleep=slept.append)
+    assert len(calls) == dream_ports.TRANSIENT_TRIES and slept == list(dream_ports.TRANSIENT_WAITS_S)
+
+
+@pytest.mark.parametrize("status", [400, 401, 422, 503])
+def test_a_refusal_that_waiting_cannot_change_is_not_asked_again(monkeypatch, status):
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([status, status])
+    with pytest.raises(RuntimeError, match=f"answered {status}"):
+        ask_model("hi", urlopen=urlopen, sleep=lambda s: pytest.fail("slept"))
+    assert len(calls) == 1
+
+
 def test_the_briefing_note_goes_to_the_vault_the_box_configures(tmp_path, monkeypatch):
     monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "mine"))
     assert VaultNotes()._root == tmp_path / "mine"

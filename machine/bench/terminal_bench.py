@@ -20,7 +20,7 @@ Terminus-2 reaches the box's model through context with Qwen's published setting
 4. In a `finally`, clears the declaration and puts the box's models back.
 
 With `--tasks`, step 1 is skipped and step 3 runs on exactly those tasks. `--model` runs another
-box model (default Qwen3.6-35B-A3B) with the same settings, so two models meet the same tasks.
+box model (default Qwen4-35B-A3B-Uncensored) with the same settings, so two models meet the same tasks.
 Any Harbor job stops when the disk or the free memory runs low.
 
 Everything lands in the run directory: `status.json`, Harbor's `jobs/`, `harbor-*.log`.
@@ -47,7 +47,7 @@ import clearance_bench as cb  # noqa: E402
 import tiiny_bench  # noqa: E402
 
 DATASET = "terminal-bench/terminal-bench-2"
-BOX_MODEL = "Qwen/Qwen3.6-35B-A3B"
+BOX_MODEL = "orcarouter/Qwen4-35B-A3B-Uncensored"
 UNIT_PREFIX = "tiiny-tb-"
 SEED = 20261126
 MIN_FREE_GB = 12.0

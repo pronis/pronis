@@ -723,6 +723,37 @@ def _stamp_last_run(store_path: Path, job_id: str, when: datetime) -> None:
         _atomic_write(store_path, {j: w.isoformat() for j, w in stamped.items()})
 
 
+#: A job that failed is asked again after `RETRY_AFTER`, at most `MAX_RETRIES` times before its
+#: full `min_interval` applies: a restart or a slow box under one model call left the morning brief
+#: failed until the next day (2026-12-12). A success clears the count.
+RETRY_AFTER = timedelta(minutes=30)
+MAX_RETRIES = 2
+RETRIES_STORE = "jobs_retries.json"
+
+
+def _retries(store_path: Path) -> dict[str, int]:
+    try:
+        raw = json.loads(store_path.with_name(RETRIES_STORE).read_text())
+        return {j: int(n) for j, n in raw.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _count_retry(store_path: Path, job_id: str, failed: bool) -> bool:
+    """Record one run's outcome; true while the failed job still has a retry left."""
+    with open(store_path.with_name(store_path.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        counts = _retries(store_path)
+        used = counts.get(job_id, 0)
+        retry = failed and used < MAX_RETRIES
+        if retry:
+            counts[job_id] = used + 1
+        else:
+            counts.pop(job_id, None)
+        _atomic_write(store_path.with_name(RETRIES_STORE), counts)
+        return retry
+
+
 def _atomic_write(path: Path, payload: dict) -> None:
     """Unique temp file in the same directory, then rename: a write torn by a
     kill never leaves the store half-written, and two writers never share a temp."""
@@ -763,6 +794,65 @@ def _write_status(store_path: Path, statuses: dict[str, str], now: datetime) -> 
             "ran_at": stamp if status == "ran" else ran_at,
         }
     _atomic_write(store_path, payload)
+
+
+FAILING_STORE = "jobs_failing.json"
+
+
+def _unit_result(service: str) -> str | None:
+    """systemd's verdict on a timer job's last finished run (`success`, `exit-code`, ...); None while
+    it runs, when its verdict is not in yet, or when systemd cannot be asked."""
+    try:
+        shown = subprocess.run(["systemctl", "--user", "show", "-p", "ActiveState", "-p", "Result", service],
+                               capture_output=True, text=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    props = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    if props.get("ActiveState") in (None, "activating", "deactivating"):
+        return None
+    return props.get("Result") or None
+
+
+UNIT_RESULT = _unit_result
+
+
+def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> None:
+    """One notice when a job starts failing, none while it keeps failing, and the next only after a run
+    that worked: pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its
+    panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
+    whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
+    failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
+    judged = set(statuses)
+    store = manifest.with_name(FAILING_STORE)
+    try:
+        for job_id, entry in load_jobs_table(manifest).items():
+            timer = entry.get("timer")
+            if not (isinstance(timer, str) and timer.endswith(".timer")):
+                continue
+            result = UNIT_RESULT(timer.removesuffix(".timer") + ".service")
+            if result is None:
+                continue  # running or unknown: what was known stands
+            judged.add(job_id)
+            if result != "success":
+                failing.add(job_id)
+        try:
+            before = json.loads(store.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            before = {}
+        if not isinstance(before, dict):
+            before = {}
+        after = {job_id: since for job_id, since in before.items() if job_id in failing or job_id not in judged}
+        for job_id in sorted(failing - set(before)):
+            after[job_id] = now.isoformat()
+            try:
+                NOTIFY(f"{job_id} is failing", "Its last run failed; the Background panel shows its row. You are"
+                       " told once, and again only if it fails after a run that worked.", "normal")
+            except Exception as err:  # noqa: BLE001 - a lost notice must not stop the tick
+                print(f"{job_id}: could not announce the failure: {err}", file=sys.stderr)
+        if after != before:
+            _atomic_write(store, after)
+    except (OSError, ValueError) as err:
+        print(f"could not check for failing jobs: {err}", file=sys.stderr)
 
 
 class JobRunError(Exception):
@@ -818,10 +908,14 @@ def run_all(
             failures[job.id] = failed
             # A failed run is a run: unstamped, a broken paid job would pay every tick.
             if job.min_interval is not None and store_path is not None:
-                _stamp_last_run(store_path, job.id, now)
+                # Stamped back so the retry falls RETRY_AFTER from now, not a whole interval.
+                retry = _count_retry(store_path, job.id, True) and job.min_interval > RETRY_AFTER
+                _stamp_last_run(
+                    store_path, job.id, now - (job.min_interval - RETRY_AFTER) if retry else now)
             continue
         results[job.id] = ran
         if ran and job.min_interval is not None and store_path is not None:
+            _count_retry(store_path, job.id, False)
             _stamp_last_run(store_path, job.id, now)
     if failures:
         raise JobRunError(results, failures)
@@ -896,6 +990,7 @@ def main(argv: list[str] | None = None) -> int:
         for job_id, ran in results.items()
     }
     _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
+    _notice_failing(args.manifest, statuses, _utcnow())
     for job_id, status in statuses.items():
         print(f"{job_id}: {status}")
     if failures:
