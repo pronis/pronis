@@ -330,6 +330,33 @@ def test_a_run_with_the_internet_gets_the_tabs_documentation_server(tmp_path: Pa
     assert "dev:\n  autoqa: false\n" in config
 
 
+def test_no_omp_run_records_a_shell_trace_in_its_session(tmp_path: Path) -> None:
+    # omp's shell visualization puts a trace of every bash call in that result's details, about 2.6 MB
+    # each: lane 32's 558 calls made a 957 MB session file (2026-12-12). Nothing reads it but omp's TUI.
+    for root in (coder.sandbox_profile(tmp_path / "plain"), coder.sandbox_profile(tmp_path / "web", web=True)):
+        config = (root / "profiles" / coder.PROFILE / "agent" / "config.yml").read_text()
+        assert "display:\n  shellVisualization: false\n" in config
+
+
+def test_a_session_file_is_read_a_line_at_a_time(tmp_path: Path) -> None:
+    # Lane 32's 957 MB session file, read whole and split, held coder.py at 3.7 GB (2026-12-12);
+    # lane 31's run was killed by earlyoom at 8.3 GB. Each reader's peak follows its longest line.
+    import tracemalloc
+    path = tmp_path / "session.jsonl"
+    row = {"type": "message", "message": {"role": "toolResult", "toolCallId": "c", "toolName": "bash",
+                                          "content": [{"type": "text", "text": "RC=0"}], "details": {"pad": "x" * 500_000}}}
+    with path.open("w", encoding="utf-8") as f:
+        for _ in range(60):
+            f.write(json.dumps(row) + "\n")
+    assert path.stat().st_size > 30_000_000
+    for read in (coder.read_session, coder.planner_notes, coder._dropped_at):
+        tracemalloc.start()
+        read(path)
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        assert peak < 8_000_000, f"{read.__name__} peaked at {peak} bytes on a {path.stat().st_size} byte file"
+
+
 def test_every_omp_run_is_told_the_local_models_measured_limits(tmp_path: Path) -> None:
     # omp appends the profile's APPEND_SYSTEM.md to its system prompt; the omp-hai Talk tab reads
     # the same template, linked by install.sh, so one text reaches every path.

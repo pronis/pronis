@@ -82,7 +82,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -498,6 +498,9 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
         + (f"async:\n  enabled: false\ntask:\n  agentModelOverrides:\n    scout: {helper}\n  disabledAgents:\n"
            + "".join(f"    - {name}\n" for name in OMP_OTHER_AGENTS) if helper else "")
         + (f"edit:\n  mode: {edit}\n" if edit else "")
+        # omp's shell visualization stores a trace of every bash call in its result, ~2.6 MB each, which only
+        # its TUI draws: 558 calls made a 957 MB session file (2026-12-12).
+        + "display:\n  shellVisualization: false\n"
         # MCP tools as top-level tools, not bash commands listed in the prompt, which a local
         # model never ran (2026-12-02); omp's issue reporter would then be one too, posting to omp's server.
         + ("tools:\n  commands: false\ndev:\n  autoqa: false\n" if web else ""),
@@ -633,11 +636,18 @@ RESUME_PROMPT = ("The connection to your model dropped and is back. Nothing you 
                  " task from where you were, and end with your report.")
 
 
+def _lines(path: Path) -> Iterator[str]:
+    """A session file's lines, read one at a time: omp sessions have reached 957 MB (2026-12-12), and
+    reading one whole held coder.py at 3.7 GB."""
+    with path.open(encoding="utf-8", errors="replace") as f:
+        yield from f
+
+
 def _dropped_at(path: Path | None) -> int | None:
     """How many tool calls the omp session at `path` had finished when a dropped model call ended it;
     None when it ended any other way."""
     finished, last = 0, {}
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if path else ():
+    for line in _lines(path) if path else ():
         try:
             row = json.loads(line)
         except json.JSONDecodeError:
@@ -811,7 +821,7 @@ def read_session(path: Path) -> SessionSummary:
     cost = 0.0
     exited = False
     final_text = ""
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in _lines(path):
         line = line.strip()
         if not line:
             continue
@@ -868,7 +878,7 @@ def planner_notes(path: Path, *, max_chars: int = PLAN_NOTES_MAX_CHARS) -> str:
     calls: dict[str, tuple[str, object]] = {}
     notes: list[str] = []
     read_any = False
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in _lines(path):
         try:
             row = json.loads(line)
         except json.JSONDecodeError:
