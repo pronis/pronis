@@ -3744,7 +3744,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -3829,7 +3829,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -3910,7 +3910,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -3995,7 +3995,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4079,7 +4079,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4161,7 +4161,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4246,7 +4246,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4330,7 +4330,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4415,7 +4415,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4496,7 +4496,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4581,7 +4581,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4662,7 +4662,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4743,7 +4743,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",
@@ -4824,7 +4824,7 @@
    "messages": [
     {
      "role": "system",
-     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool."
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
     },
     {
      "role": "user",

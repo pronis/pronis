@@ -718,3 +718,11 @@ def test_a_bare_number_answers_a_question_that_asks_for_the_number_only():
         assert rb.grade(case["grade"], reply(right)), right
     for wrong in ("48", "48 meter", "164", "1464"):
         assert not rb.grade(case["grade"], reply(wrong)), wrong
+
+
+def test_a_search_task_tells_the_model_todays_date():
+    # t-079 and t-084 ask for the price or hour "now" between a 2024 page and a 2026 change; without a date, 120 is a fair answer.
+    web = [t for t in json.loads(CASES.read_text(encoding="utf-8"))["tasks"] if t.get("web")]
+    assert web
+    for t in web:
+        assert "Today is 12 December 2026." in t["messages"][0]["content"], t["id"]
