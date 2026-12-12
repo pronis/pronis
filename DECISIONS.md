@@ -3181,3 +3181,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** pantalaimon, maubot and matrix-nio's encryption: all on libolm, deprecated with unfixed side-channel issues, and pantalaimon is archived. Vodozemac proxies (pantalaimon-rs, ement-e2ee): young single-author code that would hold the bot's keys, with no stated coverage of threads and relations. mindroom-nio: a rewrite of the bot's sync loop on a new compiled dependency with a crypto store of its own.
 
 **Known limit.** Everything said in the bot's rooms from its sign-in on is decrypted on the box, as the owner's own bridged chats are; the room should be told before the bot joins. Without the account's recovery key its session shows as unverified. A sign-out is seen only by the bot's ten-minute check, which notifies once.
+
+## D.203 — A model request counts as the owner only when it says so
+
+**Date:** 2026-12-12 · **Files:** context `src/context/gate.py` (`is_background`, `PERSON_PRINCIPALS`), `src/context/app.py`, `src/context/boxes.py`, `src/context/own.py`; surface `omp-hai-models.yml`; pronis `background/coder.py`
+
+**Decision.** hai-context counts a request as a person's (it skips part of a box's rest, holds guests off, cuts a running background call under `owner_first`) only when a person sent it on purpose: its principal is one a person drives (`surface`, `cockpit`, `phone`, `gateway`, `jarvis`), it came through the owner's door (`tailnet:<login>`), or it carries `x-pronis-priority: owner`. Every other request, from `omp`, `claude-code`, `research`, a principal added later or none, waits as background. The shipped omp profile, which the owner's own omp terminal links, sends `owner`; a coding-lane run's copy replaces it with `background`. A `background` mark or `x-pronis-kind: code` still wins over everything.
+
+**Why.** Until now any request without a background mark counted as the owner. On 2026-12-12 the omp window hook dropped the lane's provider headers (fixed in ce9bd29f), the lane's calls passed as the owner's, skipped every rest of the Tiiny, and its owed rest grew past four hours: the box took no call from 15:27 UTC, the morning brief failed and the HyperMeet worker stalled. The owner: "it should only happen when intentional, never be default behavior". A lost mark now costs the caller a wait, never the box its rest.
+
+**Rejected.** Adding `omp` to `BACKGROUND_PRINCIPALS`: the next caller added without a mark would pass as the owner again. Marking the owner's terminal by a separate token: the profile's header does it without a second secret on disk.
+
+**Known limit.** A request the owner starts himself from a principal outside the list (an omp profile written by hand, hai-research asked from a terminal) now waits behind him as background until it sends `x-pronis-priority: owner`. On a box whose surface checkout predates the profile's mark, his omp terminal is background until its next sync.
