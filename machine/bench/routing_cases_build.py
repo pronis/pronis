@@ -601,7 +601,7 @@ search("light", "fr", "En quelle année la brasserie Ostrevent a-t-elle été fo
     ("https://bieres.example/ostrevent", "Bières de l'Ostrevent : guide", "La région de l'Ostrevent compte onze brasseries, dont trois ouvertes au public."),
     ("https://wavrin.example/festival", "Festival de la bière de Wavrin", "Créé en 1995, le festival a lieu chaque premier week-end d'octobre.")])
 search("light", "nl", "Hoe hoog is de Dravenstoren? Antwoord alleen met de hoogte.",
-    allof(["re:(?<!\\d)64\\s*(?:m\\b|meter)"], ["48"]), "64 meter hoog", [
+    allof(["re:(?<!\\d)64(?!\\d)"], ["48"]), "64 meter hoog", [
     ("https://kolmeer.example/dravenstoren", "De Dravenstoren", "De Dravenstoren in Kolmeer is 64 meter hoog en werd gebouwd tussen 1420 en 1446."),
     ("https://kolmeer.example/kerken", "Kerken van Kolmeer", "De Sint-Odulfkerk heeft een toren van 48 meter, de lagere kerk aan de markt geen toren."),
     ("https://kolmeer.example/uitzicht", "Uitzicht vanaf de Dravenstoren", "Na 212 treden zie je bij helder weer de kust liggen.")])

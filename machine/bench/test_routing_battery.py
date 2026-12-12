@@ -709,3 +709,12 @@ def test_a_value_in_the_prompts_angle_brackets_is_the_value():
     # "Finish with exactly: YEAR=<year>" is echoed with its brackets by some models (Lucy, 2026-12-12).
     assert rb.grade({"type": "contains", "any": ["year=1948"]}, reply("Born then.\n\nYEAR=<1948>"))
     assert not rb.grade({"type": "contains", "any": ["year=1948"]}, reply("YEAR=<19480>"))
+
+
+def test_a_bare_number_answers_a_question_that_asks_for_the_number_only():
+    # t-077 asks "Antwoord alleen met de hoogte"; "64" is that answer (Qwen3.5-0.8B, 2026-12-12).
+    case = next(t for t in json.loads(CASES.read_text(encoding="utf-8"))["tasks"] if t["id"] == "t-077")
+    for right in ("64", "64 meter", "De toren is 64 m hoog."):
+        assert rb.grade(case["grade"], reply(right)), right
+    for wrong in ("48", "48 meter", "164", "1464"):
+        assert not rb.grade(case["grade"], reply(wrong)), wrong
