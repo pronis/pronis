@@ -14,10 +14,9 @@ All numbers below were measured on one box, a laptop with 15.5 GB of RAM and a 1
 | Network process (shared by all pages) | about 60 MB              |
 | The orb page                          | about 65 MB when healthy |
 | The cockpit page                      | about 225 MB             |
-| Messages, the Pronis account (Cinny)  | about 400 MB             |
-| Messages, the other account (Cinny)   | about 140 MB             |
+| Messages (Cinny)                      | about 400 MB             |
 
-Both Messages views start with the window, even if you never open them, so that switching to them is instant and the other account's notifications arrive. Together they are about half of the window's cost.
+Messages starts with the window, even if you never open it, so that opening it is instant. It is nearly half of the window's cost.
 
 **The services behind the window:**
 

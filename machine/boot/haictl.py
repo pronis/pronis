@@ -331,7 +331,6 @@ STOP_ORDER: tuple[str, ...] = (
     "pronis-bridges-resume.service",
     "pronis-bridge@*.service",
     "pronis-cinny.service",
-    "pronis-cinny-other.service",
     "pronis-tuwunel.service",
     "pronis-aw-sync.service",
     "pronis-senses-activitywatch.service",

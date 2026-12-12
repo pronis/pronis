@@ -130,7 +130,7 @@ The **by use** button in the heading cycles through three orders:
 - **by start** orders them by when each began, so a session resumed days later sits at the top in one view and where it was started in the other.
 - **saved** lists only the sessions saved with a terminal tab's **save** button or a row's ☆ (resume one with its ▶), by when each was last used and however old it is.
 
-A third click goes back to **by use**. Both times are read from the session's own records, not the file's modification time, which Claude Code keeps bumping on an open session hours after its last turn. A Claude Code session that was closed counts as used when it was closed: Claude Code writes one last record as it exits, so the file's modification time is then the moment it closed.
+A third click goes back to **by use**. The list empties and says "Reading the sessions…" until the new order arrives. Both times are read from the session's own records, not the file's modification time, which Claude Code keeps bumping on an open session hours after its last turn. A Claude Code session that was closed counts as used when it was closed: Claude Code writes one last record as it exits, so the file's modification time is then the moment it closed.
 
 The number in the heading is how many sessions are shown: 50 by default. Click it to show the newest 100, and click again to go back to 50. Older sessions are still on disk; the list stops at those two lengths so it opens quickly. Claude Code itself deletes a session 30 days after it was last used, unless `cleanupPeriodDays` in `~/.claude/settings.json` says otherwise.
 

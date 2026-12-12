@@ -26,7 +26,7 @@ The system is configured in three places, and a new owner should learn them in t
 | --- | --- | --- |
 | `HAI_CONTEXT_UPSTREAM` | Which model server the context proxy forwards to | `http://127.0.0.1:18703` — never a port OpenJarvis probes, or the engine discovers the backend and bypasses the proxy |
 | `HAI_CONTEXT_WINDOW` | The context budget the proxy plans against | see `hai-context/src/hai_context/config.py` |
-| `HAI_CONTEXT_LOCAL_ONLY` | Refuse every non-local call outright | off |
+| `PRONIS_CONTEXT_LOCAL_ONLY` | Privacy mode: `cloud` refuses cloud models only; any other value except `0` also refuses friends' boxes (D.199). Read from `~/.config/pronis/privacy.env`, which the Trust panel writes | off; `cloud` on a box installed after D.199 |
 | `HAI_CLOUD_DAY_USD` / `HAI_CLOUD_TASK_USD` | Hard spend caps on cloud escalation, used wherever the trust dial has published no cap of its own | 5.00 / 1.00 USD |
 | `HAI_CLOUD_CAPS_FILE` | Where the trust dial publishes the lit level's three caps, read per escalation (D.32) | `~/.config/hai/cloud-caps.json` |
 | `HAI_CLOUD_BASE_URL` | The cloud provider endpoint | OpenRouter |
@@ -3131,3 +3131,41 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** `any-local` falling back to another own box's own llama-server (amending D.120): every `any-local` caller, the dream tick and the jobs included, would run on that box's GPU. Listing lent models in the engine's plain `/v1/models`: its 2 s health probe cannot wait on an offline box, and the page would still need its own pick, apart from the cockpit's.
 
 **Who:** the owner, 2026-12-11, chose the handed pick over both.
+
+## D.199 — Privacy mode keeps the cloud out by default on a new box; strict also keeps friends' boxes out
+
+**Date:** 2026-12-11 · **Files:** `machine/install/install.sh`, `machine/boot/units/pronis-context.service`, `docs/trust.md`; context `src/context/{egress,app,remotes}.py`; surface `src/surface/privacy.py`, `cockpit/trust.js`
+
+**Decision.** Privacy mode has three positions. Off. Cloud only (`PRONIS_CONTEXT_LOCAL_ONLY=cloud`): no cloud model is called, and a friend's box still answers. Strict (any other value except `0`, so the old `=1` keeps its meaning): only the owner's own machines answer. hai-context reads the value at start from `~/.config/pronis/privacy.env`, the unit's optional `EnvironmentFile`. install.sh writes `cloud` there on a first install only. A box installed earlier keeps privacy mode off, and install.sh says so. The Trust panel switches it: it writes the file, restarts hai-context and lights what the ledger reports. A cloud key while privacy mode is on no longer stops hai-context: the cloud lane stays off and the boot log says why.
+
+**Why.** The owner, 2026-12-11: privacy mode on by default on a new box; it should block the cloud only, so friends' boxes keep working ("a"), "but do have a strict mode option". Before this, nothing set privacy mode and nothing showed it. And a key added later on a box in privacy mode would have refused to boot.
+
+**Rejected.** Turning it on for existing boxes in a sync tick, which would be an invisible change (`CLAUDE.md`, "Other boxes"). Strict as the new default, which would cut a new box off from the friends it was set up to borrow from. Keeping the boot refusal on a key, which takes the whole proxy down for one setting.
+
+**Who.** The owner, 2026-12-11.
+
+## D.200 — "Best" sorts the turn by kind and weight, and code picks the model from a ranking the owner applies
+
+**Date:** 2026-12-11 · **Files:** plan `docs/plans/2026-12-11-best-model-routing.md`; to come: context `src/context/{route,sorter,modeltier}.py`, surface `choices.py`, `gateway.py`, `clearance.py`, `machine/evals/routing_battery.py`
+
+**Decision.** A new pick, **best**, chooses the model per Talk turn (later per job). A sorter names what the turn is, out of a fixed list: one of the five kinds (D.84), `light` or `heavy`, and whether an image comes in. Code then picks among the models cleared for that kind (D.150) and reachable now, by an order per kind and weight that the owner applies in `capabilities.json` (`prefer`), proposed by a test battery; with none applied, light takes the smallest cleared model already loaded and heavy the largest. Cloud is a setting in the Local model panel (`never`, `fallback`, `ranked`; default `fallback`: only when no local model is cleared, or a heavy turn of a kind the local fleet measures under the bar), never while privacy mode is on, in a talk that read notes (D.129) or in a secret talk. Privacy mode ships on on a new box. The pick is resolved once at the start of a turn and kept for the talk unless the kind changes or the weight rises, and the answer says why it went where it did.
+
+**Amends D.150.** D.150 rejected a model call that estimates how much intelligence a task needs. The sorter does not: it names the kind and the size of the job from a fixed list, its answer is checked by code, an unreadable answer counts as `human, heavy`, and which model answers stays a measured table. The sorter itself is chosen by the battery among rules in code, nearest neighbour on the embedder already running, dedicated router models and small chat models, and runs on the laptop, never on the Tiiny, whose single KV slot a side call would evict.
+
+**Why.** The owner, 2026-12-11: routing takes account of which model is available, not which should answer; a small model does one narrow job well (voice, pictures, sorting), the Tiiny's 35B-A3B converses well and is passable at tools but cannot code, and one model doing everything works badly at this size. He asked for "best" in the picker, a cloud setting defaulting to fallback with privacy mode on by default, a sorter that is a dedicated routing model rather than a general chat model if one exists, and a battery over every model he can reach, OpenRouter's own auto router included, run on the other computer.
+
+**Rejected.** OpenRouter's auto router as the router: it chooses among cloud models only, cannot see the owner's boxes, and its choice is not measured yet (the battery measures it as one arm). Re-picking on every model call of an agent turn: the tool loop would hop models and lose the cache. A model's own opinion of which model fits: D.150's reason stands. Applying the battery's order automatically: D.151's pattern, the owner applies it.
+
+**Who:** the owner, 2026-12-11; the split into sorter and ranking, the defaults and the stickiness are Claude's.
+
+## D.201 — An account on another Matrix server is a bridge in Messages, and the second Cinny goes
+
+**Date:** 2026-12-11 · **Files:** texting `src/texting/bridges.toml`, `cockpit/messages.js`, `bin/addon-install.sh`; surface `window/messages.py`, `cockpit/setup.js`; https://github.com/Hurleveur/matrix-matrix
+
+**Decision.** The owner's matrix.org account joins the one Cinny as the `matrix` network, through our fork of `Gooder24/matrix-matrix`. The second Cinny (`:18709`), its unit, its window view, the account switcher and setup's "Do you already have a Matrix account?" are removed. A box that had answered yes is told on its setup card where that account goes, and the old copy is deleted by the install step, which says so.
+
+**Why.** Cinny holds one account. The second copy cost a web view of its own and stayed outside everything built for bridged chats: the unread dot, quiet groups, the Inbox and the message's text in Activity.
+
+**Rejected.** Teaching Cinny several accounts: one client and one store run through the whole app, so it would be a fork to carry forever. Another Matrix client with several accounts: it would replace the panel and its patches for one feature. The upstream bridge as it was: it did not verify its device, showed no history or invitations and published no binaries.
+
+**Known limit.** The bridge is young, its author and Claude are its only reviewers, and it holds the account's keys. It is pinned by sha256, listens on loopback only and is updated by hand.

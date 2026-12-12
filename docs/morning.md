@@ -20,7 +20,7 @@ A section that could not be read (the calendar, the mail) shows why in its place
 
 Click an event in the Agenda, or focus it and press Enter, to open its details: the time and calendar, the place or meeting link, who organizes it, your answer ("Not answered yet", "Accepted", "Tentative" or "Declined") and the description as plain text. A (?) after a title means you have not answered that invitation yet. Events read from Thunderbird show the place, link and description but not the organizer or your answer.
 
-Under the greeting sits a row of links:
+Under the greeting sits one row: the day in numbers on the left (time at the desk, commits and repositories), and on the right a row of links:
 
 - your Prospects clippings in Obsidian;
 - **Instructions**, the notes that steer prospecting, opened in the cockpit's library, where they can be edited;
@@ -138,7 +138,7 @@ A small local model reads a long list of commits badly, so the work is summarise
 
 The page never asks the model: the `work-summary` background job writes the summaries, from 17:00 and at most once an hour by default. Both the start time and the frequency are set on that job's row in the Background panel. The job waits until you have been away from the computer (the `afk` gate, 10 minutes by default) and for a computer that is not on battery, because the local model takes most of the processor while it works. A summary can therefore arrive late, and you never share the machine with it. While it runs, its row in the Background panel says "running since" and the time, with a Stop button. After the summaries, its first run of the evening also writes the reflection, so it is there, and in the journal note, before you open the page.
 
-With two computers, each keeps its summaries in a file of its own in the shared `.hai-shared/work` folder, which Syncthing carries to the other. The page shows the repositories both computers summarised, and a computer that sees the same commits the other already summarised takes that summary instead of asking its model again.
+With two computers, each keeps its summaries in a file of its own in the shared `.hai-shared/work` folder, which Syncthing carries to the other. The page shows the repositories both computers summarised, and a computer that sees the same commits the other already summarised takes that summary instead of asking its model again. The day's overview, the few sentences above the list, covers the whole day: a computer writes it from its own summaries and those the other shared, so it is written even when this computer committed to a single repository and the other to another. It also goes into the journal note's "The day" line, so a computer whose shared folder holds no overview (Syncthing not set up, or the folder not yet arrived) takes the one the note carries.
 
 After the size of the change, a repository's line shows what the coding agents cost that day while working in it, each kind of cost drawn differently, and only the kinds that happened.
 
@@ -164,7 +164,7 @@ The note holds these parts, in order:
 - your text under `## Journal`;
 - what the machine wrote after it: the morning's direction (`## Morning`), then the day's summary (`## The day`) and the evening reflection.
 
-The machine writes `## Morning` into the note as soon as the model writes it, which starts the note in the morning with an empty `## Journal` above it. It writes the summary and the reflection into the note as soon as the reflection is written, whether or not you saved anything from the page, so a journal typed only in Obsidian gets them too: the work-summary job writes the reflection once it runs in the evening, or the page does when you open the evening first. The next morning rewrites the day before's summary with the whole day's facts, keeping its reflection. Asking for the direction again, or rewriting it on the page, replaces the `## Morning` section.
+The machine writes `## Morning` into the note as soon as the model writes it, which starts the note in the morning with an empty `## Journal` above it. It writes the summary and the reflection into the note as soon as the reflection is written, whether or not you saved anything from the page, so a journal typed only in Obsidian gets them too: the work-summary job writes the reflection once it runs in the evening, or the page does when you open the evening first. The next morning rewrites the day before's summary with the whole day's facts, keeping its reflection. When both computers wrote the note before Obsidian Sync carried either, the sync can leave a section twice: under two headings, or as two texts under one heading with two blank lines between them. The next read keeps one copy and drops the other: under two headings the one with the later time, under one heading the first text, and the next write puts only that copy back; a section you tagged `#llmwritten` yourself is never cut. Asking for the direction again, or rewriting it on the page, replaces the `## Morning` section.
 
 Anything you type into the note in Obsidian outside the machine's sections counts as your journal, heading or not, and the next write moves it under `## Journal`. A note from before this order, with the journal last, is rewritten journal first the same way.
 
@@ -180,7 +180,7 @@ With two computers writing into one vault, Obsidian Sync can carry one computer'
 
 Every prompt the machine builds carries all the facts it remembers about you, so a wrong or stale one misleads every conversation. The review lists today's facts and the older ones nobody has looked at yet, and pre-ticks the ones it suggests archiving: near-duplicates, very long ones, ones that read as temporary. The local model also reads each fact once, in the evening's `work-summary` job, and a fact it judges junk (about the assistant or a plugin rather than about you, a test message, a fragment) is pre-ticked with "likely junk:" and its reason. It only suggests: nothing leaves without your press.
 
-Untick what you want to keep and press **Archive ticked, keep the rest**. The ticked facts move to an archive the engine never reads; every fact that was listed counts as reviewed and stops coming back, on your other computer too once its idle-time `stores-import` job has run (see [Memory](memory.md)). Up to 50 older facts are listed at a time, so a long backlog takes a few evenings. The **⛶** at the right of the panel's heading spreads it over the whole cockpit, so long facts can be read in full; press it again to put the panel back.
+Untick what you want to keep and press **Archive ticked, keep the rest**; the button shows only while a fact is listed. The ticked facts move to an archive the engine never reads; every fact that was listed counts as reviewed and stops coming back, on your other computer too once its idle-time `stores-import` job has run (see [Memory](memory.md)). Up to 50 older facts are listed at a time, so a long backlog takes a few evenings. The **⛶** at the right of the panel's heading spreads it over the whole cockpit, so long facts can be read in full; press it again to put the panel back.
 
 A row of buttons above the list opens the files that shape what the machine remembers and how it behaves: **SOUL.md** (its constitution), **USER.md** (who it works for), **CLAUDE.md** (the rules every coding agent here follows), **All facts** (the whole store, not only today's) and **How memory works**. Each opens in the same reader and editor as the avatar's file list, with the same limits on what a save may contain.
 
@@ -199,7 +199,7 @@ The kind says what the change is: **skill** (a skill the machine drafted for its
 
 ## Earlier days
 
-Under the day line sit two arrows and the date the page is on. **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen. On an earlier day a **Today** button sits after the date and brings the page straight back to today.
+In the top-right corner of the panel, level with the time, sit two arrows and the date the page is on. **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen. On an earlier day a **Today** button sits after the date and brings the page straight back to today.
 
 An earlier day is laid out like the evening, because the day is over, and it shows only what the box stored for that date:
 

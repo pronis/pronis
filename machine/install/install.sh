@@ -588,6 +588,25 @@ fi
 
 # --------------------------------------------------------------------------
 step "4/6  local tokens (one per principal)"
+# A box with no token yet is a first install: the only kind privacy mode is switched on for.
+FRESH_BOX=0
+[ -s "$TOKEN_DIR/gateway" ] || [ -s "$TOKEN" ] || FRESH_BOX=1
+# Privacy mode (D.199): on for the cloud only on a first install, so nothing leaves for a
+# cloud model until the person says so; friends' boxes still answer. pronis-context.service
+# reads this file (EnvironmentFile=-). An installed box keeps what it has: never switched here.
+# Written before any token is minted: a first run dying between the two would leave the
+# rerun reading the box as installed, and privacy mode off for good.
+PRIVACY_ENV="$HOME/.config/pronis/privacy.env"
+echo
+if [ -e "$PRIVACY_ENV" ]; then
+  note "privacy mode: $PRIVACY_ENV exists — unchanged"
+elif [ "$FRESH_BOX" = 1 ]; then
+  run "mkdir -p $(dirname $PRIVACY_ENV) && umask 077 && printf 'PRONIS_CONTEXT_LOCAL_ONLY=cloud\\n' > $PRIVACY_ENV"
+  note "privacy mode is on for the cloud only: no cloud model is called, friends' boxes still"
+  note "answer. Switch it on the cockpit's Trust panel (off, cloud only, strict)."
+else
+  note "privacy mode is off on this box, as before: the cockpit's Trust panel switches it on"
+fi
 note "one file per caller under $TOKEN_DIR, mode 0600, minted once and never rotated"
 run "mkdir -p $TOKEN_DIR && chmod 700 $TOKEN_DIR"
 for principal in $PRINCIPALS; do

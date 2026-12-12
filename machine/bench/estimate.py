@@ -413,6 +413,9 @@ def verdict_messages(ids: list[str], facts: dict, research: dict) -> list[dict]:
         f"The kinds of work:\n{kinds}\n"
         "A small model that takes work a bigger model in the same fleet does better is a fallback at best, and "
         "pointless if it never adds anything: say so, and say what to add or remove.\n"
+        "A model of a few billion parameters or less is worth keeping only for the one narrow job it was built or "
+        "trained for (web research, sorting or grading text, embedding, speech): give it that job's kind alone, and "
+        "propose a dedicated small model where the fleet lacks one, never a small general chat model for broad work.\n"
         "A model with no measured runs is untested, not worse: weigh its public benchmarks against the others' and, "
         "when it may do better, propose benchmarking it rather than removing it.\n"
         'A model whose source is "yours" was cleared by the owner on purpose: keep it unless another model does the '
