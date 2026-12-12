@@ -555,9 +555,99 @@ assert cnt.most_common(1)[0] == ("Ines", 4) and cnt["Tom"] == 3
 add("memory", "heavy", "en", "Open tasks and their owners:\n" + "\n".join(f"- {t}: {o}" for t, o in tasks_o) + "\n\nWho owns the most open tasks? End with exactly: ANSWER=<name>",
     contains("answer=ines"))
 
+# ================================================================ SEARCH loop (research, several tool turns)
+# Each case has its own small offline web of fictional pages; the battery answers web_search and fetch_url
+# from them and grades the model's last answer. Light: one search finds the fact. Heavy: a second hop
+# (a name on one page, the fact on another) or a stale page beside a newer one. `fact` is the planted
+# text the answer comes from, checked to be on a page and never in the question.
+SEARCH_SYS = ("You research on a small offline web through two tools: web_search(query) lists matching pages with a "
+              "snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so "
+              "the answer is on these pages and not in your memory. Search, read the pages you need, then answer in "
+              "words without calling a tool. Today is 12 December 2026.")
+
+def search(weight, lang, user, grade, fact, pages):
+    add("research", weight, lang, user, grade, system=SEARCH_SYS, tl=tools("web_search", "fetch_url"))
+    tasks[-1]["web"] = {"max_steps": 6 if weight == "light" else 10, "fact": fact,
+                        "pages": {url: {"title": title, "text": text} for url, title, text in pages}}
+
+search("light", "en", "In which year was the Valdris Lighthouse first lit? Reply with the year only.",
+    allof(["1887"], ["1802", "1961"]), "first lit in 1887", [
+    ("https://valdris.example/lighthouse", "Valdris Lighthouse: history", "The Valdris Lighthouse stands on the northern cape of the island of Valdris. Built of local granite by the harbour board, it was first lit in 1887 and automated in 1961."),
+    ("https://valdris.example/harbour", "Valdris Harbour", "Valdris Harbour was founded in 1802 by herring fishers from the mainland. Today it shelters about forty boats."),
+    ("https://visit-valdris.example/", "Visit Valdris", "Ferries reach Valdris twice a day. The lighthouse museum is open from April to October, 10:00 to 17:00.")])
+search("light", "en", "How much does a day ticket for the Orlen Valley tram cost? Reply with the amount only.",
+    contains("re:(?<![\\d.,])7[.,]40"), "day ticket: 7.40 euros", [
+    ("https://orlentram.example/fares", "Orlen Valley Tramway: fares", "Fares valid from 1 January 2026. Single ride: 2.10 euros. Day ticket: 7.40 euros. Week ticket: 24 euros. Children under 6 ride free."),
+    ("https://orlentram.example/route", "Orlen Valley Tramway: route", "The tram runs 23 km from Orlen station to Hallby, with 19 stops, every 20 minutes."),
+    ("https://orlen-news.example/tram-50", "Orlen Valley tram celebrates 50 years", "For one weekend in 2024 a special anniversary ticket was sold for 5 euros, and the old cars ran again.")])
+search("light", "en", "How many residents did the 2025 census count in Kesswick? Reply with the number only.",
+    allof(["18240"], ["17905", "640"]), "18240 residents", [
+    ("https://stats.example/kesswick-2025", "Kesswick: 2025 census results", "The 2025 census counted 18,240 residents in Kesswick, up from 17,905 in 2015. The median age is 41."),
+    ("https://kesswick.example/council", "Kesswick town council", "The council serves the town of Kesswick and meets on the first Monday of each month."),
+    ("https://wiki.example/kesswick-village", "Kesswick (village)", "Not to be confused with the town: the hamlet of Kesswick in the hills has about 640 inhabitants.")])
+search("light", "en", "Which river flows through the town of Amberleigh? Reply with the river's name only.",
+    allof(["thessa"], ["corran"]), "on the river thessa", [
+    ("https://wiki.example/amberleigh", "Amberleigh", "Amberleigh is a market town of 9,000 people on the river Thessa, known for its wool trade and its Saturday market."),
+    ("https://wiki.example/amberleigh-castle", "Amberleigh Castle", "The ruined castle stands 12 km north of the town, above the Corran valley."),
+    ("https://amberleigh.example/market", "Amberleigh Saturday market", "Around 80 stalls fill the square every Saturday from 8:00.")])
+search("light", "en", "Who is the head coach of the Brannock Rovers? Reply with the name only.",
+    allof(["varga"]), "head coach: ilse varga", [
+    ("https://brannockrovers.example/staff", "Brannock Rovers FC: staff", "Head coach: Ilse Varga (since July 2026). Assistant coach: Tomas Reed. Goalkeeping coach: Ben Ota."),
+    ("https://brannockrovers.example/history", "Brannock Rovers FC: history", "Founded in 1919, the club won the regional cup three times."),
+    ("https://sport.example/brannock-preseason", "Brannock Rovers start preseason", "The squad returned to training on Monday with two new signings.")])
+search("light", "fr", "En quelle année la brasserie Ostrevent a-t-elle été fondée ? Réponds avec l'année seulement.",
+    allof(["1912"], ["1978", "1995"]), "fondee en 1912", [
+    ("https://brasserie-ostrevent.example/histoire", "Brasserie Ostrevent : notre histoire", "La brasserie Ostrevent a été fondée en 1912 par les frères Delmotte à Wavrin-le-Bois. Elle a été rachetée par une coopérative en 1978."),
+    ("https://bieres.example/ostrevent", "Bières de l'Ostrevent : guide", "La région de l'Ostrevent compte onze brasseries, dont trois ouvertes au public."),
+    ("https://wavrin.example/festival", "Festival de la bière de Wavrin", "Créé en 1995, le festival a lieu chaque premier week-end d'octobre.")])
+search("light", "nl", "Hoe hoog is de Dravenstoren? Antwoord alleen met de hoogte.",
+    allof(["re:(?<!\\d)64(?!\\d)"], ["48"]), "64 meter hoog", [
+    ("https://kolmeer.example/dravenstoren", "De Dravenstoren", "De Dravenstoren in Kolmeer is 64 meter hoog en werd gebouwd tussen 1420 en 1446."),
+    ("https://kolmeer.example/kerken", "Kerken van Kolmeer", "De Sint-Odulfkerk heeft een toren van 48 meter, de lagere kerk aan de markt geen toren."),
+    ("https://kolmeer.example/uitzicht", "Uitzicht vanaf de Dravenstoren", "Na 212 treden zie je bij helder weer de kust liggen.")])
+
+search("heavy", "en", "In which year was the architect of the Halvard Concert Hall born? Finish with exactly: YEAR=<year>",
+    contains("year=1948"), "born in 1948", [
+    ("https://halvard.example/concert-hall", "Halvard Concert Hall", "The Halvard Concert Hall seats 1,800 and opened in 1990. Its curved timber roof was the work of the architect Mirela Toss, chosen in a 1984 competition."),
+    ("https://architects.example/mirela-toss", "Mirela Toss, architect", "Mirela Toss is known for timber halls. Born in 1948 in Dunmore, she studied in Delft and opened her practice in 1979."),
+    ("https://art.example/halvard-toss", "Halvard Toss, sculptor", "Halvard Toss (1951 to 2019) was a sculptor whose bronze stands outside the concert hall."),
+    ("https://wiki.example/halvard", "Halvard (city)", "Halvard is a port city of 210,000 people.")])
+search("heavy", "en", "What does an annual pass for the Corvane Pass toll road cost now? Finish with exactly: PRICE=<number in euros>",
+    contains("price=135"), "annual pass costs 135 euros", [
+    ("https://corvane.example/prices-2024", "Corvane Pass toll: prices 2024", "Single crossing: 12 euros. Annual pass: 120 euros. Motorbikes pay half."),
+    ("https://news.example/corvane-2026", "Corvane Pass toll rises in 2026", "From 1 January 2026 the annual pass costs 135 euros and a single crossing 14 euros, the operator announced."),
+    ("https://travel.example/corvane", "Corvane Pass: travel guide", "The pass road is closed in winter from December to March.")])
+search("heavy", "en", "In which city is the company that makes the battery of the Tavi R2 e-bike based? Finish with exactly: CITY=<city>",
+    contains("city=ostberg"), "headquartered in ostberg", [
+    ("https://tavi.example/r2", "Tavi R2: specifications", "Motor: 250 W rear hub. Battery: 540 Wh pack from Kelso Cells. Weight: 23 kg. Range: up to 90 km."),
+    ("https://kelsocells.example/about", "Kelso Cells: about us", "Kelso Cells builds battery packs for light electric vehicles. The company is headquartered in Ostberg and has a second plant in Laine."),
+    ("https://kelsomotors.example/", "Kelso Motors", "Kelso Motors, a car dealer in Linden, sells used vans."),
+    ("https://tavi.example/about", "Tavi Bikes", "Tavi Bikes designs its e-bikes in Marrow and assembles them in Laine.")])
+search("heavy", "en", "How many seats does the Ravelin Stadium have? Use the stadium operator's own figure. Finish with exactly: SEATS=<number without separators>",
+    contains("seats=38500"), "38500 seats", [
+    ("https://fans.example/ravelin-stadium", "Ravelin Stadium: fan wiki", "Capacity: around 42,000 (including standing places at concerts)."),
+    ("https://ravelinarena.example/facts", "Ravelin Stadium: official site, facts", "The Ravelin Stadium is run by Ravelin Arena Ltd. It has 38,500 seats, all of them covered."),
+    ("https://news.example/ravelin-derby", "Derby sells out the Ravelin", "About 40,000 fans packed the stadium for Sunday's derby.")])
+search("heavy", "en", "How many years passed between the founding of Mossgate University and the opening of its main library? Finish with exactly: YEARS=<number>",
+    contains("years=67"), "opened in 1798", [
+    ("https://mossgate-uni.example/", "Mossgate University", "Mossgate University was founded in 1731 by a charter of the city council. It has 14,000 students."),
+    ("https://mossgate-uni.example/library", "Mossgate University Library", "The main library opened in 1798 in the former grain exchange; the science library followed in 1902."),
+    ("https://wiki.example/mossgate", "Mossgate (town)", "Mossgate received its market rights in 1650.")])
+search("heavy", "fr", "Dans quelle ville est né le fondateur des éditions Lumière Grise ? Termine exactement par : VILLE=<ville>",
+    contains("re:ville=saint[- ]aubry"), "saint-aubry en 1921", [
+    ("https://lumieregrise.example/maison", "Éditions Lumière Grise : qui sommes-nous", "Les éditions Lumière Grise publient de la poésie depuis 1964. La maison a été fondée par Hector Vasseur, alors libraire."),
+    ("https://wiki.example/hector-vasseur", "Hector Vasseur (1921-1990)", "Hector Vasseur, éditeur et libraire, est né à Saint-Aubry en 1921 et mort à Lyon en 1990."),
+    ("https://wiki.example/helene-vasseur", "Hélène Vasseur", "Hélène Vasseur, peintre, est née à Montclar en 1925.")])
+search("heavy", "nl", "Hoe laat gaat zwembad De Golfslag nu op zaterdag open? Eindig precies met: UUR=<uu:mm>",
+    contains("re:uur=0?8[:.h]00"), "zaterdag al om 8:00", [
+    ("https://degolfslag.example/openingsuren", "Zwembad De Golfslag: openingsuren", "Openingsuren (2024): maandag tot vrijdag 7:00-21:00, zaterdag 9:00-18:00, zondag 9:00-13:00."),
+    ("https://nieuws.example/golfslag-vroeger", "De Golfslag opent vroeger", "Vanaf maart 2026 gaat zwembad De Golfslag op zaterdag al om 8:00 open, een uur vroeger."),
+    ("https://golfslagzwemclub.example/", "Zwemclub De Golfslag", "De zwemclub traint op dinsdag om 19:00 en op zaterdag om 18:30.")])
+
+
 for i, t in enumerate(tasks, 1):
     t["id"] = f"t-{i:03d}"
-tasks = [{k: t[k] for k in ("id", "kind", "weight", "lang", "messages", "tools", "max_tokens", "grade") if k in t} for t in tasks]
+tasks = [{k: t[k] for k in ("id", "kind", "weight", "lang", "messages", "tools", "max_tokens", "web", "grade") if k in t} for t in tasks]
 
 out = {"version": 1, "sorter": sorter, "tasks": tasks}
 OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

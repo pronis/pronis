@@ -157,7 +157,7 @@ def test_fold_proposes_an_order_only_with_enough_rows():
                   "seconds": secs} for i in range(rb.MIN_ROWS)]
     rows += [{"set": "task", "arm": "small", "id": "c1", "kind": "code", "weight": "heavy", "passed": True, "seconds": 1}]
     folded = rb.fold(rows)
-    assert folded["prefer"]["human/light"] == ["small", "big"]  # light: fastest first, weak under the bar
+    assert folded["prefer"]["human/light"] == ["small", "big"]  # equal rates: quicker first; weak under the bar
     assert folded["prefer"]["code/heavy"] is None  # too few rows to judge
     assert folded["arms"]["weak"]["tasks"]["human/light"]["rate"] == 0.0
 
@@ -620,3 +620,123 @@ def test_an_unreadable_sorter_reply_is_kept_as_it_came(tmp_path):
     rows, _ = run_with(chat, tmp_path)
     sorter = next(r for r in rows if r["set"] == "sorter")
     assert sorter["predicted"] == [None, None] and sorter["reply"] == "Code"
+
+
+# ---- the search loop: several tool turns against a fixed offline web ------------------------------
+
+
+def web_case(**web) -> dict:
+    tools = [{"type": "function", "function": {"name": n, "description": "", "parameters": {"type": "object"}}}
+             for n in ("web_search", "fetch_url")]
+    pages = {"https://a.test/hall": {"title": "Halvard Concert Hall",
+                                     "text": "The hall was designed by architect Mirela Toss and opened in 1990."},
+             "https://a.test/toss": {"title": "Mirela Toss", "text": "Mirela Toss, architect, was born in 1948."},
+             "https://a.test/other": {"title": "Halvard Toss, sculptor", "text": "Halvard Toss was born in 1951."}}
+    return {"version": 1, "sorter": [], "tasks": [
+        {"id": "w1", "kind": "research", "weight": "heavy", "lang": "en", "tools": tools, "max_tokens": 300,
+         "messages": [{"role": "user", "content": "When was the architect of the Halvard Concert Hall born?"}],
+         "web": {"pages": pages, **web}, "grade": {"type": "all", "must": ["1948"], "none": ["1951"]}}]}
+
+
+def call(name: str, **args) -> dict:
+    return {"choices": [{"message": {"content": "", "tool_calls": [
+        {"id": f"c-{name}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}}],
+        "usage": {"completion_tokens": 10, "cost": 0.001}}
+
+
+def test_a_search_task_runs_its_tool_turns_against_the_fixed_web_and_grades_the_last_answer(tmp_path):
+    script = [call("web_search", query="Halvard Concert Hall architect"),
+              call("fetch_url", url="https://a.test/hall"),
+              call("fetch_url", url="https://a.test/toss"),
+              reply("She was born in 1948.", usage={"completion_tokens": 6, "cost": 0.001})]
+    seen = []
+    def fake(model, body, timeout=600.0):
+        seen.append(body)
+        return script[len(seen) - 1], 1.0
+    rows, _ = run_with(fake, tmp_path, web_case())
+    (row,) = rows
+    assert row["passed"] and row["cell"] == "search/heavy" and row["steps"] == 4
+    assert [c[0] for c in row["tool_calls"]] == ["web_search", "fetch_url", "fetch_url"]
+    assert row["seconds"] == 4.0 and row["completion_tokens"] == 36 and row["usd"] == pytest.approx(0.004)
+    tool_replies = [m["content"] for m in seen[-1]["messages"] if m["role"] == "tool"]
+    assert "https://a.test/hall" in tool_replies[0]  # the search listed the page
+    assert "born in 1948" in tool_replies[2]  # and the fetch handed back its text
+    assert all(b["tools"] for b in seen)
+
+
+def test_a_search_task_out_of_steps_fails_and_is_no_error(tmp_path):
+    rows, _ = run_with(lambda m, b, timeout=600.0: (call("web_search", query="hall"), 0.5), tmp_path,
+                       web_case(max_steps=3))
+    (row,) = rows
+    assert row["steps"] == 3 and not row["passed"] and not row["errored"] and row["out_of_steps"]
+
+
+def test_the_fixed_web_ranks_by_query_words_and_says_what_is_absent():
+    pages = web_case()["tasks"][0]["web"]["pages"]
+    found = rb.web_search(pages, "Mirela Toss architect")
+    assert found.index("https://a.test/toss") < found.index("https://a.test/other")
+    assert "No results" in rb.web_search(pages, "zzzz qqqq")
+    assert "No page at" in rb.fetch_page(pages, "https://a.test/nowhere")
+    assert "born in 1948" in rb.fetch_page(pages, " https://a.test/toss ")
+
+
+def test_search_cells_fold_apart_from_the_single_turn_research_cells_and_propose_no_order():
+    rows = [{**r, "id": "w" + r["id"]} for r in task_rows("a", [True] * 5, kind="research", weight="light", cell="search/light")]
+    rows += task_rows("a", [False] * 5, kind="research", weight="light")
+    tasks = rb.fold(rows)["arms"]["a"]["tasks"]
+    assert tasks["search/light"]["rate"] == 1.0 and tasks["research/light"]["rate"] == 0.0
+    assert "search/light" not in rb.fold(rows)["prefer"]
+
+
+@pytest.mark.skipif(not CASES.exists(), reason="routing_cases.json not generated yet")
+def test_each_shipped_search_task_has_its_answer_on_a_page_and_never_in_the_question():
+    cases = json.loads(CASES.read_text(encoding="utf-8"))
+    web = [t for t in cases["tasks"] if t.get("web")]
+    assert len(web) >= 14 and {t["weight"] for t in web} == {"light", "heavy"}
+    for t in web:
+        pages = t["web"]["pages"]
+        assert len(pages) >= 3, t["id"]
+        page_text = rb.canon(" ".join(p["title"] + " " + p["text"] for p in pages.values()))
+        question = rb.canon(" ".join(m["content"] for m in t["messages"]))
+        wanted = t["grade"].get("any") or t["grade"].get("must")
+        assert not any(rb._has(w, question) for w in wanted), t["id"]
+        assert {f["function"]["name"] for f in t["tools"]} == {"web_search", "fetch_url"}, t["id"]
+        fact = t["web"]["fact"]
+        assert fact in page_text and fact not in question, t["id"]
+
+
+def test_a_value_in_the_prompts_angle_brackets_is_the_value():
+    # "Finish with exactly: YEAR=<year>" is echoed with its brackets by some models (Lucy, 2026-12-12).
+    assert rb.grade({"type": "contains", "any": ["year=1948"]}, reply("Born then.\n\nYEAR=<1948>"))
+    assert not rb.grade({"type": "contains", "any": ["year=1948"]}, reply("YEAR=<19480>"))
+
+
+def test_a_bare_number_answers_a_question_that_asks_for_the_number_only():
+    # t-077 asks "Antwoord alleen met de hoogte"; "64" is that answer (Qwen3.5-0.8B, 2026-12-12).
+    case = next(t for t in json.loads(CASES.read_text(encoding="utf-8"))["tasks"] if t["id"] == "t-077")
+    for right in ("64", "64 meter", "De toren is 64 m hoog."):
+        assert rb.grade(case["grade"], reply(right)), right
+    for wrong in ("48", "48 meter", "164", "1464"):
+        assert not rb.grade(case["grade"], reply(wrong)), wrong
+
+
+def test_a_search_task_tells_the_model_todays_date():
+    # t-079 and t-084 ask for the price or hour "now" between a 2024 page and a 2026 change; without a date, 120 is a fair answer.
+    web = [t for t in json.loads(CASES.read_text(encoding="utf-8"))["tasks"] if t.get("web")]
+    assert web
+    for t in web:
+        assert "Today is 12 December 2026." in t["messages"][0]["content"], t["id"]
+
+
+def test_the_proposed_order_puts_quality_before_speed_until_too_slow_to_use():
+    # The owner, 2026-12-12: quality ranks above speed, once a model is quick enough to be usable.
+    rows = []
+    for arm, oks, secs in (("small", 5, 0.5), ("sure", 7, 4.0), ("tie", 7, 2.0), ("slow", 7, 30.0)):
+        for weight in ("light", "heavy"):
+            rows += [{"set": "task", "arm": arm, "id": f"{weight}{i}", "kind": "human", "weight": weight,
+                      "passed": i < oks, "seconds": secs} for i in range(7)]
+    folded = rb.fold(rows)
+    assert folded["usable_seconds"] == rb.USABLE_SECONDS
+    assert folded["prefer"]["human/light"] == ["tie", "sure", "small"]  # slow is past the light limit
+    assert folded["prefer"]["human/heavy"] == ["tie", "sure", "slow", "small"]
+    assert rb.fold(rows, usable={"light": 60, "heavy": 60})["prefer"]["human/light"] == ["tie", "sure", "slow", "small"]

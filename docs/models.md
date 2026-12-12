@@ -48,7 +48,7 @@ Picking a cloud tier sends the turn up hai-context's escalation lane as the gate
 
 ## Best: a model per turn
 
-With **best** picked in the header, each turn asks hai-context once which model should take it. hai-context reads your words and sorts the turn by the kind of work it is (code, research, reasoning, a chat with you, or memory) and by whether it is light or heavy. It then takes, among the models that answer now and are cleared for that kind, the first in your ranking for that kind and weight, or by default the smallest loaded one for a light turn and the biggest for a heavy one. The turn, with its tools if any, stays on that model to its end. A spoken turn and a turn from the phone go the same way.
+With **best** picked in the header, each turn asks hai-context once which model should take it. hai-context reads your words and sorts the turn by the kind of work it is (code, research, reasoning, a chat with you, or memory) and by whether it is light or heavy. It then takes, among the models that answer now and are cleared for that kind, the first in your ranking for that kind and weight, or by default the biggest: for a light turn the biggest one already loaded, so it does not wait for a model to load. The turn, with its tools if any, stays on that model to its end. A spoken turn and a turn from the phone go the same way.
 
 A talk keeps the model it is on while the kind of work stays the same, the turns do not get heavier, and the model still answers; otherwise the next turn is chosen again. An answer from a cloud model is never kept: the next turn is chosen afresh.
 

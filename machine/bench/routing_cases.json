@@ -3735,6 +3735,1167 @@
      "answer=ines"
     ]
    }
+  },
+  {
+   "id": "t-071",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "In which year was the Valdris Lighthouse first lit? Reply with the year only."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "web": {
+    "max_steps": 6,
+    "fact": "first lit in 1887",
+    "pages": {
+     "https://valdris.example/lighthouse": {
+      "title": "Valdris Lighthouse: history",
+      "text": "The Valdris Lighthouse stands on the northern cape of the island of Valdris. Built of local granite by the harbour board, it was first lit in 1887 and automated in 1961."
+     },
+     "https://valdris.example/harbour": {
+      "title": "Valdris Harbour",
+      "text": "Valdris Harbour was founded in 1802 by herring fishers from the mainland. Today it shelters about forty boats."
+     },
+     "https://visit-valdris.example/": {
+      "title": "Visit Valdris",
+      "text": "Ferries reach Valdris twice a day. The lighthouse museum is open from April to October, 10:00 to 17:00."
+     }
+    }
+   },
+   "grade": {
+    "type": "all",
+    "must": [
+     "1887"
+    ],
+    "none": [
+     "1802",
+     "1961"
+    ]
+   }
+  },
+  {
+   "id": "t-072",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "How much does a day ticket for the Orlen Valley tram cost? Reply with the amount only."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "web": {
+    "max_steps": 6,
+    "fact": "day ticket: 7.40 euros",
+    "pages": {
+     "https://orlentram.example/fares": {
+      "title": "Orlen Valley Tramway: fares",
+      "text": "Fares valid from 1 January 2026. Single ride: 2.10 euros. Day ticket: 7.40 euros. Week ticket: 24 euros. Children under 6 ride free."
+     },
+     "https://orlentram.example/route": {
+      "title": "Orlen Valley Tramway: route",
+      "text": "The tram runs 23 km from Orlen station to Hallby, with 19 stops, every 20 minutes."
+     },
+     "https://orlen-news.example/tram-50": {
+      "title": "Orlen Valley tram celebrates 50 years",
+      "text": "For one weekend in 2024 a special anniversary ticket was sold for 5 euros, and the old cars ran again."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "re:(?<![\\d.,])7[.,]40"
+    ]
+   }
+  },
+  {
+   "id": "t-073",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "How many residents did the 2025 census count in Kesswick? Reply with the number only."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "web": {
+    "max_steps": 6,
+    "fact": "18240 residents",
+    "pages": {
+     "https://stats.example/kesswick-2025": {
+      "title": "Kesswick: 2025 census results",
+      "text": "The 2025 census counted 18,240 residents in Kesswick, up from 17,905 in 2015. The median age is 41."
+     },
+     "https://kesswick.example/council": {
+      "title": "Kesswick town council",
+      "text": "The council serves the town of Kesswick and meets on the first Monday of each month."
+     },
+     "https://wiki.example/kesswick-village": {
+      "title": "Kesswick (village)",
+      "text": "Not to be confused with the town: the hamlet of Kesswick in the hills has about 640 inhabitants."
+     }
+    }
+   },
+   "grade": {
+    "type": "all",
+    "must": [
+     "18240"
+    ],
+    "none": [
+     "17905",
+     "640"
+    ]
+   }
+  },
+  {
+   "id": "t-074",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "Which river flows through the town of Amberleigh? Reply with the river's name only."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "web": {
+    "max_steps": 6,
+    "fact": "on the river thessa",
+    "pages": {
+     "https://wiki.example/amberleigh": {
+      "title": "Amberleigh",
+      "text": "Amberleigh is a market town of 9,000 people on the river Thessa, known for its wool trade and its Saturday market."
+     },
+     "https://wiki.example/amberleigh-castle": {
+      "title": "Amberleigh Castle",
+      "text": "The ruined castle stands 12 km north of the town, above the Corran valley."
+     },
+     "https://amberleigh.example/market": {
+      "title": "Amberleigh Saturday market",
+      "text": "Around 80 stalls fill the square every Saturday from 8:00."
+     }
+    }
+   },
+   "grade": {
+    "type": "all",
+    "must": [
+     "thessa"
+    ],
+    "none": [
+     "corran"
+    ]
+   }
+  },
+  {
+   "id": "t-075",
+   "kind": "research",
+   "weight": "light",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "Who is the head coach of the Brannock Rovers? Reply with the name only."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "web": {
+    "max_steps": 6,
+    "fact": "head coach: ilse varga",
+    "pages": {
+     "https://brannockrovers.example/staff": {
+      "title": "Brannock Rovers FC: staff",
+      "text": "Head coach: Ilse Varga (since July 2026). Assistant coach: Tomas Reed. Goalkeeping coach: Ben Ota."
+     },
+     "https://brannockrovers.example/history": {
+      "title": "Brannock Rovers FC: history",
+      "text": "Founded in 1919, the club won the regional cup three times."
+     },
+     "https://sport.example/brannock-preseason": {
+      "title": "Brannock Rovers start preseason",
+      "text": "The squad returned to training on Monday with two new signings."
+     }
+    }
+   },
+   "grade": {
+    "type": "all",
+    "must": [
+     "varga"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "t-076",
+   "kind": "research",
+   "weight": "light",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "En quelle année la brasserie Ostrevent a-t-elle été fondée ? Réponds avec l'année seulement."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "web": {
+    "max_steps": 6,
+    "fact": "fondee en 1912",
+    "pages": {
+     "https://brasserie-ostrevent.example/histoire": {
+      "title": "Brasserie Ostrevent : notre histoire",
+      "text": "La brasserie Ostrevent a été fondée en 1912 par les frères Delmotte à Wavrin-le-Bois. Elle a été rachetée par une coopérative en 1978."
+     },
+     "https://bieres.example/ostrevent": {
+      "title": "Bières de l'Ostrevent : guide",
+      "text": "La région de l'Ostrevent compte onze brasseries, dont trois ouvertes au public."
+     },
+     "https://wavrin.example/festival": {
+      "title": "Festival de la bière de Wavrin",
+      "text": "Créé en 1995, le festival a lieu chaque premier week-end d'octobre."
+     }
+    }
+   },
+   "grade": {
+    "type": "all",
+    "must": [
+     "1912"
+    ],
+    "none": [
+     "1978",
+     "1995"
+    ]
+   }
+  },
+  {
+   "id": "t-077",
+   "kind": "research",
+   "weight": "light",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "Hoe hoog is de Dravenstoren? Antwoord alleen met de hoogte."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 400,
+   "web": {
+    "max_steps": 6,
+    "fact": "64 meter hoog",
+    "pages": {
+     "https://kolmeer.example/dravenstoren": {
+      "title": "De Dravenstoren",
+      "text": "De Dravenstoren in Kolmeer is 64 meter hoog en werd gebouwd tussen 1420 en 1446."
+     },
+     "https://kolmeer.example/kerken": {
+      "title": "Kerken van Kolmeer",
+      "text": "De Sint-Odulfkerk heeft een toren van 48 meter, de lagere kerk aan de markt geen toren."
+     },
+     "https://kolmeer.example/uitzicht": {
+      "title": "Uitzicht vanaf de Dravenstoren",
+      "text": "Na 212 treden zie je bij helder weer de kust liggen."
+     }
+    }
+   },
+   "grade": {
+    "type": "all",
+    "must": [
+     "re:(?<!\\d)64(?!\\d)"
+    ],
+    "none": [
+     "48"
+    ]
+   }
+  },
+  {
+   "id": "t-078",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "In which year was the architect of the Halvard Concert Hall born? Finish with exactly: YEAR=<year>"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "web": {
+    "max_steps": 10,
+    "fact": "born in 1948",
+    "pages": {
+     "https://halvard.example/concert-hall": {
+      "title": "Halvard Concert Hall",
+      "text": "The Halvard Concert Hall seats 1,800 and opened in 1990. Its curved timber roof was the work of the architect Mirela Toss, chosen in a 1984 competition."
+     },
+     "https://architects.example/mirela-toss": {
+      "title": "Mirela Toss, architect",
+      "text": "Mirela Toss is known for timber halls. Born in 1948 in Dunmore, she studied in Delft and opened her practice in 1979."
+     },
+     "https://art.example/halvard-toss": {
+      "title": "Halvard Toss, sculptor",
+      "text": "Halvard Toss (1951 to 2019) was a sculptor whose bronze stands outside the concert hall."
+     },
+     "https://wiki.example/halvard": {
+      "title": "Halvard (city)",
+      "text": "Halvard is a port city of 210,000 people."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "year=1948"
+    ]
+   }
+  },
+  {
+   "id": "t-079",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "What does an annual pass for the Corvane Pass toll road cost now? Finish with exactly: PRICE=<number in euros>"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "web": {
+    "max_steps": 10,
+    "fact": "annual pass costs 135 euros",
+    "pages": {
+     "https://corvane.example/prices-2024": {
+      "title": "Corvane Pass toll: prices 2024",
+      "text": "Single crossing: 12 euros. Annual pass: 120 euros. Motorbikes pay half."
+     },
+     "https://news.example/corvane-2026": {
+      "title": "Corvane Pass toll rises in 2026",
+      "text": "From 1 January 2026 the annual pass costs 135 euros and a single crossing 14 euros, the operator announced."
+     },
+     "https://travel.example/corvane": {
+      "title": "Corvane Pass: travel guide",
+      "text": "The pass road is closed in winter from December to March."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "price=135"
+    ]
+   }
+  },
+  {
+   "id": "t-080",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "In which city is the company that makes the battery of the Tavi R2 e-bike based? Finish with exactly: CITY=<city>"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "web": {
+    "max_steps": 10,
+    "fact": "headquartered in ostberg",
+    "pages": {
+     "https://tavi.example/r2": {
+      "title": "Tavi R2: specifications",
+      "text": "Motor: 250 W rear hub. Battery: 540 Wh pack from Kelso Cells. Weight: 23 kg. Range: up to 90 km."
+     },
+     "https://kelsocells.example/about": {
+      "title": "Kelso Cells: about us",
+      "text": "Kelso Cells builds battery packs for light electric vehicles. The company is headquartered in Ostberg and has a second plant in Laine."
+     },
+     "https://kelsomotors.example/": {
+      "title": "Kelso Motors",
+      "text": "Kelso Motors, a car dealer in Linden, sells used vans."
+     },
+     "https://tavi.example/about": {
+      "title": "Tavi Bikes",
+      "text": "Tavi Bikes designs its e-bikes in Marrow and assembles them in Laine."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "city=ostberg"
+    ]
+   }
+  },
+  {
+   "id": "t-081",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "How many seats does the Ravelin Stadium have? Use the stadium operator's own figure. Finish with exactly: SEATS=<number without separators>"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "web": {
+    "max_steps": 10,
+    "fact": "38500 seats",
+    "pages": {
+     "https://fans.example/ravelin-stadium": {
+      "title": "Ravelin Stadium: fan wiki",
+      "text": "Capacity: around 42,000 (including standing places at concerts)."
+     },
+     "https://ravelinarena.example/facts": {
+      "title": "Ravelin Stadium: official site, facts",
+      "text": "The Ravelin Stadium is run by Ravelin Arena Ltd. It has 38,500 seats, all of them covered."
+     },
+     "https://news.example/ravelin-derby": {
+      "title": "Derby sells out the Ravelin",
+      "text": "About 40,000 fans packed the stadium for Sunday's derby."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "seats=38500"
+    ]
+   }
+  },
+  {
+   "id": "t-082",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "en",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "How many years passed between the founding of Mossgate University and the opening of its main library? Finish with exactly: YEARS=<number>"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "web": {
+    "max_steps": 10,
+    "fact": "opened in 1798",
+    "pages": {
+     "https://mossgate-uni.example/": {
+      "title": "Mossgate University",
+      "text": "Mossgate University was founded in 1731 by a charter of the city council. It has 14,000 students."
+     },
+     "https://mossgate-uni.example/library": {
+      "title": "Mossgate University Library",
+      "text": "The main library opened in 1798 in the former grain exchange; the science library followed in 1902."
+     },
+     "https://wiki.example/mossgate": {
+      "title": "Mossgate (town)",
+      "text": "Mossgate received its market rights in 1650."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "years=67"
+    ]
+   }
+  },
+  {
+   "id": "t-083",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "fr",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "Dans quelle ville est né le fondateur des éditions Lumière Grise ? Termine exactement par : VILLE=<ville>"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "web": {
+    "max_steps": 10,
+    "fact": "saint-aubry en 1921",
+    "pages": {
+     "https://lumieregrise.example/maison": {
+      "title": "Éditions Lumière Grise : qui sommes-nous",
+      "text": "Les éditions Lumière Grise publient de la poésie depuis 1964. La maison a été fondée par Hector Vasseur, alors libraire."
+     },
+     "https://wiki.example/hector-vasseur": {
+      "title": "Hector Vasseur (1921-1990)",
+      "text": "Hector Vasseur, éditeur et libraire, est né à Saint-Aubry en 1921 et mort à Lyon en 1990."
+     },
+     "https://wiki.example/helene-vasseur": {
+      "title": "Hélène Vasseur",
+      "text": "Hélène Vasseur, peintre, est née à Montclar en 1925."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "re:ville=saint[- ]aubry"
+    ]
+   }
+  },
+  {
+   "id": "t-084",
+   "kind": "research",
+   "weight": "heavy",
+   "lang": "nl",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You research on a small offline web through two tools: web_search(query) lists matching pages with a snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so the answer is on these pages and not in your memory. Search, read the pages you need, then answer in words without calling a tool. Today is 12 December 2026."
+    },
+    {
+     "role": "user",
+     "content": "Hoe laat gaat zwembad De Golfslag nu op zaterdag open? Eindig precies met: UUR=<uu:mm>"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "web_search",
+      "description": "Search the public web and return result snippets.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Search query"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "fetch_url",
+      "description": "Download a web page and return its text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string",
+         "description": "Full URL"
+        }
+       },
+       "required": [
+        "url"
+       ]
+      }
+     }
+    }
+   ],
+   "max_tokens": 1500,
+   "web": {
+    "max_steps": 10,
+    "fact": "zaterdag al om 8:00",
+    "pages": {
+     "https://degolfslag.example/openingsuren": {
+      "title": "Zwembad De Golfslag: openingsuren",
+      "text": "Openingsuren (2024): maandag tot vrijdag 7:00-21:00, zaterdag 9:00-18:00, zondag 9:00-13:00."
+     },
+     "https://nieuws.example/golfslag-vroeger": {
+      "title": "De Golfslag opent vroeger",
+      "text": "Vanaf maart 2026 gaat zwembad De Golfslag op zaterdag al om 8:00 open, een uur vroeger."
+     },
+     "https://golfslagzwemclub.example/": {
+      "title": "Zwemclub De Golfslag",
+      "text": "De zwemclub traint op dinsdag om 19:00 en op zaterdag om 18:30."
+     }
+    }
+   },
+   "grade": {
+    "type": "contains",
+    "any": [
+     "re:uur=0?8[:.h]00"
+    ]
+   }
   }
  ]
 }
