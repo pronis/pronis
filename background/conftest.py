@@ -36,6 +36,8 @@ def runs_elsewhere(tmp_path, monkeypatch):
     patch(runner, "JOB_RUNS", tmp_path / "job-runs.jsonl")
     # A job that reports its work would otherwise put a row on the owner's Activity.
     patch(runner, "NOTIFY", lambda *a, **k: None)
+    # A manifest with a job on its own timer would otherwise ask this box's systemd about it.
+    patch(runner, "UNIT_RESULT", lambda service: None)
     # The ledger is synced to the other box, and the skill roots and the memory search
     # are the owner's own: a test sees none of them unless it puts them there.
     patch(coder, "USAGE", tmp_path / "usage")

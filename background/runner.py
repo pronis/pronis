@@ -765,6 +765,65 @@ def _write_status(store_path: Path, statuses: dict[str, str], now: datetime) -> 
     _atomic_write(store_path, payload)
 
 
+FAILING_STORE = "jobs_failing.json"
+
+
+def _unit_result(service: str) -> str | None:
+    """systemd's verdict on a timer job's last finished run (`success`, `exit-code`, ...); None while
+    it runs, when its verdict is not in yet, or when systemd cannot be asked."""
+    try:
+        shown = subprocess.run(["systemctl", "--user", "show", "-p", "ActiveState", "-p", "Result", service],
+                               capture_output=True, text=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    props = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    if props.get("ActiveState") in (None, "activating", "deactivating"):
+        return None
+    return props.get("Result") or None
+
+
+UNIT_RESULT = _unit_result
+
+
+def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> None:
+    """One notice when a job starts failing, none while it keeps failing, and the next only after a run
+    that worked: pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its
+    panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
+    whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
+    failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
+    judged = set(statuses)
+    store = manifest.with_name(FAILING_STORE)
+    try:
+        for job_id, entry in load_jobs_table(manifest).items():
+            timer = entry.get("timer")
+            if not (isinstance(timer, str) and timer.endswith(".timer")):
+                continue
+            result = UNIT_RESULT(timer.removesuffix(".timer") + ".service")
+            if result is None:
+                continue  # running or unknown: what was known stands
+            judged.add(job_id)
+            if result != "success":
+                failing.add(job_id)
+        try:
+            before = json.loads(store.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            before = {}
+        if not isinstance(before, dict):
+            before = {}
+        after = {job_id: since for job_id, since in before.items() if job_id in failing or job_id not in judged}
+        for job_id in sorted(failing - set(before)):
+            after[job_id] = now.isoformat()
+            try:
+                NOTIFY(f"{job_id} is failing", "Its last run failed; the Background panel shows its row. You are"
+                       " told once, and again only if it fails after a run that worked.", "normal")
+            except Exception as err:  # noqa: BLE001 - a lost notice must not stop the tick
+                print(f"{job_id}: could not announce the failure: {err}", file=sys.stderr)
+        if after != before:
+            _atomic_write(store, after)
+    except (OSError, ValueError) as err:
+        print(f"could not check for failing jobs: {err}", file=sys.stderr)
+
+
 class JobRunError(Exception):
     """One or more jobs exited non-zero. Raised only after every job has been
     offered a turn and the last-run store is written, so a broken job neither
@@ -896,6 +955,7 @@ def main(argv: list[str] | None = None) -> int:
         for job_id, ran in results.items()
     }
     _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
+    _notice_failing(args.manifest, statuses, _utcnow())
     for job_id, status in statuses.items():
         print(f"{job_id}: {status}")
     if failures:

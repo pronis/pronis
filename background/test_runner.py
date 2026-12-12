@@ -1503,3 +1503,35 @@ def test_the_manifest_carries_change_check_and_refuses_a_bad_one(tmp_path):
         """)
     with pytest.raises(JobManifestError, match="change_check"):
         load_jobs(bad)
+
+
+def test_a_job_that_starts_failing_is_told_once_until_it_works_again(tmp_path, monkeypatch, capsys):
+    """pod-meetings, a timer job, failed every two minutes for 22 hours and nobody was told (2026-12-12):
+    the panel's row was the only place it showed. A failing job, run by the runner or by its own timer,
+    is one notice when it starts failing, none while it keeps failing, and again only after it worked."""
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    results = {"pod-meetings.service": "exit-code"}
+    monkeypatch.setattr(runner, "UNIT_RESULT", lambda service: results.get(service))
+    manifest = _cli_manifest(tmp_path, ok_exit=0, bad_exit=1)
+    manifest.write_text(manifest.read_text() + '\n[jobs.pod-meetings]\ntrigger = "timer"\ntimer = "pod-meetings.timer"\n')
+
+    main(["--manifest", str(manifest)])
+    assert sorted(title for title, *_ in sent) == ["bad is failing", "pod-meetings is failing"]
+    assert all(urgency == "normal" for *_, urgency in sent), "a failure pops, unlike a quiet finished row"
+
+    sent.clear()
+    main(["--manifest", str(manifest)])
+    assert sent == [], "still failing: already told"
+
+    results["pod-meetings.service"] = None  # running now: systemd's verdict is pending, nothing changes
+    main(["--manifest", str(manifest)])
+    results["pod-meetings.service"] = "exit-code"
+    main(["--manifest", str(manifest)])
+    assert sent == [], "a run in between that failed again is the same streak"
+
+    results["pod-meetings.service"] = "success"
+    main(["--manifest", str(manifest)])
+    results["pod-meetings.service"] = "exit-code"
+    main(["--manifest", str(manifest)])
+    assert [title for title, *_ in sent] == ["pod-meetings is failing"], "it worked in between: told again"
