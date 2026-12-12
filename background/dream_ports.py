@@ -76,7 +76,7 @@ OWNER_FIRST = "owner_first"
 CUT_TRIES = 4
 CUT_WAIT_CAP_S = 300.0
 CUT_WAIT_DEFAULT_S = 60.0
-# A call that met a restart of hai-context (500, a refused or reset connection) or outran its read
+# A call that met a restart of context (500, a refused or reset connection) or outran its read
 # timeout behind the box's queue is asked again after these waits, then raises: one such call failed a
 # whole scheduled job that the next call would have served (2026-12-12).
 TRANSIENT_WAITS_S = (30.0, 90.0)

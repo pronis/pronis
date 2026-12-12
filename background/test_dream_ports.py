@@ -693,7 +693,7 @@ def _fails_then_answers(failures):
     __import__("urllib.error").error.URLError(ConnectionRefusedError(111, "refused")), 500, 502, 504,
 ])
 def test_a_call_that_hit_a_restart_or_a_timeout_is_asked_again_after_a_wait(monkeypatch, failure):
-    """hai-context restarted under morning-brief (500, then ConnectError) and the Tiiny's queue outran the
+    """context restarted under morning-brief (500, then ConnectError) and the Tiiny's queue outran the
     read timeout; each failed a whole job that the next call would have served (2026-12-12)."""
     _tokens(monkeypatch)
     urlopen, calls = _fails_then_answers([failure])

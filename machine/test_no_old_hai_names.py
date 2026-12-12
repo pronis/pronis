@@ -73,7 +73,7 @@ ALLOWED_LINES: list[tuple[str, str]] = [
     (r"HAI OS (?:Fabric Specs|Blueprint)|project-name \"HAI OS\"", "vault note names and the anneal project name"),
     (r"Message hai|click \*\*hai\*\*", "text the surface draws until its own change"),
     (r"HAI_TOKEN|HAI_POLICY_URL|HAI_X=|hai_context\.memory", "deny and mask lists and the proof that the old plugin is not wired"),
-    (r"providers.{0,6}\[?.hai.|^\s*hai:\\n|\\n  hai:|PROVIDER = .hai.|provider.{0,40}`hai`|`hai` (?:provider|model)|provider != .hai.|--provider., .hai.|provider\"\] == .hai.|provider: .hai.", "the omp provider id"),
+    (r"providers.{0,6}\[?.hai.|^\s*hai:\\n|\\n  hai:|PROVIDER = .hai.|provider.{0,40}`hai`|`hai` (?:provider|model)|provider != .hai.|--provider., .hai.|provider\"\] == .hai.|provider: .hai.|provider === .hai.", "the omp provider id"),
     (r"home box, `hai`|now hai|`hai` with its|hai · now|hai in use|node `hai`", "the tailnet node name shown as a model row"),
     (r"skills/hai-|hai-mirror|90-hai-lid|50-hai-panel|hai-os-handbook|/opt/hai-tests|hai-model-backend|omp_hai", "names already written to a person's box or data"),
     (r"SOCKETS = |_SOCKETS|\"-L\", \"hai\"|\{\"hai\":|cockpit\|hai\)|`hai`|socket `hai`|\(\"cockpit\", \"hai\"\)", "the tmux socket an older surface still holds before setup"),
@@ -88,7 +88,7 @@ ALLOWED_LINES: list[tuple[str, str]] = [
     (r"^/?hai-\*|hai-\*/|\.hai-memoryfield|^\s*hai-\*", "ignore rules for an unmigrated box's old checkouts and a lock"),
     (r"test_hai_money_gets_npm_ci", "a test id the CI skip list names"),
     (r"[ \"'`(]hai/|shared/hai/|hai:\\n|hai- prefix|pronis/hai-|Work/Plans/HAI OS", "provider ids, the old repository prefix in the tests that prove it is gone, a vault path"),
-    (r"\"hai-os\"|/ \"hai\"\)|\.config\" / \"hai\"|\$REPOS/hai-surface|socket hai|NTFY_TOPIC=hai|hai-0123|hai_only_box|\"hai-surface\"|hai-wake", "old-name fixtures for the boxes that arrive before setup"),
+    (r"\"hai-os\"|/ \"hai\"\)|\.config\" / \"hai\"|\$REPOS/hai-surface|socket hai|NTFY_TOPIC=hai|hai-0123|hai_only_box|\"hai-surface\"|\"hai-texting\"\)\.symlink_to|hai-wake", "old-name fixtures for the boxes that arrive before setup"),
     (r"(?:\.local/(?:state|share)|\.cache|\$XDG_\w+_HOME|\$STATE|\$SHARE)/hai-\w+", "per-service data folders hold live databases"),
 ]
 
