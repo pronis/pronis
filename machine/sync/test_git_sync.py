@@ -2460,3 +2460,19 @@ def test_only_a_unit_running_from_the_sidecar_venv_restarts_and_an_extra_only_co
                         lambda path, groups, environment=None, reinstall=None: synced.append(path.name) or True)
     assert git_sync.engine_copies_stale(composition) == ["research: reinstalled the engine it copies"]
     assert synced == ["research"] and restarted(no_real_units) == []
+
+
+def test_a_systemctl_that_outlasts_its_timeout_reads_as_failed_not_a_crashed_pass(monkeypatch):
+    """`try-restart` of a unit slow to stop raised TimeoutExpired and aborted the whole pass
+    (2026-12-11 13:55), leaving every later unit unrestarted."""
+    def slow(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    # an autouse fixture stubs `systemctl`, so read the real one from a fresh copy of the file
+    spec = importlib.util.spec_from_file_location("git_sync_real", git_sync.__file__)
+    real = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(real)
+    monkeypatch.setattr(real.subprocess, "run", slow)
+    done = real.systemctl("try-restart", "pronis-gateway.service")
+    assert done.returncode != 0
+    assert "timed out" in done.stderr

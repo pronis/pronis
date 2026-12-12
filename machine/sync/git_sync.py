@@ -463,8 +463,12 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
 
 
 def systemctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["systemctl", "--user", *args],
-                          capture_output=True, text=True, timeout=TIMEOUT)
+    try:
+        return subprocess.run(["systemctl", "--user", *args],
+                              capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        # A unit slow to stop must not abort the pass: the rest of its restarts still run.
+        return subprocess.CompletedProcess(args, 1, "", f"systemctl timed out after {TIMEOUT} s")
 
 
 #: A model bench (`machine/scripts/tiiny_night.sh`, a split's launcher) runs in a transient
