@@ -76,6 +76,12 @@ OWNER_FIRST = "owner_first"
 CUT_TRIES = 4
 CUT_WAIT_CAP_S = 300.0
 CUT_WAIT_DEFAULT_S = 60.0
+# A call that met a restart of hai-context (500, a refused or reset connection) or outran its read
+# timeout behind the box's queue is asked again after these waits, then raises: one such call failed a
+# whole scheduled job that the next call would have served (2026-12-12).
+TRANSIENT_WAITS_S = (30.0, 90.0)
+TRANSIENT_TRIES = len(TRANSIENT_WAITS_S) + 1
+TRANSIENT_STATUSES = (500, 502, 504)
 
 
 class ContextRefused(RuntimeError):
@@ -369,7 +375,8 @@ def ask_model(
     marks the call as background work even outside a scheduled job (a lane run started by hand).
 
     A request the owner's cut (503 `owner_first`) waits `Retry-After` and is asked again, up to
-    `CUT_TRIES` times; any other refusal raises at once.
+    `CUT_TRIES` times; a 500, 502 or 504, a refused or reset connection and a timeout are asked
+    again after `TRANSIENT_WAITS_S`; any other refusal raises at once.
 
     `model` is a name hai-context routes on, never a GGUF path and never omp's
     `provider/slug` (`coder.py`'s `ctx` runner passes a tier's model through here)."""
@@ -388,7 +395,8 @@ def ask_model(
     if kind := kind or pronis_env(RUNNER_KIND_ENV, "").strip():
         headers["x-pronis-kind"] = kind
     seen: dict[str, str] = {}
-    for attempt in range(1, CUT_TRIES + 1):
+    cuts = failures = 0
+    while True:
         try:
             answer = context_call(
                 "/v1/chat/completions",
@@ -406,10 +414,22 @@ def ask_model(
                 response_headers=seen,
             )
             break
-        except ContextRefused as cut:
-            if cut.status != 503 or cut.code != OWNER_FIRST or attempt == CUT_TRIES:
+        except ContextRefused as refused:
+            if refused.status == 503 and refused.code == OWNER_FIRST:
+                cuts += 1
+                if cuts == CUT_TRIES:
+                    raise
+                sleep(min(refused.retry_after or CUT_WAIT_DEFAULT_S, CUT_WAIT_CAP_S))
+            elif refused.status in TRANSIENT_STATUSES and failures < len(TRANSIENT_WAITS_S):
+                sleep(TRANSIENT_WAITS_S[failures])
+                failures += 1
+            else:
                 raise
-            sleep(min(cut.retry_after or CUT_WAIT_DEFAULT_S, CUT_WAIT_CAP_S))
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if failures == len(TRANSIENT_WAITS_S):
+                raise
+            sleep(TRANSIENT_WAITS_S[failures])
+            failures += 1
     # The old spelling comes from a context not restarted since the rename.
     if meta is not None and (answered := seen.get("x-pronis-answered-by") or seen.get("x-hai-answered-by")):
         meta["answered_by"] = answered
