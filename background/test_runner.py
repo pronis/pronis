@@ -1216,7 +1216,9 @@ def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_r
     assert "no job 'nope'" in capsys.readouterr().err
 
 
-def test_a_failing_job_runs_once_per_interval(tmp_path):
+def test_a_failing_job_is_retried_twice_then_waits_its_interval(tmp_path):
+    """A restart under a job's model call failed it until the next day; it is asked again after
+    RETRY_AFTER, twice at most, so a job that always fails still costs three runs a day."""
     repo = tmp_path / "bad"
     repo.mkdir()
     counter = repo / "count.txt"
@@ -1229,13 +1231,35 @@ def test_a_failing_job_runs_once_per_interval(tmp_path):
     job = Job(id="bad", repo=repo, entrypoint="entry.py", trigger="idle", min_interval=timedelta(days=1))
     store_path = tmp_path / "jobs_last_run.json"
     start = datetime(2026, 9, 6, tzinfo=UTC)
-    for hours in (0, 1, 2):
-        with pytest.raises(JobRunError) if hours == 0 else contextlib.nullcontext():
-            run_all([job], GatePorts(), store_path=store_path, clock=lambda h=hours: start + timedelta(hours=h))
-    assert counter.read_text() == "x"
+    seen = []
+    for minutes in (0, 10, 31, 62, 93, 600, 24 * 60 + 94):
+        with contextlib.suppress(JobRunError):
+            run_all([job], GatePorts(), store_path=store_path,
+                    clock=lambda m=minutes: start + timedelta(minutes=m))
+        seen.append(len(counter.read_text()))
+    assert seen == [1, 1, 2, 3, 3, 3, 4]
+
+
+def test_a_retry_that_succeeds_clears_the_count(tmp_path):
+    repo = tmp_path / "flaky"
+    repo.mkdir()
+    flag = repo / "flag"
+    (repo / "entry.py").write_text(
+        "from pathlib import Path\n"
+        f"p = Path({str(flag)!r})\n"
+        "ok = p.exists()\np.write_text('1')\n"
+        "raise SystemExit(0 if ok else 1)\n"
+    )
+    job = Job(id="flaky", repo=repo, entrypoint="entry.py", trigger="idle", min_interval=timedelta(days=1))
+    store_path = tmp_path / "jobs_last_run.json"
+    start = datetime(2026, 9, 6, tzinfo=UTC)
     with pytest.raises(JobRunError):
-        run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(days=1, minutes=1))
-    assert counter.read_text() == "xx"
+        run_all([job], GatePorts(), store_path=store_path, clock=lambda: start)
+    assert json.loads((tmp_path / "jobs_retries.json").read_text()) == {"flaky": 1}
+    run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(minutes=31))
+    assert json.loads((tmp_path / "jobs_retries.json").read_text()) == {}
+    run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(hours=2))
+    assert flag.read_text() == "1"
 
 
 def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch):

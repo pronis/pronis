@@ -723,6 +723,37 @@ def _stamp_last_run(store_path: Path, job_id: str, when: datetime) -> None:
         _atomic_write(store_path, {j: w.isoformat() for j, w in stamped.items()})
 
 
+#: A job that failed is asked again after `RETRY_AFTER`, at most `MAX_RETRIES` times before its
+#: full `min_interval` applies: a restart or a slow box under one model call left the morning brief
+#: failed until the next day (2026-12-12). A success clears the count.
+RETRY_AFTER = timedelta(minutes=30)
+MAX_RETRIES = 2
+RETRIES_STORE = "jobs_retries.json"
+
+
+def _retries(store_path: Path) -> dict[str, int]:
+    try:
+        raw = json.loads(store_path.with_name(RETRIES_STORE).read_text())
+        return {j: int(n) for j, n in raw.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _count_retry(store_path: Path, job_id: str, failed: bool) -> bool:
+    """Record one run's outcome; true while the failed job still has a retry left."""
+    with open(store_path.with_name(store_path.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        counts = _retries(store_path)
+        used = counts.get(job_id, 0)
+        retry = failed and used < MAX_RETRIES
+        if retry:
+            counts[job_id] = used + 1
+        else:
+            counts.pop(job_id, None)
+        _atomic_write(store_path.with_name(RETRIES_STORE), counts)
+        return retry
+
+
 def _atomic_write(path: Path, payload: dict) -> None:
     """Unique temp file in the same directory, then rename: a write torn by a
     kill never leaves the store half-written, and two writers never share a temp."""
@@ -877,10 +908,14 @@ def run_all(
             failures[job.id] = failed
             # A failed run is a run: unstamped, a broken paid job would pay every tick.
             if job.min_interval is not None and store_path is not None:
-                _stamp_last_run(store_path, job.id, now)
+                # Stamped back so the retry falls RETRY_AFTER from now, not a whole interval.
+                retry = _count_retry(store_path, job.id, True) and job.min_interval > RETRY_AFTER
+                _stamp_last_run(
+                    store_path, job.id, now - (job.min_interval - RETRY_AFTER) if retry else now)
             continue
         results[job.id] = ran
         if ran and job.min_interval is not None and store_path is not None:
+            _count_retry(store_path, job.id, False)
             _stamp_last_run(store_path, job.id, now)
     if failures:
         raise JobRunError(results, failures)
