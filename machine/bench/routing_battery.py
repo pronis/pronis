@@ -19,7 +19,7 @@ the `evals` token, so the ledger and the caps hold:
 
     routing_battery.py cost ARM... [--cases PATH]
     routing_battery.py run ARM... [--out DIR] [--only tasks|sorter] [--max-usd N]
-    routing_battery.py fold DIR [--cases PATH]
+    routing_battery.py fold DIR [--cases PATH] [--usable-light S] [--usable-heavy S]
 
 `run` waits until each box an arm names is idle, declares it busy, loads a box model that is not
 running, and in a `finally` clears the declaration and puts the box's models back (the clearance
@@ -58,6 +58,8 @@ WEIGHTS = ("light", "heavy")
 MIN_ROWS = 5
 #: The pass rate an arm needs before it is proposed for a cell.
 BAR = 0.7
+#: Median seconds past which an arm is too slow to use for a cell of that weight, however sure it is.
+USABLE_SECONDS = {"light": 10.0, "heavy": 60.0}
 ARM = re.compile(r"^(own-local|any-local|embed|rules|box/[\w.-]+/[\w./-]+|shared/[\w.-]+/[\w./-]+|cloud/[\w.-]+/[\w./:-]+|gguf/[\w.-]+)$")
 SORT_PROMPT = (
     "Sort the user's message. Answer with two words and nothing else: the kind, then the weight.\n"
@@ -584,7 +586,7 @@ def _p(values: list[float], q: float) -> float | None:
     return round(values[min(len(values) - 1, int(q * len(values)))], 2) if values else None
 
 
-def fold(rows: list[dict], cases: dict | None = None) -> dict:
+def fold(rows: list[dict], cases: dict | None = None, usable: dict | None = None) -> dict:
     """Per arm and cell: pass rate over the rows that answered, with n and errors. The last row of an
     (arm, id) wins; errored rows stay out of rates and latency; only an arm that answered every case of
     a cell with at most MAX_ERROR_SHARE errors is ranked."""
@@ -639,6 +641,7 @@ def fold(rows: list[dict], cases: dict | None = None) -> dict:
                       "usd": round(sum(float(g.get("usd") or 0) for g in group), 4)})
         arms[arm]["sorter"] = entry
         sorters.append(entry)
+    usable = {**USABLE_SECONDS, **(usable or {})}
     prefer = {}
     for kind in KINDS:
         for weight in WEIGHTS:
@@ -648,13 +651,13 @@ def fold(rows: list[dict], cases: dict | None = None) -> dict:
             if not judged:
                 prefer[cell] = None
                 continue
-            good = [(a, s) for a, s in judged if s["rate"] >= BAR]
-            # light: the quickest arm over the bar; heavy: the surest, quicker first among equals
-            key = (lambda x: (x[1]["seconds_p50"] or 1e9, -x[1]["rate"])) if weight == "light" else \
-                  (lambda x: (-x[1]["rate"], x[1]["seconds_p50"] or 1e9))
-            prefer[cell] = [a for a, _ in sorted(good, key=key)]
+            limit = usable[weight]
+            good = [(a, s) for a, s in judged if s["rate"] >= BAR and (s["seconds_p50"] or 0) <= limit]
+            # quality before speed (owner, 2026-12-12): the surest first, the quicker among equals
+            prefer[cell] = [a for a, _ in sorted(good, key=lambda x: (-x[1]["rate"], x[1]["seconds_p50"] or 1e9))]
     sorters.sort(key=lambda s: (s["status"] != "ok", -s["both"], s["seconds_p50"] or 1e9))
-    return {"arms": dict(arms), "sorters": sorters, "prefer": prefer, "bar": BAR, "min_rows": MIN_ROWS,
+    return {"arms": dict(arms), "sorters": sorters, "prefer": prefer, "bar": BAR, "usable_seconds": usable,
+            "min_rows": MIN_ROWS,
             "usd_total": {a: round(v, 4) for a, v in usd.items() if v}}
 
 
@@ -801,11 +804,15 @@ def main(argv: list[str] | None = None) -> int:
     fold_p = sub.add_parser("fold")
     fold_p.add_argument("dir", type=Path)
     fold_p.add_argument("--cases", type=Path, default=CASES)
+    for weight, limit in USABLE_SECONDS.items():
+        fold_p.add_argument(f"--usable-{weight}", type=float, default=limit,
+                            help=f"median seconds past which an arm is too slow for a {weight} cell")
     args = parser.parse_args(argv)
     sys.path[:0] = [str(HERE), str(ROOT / "machine" / "scripts")]
     if args.verb == "fold":
         cases = json.loads(args.cases.read_text(encoding="utf-8")) if args.cases.exists() else None
-        print(json.dumps(fold(read_rows(args.dir), cases), indent=1, ensure_ascii=False))
+        print(json.dumps(fold(read_rows(args.dir), cases,
+                                     {"light": args.usable_light, "heavy": args.usable_heavy}), indent=1, ensure_ascii=False))
         return 0
     cases = check_cases(json.loads(args.cases.read_text(encoding="utf-8")))
     if args.verb == "cost":

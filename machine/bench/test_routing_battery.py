@@ -157,7 +157,7 @@ def test_fold_proposes_an_order_only_with_enough_rows():
                   "seconds": secs} for i in range(rb.MIN_ROWS)]
     rows += [{"set": "task", "arm": "small", "id": "c1", "kind": "code", "weight": "heavy", "passed": True, "seconds": 1}]
     folded = rb.fold(rows)
-    assert folded["prefer"]["human/light"] == ["small", "big"]  # light: fastest first, weak under the bar
+    assert folded["prefer"]["human/light"] == ["small", "big"]  # equal rates: quicker first; weak under the bar
     assert folded["prefer"]["code/heavy"] is None  # too few rows to judge
     assert folded["arms"]["weak"]["tasks"]["human/light"]["rate"] == 0.0
 
@@ -726,3 +726,17 @@ def test_a_search_task_tells_the_model_todays_date():
     assert web
     for t in web:
         assert "Today is 12 December 2026." in t["messages"][0]["content"], t["id"]
+
+
+def test_the_proposed_order_puts_quality_before_speed_until_too_slow_to_use():
+    # The owner, 2026-12-12: quality ranks above speed, once a model is quick enough to be usable.
+    rows = []
+    for arm, oks, secs in (("small", 5, 0.5), ("sure", 7, 4.0), ("tie", 7, 2.0), ("slow", 7, 30.0)):
+        for weight in ("light", "heavy"):
+            rows += [{"set": "task", "arm": arm, "id": f"{weight}{i}", "kind": "human", "weight": weight,
+                      "passed": i < oks, "seconds": secs} for i in range(7)]
+    folded = rb.fold(rows)
+    assert folded["usable_seconds"] == rb.USABLE_SECONDS
+    assert folded["prefer"]["human/light"] == ["tie", "sure", "small"]  # slow is past the light limit
+    assert folded["prefer"]["human/heavy"] == ["tie", "sure", "slow", "small"]
+    assert rb.fold(rows, usable={"light": 60, "heavy": 60})["prefer"]["human/light"] == ["tie", "sure", "slow", "small"]
