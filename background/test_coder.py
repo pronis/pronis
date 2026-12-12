@@ -128,7 +128,10 @@ def test_the_executor_is_handed_no_subagent_web_or_todo_tool(tmp_path: Path) -> 
 def test_the_argv_is_print_mode_against_the_metered_profile(tmp_path: Path) -> None:
     argv = coder.argv_for("do a thing", tmp_path, 60, tmp_path)
     assert "-p" in argv
-    assert argv[argv.index("--mode") + 1] == "json"
+    # Text, never json: json mode streams each bash call's whole output again on every update, and
+    # lane run 31's stdout reached 25.8 GB in four hours; read back whole, it held the run's memory
+    # until earlyoom killed it (2026-12-12). The session file is the record either way.
+    assert argv[argv.index("--mode") + 1] == "text"
     assert argv[argv.index("--profile") + 1] == coder.PROFILE
     # Routing is by model name, not base URL — the wrong name silently leaves
     # the proxy out of the loop.

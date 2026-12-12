@@ -299,7 +299,7 @@ class StepResult:
         is the only summary the run itself authored.
 
         Bounded, because this string is also what the judge is shown: under
-        `--mode json` omp prints its whole session to stdout, and a run of 325
+        `--mode json` (its mode until 2026-12-12) omp printed its whole session to stdout, and a run of 325
         turns handed the judge 521,506 tokens against a 32,768-token server,
         which answered 422 and lost the grade for a level that had actually
         done its work (2026-09-14). `run_step` prefers the session file's own
@@ -323,7 +323,7 @@ class SessionSummary:
     exited: bool
     #: The last thing the assistant said, which is the run's own handover. Read
     #: from the transcript rather than from stdout, which carries the whole
-    #: session under `--mode json`.
+    #: session under `--mode json`, the mode until 2026-12-12.
     final_text: str = ""
 
 
@@ -409,8 +409,11 @@ def argv_for(
     return [
         binary or _omp_binary(),
         "-p",
+        # Text: stdout is omp's final answer only. json streamed every bash call's whole output
+        # again on each update (25.8 GB in one four-hour attempt, 2026-12-12); the session file
+        # is the record the lane reads.
         "--mode",
-        "json",
+        "text",
         "--no-lsp",
         f"--tools={tools}",
         f"--hook={hook}",
@@ -771,7 +774,7 @@ def run_step(
     path = _newest_session(session_dir, before)
     summary = read_session(path) if path else None
     # The transcript's own closing message, never stdout, whenever there is one:
-    # under `--mode json` stdout is the entire session, and handing that on is
+    # under `--mode json` (until 2026-12-12) stdout was the entire session, and handing that on is
     # what put 521,506 tokens in front of a 32,768-token judge (2026-09-14).
     # stdout stays the fallback for a run that died before saying anything.
     return StepResult(

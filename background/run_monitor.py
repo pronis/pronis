@@ -229,7 +229,7 @@ def run_watched(
     """Run `argv`, feed each tool call in its log to `monitor`, and stop it on a trigger.
 
     stdout goes to a file, never a pipe: nobody reads a pipe while this loop sleeps, and
-    omp's `--mode json` prints a whole session. `log(stdout_path)` says which file to
+    omp's `--mode json` printed a whole session (text mode since 2026-12-12). `log(stdout_path)` says which file to
     follow, so claude follows its stdout and omp follows the session it is writing."""
     with tempfile.TemporaryDirectory(prefix="hai-watch-") as tmp:
         out, stdin_file = Path(tmp) / "stdout", Path(tmp) / "stdin"
