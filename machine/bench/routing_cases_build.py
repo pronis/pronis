@@ -563,7 +563,7 @@ add("memory", "heavy", "en", "Open tasks and their owners:\n" + "\n".join(f"- {t
 SEARCH_SYS = ("You research on a small offline web through two tools: web_search(query) lists matching pages with a "
               "snippet, fetch_url(url) returns a page's full text. Every place, person and figure here is fictional, so "
               "the answer is on these pages and not in your memory. Search, read the pages you need, then answer in "
-              "words without calling a tool.")
+              "words without calling a tool. Today is 12 December 2026.")
 
 def search(weight, lang, user, grade, fact, pages):
     add("research", weight, lang, user, grade, system=SEARCH_SYS, tl=tools("web_search", "fetch_url"))
