@@ -39,7 +39,7 @@ Pronis also has something an AV does not: a model that can look at a weak signal
 
 ## What already exists (use it, do not rebuild it)
 
-Checked on one box (Linux Mint 22.3) on 2026-12-12: none of these was installed, `auditd` was inactive, and the kernel exposes BTF, so current eBPF tools run without a kernel module. Each tool below is named from general knowledge; its licence, upkeep and current packaging are still to check before any is adopted.
+A kernel that exposes BTF runs current eBPF tools without a kernel module. Each tool below is named from general knowledge; its licence, upkeep and current packaging are still to check before any is adopted.
 
 | Layer | Tool | What it would give | Needs root |
 |---|---|---|---|
