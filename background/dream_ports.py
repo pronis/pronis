@@ -80,6 +80,11 @@ CUT_WAIT_DEFAULT_S = 60.0
 # timeout behind the box's queue is asked again after these waits, then raises: one such call failed a
 # whole scheduled job that the next call would have served (2026-12-12).
 TRANSIENT_WAITS_S = (30.0, 90.0)
+#: How long a background call may wait in the model box's gate before its own timeout starts to
+#: count: the call ahead (a Tiiny cuts a reply at 600 s) and the box's rest after it (context's
+#: `REST_MAX_S`, 300 s), twice, since a coding lane's next request can be queued ahead of it. A
+#: shorter wait ran out in the queue and the retry rejoined its back (surface work-summary, 2026-12-13).
+BOX_TURN_S = 1800.0
 TRANSIENT_TRIES = len(TRANSIENT_WAITS_S) + 1
 TRANSIENT_STATUSES = (500, 502, 504)
 
@@ -392,6 +397,7 @@ def ask_model(
         headers["x-pronis-session"] = session
     if background or pronis_env(RUNNER_JOB_ENV, "").strip():
         headers[PRIORITY_HEADER] = "background"
+        timeout += BOX_TURN_S
     if kind := kind or pronis_env(RUNNER_KIND_ENV, "").strip():
         headers["x-pronis-kind"] = kind
     seen: dict[str, str] = {}

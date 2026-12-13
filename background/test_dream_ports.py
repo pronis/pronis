@@ -688,6 +688,28 @@ def _fails_then_answers(failures):
     return urlopen, calls
 
 
+def test_a_background_call_waits_out_a_box_turn_before_its_own_timeout(monkeypatch):
+    """surface's work-summary timed out three times in context's gate behind a coding lane's
+    5 to 7 minute calls and their rests, each retry rejoining the back (2026-12-13)."""
+    _tokens(monkeypatch)
+    waited = []
+
+    def urlopen(request, timeout):
+        waited.append(timeout)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "dream-tick")
+    with pytest.raises(TimeoutError):
+        ask_model("hi", urlopen=urlopen, timeout=60.0, sleep=lambda s: None)
+    assert dream_ports.BOX_TURN_S >= 2 * (600 + 300)
+    assert waited[0] == 60.0 + dream_ports.BOX_TURN_S
+    monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
+    waited.clear()
+    with pytest.raises(TimeoutError):
+        ask_model("hi", urlopen=urlopen, timeout=60.0, sleep=lambda s: None)
+    assert waited[0] == 60.0
+
+
 @pytest.mark.parametrize("failure", [
     TimeoutError("timed out"), ConnectionRefusedError(111, "refused"), ConnectionResetError(),
     __import__("urllib.error").error.URLError(ConnectionRefusedError(111, "refused")), 500, 502, 504,
