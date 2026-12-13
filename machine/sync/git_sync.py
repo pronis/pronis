@@ -74,7 +74,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 import migrate_pronis  # noqa: E402
-from machine import notify  # noqa: E402 — needs ROOT on sys.path first
+from machine import box_paths, notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
@@ -150,7 +150,9 @@ def heal_link_failures() -> list[str]:
 #: Held under the root's `.git` for a whole pass, and by install.sh for its
 #: repositories step: two fetches into one checkout at once fail with
 #: `cannot lock ref` (2026-10-31, an install run during a timer pass).
-LOCK = "hai-git-sync.lock"
+LOCK = "git-sync.lock"
+#: The lock's name before the rename: a pass or an install still running the old code holds this one, so both are taken.
+OLD_LOCK = "hai-git-sync.lock"
 #: Held by whichever pass is restarting units; a second one waits for it (`restart_stale`).
 RESTART_LOCK = "restart.lock"
 
@@ -351,7 +353,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     # copy polls the token-gated data/ without a token, so the board goes stale.
     "pronis-window": tuple(("surface", f"window/{m}.py") for m in (
         "window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
-        "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
+        "pick_path", "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.
     "pronis-wake": (("voice", "src/"), ("voice", "uv.lock")),
@@ -375,7 +377,7 @@ ENVIRONMENTS = {"voice": (".venv-live", ("--group", "live", "--group", "stt"))}
 #: The Playwright version whose headless Chromium the engine's browser tools last got,
 #: restated from install.sh's step 3. Neither a missing extra nor a new browser build
 #: changes a file git_sync watches, so this stamp is what catches a box up.
-BROWSER_STAMP = ".venv/.hai-browser"
+BROWSER_STAMP = ".venv/.browser"
 
 #: The engine's compiled extension, restated from install.sh's step 3. `uv sync`
 #: never rebuilds it, so a change under `rust/` would otherwise leave the old
@@ -385,7 +387,14 @@ RUST_CRATE = "rust/crates/openjarvis-python/Cargo.toml"
 #: build. A mismatch is what makes the build stale — not a change since the unit
 #: started — so a box that pulled Rust changes before this check existed, or
 #: whose last build failed, is still caught up.
-RUST_STAMP = ".venv/.hai-rust-build"
+RUST_STAMP = ".venv/.rust-build"
+
+
+def _read_stamp(repo: Path, stamp: str) -> str:
+    """A stamp's text; one an install or pass from before the rename wrote (`.venv/.hai-<name>`) counts until the new one exists."""
+    new = repo / stamp
+    return (new if new.exists() else new.with_name(".hai-" + new.name.lstrip("."))).read_text().strip()
+
 #: In a sidecar's venv: the engine `src/` tree its copy of openjarvis was installed from.
 ENGINE_STAMP = ".pronis-engine-src"
 
@@ -995,8 +1004,8 @@ def _heal_one(root: Path, app: str, env: dict) -> str | None:
         return f"timed out after {HEAL_APP_TIMEOUT_S // 60} minutes"
     except OSError as exc:
         return str(exc)[:200]
-    prefix = f"hai-companions: FAIL — {app}: "
-    said = next((line[len(prefix):] for line in reversed(done.stderr.splitlines()) if line.startswith(prefix)), None)
+    prefixes = (f"companions: FAIL — {app}: ", f"hai-companions: FAIL — {app}: ")  # companions.sh before the rename wrote the second
+    said = next((line[len(p):] for line in reversed(done.stderr.splitlines()) for p in prefixes if line.startswith(p)), None)
     if done.returncode:
         return (said or f"companions.sh exited {done.returncode}")[:300]
     try:
@@ -1050,9 +1059,10 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         return []
     reports = []
     canonical, live = root / "machine/sync/pronis.stignore", root / ".stignore"
-    if canonical.is_file() and live.is_file() and live.read_bytes() != canonical.read_bytes():
+    wanted = box_paths.stignore(root).encode() if canonical.is_file() else b""  # names the shared folder this box has
+    if canonical.is_file() and live.is_file() and live.read_bytes() != wanted:
         tmp = live.with_name(".stignore.tmp")
-        tmp.write_bytes(canonical.read_bytes())
+        tmp.write_bytes(wanted)
         tmp.replace(live)
         reports.append("syncthing: installed machine/sync/pronis.stignore")
     # Once linked it is pronis.target's to start; a box without aw-sync is not asked again.
@@ -1343,7 +1353,7 @@ def _browser_stale(repo: Path) -> bool:
     if not (repo / ".venv").is_dir():
         return False
     try:
-        return (repo / BROWSER_STAMP).read_text().strip() != _browser_version(repo)
+        return _read_stamp(repo, BROWSER_STAMP) != _browser_version(repo)
     except OSError:
         return True
 
@@ -1383,7 +1393,7 @@ def _rust_stale(repo: Path) -> bool:
     if not (repo / ".venv").is_dir() or (tree := _rust_tree(repo)) is None:
         return False
     try:
-        return (repo / RUST_STAMP).read_text().strip() != tree
+        return _read_stamp(repo, RUST_STAMP) != tree
     except OSError:
         return True
 
@@ -1805,9 +1815,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run and not args.restart_only:
         # Kept open for the whole pass; the kernel drops the lock when the process ends.
-        held = open(args.root / ".git" / LOCK, "w")
+        held = [open(args.root / ".git" / name, "w") for name in (LOCK, OLD_LOCK)]
         try:
-            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for each in held:
+                fcntl.flock(each, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             if not args.update:
                 print("another sync or an install is updating the checkouts; this pass is skipped",
@@ -1816,7 +1827,8 @@ def main(argv: list[str] | None = None) -> int:
             # A person pressed Update: they wait for the other pass rather than get nothing.
             print("another sync or an install is updating the checkouts; waiting for it to finish",
                   flush=True)
-            fcntl.flock(held, fcntl.LOCK_EX)
+            for each in held:
+                fcntl.flock(each, fcntl.LOCK_EX)
 
     reports: list[str] = []
     if not args.dry_run:

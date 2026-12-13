@@ -195,7 +195,7 @@ def _script(root: Path, body: str) -> None:
 def test_heal_one_reports_the_scripts_own_failure_line(box):
     root, rows = box
     rows.append(row("obsidian"))
-    _script(root, 'echo "hai-companions: FAIL — obsidian: checksum mismatch" >&2; exit 1\n')
+    _script(root, 'echo "companions: FAIL — obsidian: checksum mismatch" >&2; exit 1\n')
     assert git_sync._heal_one(root, "obsidian", dict(os.environ)) == "checksum mismatch"
 
 

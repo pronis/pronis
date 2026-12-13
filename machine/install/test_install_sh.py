@@ -125,7 +125,7 @@ def test_a_current_rust_extension_is_not_rebuilt(tmp_path: Path) -> None:
                           capture_output=True, text=True).stdout.strip()
     venv = engine / ".venv"
     (venv / "lib" / "python3.12" / "site-packages" / "openjarvis_rust").mkdir(parents=True)
-    (venv / ".hai-rust-build").write_text(tree + "\n")
+    (venv / ".rust-build").write_text(tree + "\n")
 
     def maturin_lines() -> list[str]:
         result = _dry_run(tmp_path, f"{bin_dir}:{os.environ['PATH']}")
@@ -135,7 +135,7 @@ def test_a_current_rust_extension_is_not_rebuilt(tmp_path: Path) -> None:
 
     assert maturin_lines() == []
     shutil.rmtree(tmp_path / "home")
-    (venv / ".hai-rust-build").write_text("0" * 40 + "\n")
+    (venv / ".rust-build").write_text("0" * 40 + "\n")
     assert len(maturin_lines()) == 1
 
 

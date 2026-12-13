@@ -388,9 +388,10 @@ step "2/6  repositories"
 # once fail with `cannot lock ref`; wait out a running pass under its own lock
 # (machine/sync/git_sync.py LOCK). Only a composition root has a timer pass to wait on.
 if [ "$DRY" != 1 ] && [ -d "$REPOS/.git" ]; then
-  exec 9>"$REPOS/.git/hai-git-sync.lock"
-  flock -n 9 || { note "git sync is mid-pass — waiting for it (up to 5 minutes)"; flock -w 300 9; } \
-    || fail "git sync still holds $REPOS/.git/hai-git-sync.lock after 5 minutes"
+  # Both names: a pass started before the rename holds the old one.
+  exec 9>"$REPOS/.git/git-sync.lock" 7>"$REPOS/.git/hai-git-sync.lock"
+  flock -n 9 && flock -n 7 || { note "git sync is mid-pass — waiting for it (up to 5 minutes)"; flock -w 300 9 && flock -w 300 7; } \
+    || fail "git sync still holds $REPOS/.git/git-sync.lock after 5 minutes"
 fi
 # Each checkout takes its GitHub name, a link left at the old one (D.180), in the run the setup card starts after
 # naming the folders; the daily sync never renames anything. Before the loop below, which asks for the plain names.
@@ -462,7 +463,7 @@ run "python3 $ROOT/machine/addons/addons.py clone"
 run "python3 $ROOT/machine/install/migrate_pronis.py"
 box_folders; push_resolve
 
-exec 9>&-  # the lock goes with the descriptor; the timer may sync again
+exec 9>&- 7>&-  # the lock goes with the descriptor; the timer may sync again
 
 # The shared memoryfield (D.52): learned pages every instance on this git server
 # reads and writes. Not in REPO_LIST — it has no code to `uv sync`, and it is private,
@@ -555,17 +556,17 @@ for entry in $REPO_LIST; do
   # and drop pytest.
   if [ "$name" = EvolveJarvis ]; then
     tree="$(git -C "$dir" rev-parse HEAD:rust 2>/dev/null || true)"
-    if [ -n "$tree" ] && [ "$tree" = "$(cat "$dir/.venv/.hai-rust-build" 2>/dev/null)" ] \
+    if [ -n "$tree" ] && [ "$tree" = "$(cat "$dir/.venv/.rust-build" "$dir/.venv/.hai-rust-build" 2>/dev/null | head -n 1)" ] \
        && ls -d "$dir"/.venv/lib/python*/site-packages/openjarvis_rust >/dev/null 2>&1; then
       note "openjarvis_rust is current with rust/ — not rebuilt"
     else
       run "cd $dir && PATH=$CARGO_BIN:\$PATH $UV run --no-sync maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml"
       # Without a stamp the next run rebuilds once more, so failing to write it is harmless.
-      run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.hai-rust-build 2>/dev/null || true"
+      run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.rust-build 2>/dev/null || true"
     fi
     # The browser_* tools' headless Chromium (no-op once there). The stamp is what
     # git_sync's BROWSER_STAMP reads; a failed download only leaves those tools erroring.
-    run "$dir/.venv/bin/python -m playwright install --only-shell chromium && ls -d $dir/.venv/lib/python*/site-packages/playwright-*.dist-info | sed 's/.*playwright-//; s/.dist-info//' > $dir/.venv/.hai-browser || echo '   WARNING: the browser tools Chromium did not download; git_sync retries it'"
+    run "$dir/.venv/bin/python -m playwright install --only-shell chromium && ls -d $dir/.venv/lib/python*/site-packages/playwright-*.dist-info | sed 's/.*playwright-//; s/.dist-info//' > $dir/.venv/.browser || echo '   WARNING: the browser tools Chromium did not download; git_sync retries it'"
     if [ "$DRY" = 0 ] && ! "$dir/.venv/bin/python" -c "from playwright.sync_api import sync_playwright as p; b = p().start(); b.chromium.launch(headless=True).close(); b.stop()" >/dev/null 2>&1; then
       note "WARNING: the browser tools' Chromium does not start, most likely a missing system library; once, as root:"
       note "  sudo $dir/.venv/bin/python -m playwright install-deps chromium   (apt boxes)"

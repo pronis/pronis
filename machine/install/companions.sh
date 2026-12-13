@@ -61,7 +61,7 @@ fi
 
 step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
-bad() { echo "hai-companions: FAIL — $*" >&2; }
+bad() { echo "companions: FAIL — $*" >&2; }
 
 PLAN="$("$PY" "$HERE/companions.py" plan "${UPDATE[@]}")"
 # --only: keep the plan lines of that one app; the rest of the ticked apps stay as they are.

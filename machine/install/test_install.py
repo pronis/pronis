@@ -747,7 +747,7 @@ def test_the_repositories_step_waits_for_a_git_sync_pass(box: dict) -> None:
     make_checkouts(box)
     (box["repos"] / "senses" / "pyproject.toml").unlink()  # stop fast, past step 2
     subprocess.run(["git", "init", "--quiet", str(box["repos"])], check=True)
-    lock = box["repos"] / ".git" / "hai-git-sync.lock"
+    lock = box["repos"] / ".git" / "git-sync.lock"
     release = box["repos"] / "release"
     # Held until the installer says it waits: a fixed hold ran out first on a loaded box.
     holder = subprocess.Popen(["flock", "-o", str(lock), "sh", "-c",

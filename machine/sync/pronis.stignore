@@ -7,9 +7,8 @@
 // re-merged purged history.
 //
 // Syncthing does not sync .stignore itself, so both boxes must hold the same
-// copy. Install, on each box:
-//
-//     cd ~/.local/share/pronis/root && cp machine/sync/pronis.stignore .stignore
+// copy. Setup and git_sync write it on each box (machine/box_paths.py `stignore`) with the
+// shared folder's name that box has, so a pull never changes what a box shares.
 //
 // Negations come first: a `**` above them ignores everything and is never
 // reached. Each directory needs both its own line and a `/**` line — the bare
@@ -18,13 +17,13 @@
 // aw-sync's databases cross (D.93), but a rollback journal must not: one that
 // lands beside the other box's copy is hot, and the reader's open rolls it back
 // into a file that box alone writes.
-/.hai-shared/activitywatch/**/*.db-journal
+/.pronis-shared/activitywatch/**/*.db-journal
 // 0.14.1 writes its staging file in WAL mode. The -wal belongs to one box's copy
 // mid-write and -shm is that box's shared memory: neither means anything elsewhere.
-/.hai-shared/activitywatch/**/*.db-wal
-/.hai-shared/activitywatch/**/*.db-shm
-!/.hai-shared
-!/.hai-shared/**
+/.pronis-shared/activitywatch/**/*.db-wal
+/.pronis-shared/activitywatch/**/*.db-shm
+!/.pronis-shared
+!/.pronis-shared/**
 !/local.env
 !/machine/alignment/proposals/USER.md
 !/machine/alignment/proposals/SOUL.md
