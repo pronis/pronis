@@ -63,7 +63,7 @@ REPOS = (
 #: install.sh's PRINCIPALS: one token file per caller under ~/.config/pronis/tokens.
 PRINCIPALS = (
     "gateway", "surface", "senses", "scheduler", "doctor",
-    "evals", "cockpit", "research", "claude-code", "omp", "jarvis", "phone",
+    "evals", "cockpit", "research", "claude-code", "omp", "jarvis", "phone", "redteam",
 )
 
 #: What the button starts: the key of `terminals.toml`'s installer entry.
