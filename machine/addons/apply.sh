@@ -6,20 +6,20 @@
 #
 # Only the gateway needs the restart: the engine plugins and the gateway's PYTHONPATH are read
 # when it starts. The cockpit reads panels per request (a few seconds cached) and the background
-# runner reads the jobs files per run, so hai-surface keeps running. Idempotent: every step is
+# runner reads the jobs files per run, so pronis-surface keeps running. Idempotent: every step is
 # safe to repeat, and an answer other than y leaves the restart for the owner.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PY="${PRONIS_PYTHON:-${HAI_PYTHON:-python3}}"
+PY="${PRONIS_PYTHON:-python3}"
 
 "$PY" "$HERE/addons.py" clone
 "$PY" "$HERE/addons.py" apply
 
-printf 'Restart hai-gateway now so the engine loads the change? [y/N] '
+printf 'Restart pronis-gateway now so the engine loads the change? [y/N] '
 answer=""
 read -r answer || true
 case "$answer" in
-  y|Y|yes|YES) systemctl --user restart pronis-gateway.service && echo "hai-gateway restarted." ;;
+  y|Y|yes|YES) systemctl --user restart pronis-gateway.service && echo "pronis-gateway restarted." ;;
   *) echo "Not restarted: run 'systemctl --user restart pronis-gateway.service' when ready." ;;
 esac

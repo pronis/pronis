@@ -194,7 +194,7 @@ def _launch_cwd(transcript: Path) -> str:
 
 def _under_repo(overlay: dict[str, bytes], cwd: str, repo: Path) -> dict[str, bytes]:
     """A tracking path is relative to the session's launch cwd, not the turn's, and can
-    sit above `repo` (a hai-os session that later cds into a sidecar): keep the files
+    sit above `repo` (a pronis session that later cds into a sidecar): keep the files
     inside `repo`, keyed relative to it."""
     if not cwd:
         return overlay

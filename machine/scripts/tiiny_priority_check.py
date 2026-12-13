@@ -6,7 +6,7 @@ GUEST_URL is the door as a guest reaches it: a loopback proxy adding a guest's i
 in front of the door (the door trusts that header only on loopback), or the tailnet URL from a
 guest's machine. Two rounds, each the owner's request plus one guest's (the door runs one
 request per login at a time):
-- the owner's own request to the box (hai-context's box lane on :18701, as `evals`), a prose answer
+- the owner's own request to the box (context's box lane on :18701, as `evals`), a prose answer
   long enough to still be running when the guest asks;
 - round 1: a guest asks for the box's model `--guest-delay` seconds later (5) and must wait for
   the owner's request to end (the box's gate admits a guest only while no owner request is in

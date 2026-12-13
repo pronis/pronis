@@ -1,6 +1,6 @@
 """Counted triggers that stop a running agent (docs/coding-lane.md §4).
 
-Ported from hai-research's `RunMonitor`, with the same rule: the monitor counts what an
+Ported from research's `RunMonitor`, with the same rule: the monitor counts what an
 agent did, it never judges whether the work is good. Three counts, each a setting in
 `tiers.toml [monitor]`: consecutive tool failures, an identical call made twice running,
 and a step budget. A count that trips stops the agent and hands the lane a `Trigger`.
@@ -230,7 +230,7 @@ def run_watched(
     stdout goes to a file, never a pipe: nobody reads a pipe while this loop sleeps, and
     omp's `--mode json` prints a whole session. `log(stdout_path)` says which file to
     follow, so claude follows its stdout and omp follows the session it is writing."""
-    with tempfile.TemporaryDirectory(prefix="hai-watch-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pronis-watch-") as tmp:
         out, stdin_file = Path(tmp) / "stdout", Path(tmp) / "stdin"
         stdin_file.write_text(stdin_text or "", encoding="utf-8")
         tail = log(out)

@@ -590,7 +590,7 @@ def test_a_bench_run_is_marked_as_a_background_job_so_its_model_calls_yield(benc
 
 
 def test_a_run_without_the_token_refuses_to_start_and_writes_no_row(bench_fixture, monkeypatch, capsys):
-    # Launched without PRONIS_TOKEN, every cell got a 401 from hai-context in seconds and was
+    # Launched without PRONIS_TOKEN, every cell got a 401 from context in seconds and was
     # recorded as a failed cell (run N's rerun, 2026-11-24).
     monkeypatch.setenv("PRONIS_TOKEN", "")
     monkeypatch.setenv("PRONIS_RUNNER_JOB", "")
@@ -629,7 +629,7 @@ def test_a_plan_names_the_boxes_its_tiers_call_and_sizes_what_is_left(tmp_path):
 
 
 def test_a_cell_a_restart_cut_runs_again_and_only_the_clean_row_counts(bench_fixture, monkeypatch, capsys):
-    """hai-context restarted mid-cell (the owner's forced restarts, 2026-11-23): that row goes to
+    """context restarted mid-cell (the owner's forced restarts, 2026-11-23): that row goes to
     `results.cut.jsonl`, the cell runs again at once, and the results hold the clean row only."""
     plan = _plan(bench_fixture, variants='[variants.alpha]\nmodel = "m"\n', repeats=1)
     stamps = iter(["1", "2"] + ["2"] * 99)  # the first cell's before/after differ: a restart
@@ -639,7 +639,7 @@ def test_a_cell_a_restart_cut_runs_again_and_only_the_clean_row_counts(bench_fix
     assert len(_runs(rows)) == 2 and len({cell(r) for r in _runs(rows)}) == 2
     assert len(stubs["alpha"].calls) == 3, "the cut cell ran twice, the other once"
     cut = [json.loads(line) for line in plan.results.with_name("results.cut.jsonl").read_text().splitlines()]
-    assert len(cut) == 1 and cut[0]["cut_by_restart"] == ["hai-context"]
+    assert len(cut) == 1 and cut[0]["cut_by_restart"] == ["pronis-context"]
     assert not plan.results.with_name("results.jsonl.cell").exists()
     assert "cell cut by a restart" in capsys.readouterr().err
 

@@ -61,6 +61,20 @@ def test_a_second_run_changes_nothing(home):
     assert f.read_bytes() == before
 
 
+def test_the_composition_root_s_local_env_is_renamed_too(home):
+    """`local.env` beside the code (surface's shutdown minutes) is a box file too: F7b reads only
+    `PRONIS_SHUTDOWN_IDLE_MINUTES` there."""
+    root = home / "checkout"
+    root.mkdir()
+    (home / ".local/share/pronis").mkdir(parents=True)
+    (home / ".local/share/pronis/root").symlink_to(root)
+    (root / "local.env").write_text("OPENROUTER_KEY=\nHAI_SHUTDOWN_IDLE_MINUTES=5\n")
+    assert any("HAI_SHUTDOWN_IDLE_MINUTES" in line for line in rename_box.pending(home))
+    rename_box.run(home, reload=lambda: None)
+    assert (root / "local.env").read_text() == "OPENROUTER_KEY=\nPRONIS_SHUTDOWN_IDLE_MINUTES=5\n"
+    assert rename_box.pending(home) == []
+
+
 def test_an_unmigrated_box_is_read_under_its_old_folder(tmp_path):
     (tmp_path / ".config/hai").mkdir(parents=True)
     f = tmp_path / ".config/hai/push.env"
@@ -97,8 +111,7 @@ def test_dropin_folders_move_once_the_new_unit_link_exists(home):
     called = []
     rename_box.run(home, reload=lambda: called.append(1))
     assert (u / "pronis-llama-server.service.d/off.conf").read_text() == "[Service]\n"
-    assert old.is_symlink() and os.readlink(old) == "pronis-llama-server.service.d"
-    assert (old / "off.conf").exists() and called == [1]
+    assert not os.path.lexists(old) and called == [1]
     assert rename_box.run(home, reload=lambda: called.append(2)) == [] and called == [1]
 
 
@@ -111,7 +124,7 @@ def test_target_wants_move_and_links_take_the_new_name(home):
     (w / "hai-gateway.service").symlink_to("../pronis-gateway.service")
     rename_box.run(home, reload=lambda: None)
     assert (u / "pronis.target.wants/pronis-gateway.service").is_symlink()
-    assert os.readlink(u / "hai.target.wants") == "pronis.target.wants"
+    assert not os.path.lexists(u / "hai.target.wants")
 
 
 def test_a_wants_link_keeps_its_name_until_its_pronis_unit_or_template_is_linked(home):
@@ -132,7 +145,7 @@ def test_a_wants_link_keeps_its_name_until_its_pronis_unit_or_template_is_linked
     rename_box.run(home, reload=lambda: None)
     assert sorted(p.name for p in kept.iterdir()) == ["hai-tuwunel.service", "pronis-bridge@whatsapp.service"]
     assert (u / "pronis-bridge@whatsapp.service.d").is_dir()  # the instance's drop-in folder moved with its template
-    assert os.readlink(u / "hai-bridge@whatsapp.service.d") == "pronis-bridge@whatsapp.service.d"
+    assert not os.path.lexists(u / "hai-bridge@whatsapp.service.d")
 
 
 def test_both_folders_merge_and_a_differing_file_is_kept_and_said(home):
@@ -249,3 +262,85 @@ def test_the_links_that_start_the_target_and_the_timer_at_login_take_the_new_nam
     assert sorted(p.name for p in login.iterdir()) == ["other.service", "pronis.target"]
     assert [p.name for p in timers.iterdir()] == ["pronis-git-sync.timer"]
     assert not rename_box.wants_waiting(home)
+
+
+def test_the_old_unit_links_go_and_a_person_s_files_stay(home, capsys):
+    """F7b: setup removes the links it made under the old names, says so, and never touches what is not its own."""
+    u = _units(home)
+    (u / "pronis-context.service").symlink_to("/checkout/machine/boot/units/pronis-context.service")
+    (u / "pronis.target").symlink_to("/checkout/machine/boot/units/pronis.target")
+    (u / "hai-context.service").symlink_to("pronis-context.service")               # the relative alias F7a made
+    (u / "hai-gateway.service").symlink_to("/checkout/machine/boot/units/hai-gateway.service")  # the pre-F7a link: dangling now
+    (u / "hai.target").symlink_to("pronis.target")
+    (u / "hai-mine.service").write_text("[Unit]\n")                                  # a person's real file
+    (u / "hai-other.service").symlink_to("/home/me/my-other.service")                # a person's link to something else
+    (u / "hai-addon.service").symlink_to(home / "addon-unit.service")                # an addon not renamed yet, still there
+    (home / "addon-unit.service").write_text("x")
+    (u / "hai-addon.service").unlink()
+    (home / "hai-addon.service").write_text("[Unit]\n")
+    (u / "hai-addon.service").symlink_to(home / "hai-addon.service")                 # same-named and present: someone else's unit
+    wants = u / "hai.target.wants"
+    wants.mkdir()
+    (wants / "hai-context.service").symlink_to("../pronis-context.service")
+    pw = u / "pronis.target.wants"
+    pw.mkdir()
+    (pw / "pronis-context.service").symlink_to("../pronis-context.service")
+    assert any("old-name unit links" in line for line in rename_box.pending(home))
+    out = rename_box.run(home, dry_run=True)
+    assert any("would remove" in line for line in out) and os.path.lexists(u / "hai.target")
+    said = rename_box.run(home, reload=lambda: None)
+    for gone in ("hai-context.service", "hai-gateway.service", "hai.target", "hai.target.wants"):
+        assert not os.path.lexists(u / gone), gone
+    assert (u / "hai-mine.service").read_text() == "[Unit]\n"
+    assert os.readlink(u / "hai-other.service") == "/home/me/my-other.service"
+    assert (u / "hai-addon.service").exists()
+    assert (u / "pronis-context.service").is_symlink() and (pw / "pronis-context.service").is_symlink()
+    assert any("hai-gateway.service" in line for line in said) and any("hai.target" in line for line in said)
+    assert rename_box.run(home, reload=lambda: None) == []  # a second run changes nothing
+    assert rename_box.old_links(home) == []
+
+
+def test_an_old_link_an_addon_s_unit_at_its_old_pin_still_names_stays(home, tmp_path):
+    """An addon held at its old pin links a unit that says `Requires=hai-senses.service`; setup runs this step
+    before it moves the pins, so the alias stays until a run finds no unit naming it, and the output says so."""
+    u = _units(home)
+    (u / "pronis-senses.service").symlink_to("/checkout/units/pronis-senses.service")
+    (u / "hai-senses.service").symlink_to("pronis-senses.service")
+    (u / "hai-context.service").symlink_to("pronis-context.service")
+    addon = tmp_path / "senses-sources" / "units"
+    addon.mkdir(parents=True)
+    (addon / "pronis-senses-watchdog.service").write_text(
+        "[Unit]\n# Requires=hai-context.service in a comment counts for nothing\nRequires=hai-senses.service\n")
+    (u / "pronis-senses-watchdog.service").symlink_to(addon / "pronis-senses-watchdog.service")
+    said = rename_box.run(home, reload=lambda: None)
+    assert os.readlink(u / "hai-senses.service") == "pronis-senses.service"
+    assert not os.path.lexists(u / "hai-context.service")
+    assert any("hai-senses.service" in l and "pronis-senses-watchdog.service" in l for l in said), said
+    (addon / "pronis-senses-watchdog.service").write_text("[Unit]\nRequires=pronis-senses.service\n")
+    rename_box.run(home, reload=lambda: None)
+    assert not os.path.lexists(u / "hai-senses.service")
+
+
+def test_an_old_link_a_person_s_unit_still_names_stays_and_is_said(home):
+    """A person's own unit or drop-in ordered against an old name (`After=hai-surface.service` in a
+    plasmashell drop-in, `After=hai-tuwunel.service` in a unit of their own) loses that ordering the
+    moment the alias goes: the link stays, the output names the file to change, and nothing of theirs
+    is edited."""
+    u = _units(home)
+    for name in ("pronis-surface.service", "pronis-tuwunel.service", "pronis-context.service"):
+        (u / name).symlink_to(f"/checkout/units/{name}")
+    for name in ("surface", "tuwunel", "context"):
+        (u / f"hai-{name}.service").symlink_to(f"pronis-{name}.service")
+    dropin = u / "plasma-plasmashell.service.d"
+    dropin.mkdir()
+    (dropin / "hai-notifications.conf").write_text("[Unit]\nAfter=hai-surface.service\n")
+    (u / "poweroff-note.service").write_text("[Unit]\nAfter=hai-tuwunel.service network.target\n")
+    said = rename_box.run(home, reload=lambda: None)
+    assert not os.path.lexists(u / "hai-context.service")
+    assert os.readlink(u / "hai-surface.service") == "pronis-surface.service"
+    assert os.readlink(u / "hai-tuwunel.service") == "pronis-tuwunel.service"
+    assert any("hai-surface.service" in l and "hai-notifications.conf" in l and "pronis-surface.service" in l
+               for l in said), said
+    assert any("hai-tuwunel.service" in l and "poweroff-note.service" in l for l in said), said
+    assert (dropin / "hai-notifications.conf").read_text() == "[Unit]\nAfter=hai-surface.service\n"
+    assert all(p.name != "hai-surface.service" for p in rename_box.old_links(home))

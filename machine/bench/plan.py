@@ -439,7 +439,7 @@ def seconds_left(plan: Plan, tasks: Sequence[Task], rows: Iterable[Mapping]) -> 
 
 
 def declare_busy(plan: Plan, seconds: float | None) -> None:
-    """Tell hai-context when each box this plan uses frees (None clears it), so the owner's
+    """Tell context when each box this plan uses frees (None clears it), so the owner's
     other boxes and his friends see `busy until HH:MM` on its models. A refusal is printed,
     never fatal: the bench runs the same without it. A runner that declared a longer end
     around this plan (`clearance_bench.run`, a chain of plans) sets `PRONIS_BUSY_DECLARED` to keep it."""
@@ -495,7 +495,7 @@ def harness_candidate(variant: Variant) -> Candidate:
 
 #: The services every model call of a cell goes through: one that restarts mid-cell cuts a call, and
 #: the row would grade the cut, not the model (the owner's forced restarts, 2026-11-23, 08:22 and 10:03).
-CUT_BY = ("hai-context",)
+CUT_BY = ("pronis-context",)
 
 #: How many times a cut cell runs again in the same run; after that it is left for the next resume.
 CUT_RETRIES = 2
@@ -972,7 +972,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"bad plan: {exc}", file=sys.stderr)
         return 2
     # It authenticates as the owner: unmarked, its model calls are his and go ahead of a
-    # guest's. As a job, hai-context holds them while the owner or a guest is using the model
+    # guest's. As a job, context holds them while the owner or a guest is using the model
     # (`dream_ports.ask_model`, `coder.sandbox_profile`); the wait counts in `wall_clock_s`.
     os.environ.setdefault("PRONIS_RUNNER_JOB", f"bench-{plan.name}")
     if args.report_only:
@@ -981,7 +981,7 @@ def main(argv: list[str] | None = None) -> int:
         rows = run_plan(plan, checks_only=True)
     else:
         if not pronis_env("PRONIS_TOKEN"):
-            # Without it hai-context answers 401 in seconds and every cell lands as a fail (2026-11-24).
+            # Without it context answers 401 in seconds and every cell lands as a fail (2026-11-24).
             print("PRONIS_TOKEN is not set; launch the plan from a unit that reads it (README)", file=sys.stderr)
             return 2
         tasks = load_tasks(plan.taskset, limit=plan.max_tasks)

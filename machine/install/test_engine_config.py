@@ -338,7 +338,7 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert {"browser_navigate", "browser_extract", "browser_click", "browser_type"} <= set(tools)
     # His mail, read from Thunderbird's cache (owner, 2026-11-12).
     assert "mail" in tools
-    # Pictures from the owner's own engine, drawn by a Tiiny through hai-context (2026-11-14).
+    # Pictures from the owner's own engine, drawn by a Tiiny through context (2026-11-14).
     assert "image_generate" in tools
     # His speaker and headset, connected from a chat (owner, 2026-11-15).
     assert "bluetooth" in tools

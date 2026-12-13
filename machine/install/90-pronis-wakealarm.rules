@@ -1,0 +1,2 @@
+# Lets a local user set the RTC wake alarm (surface's "Turn on at"); worst case a stray wake-up. Install as root.
+SUBSYSTEM=="rtc", KERNEL=="rtc0", RUN+="/bin/chmod 666 /sys%p/wakealarm"

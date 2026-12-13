@@ -1,12 +1,12 @@
 #!/bin/sh
 # Samples the orb page's web process once a minute beside what the display was doing, to catch
 # what starts its memory growth (docs/memory-use.md, "Still open"). Run as a transient unit:
-#   systemd-run --user --unit=hai-orbsample machine/scripts/orbsample.sh [minutes, default 1440]
+#   systemd-run --user --unit=pronis-orbsample machine/scripts/orbsample.sh [minutes, default 1440]
 # Columns: time, orb pid, orb MB (Pss+SwapPss), orb CPU ticks, enabled outputs, dpms, locked, idle.
-out="${PRONIS_ORBSAMPLE_OUT:-${HAI_ORBSAMPLE_OUT:-$HOME/.local/state/pronis/orbsample.tsv}}"
+out="${PRONIS_ORBSAMPLE_OUT:-$HOME/.local/state/pronis/orbsample.tsv}"
 
 orb() {  # the window's web process with none of the other pages' threads
-  W=$(systemctl --user show hai-window -p MainPID --value)
+  W=$(systemctl --user show pronis-window -p MainPID --value)
   for c in $(ps -o pid= --ppid "$W" 2>/dev/null); do
     [ "$(cat /proc/$c/comm 2>/dev/null)" = WebKitWebProces ] || continue
     cat /proc/$c/task/*/comm 2>/dev/null | grep -qE 'ServiceWorker|JITWorker|CryptoQueue' && continue

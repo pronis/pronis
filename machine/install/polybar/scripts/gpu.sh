@@ -9,15 +9,15 @@
 # nvidia-smi runs only while such a holder exists, at most every 20 s: with no holder the
 # card is only waking or suspending, and asking would hold it up for ~17 s (2026-10-16).
 # The holder is usually llama-server, which says nothing about why it is up, so the label
-# adds who asked it: hai-surface's gpu.callers, the one copy the cockpit's GPU dot also reads
-# (the ledger's `x-pronis-task` or principal, and the sockets that skip hai-context). The
+# adds who asked it: surface's gpu.callers, the one copy the cockpit's GPU dot also reads
+# (the ledger's `x-pronis-task` or principal, and the sockets that skip context). The
 # backend idles out 90 s after its last request, so the last caller seen stays on the label
-# until the holder leaves. A box without hai-surface's venv shows the holder alone.
-py=$(dirname "$(readlink -f "$0")")/../../../../hai-surface/.venv/bin/python
+# until the holder leaves. A box without surface's venv shows the holder alone.
+py=$(dirname "$(readlink -f "$0")")/../../../../surface/.venv/bin/python
 dev=$(ls -d /sys/bus/pci/drivers/nvidia/0000:* 2>/dev/null | head -1)
 [ -n "$dev" ] || { echo; exec sleep infinity; }
 
-callers() { "$py" -m hai_surface.gpu 2>/dev/null; }
+callers() { "$py" -m surface.gpu 2>/dev/null; }
 
 last=0 t=0 asked=
 while :; do

@@ -1,7 +1,7 @@
 // Stub-server cases for omp_window_hook.js, one per argv[0].
 //
 // Driven by test_omp_window_hook.py, which owns the assertions; this file
-// stands a fake hai-context up on 127.0.0.1:0, fires the hook's events at a
+// stands a fake context up on 127.0.0.1:0, fires the hook's events at a
 // fake `pi`, and prints {"calls": [...], "hits": [...], "threw": bool} as JSON.
 
 import hook from "./omp_window_hook.js";
@@ -32,7 +32,7 @@ const entry = (id, extra = {}) => ({
   contextWindow: 32768, maxTokens: 8192, compat: { thinkingFormat: "qwen-chat-template" }, ...extra,
 });
 const models = [entry("hai-local"), entry("any-local"), entry("any-shared", { contextWindow: 65536 })];
-if (name === "non_hai") models.forEach((m) => { m.provider = "openai"; });
+if (name === "other_provider") models.forEach((m) => { m.provider = "openai"; });
 
 const registry = {
   getAll: () => models,

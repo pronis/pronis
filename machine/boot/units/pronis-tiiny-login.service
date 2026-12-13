@@ -1,5 +1,5 @@
 [Unit]
-Description=HAI OS: unlock a locked Tiiny with its stored login (machine/boot/tiiny-login.sh)
+Description=Pronis: unlock a locked Tiiny with its stored login (machine/boot/tiiny-login.sh)
 # Inert on a box without Tiiny's CLI.
 ConditionPathExists=%h/.local/tiiny/bin/tiiny
 
@@ -8,4 +8,3 @@ Type=oneshot
 ExecStart=/bin/sh %h/.local/share/pronis/root/machine/boot/tiiny-login.sh
 
 [Install]
-Alias=hai-tiiny-login.service

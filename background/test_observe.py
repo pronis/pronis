@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 OBSERVE = Path(__file__).resolve().parent / "observe.py"
 REPO = OBSERVE.parent.parent
@@ -156,7 +159,7 @@ def test_a_gateway_run_is_measured_beyond_its_own_budget_poll(tmp_path):
 
 
 def test_a_queue_payload_never_reaches_the_snapshot(tmp_path):
-    """hai-senses payloads are paths into the private vault. Counts only."""
+    """senses payloads are paths into the private vault. Counts only."""
     queue = tmp_path / "queue.db"
     con = sqlite3.connect(queue)
     con.execute(
@@ -487,13 +490,13 @@ def test_a_sessions_own_cwd_names_its_project_when_the_directory_cannot(tmp_path
     _fixture_stores(tmp_path)
     _jsonl(
         tmp_path / "home/.claude/projects/subagents/dddd-3333.jsonl",
-        [{"type": "user", "cwd": "/home/someone/Documents/GitHub/hai-os",
+        [{"type": "user", "cwd": "/home/someone/Documents/GitHub/pronis",
           "message": "SECRET-MESSAGE-BODY nine"}],
         1757000300.0,
     )
     recent = run(tmp_path)[0]["sessions"]["recent"]
     subagent = next(r for r in recent if r["id"] == "dddd-3333")
-    assert subagent["project"] == "/home/someone/Documents/GitHub/hai-os"
+    assert subagent["project"] == "/home/someone/Documents/GitHub/pronis"
     # And the decode still answers for a log that wrote no cwd at all.
     assert next(r for r in recent if r["id"] == "aaaa-1111")["project"] == "/tmp"
 
@@ -655,8 +658,8 @@ def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
     (shared / "pages").mkdir()
     (shared / "pages" / "learned-00000002.md").write_text("---\n---\n")
     # Generated pages sit in category folders (skills/, code/...); the index walks them all.
-    (root / "pages" / "skills" / "hai-dev").mkdir(parents=True)
-    (root / "pages" / "skills" / "hai-dev" / "skill-00000003.md").write_text("---\n---\n")
+    (root / "pages" / "skills" / "dev").mkdir(parents=True)
+    (root / "pages" / "skills" / "dev" / "skill-00000003.md").write_text("---\n---\n")
     (shared / "pages" / "measurements").mkdir()
     (shared / "pages" / "measurements" / "learned-00000004.md").write_text("---\n---\n")
 
@@ -716,5 +719,19 @@ def test_the_anneal_tier_is_wired_by_the_plain_plugin_name(tmp_path):
     assert _wired(tmp_path, '"context.memory.plugin"') is True
 
 
-def test_the_anneal_tier_is_wired_by_the_old_plugin_name_until_setup_renames_it(tmp_path):
-    assert _wired(tmp_path, '"hai_context.memory.plugin"') is True
+def test_the_anneal_tier_is_not_wired_by_the_old_plugin_name(tmp_path):
+    assert _wired(tmp_path, '"hai_context.memory.plugin"') is False
+
+
+def test_the_default_stores_are_the_ones_surface_and_senses_write():
+    # observe.py restates both paths; one that drifts reads a missing file, and the tile is empty with no error.
+    text, checked = OBSERVE.read_text(), 0
+    for config, constant, count in (("surface/src/surface/config.py", "DEFAULT_SESSION_LOG", 2),
+                                    ("senses/src/senses/config.py", "DEFAULT_QUEUE", 1)):
+        if not (REPO / config).is_file():
+            continue  # that sidecar is not on this box
+        path = re.search(rf'^{constant} = "~/([^"]+)"', (REPO / config).read_text(), re.M)[1]
+        assert text.count(f'HOME / "{path}"') == count, path
+        checked += 1
+    if not checked:
+        pytest.skip("neither surface nor senses is beside this checkout")

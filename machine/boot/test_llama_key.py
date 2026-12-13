@@ -1,5 +1,5 @@
 """Both llama-server units ask a key of every caller, and mint it themselves on a box
-that has none (hai-os plans/2026-10-22-local-model-hardening.md, F3)."""
+that has none (plans/2026-10-22-local-model-hardening.md, F3)."""
 
 import os
 import re
@@ -10,7 +10,7 @@ from pathlib import Path
 BOOT = Path(__file__).parent
 UNITS = BOOT / "units"
 MINT = BOOT / "llama-key.sh"
-KEYED = ("hai-llama-server.service", "hai-llama-embed.service")
+KEYED = ("pronis-llama-server.service", "pronis-llama-embed.service")
 
 
 def mint(key: Path) -> subprocess.CompletedProcess:
@@ -38,11 +38,11 @@ def test_every_llama_unit_mints_and_asks_for_the_same_key():
         assert "ExecStartPre=/bin/sh %h/.local/share/pronis/root/machine/boot/llama-key.sh" in unit, name
     assert files == {"%h/.config/pronis/credentials/llama"}
     server = (UNITS / "pronis-llama-server.service").read_text(encoding="utf-8")
-    assert '--api-key-file "$${PRONIS_LLAMA_KEY_FILE:-$$HAI_LLAMA_KEY_FILE}"' in re.search(r"^ExecStart=.*$", server, re.M).group(0)
-    assert '--api-key-file "${PRONIS_LLAMA_KEY_FILE:-${HAI_LLAMA_KEY_FILE:?}}"' in (BOOT / "llama-embed.sh").read_text()
+    assert '--api-key-file "$${PRONIS_LLAMA_KEY_FILE:?}"' in re.search(r"^ExecStart=.*$", server, re.M).group(0)
+    assert '--api-key-file "${PRONIS_LLAMA_KEY_FILE:?}"' in (BOOT / "llama-embed.sh").read_text()
 
 
 def test_the_key_never_lands_in_the_principal_token_dir():
-    # hai-context reads every file under tokens/ as a principal: a key there would
+    # context reads every file under tokens/ as a principal: a key there would
     # authenticate whoever holds it to the proxy, cloud lane included.
     assert "/tokens" not in MINT.read_text()

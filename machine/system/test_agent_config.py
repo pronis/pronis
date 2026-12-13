@@ -69,7 +69,7 @@ def test_every_area_with_its_own_rules_still_has_them():
     # it reads in; an area losing its file silently returns to no rules at all.
     # Each sidecar is its own repository and carries its own file, so an area
     # that is not checked out beside this one is skipped rather than failed.
-    areas = ["hai-surface", "hai-context", "hai-voice", "hai-research", "machine", "background"]
+    areas = ["surface", "context", "voice", "research", "machine", "background"]
     present = [area for area in areas if (REPO / area).is_dir()]
     assert "machine" in present and "background" in present, "this repo's own areas are missing"
     missing = [area for area in present if not (REPO / area / "CLAUDE.md").is_file()]

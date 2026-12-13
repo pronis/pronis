@@ -55,7 +55,7 @@ def test_missing_cairo_headers_fail_the_hands_install_hook_with_the_apt_line(tmp
     uv = bin_dir / "uv"
     uv.write_text(f"#!/bin/sh\necho ran > {tmp_path}/uv-ran\n")
     uv.chmod(0o755)
-    hook = INSTALL.parents[2] / "hai-hands" / "scripts" / "addon-install.sh"
+    hook = INSTALL.parents[2] / "hands" / "scripts" / "addon-install.sh"
     result = subprocess.run(
         ["sh", str(hook)], env=dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}"),
         capture_output=True, text=True, timeout=60,
@@ -80,7 +80,7 @@ def test_the_core_install_no_longer_checks_pygobject_headers(tmp_path: Path) -> 
 def _dry_run(tmp_path: Path, path: str) -> subprocess.CompletedProcess:
     home = tmp_path / "home"
     home.mkdir()
-    env = dict(os.environ, PATH=path, HOME=str(home), HAI_REPOS=str(tmp_path / "repos"))
+    env = dict(os.environ, PATH=path, HOME=str(home), PRONIS_REPOS=str(tmp_path / "repos"))
     for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
         env.pop(key, None)
     return subprocess.run(
@@ -172,10 +172,10 @@ def _with_nvidia_smi(tmp_path: Path, listing: str) -> str:
     return f"{bin_dir}:{os.environ['PATH']}"
 
 
-def test_a_gpu_box_syncs_hai_voice_with_the_gpu_group_and_enables_the_socket(tmp_path: Path) -> None:
+def test_a_gpu_box_syncs_voice_with_the_gpu_group_and_enables_the_socket(tmp_path: Path) -> None:
     result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, "echo 'GPU 0: NVIDIA RTX (UUID: x)'"))
     assert result.returncode == 0, result.stderr
-    voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l and ".venv-live" not in l]
+    voice = [l for l in result.stdout.splitlines() if "/repos/voice " in l and "sync --locked" in l and ".venv-live" not in l]
     assert len(voice) == 1 and "--group gpu" in voice[0], voice
     assert "systemctl --user enable pronis-whisper.socket" in result.stdout
     assert "GPU transcription is skipped" not in result.stdout
@@ -186,16 +186,16 @@ def test_a_driver_updated_but_not_rebooted_keeps_the_gpu_group(tmp_path: Path) -
     error = "echo 'Failed to initialize NVML: Driver/library version mismatch'; exit 18"
     result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, error))
     assert result.returncode == 0, result.stderr
-    voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l and ".venv-live" not in l]
+    voice = [l for l in result.stdout.splitlines() if "/repos/voice " in l and "sync --locked" in l and ".venv-live" not in l]
     assert len(voice) == 1 and "--group gpu" in voice[0], voice
 
 
 def test_a_box_without_a_gpu_skips_gpu_transcription_in_one_line(tmp_path: Path) -> None:
     result = _dry_run(tmp_path, _with_nvidia_smi(tmp_path, "echo 'No devices were found'"))
     assert result.returncode == 0, result.stderr
-    voice = [l for l in result.stdout.splitlines() if "hai-voice" in l and "sync --locked" in l and ".venv-live" not in l]
+    voice = [l for l in result.stdout.splitlines() if "/repos/voice " in l and "sync --locked" in l and ".venv-live" not in l]
     assert len(voice) == 1 and "--group gpu" not in voice[0], voice
-    assert "hai-whisper" not in result.stdout.replace("GPU transcription is skipped", "")
+    assert "pronis-whisper" not in result.stdout.replace("GPU transcription is skipped", "")
     assert result.stdout.count("GPU transcription is skipped") == 1
 
 
@@ -214,9 +214,9 @@ def test_voice_engines_sync_only_when_ticked_or_already_there(tmp_path: Path) ->
     assert fresh.stdout.count("voice not installed (optional, 1.7 GB)") == 1
 
     home = tmp_path / "ticked"
-    (home / ".config/hai").mkdir(parents=True)
-    (home / ".config/hai/companions").write_text("obsidian voice\n")
-    env = dict(os.environ, PATH=path, HOME=str(home), HAI_REPOS=str(tmp_path / "repos"))
+    (home / ".config/pronis").mkdir(parents=True)
+    (home / ".config/pronis/companions").write_text("obsidian voice\n")
+    env = dict(os.environ, PATH=path, HOME=str(home), PRONIS_REPOS=str(tmp_path / "repos"))
     for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
         env.pop(key, None)
     ticked = subprocess.run(["sh", str(INSTALL), "--dry-run"], env=env, capture_output=True, text=True, timeout=60)
@@ -239,14 +239,14 @@ def _dry_run_with(tmp_path: Path, sessions: Path) -> subprocess.CompletedProcess
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", HOME=str(home),
-               HAI_REPOS=str(tmp_path / "repos"), HAI_DESKTOP_SESSIONS=str(sessions))
+               PRONIS_REPOS=str(tmp_path / "repos"), PRONIS_DESKTOP_SESSIONS=str(sessions))
     for key in ("XDG_DATA_HOME", "OPENJARVIS_HOME", "XDG_CONFIG_HOME"):
         env.pop(key, None)
     return subprocess.run(["sh", str(INSTALL), "--dry-run"], env=env, capture_output=True, text=True, timeout=60)
 
 
 def test_a_box_with_no_desktop_session_masks_the_avatar_window(tmp_path: Path) -> None:
-    """A server VM restarted hai-window every 2 s, 1,700+ times (VM report, 2026-11-18)."""
+    """A server VM restarted pronis-window every 2 s, 1,700+ times (VM report, 2026-11-18)."""
     sessions = tmp_path / "sessions"
     sessions.mkdir()
     result = _dry_run_with(tmp_path, sessions)
@@ -260,11 +260,11 @@ def test_a_desktop_box_keeps_the_avatar_window(tmp_path: Path) -> None:
     (sessions / "plasma.desktop").write_text("[Desktop Entry]\n")
     result = _dry_run_with(tmp_path, sessions)
     assert result.returncode == 0, result.stderr
-    assert "hai-window" not in result.stdout
+    assert "pronis-window" not in result.stdout
 
 
 def test_a_box_without_anneal_installs_it_before_the_gateway_needs_it(tmp_path: Path) -> None:
-    """hai-gateway.service crash-looped on a fresh VM: anneal-memory is a companion nobody ticked."""
+    """pronis-gateway.service crash-looped on a fresh VM: anneal-memory is a companion nobody ticked."""
     result = _dry_run_with(tmp_path, tmp_path)
     assert result.returncode == 0, result.stderr
     assert "companions.py add anneal && " in result.stdout
@@ -329,8 +329,8 @@ def test_a_worktree_never_takes_over_a_box_whose_root_is_another_checkout(tmp_pa
     # every unit at a checkout with no engine, and every Claude hook on the box failed.
     home = tmp_path / "home"
     live = _copy_of_the_installer(tmp_path, "pronis", "repo")
-    (home / ".local" / "share" / "hai").mkdir(parents=True)
-    (home / ".local" / "share" / "hai" / "root").symlink_to(live)
+    (home / ".local" / "share" / "pronis").mkdir(parents=True)
+    (home / ".local" / "share" / "pronis" / "root").symlink_to(live)
     worktree = _copy_of_the_installer(tmp_path, "pronis-f5", "worktree")
 
     refused = _install_from(worktree, home)

@@ -233,7 +233,7 @@ export async function triggerPostToolUseFailureHooks(
 }
 
 /**
- * hai-os fork: a PostToolUse context rides in the tool result, where Claude
+ * pronis fork: a PostToolUse context rides in the tool result, where Claude
  * Code puts it. Upstream queued it as a hidden `nextTurn` message, which omp
  * delivers only with the next user prompt, a whole turn after the call.
  */

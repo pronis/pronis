@@ -25,7 +25,7 @@ def test_the_list_is_populated_and_its_named_surfaces_exist():
 
 def test_a_diff_touching_a_declared_path_is_flagged():
     # The egress fence's keyword-only filter argument lives in scroll.py, and the
-    # names come back repo-relative from a diff taken inside hai-context.
+    # names come back repo-relative from a diff taken inside context.
     hits = touched(
         ["src/context/scroll.py", "README.md"],
         prefix_for(ROOT / "context"),

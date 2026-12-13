@@ -4,7 +4,7 @@ A bench agent sees only its repo copy (`sandbox.py`). The lane's own planner can
 memoryfield; the agent it hands work to cannot. Run K (plan chunk 17) measures what the pages
 are worth to the agent itself by mounting them read-only beside the repo:
 
-- `docs`: hai-os's help pages (`docs/`, `WHERE.md`, `SYSTEM.md`, `RULES.md`, `CLAUDE.md`,
+- `docs`: pronis's help pages (`docs/`, `WHERE.md`, `SYSTEM.md`, `RULES.md`, `CLAUDE.md`,
   `README.md`) and every sidecar's `CLAUDE.md` and `README.md`, one folder per repo;
 - `memory`: the memoryfield's pages (`memoryfield/pages/`).
 
@@ -41,7 +41,7 @@ SIDECAR_FILES = ("CLAUDE.md", "README.md")
 ANSWER_KEY = Path("docs/research/data")
 #: Each kind: where it appears inside the sandbox, and what the agent is told it holds.
 KINDS = {
-    "docs": ("/docs", (f"{NAME}'s help pages, one folder per repo: `hai-os/` holds `docs/` (a page per"
+    "docs": ("/docs", (f"{NAME}'s help pages, one folder per repo: `pronis/` holds `docs/` (a page per"
                        " system), `WHERE.md` (what each directory owns), `SYSTEM.md` (processes, ports,"
                        " contracts) and `RULES.md` (fixed values); every other folder holds that repo's"
                        " `CLAUDE.md` and `README.md`")),
@@ -104,8 +104,8 @@ def build(kind: str, date: str, dest: Path, root: Path = ROOT) -> Path:
         return dest / "pages"
     if kind == "docs":
         # Named as the context text says, whatever the checkout's folder is called.
-        extract(root, date, HUB_FILES, dest / "hai-os")
-        shutil.rmtree(dest / "hai-os" / ANSWER_KEY, ignore_errors=True)
+        extract(root, date, HUB_FILES, dest / "pronis")
+        shutil.rmtree(dest / "pronis" / ANSWER_KEY, ignore_errors=True)
         for sidecar in sidecars(root):
             if sidecar.name != MEMORYFIELD:
                 extract(sidecar, date, SIDECAR_FILES, dest / sidecar.name)
@@ -120,5 +120,5 @@ def time_cut(kinds: tuple[str, ...], repo_copy: Path, root: Path | None = None) 
         yield []
         return
     date = start_date(repo_copy)
-    with tempfile.TemporaryDirectory(prefix="hai-bench-mounts-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pronis-bench-mounts-") as tmp:
         yield [(build(kind, date, Path(tmp) / kind, root or ROOT), *KINDS[kind]) for kind in kinds]

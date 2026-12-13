@@ -7,7 +7,7 @@ takes two user messages in a row, which is what history holds after a reply stop
 first word. A whole reply on the chat lane is cut at once and frees the model.
 
 `/v1/chat/stop` answers only to the cockpit's backend and the chat lane is `gateway` with no task,
-so the cut runs through a throwaway hai-context on spare ports with tokens minted here: the real
+so the cut runs through a throwaway context on spare ports with tokens minted here: the real
 tokens stay out of it and no live turn can be cut. Its HOME is empty, so it writes nothing real
 and the model runs without the owner's thinking setting. Run it when no Talk reply or eval runs:
 the cut loads the one slot for a few seconds.
@@ -109,7 +109,7 @@ def _wait_for_proxy() -> None:
             return
         except OSError:
             time.sleep(0.3)
-    raise SystemExit("the throwaway hai-context did not come up")
+    raise SystemExit("the throwaway context did not come up")
 
 
 if __name__ == "__main__":

@@ -28,9 +28,9 @@ Both paths in the file are written from `${HOME}`, which Claude Code expands, so
 
 | what | path |
 | --- | --- |
-| the `hai-memory` entry point, installed by `uv sync` in `hai-context` | `${HOME}/.local/share/pronis/root/context/.venv/bin/pronis-memory` |
+| the `hai-memory` entry point, installed by `uv sync` in `context` | `${HOME}/.local/share/pronis/root/context/.venv/bin/pronis-memory` |
 | the pages directory, synced across boxes, passed as `PRONIS_MEMORYFIELD_ROOT` | `${HOME}/.local/share/pronis/root/.hai-shared/memoryfield` |
-| the shared learned pages, a git checkout of `hai-memoryfield`, passed as `PRONIS_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/pronis/root/memoryfield` |
+| the shared learned pages, a git checkout of `memoryfield`, passed as `PRONIS_MEMORYFIELD_SHARED_ROOT` | `${HOME}/.local/share/pronis/root/memoryfield` |
 
 `~/.local/share/pronis/root` is a link to the composition root wherever it is checked out, made by `install.sh` and by every sync pass. Every systemd unit names the same link (`%h/.local/share/pronis/root`).
 
@@ -68,6 +68,6 @@ Three destinations. Mixing them is how each one rots:
 
 ## Technical details
 
-**2. Approve the memoryfield server.** The pages directory is synced across boxes (D.35). The shared learned pages are a git checkout of `hai-memoryfield` (D.52). An earlier version of the command carried a `PRONIS_MEMORY_BIN` override with one author's home as its default.
+**2. Approve the memoryfield server.** The pages directory is synced across boxes (D.35). The shared learned pages are a git checkout of `memoryfield` (D.52). An earlier version of the command carried a `PRONIS_MEMORY_BIN` override with one author's home as its default.
 
 **3. Fill the field on a new box.** Pages sync across both boxes (D.35).

@@ -1,8 +1,8 @@
 [Unit]
-Description=HAI OS senses adapter: machine vitals (CPU temp and load, RAM, battery, power, GPU)
-After=hai-senses.service
-Requires=hai-senses.service
-PartOf=hai-senses.service hai.target
+Description=Pronis senses adapter: machine vitals (CPU temp and load, RAM, battery, power, GPU)
+After=pronis-senses.service
+Requires=pronis-senses.service
+PartOf=pronis-senses.service pronis.target
 
 [Service]
 Type=exec
@@ -12,5 +12,4 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-Alias=hai-senses-machine.service
-WantedBy=hai.target
+WantedBy=pronis.target

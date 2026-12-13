@@ -3,7 +3,7 @@
 # thing — so this system has one config language, not two.
 #
 # Paths resolve against this file's directory. `taskset` is the JSON
-# `taskset.py` writes: `--from-commits` for the shared HAI OS tasks, or your
+# `taskset.py` writes: `--from-commits` for the shared Pronis tasks, or your
 # transcripts for a personal set. Neither is committed, so this points at one
 # you generate.
 
@@ -52,7 +52,7 @@ permissions = { defaultMode = "acceptEdits" }
 # model = "claude-sonnet-5"
 # config_dir = "~/.claude-hai"
 
-# --- The HAI coding lane as a variant (see README "The coding lane as a variant") ---
+# --- The Pronis coding lane as a variant (see README "The coding lane as a variant") ---
 # `lane` runs `background/coder.py` `orchestrate` instead of `claude -p`: `planner`
 # and `coder` are tier names from background/tiers.toml (either may be left out for
 # the catalogue's default); `setup = false` removes skills, memory hits and the

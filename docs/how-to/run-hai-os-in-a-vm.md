@@ -6,9 +6,9 @@ Earlier runs walked this route. The problems they hit are folded in below, and t
 
 ## What you get and what you lose
 
-Everything headless runs as on a desktop box: the engine, the context proxy, the cockpit, background jobs, the git sync, the coding lane and its sandbox. What needs a Linux desktop does not run: the avatar window, hai-hands (it drives the guest's desktop, and there is none), notification capture and desktop idle detection.
+Everything headless runs as on a desktop box: the engine, the context proxy, the cockpit, background jobs, the git sync, the coding lane and its sandbox. What needs a Linux desktop does not run: the avatar window, hands (it drives the guest's desktop, and there is none), notification capture and desktop idle detection.
 
-A VM rarely gets the host's GPU, so the local model runs on the CPU and answers slowly. A friend's shared model or a cloud tier through hai-context is the usual way round it (see step 7).
+A VM rarely gets the host's GPU, so the local model runs on the CPU and answers slowly. A friend's shared model or a cloud tier through context is the usual way round it (see step 7).
 
 ## On a Mac
 
@@ -146,7 +146,7 @@ The local model in the tutorial's step 4 is optional. The gateway starts without
 
 A friend who shares their model over Tailscale does not show up by itself: discovery covers only your own tailnet's machines. Add theirs in the cockpit's **Sharing** panel (a short name and the address they give you), as [Sharing](../sharing.md) describes.
 
-When a cloud chat fails, the error names the `llamacpp` engine even though the request went out through hai-context to the provider. The status code and the body after it are the provider's: a `429` or `504` is the provider's capacity, not a broken local model or a bad key.
+When a cloud chat fails, the error names the `llamacpp` engine even though the request went out through context to the provider. The status code and the body after it are the provider's: a `429` or `504` is the provider's capacity, not a broken local model or a bad key.
 
 If a coding tier names a model the proxy refuses, look for an `PRONIS_CLOUD_PASSTHROUGH` override on `pronis-context.service` (`systemctl --user cat pronis-context.service`). When set, it replaces the built-in allowlist rather than adding to it.
 
@@ -171,7 +171,7 @@ machine/scripts/vm-fresh-install.sh --probe --model    # the full run, with a co
 
 ## Not covered
 
-Nobody has yet passed a GPU through to the guest, run voice in a VM, or run hai-hands against a guest desktop.
+Nobody has yet passed a GPU through to the guest, run voice in a VM, or run hands against a guest desktop.
 
 Plain chat cannot run `shell_exec`. Chat asks for approval only on a fixed list of tools (`ALWAYS_ASK` in the engine's approval policy), and `shell_exec` is not on it, so it is refused rather than shown as an approval card. The coding lane and Talk tabs are the routes for commands.
 

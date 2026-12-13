@@ -14,7 +14,7 @@ lanes ask for one; at most one more says who may read it: `Owner`, or `Trusted`
 (the owner and trusted senders). An untagged block is for every kind and for
 everyone. Who-reads uses the fork's own `security.trust.TrustTier` names.
 
-Composition, not retrieval. `hai-context`'s `concepts.py` already answers "is
+Composition, not retrieval. context's `concepts.py` already answers "is
 this block relevant to this request?" from evidence, and `instructions.py`
 answers "how much detail does this model need?" from its size. Audience is
 neither: relevance being wrong costs a missed hint, audience being wrong leaks
@@ -56,7 +56,7 @@ AUDIENCES = ("owner", "trusted", "unknown")
 #: The kinds of work a lane declares with `x-pronis-kind` (D.84).
 KINDS = ("code", "research", "reasoning", "human", "memory")
 #: Who-reads tags, at most one per heading. Neither means everyone.
-#: hai-context's `memory/sections.py` restates this parser for memoryfield pages;
+#: context's `memory/sections.py` restates this parser for memoryfield pages;
 #: its `tests/test_sections.py` fails on any difference, so change both.
 READERS = ("owner", "trusted")
 TAGS = KINDS + READERS

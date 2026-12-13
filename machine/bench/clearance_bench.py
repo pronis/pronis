@@ -10,12 +10,12 @@ meets a measurement. Four verbs, JSON on stdout:
     clearance_bench.py cancel STAMP
     clearance_bench.py run DIR          (what the queued unit executes)
 
-`queue` writes `<state>/hai/bench/clearance-<stamp>/` (`XDG_STATE_HOME` honoured): `meta.json`, a
+`queue` writes `<state>/pronis/bench/clearance-<stamp>/` (`XDG_STATE_HOME` honoured): `meta.json`, a
 `tiers.toml` (the tracked catalogue plus one tier per model it lacks, handed to plan.py through
 `PRONIS_TIERS_FILE`), one plan per model and the shared `results.jsonl`, then schedules the transient
 user unit `tiiny-clearance-<stamp>` (a timer and its service; `git_sync.bench_running` holds service
 restarts while the service runs). `run` waits until the box is unused, declares it busy at
-hai-context, loads and benches each model, and in a `finally` clears the declaration and puts the
+context, loads and benches each model, and in a `finally` clears the declaration and puts the
 box's models back. Results: `clearance.py --results <dir>/results.jsonl`.
 """
 
@@ -57,7 +57,7 @@ STAMP = re.compile(r"^\d{8}-\d{6}$")
 MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 MAX_AHEAD = timedelta(days=7)
 POLL_S, QUIET_POLLS, MAX_WAIT_S = 30, 3, 6 * 3600
-#: hai-context refuses a busy declaration past 48 hours (`BUSY_MAX_S`) and a label over 40 characters.
+#: context refuses a busy declaration past 48 hours (`BUSY_MAX_S`) and a label over 40 characters.
 BUSY_CAP_S, BUSY_FLOOR_S, BUSY_LABEL = 47 * 3600, 900, "clearance bench"
 #: omp compacts by the window it is told; an unlisted model's real window is unknown, so the
 #: smaller default errs towards compacting early, never towards overflowing the box.
@@ -77,7 +77,7 @@ class BenchError(SystemExit):
 
 def state_dir() -> Path:
     base = Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser()
-    return base / "hai" / "bench"
+    return base / "pronis" / "bench"
 
 
 def run_dir(stamp: str, base: Path | None = None) -> Path:
@@ -164,7 +164,7 @@ def cost(models: list[str], tasks: int = 20, *, results: Path = clearance.PUBLIS
     }
 
 
-# ---- the box and hai-context ----------------------------------------------------------------
+# ---- the box and context ----------------------------------------------------------------
 
 
 def open_box(name: str) -> tiiny_probe.Box:
@@ -190,11 +190,11 @@ def read_token(name: str) -> str:
 
 
 class Refused(Exception):
-    """hai-context answered 4xx: waiting will not change it."""
+    """context answered 4xx: waiting will not change it."""
 
 
 def context_call(method: str, path: str, body: dict | None = None, *, timeout: float = 15) -> dict:
-    """One call to hai-context as the `surface` principal. The token is read here, sent, and
+    """One call to context as the `surface` principal. The token is read here, sent, and
     scrubbed from any message; HTTPError text carries no header, but the scrub costs nothing."""
     token = read_token("surface")
     request = urllib.request.Request(
@@ -204,7 +204,7 @@ def context_call(method: str, path: str, body: dict | None = None, *, timeout: f
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
-        raise Refused(f"hai-context answered {exc.code} to {method} {path}") from None
+        raise Refused(f"context answered {exc.code} to {method} {path}") from None
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise ConnectionError(str(exc).replace(token, "<token>")) from None
 
@@ -225,9 +225,9 @@ def wait_until_idle(box: str, *, sleep=time.sleep, clock=time.monotonic) -> str 
         except Refused as exc:
             return f"cannot read the box's queue: {exc}"
         except ConnectionError:
-            snapshot = {"owner_requests": 1}  # hai-context down: not provably idle, keep waiting
+            snapshot = {"owner_requests": 1}  # context down: not provably idle, keep waiting
         if snapshot is None:
-            return f"hai-context knows no box {box!r}"
+            return f"context knows no box {box!r}"
         quiet = quiet + 1 if box_idle(snapshot) else 0
         if quiet >= QUIET_POLLS:
             return None
@@ -238,7 +238,7 @@ def wait_until_idle(box: str, *, sleep=time.sleep, clock=time.monotonic) -> str 
 
 def declare(box: str, seconds: float | None, *, clock=time.time, label: str = BUSY_LABEL,
             models: list[str] | None = None) -> dict:
-    """Tell hai-context when the box frees (`seconds` from now), or clear it with None. `models`
+    """Tell context when the box frees (`seconds` from now), or clear it with None. `models`
     are the box's models the job runs; any other may be removed meanwhile."""
     until = None if seconds is None else clock() + min(max(seconds, BUSY_FLOOR_S), BUSY_CAP_S)
     body = {"box": box, "until": until, "label": label}

@@ -143,6 +143,36 @@ def test_two_real_folders_are_reported_and_never_merged(home):
     assert mp.pending(home) == []  # nothing the run could still move
 
 
+def test_a_sync_before_setup_writes_into_the_boxs_own_folder_and_setup_still_moves_it(home):
+    # Without the link, code that knows only `pronis` makes an empty folder the move then refuses to merge.
+    assert len(mp.bridge(home)) == 4 and mp.bridge(home) == []
+    (home / ".local/state/pronis/new.json").write_text("{}")
+    assert (home / ".local/state/hai/new.json").is_file()
+    assert len(mp.pending(home)) == 4
+    mp.run(home, systemctl=Units())
+    for suffix in SUFFIXES:
+        assert os.readlink(home / suffix / "hai") == "pronis" and not (home / suffix / "pronis").is_symlink()
+    assert (home / ".local/state/pronis/new.json").is_file() and (home / ".config/pronis/tokens/gateway").is_file()
+    assert (home / ".local/state/pronis/migrated-1").is_file() and mp.bridge(home) == []
+
+
+def test_a_stopped_service_whose_old_file_is_gone_starts_under_its_new_name_once_linked(home):
+    units, gateway = home / ".config/systemd/user", mp.UNITS[0]
+    units.mkdir(parents=True)
+    (units / gateway).symlink_to(home / "checkout/units" / gateway)  # the pull removed the file
+    manager = Units(active={gateway})
+    lines = mp.run(home, systemctl=manager)
+    assert any("once setup has linked it" in line for line in lines) and not any("failed" in line for line in lines)
+    assert manager.active == set()
+    new = home / "checkout/units/pronis-gateway.service"
+    new.parent.mkdir(parents=True)
+    new.write_text("")
+    (units / new.name).symlink_to(new)  # boot/install.sh
+    (units / gateway).unlink()  # rename_box
+    assert mp.run(home, systemctl=manager) == []
+    assert manager.active == {"pronis-gateway.service"} and (home / ".local/state/pronis/migrated-1").is_file()
+
+
 def test_a_unit_that_will_not_stop_changes_nothing_and_says_why(home):
     before = tree(home)
     units = Units(active={mp.UNITS[0], mp.UNITS[1]}, stubborn={mp.UNITS[1]})

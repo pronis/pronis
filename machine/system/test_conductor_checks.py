@@ -28,33 +28,29 @@ REPO = Path(__file__).resolve().parents[2]
 EVOLVE = REPO / "engine"
 
 def _real(name: str) -> str:
-    """A repo's folder as it is on this box: `hai-voice` on a fresh clone, `voice` once renamed (a link keeps the old name)."""
-    if name == "hai-os":
+    """A repo's folder as it is on this box: the root's own folder name, else the plain name."""
+    if name == "pronis":
         return REPO.name
-    path = REPO / name
-    # A box renamed without the old-name link has only the plain folder.
-    if not path.exists() and (REPO / name.removeprefix("hai-")).exists():
-        path = REPO / name.removeprefix("hai-")
-    return path.resolve().name
+    return (REPO / name).resolve().name
 
 
 # Every repo in the composition carries one, per RULES.md "Checks".
 EXPECTED = {_real(n) for n in (
-    "hai-os",
+    "pronis",
     "EvolveJarvis",
-    "hai-context",
-    "hai-hands",
-    "hai-research",
-    "hai-senses",
-    "hai-surface",
-    "hai-texting",
-    "hai-voice",
+    "context",
+    "hands",
+    "research",
+    "senses",
+    "surface",
+    "texting",
+    "voice",
 )}
 
 # The dirs each gate hands to pytest — where its test files must actually be.
-TEST_DIRS = {_real("hai-os"): ("machine", "background", "memory"), _real("hai-prospects"): (".",), _real("hai-money"): ("test",)}
-# hai-money is a node project: `node --test` collects *.test.mjs.
-TEST_GLOBS = {_real("hai-money"): "*.test.mjs"}
+TEST_DIRS = {_real("pronis"): ("machine", "background", "memory"), _real("prospects"): (".",), _real("money"): ("test",)}
+# money is a node project: `node --test` collects *.test.mjs.
+TEST_GLOBS = {_real("money"): "*.test.mjs"}
 
 # Shape 1, the sidecars and the composition root: pytest's status is captured
 # and a branch on 5 (pytest's "collected nothing") exits nonzero.

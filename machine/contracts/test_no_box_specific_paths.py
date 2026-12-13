@@ -42,7 +42,7 @@ ALLOWED: set[str] = set()
 def _checkouts() -> list[Path]:
     """This repo and every sidecar beside it — each one is its own checkout, so
     a single `git ls-files` here sees none of `surface/terminals.toml`."""
-    # An old `hai-*` link beside a folder is the same checkout: one entry each, under the folder's name.
+    # A link beside a folder is the same checkout: one entry each, under the folder's name.
     repos = {p.parent.resolve(): p.parent for p in sorted(ROOT.glob("*/.git"), reverse=True)}
     repos.pop((ROOT / "engine").resolve(), None)
     return [ROOT, *sorted(repos.values())]

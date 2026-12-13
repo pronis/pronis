@@ -4,12 +4,12 @@ Terminal-Bench is a public agent benchmark (89 tasks, each in its own Docker con
 Harbor) on which Qwen published Qwen3.6-35B-A3B at 51.5 with the Terminus-2 agent. Before a
 multi-day run counts, two things must hold: every task grades on this machine (the `oracle`
 agent replays each task's reference solution, so it should pass all of them, with no model), and
-Terminus-2 reaches the box's model through hai-context with Qwen's published settings. Verbs:
+Terminus-2 reaches the box's model through context with Qwen's published settings. Verbs:
 
     terminal_bench.py queue --at HH:MM [--until HH:MM] [--smoke 5] [--tasks NAME ...] [--model ID]
     terminal_bench.py run DIR          (what the queued unit executes)
 
-`queue` writes `<state>/hai/bench/tb-<stamp>/meta.json` and schedules the transient user unit
+`queue` writes `<state>/pronis/bench/tb-<stamp>/meta.json` and schedules the transient user unit
 `tiiny-tb-<stamp>` (`git_sync.bench_running` holds service restarts while it runs). `run`:
 
 1. `oracle` on every task, two at a time, no model; stopped if the disk runs low.

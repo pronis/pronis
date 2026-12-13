@@ -26,7 +26,7 @@ def _checkout(path: Path) -> bool:
 
 
 #: Syncthing's scope for the root, the files it carries under both the old and the new folder name.
-STIGNORE = Path(__file__).resolve().parents[1] / "sync" / "hai-os.stignore"
+STIGNORE = Path(__file__).resolve().parents[1] / "sync" / "pronis.stignore"
 
 
 def _take_back(old: Path, new: Path) -> None:

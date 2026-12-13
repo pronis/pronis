@@ -1,5 +1,5 @@
 """routing_battery: graders, the sorter's parse, nearest neighbours, the fold and the run loop,
-against fake model answers (no hai-context, no box)."""
+against fake model answers (no context, no box)."""
 
 from __future__ import annotations
 
@@ -469,11 +469,11 @@ def test_one_failing_arm_is_recorded_and_the_run_goes_on(tmp_path, monkeypatch):
 def test_a_skipped_arm_is_recorded_with_its_reason(tmp_path, monkeypatch):
     FakeBox(monkeypatch)
     def fake(arm, cases, out, **kw):
-        raise rb.ArmSkipped("this hai-context has no sorter")
+        raise rb.ArmSkipped("this context has no sorter")
     monkeypatch.setattr(rb, "run_arm", fake)
     out = tmp_path / "out"
     rb.run(["rules"], small_cases(), out, only=None)
-    assert status_of(out)["arms"]["rules"] == {"state": "skipped", "why": "this hai-context has no sorter"}
+    assert status_of(out)["arms"]["rules"] == {"state": "skipped", "why": "this context has no sorter"}
 
 
 def test_sigterm_runs_the_finally_that_puts_the_box_back(tmp_path, monkeypatch):

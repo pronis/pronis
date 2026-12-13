@@ -90,11 +90,11 @@ def test_a_failing_send_does_not_raise_and_reports_not_sent(state_file):
 
 def test_clear_resolved_drops_a_key_not_reported_this_run(state_file):
     fake = Recorder()
-    notify.notice("git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
+    notify.notice("git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
     notify.clear_resolved(set(), prefix="git_sync:", state_file=state_file)
     # The condition resolved and was pruned, so its next sighting is new again.
     fired = notify.notice(
-        "git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
+        "git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
     )
     assert fired is True
     assert len(fake.calls) == 2
@@ -112,10 +112,10 @@ def test_clear_resolved_never_touches_another_prefix(state_file):
 
 def test_clear_resolved_keeps_a_key_still_active(state_file):
     fake = Recorder()
-    notify.notice("git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
-    notify.clear_resolved({"git_sync:hai-surface:dirty"}, prefix="git_sync:", state_file=state_file)
+    notify.notice("git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
+    notify.clear_resolved({"git_sync:surface:dirty"}, prefix="git_sync:", state_file=state_file)
     fired = notify.notice(
-        "git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
+        "git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
     )
     assert fired is False  # still the same, unresolved condition — still suppressed
 

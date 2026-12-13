@@ -6,7 +6,7 @@ in this order:
 
 1. `PRONIS_VAULT`, the variable `observe.py` and the notes reader already used;
 2. `private = "..."` at the top of `~/.config/pronis/vaults.toml` (`PRONIS_VAULTS_FILE`
-   overrides the file, as in hai-research), the file that already lists the owner's other vaults;
+   overrides the file, as in research), the file that already lists the owner's other vaults;
 3. `~/Documents/vault`.
 
 `denied()` is what an unattended agent must never read: those, plus every `[vaults]` entry and
@@ -15,7 +15,7 @@ vault Obsidian has registered on this box (`OBSIDIAN_JSON`: native, Flatpak or S
 `PRONIS_OBSIDIAN_JSON` overrides them), so a box whose config names no vault still denies its own. Read on
 every call, so a guard sees the setting as it is now.
 
-hai-surface and `propose-change.py` cannot import this and carry a copy of `private()`.
+surface and `propose-change.py` cannot import this and carry a copy of `private()`.
 """
 
 from __future__ import annotations

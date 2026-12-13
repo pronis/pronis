@@ -172,5 +172,5 @@ def test_guards_refuse_the_guest_door_and_llama_server(port):
         ie.check_base_url(f"http://127.0.0.1:{port}")
 
 
-def test_guard_accepts_hai_context():
+def test_guard_accepts_context():
     ie.check_base_url("http://127.0.0.1:18701")

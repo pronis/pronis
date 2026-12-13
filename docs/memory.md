@@ -16,7 +16,7 @@ In a single memory that holds everything, a web page, a stranger's message and y
 | **Knowledge store** | text someone else wrote (documentation, imported messages, indexed notes), each piece tagged with its source | the engine's database | only matching excerpts, when searched |
 | **Pronis pages** | the `?` pages, guides and handbook that explain this system | `docs/` in the checkout, read as they are on disk | the three best-matching sections, before every answer in Talk (see [Talk](talk.md)) |
 | **Your vault** | your own notes | your Obsidian vault | when an agent reads a note |
-| **Conversation scroll** | every turn of every conversation, word for word | `hai-context`'s database | the recent turns of the current conversation |
+| **Conversation scroll** | every turn of every conversation, word for word | `context`'s database | the recent turns of the current conversation |
 
 Two more hold proposals waiting for you, not memory: dreaming's review directory (see [Dreaming](dreaming.md)) and the research wiki (the Research addon's page explains it).
 
@@ -42,7 +42,7 @@ This store belongs to the machine and is separate from the one your own Claude C
 
 ### Memoryfield
 
-These are pages the agents write for themselves, one fact or one thing per page, found by meaning rather than by exact words. What a person or an agent learned goes to the shared `hai-memoryfield` repository, which every machine pulls. Pages generated from one machine's own setup (a page per installed skill or script) stay on that machine.
+These are pages the agents write for themselves, one fact or one thing per page, found by meaning rather than by exact words. What a person or an agent learned goes to the shared `memoryfield` repository, which every machine pulls. Pages generated from one machine's own setup (a page per installed skill or script) stay on that machine.
 
 To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu entry of that name). It has three folders: `shared` (pages every machine gets), `this-box` (pages about this machine only) and `skills` (the skill packages agents can load).
 
@@ -80,7 +80,7 @@ Every write says where it came from: your decision, something a tool observed, s
 - **A wrong memoryfield page.** If it is recent, cancel it in the evening review. Otherwise open a coding session in `pronis` and tell it which page is wrong and why. It rewrites the page through the memoryfield's own tool, which also pushes it to your other machine. Deleting the page's file removes it from search the next time anyone searches.
 - **A document in the knowledge store you do not want.** Open a coding session in `pronis` and ask it to forget that document. It marks the document deleted rather than removing it, so the deletion reaches your other machine instead of coming back from it.
 - **A row of the document store you do not want** (the short notes a tool stored, which the model is shown when a question shares at least two real words with them). Open a coding session in `pronis` and ask it to forget that row by its id. A plain delete comes back from your other machine's copy within minutes; this publishes the id so both machines drop it.
-- **Something wrong in continuity.** There is no way to correct it from the interface yet (below). Do not edit the continuity file by hand: the next hourly wrap rewrites it. Every version of it is kept, and `anneal-memory revert-wrap` puts the previous one back; stop `hai-gateway` first, since it holds the store.
+- **Something wrong in continuity.** There is no way to correct it from the interface yet (below). Do not edit the continuity file by hand: the next hourly wrap rewrites it. Every version of it is kept, and `anneal-memory revert-wrap` puts the previous one back; stop `pronis-gateway` first, since it holds the store.
 - **Something you never want remembered.** The conversation scroll keeps every turn word for word and has no delete of its own. [Back up and restore](how-to/back-up-and-restore.md) covers what each store holds and how to export or delete it.
 - **Instructions themselves.** `SOUL.md` and `USER.md` open from the library behind the avatar and save through a check that refuses a file too long for the prompt.
 

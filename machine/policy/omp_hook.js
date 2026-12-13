@@ -1,8 +1,8 @@
 /**
- * The HAI OS permission gate, in front of a coding agent's tool calls.
+ * The permission gate, in front of a coding agent's tool calls.
  *
  * `terminals.toml`'s `omp-hai` runs omp against a profile whose only model
- * provider is hai-context, so every *token* that launcher spends is metered and
+ * provider is context, so every *token* that launcher spends is metered and
  * logged. Its *tool calls* were not: the agent could write a file or run a
  * command without the composition ever seeing it. This hook closes that, and it
  * has to do so without taking the terminal away — the whole reason the launcher
@@ -67,7 +67,7 @@ const NAME = (() => {
 })();
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
-const agentName = (env) => (env.PRONIS_POLICY_AGENT ?? env.HAI_POLICY_AGENT) || "omp-hai";
+const agentName = (env) => env.PRONIS_POLICY_AGENT || "omp-hai";
 
 /** One HTTP call to the gate. Past this the gate counts as unreachable. */
 export const GATE_TIMEOUT_MS = 5_000;
@@ -146,7 +146,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * run sits for `APPROVAL_WAIT_MS` and then fails closed, and the first the owner
  * hears of it is a dead run.
  *
- * The notice goes to hai-surface's socket as a `notify` message, the same door
+ * The notice goes to surface's socket as a `notify` message, the same door
  * `machine/notify.py` uses, which relays it to the avatar's toast and the
  * cockpit's activity row at once. `notify-send` is only the fallback for a
  * surface that is down: on Omarchy the shell owns the desktop's notification
@@ -159,14 +159,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function notifyParked(event, reason, spawnImpl, surfaceImpl, env) {
   const summary = `Approval waiting — ${event.toolName}`;
   const body = `${reason}\n\n${summarise(event.input)}`;
-  const message = { type: "notify", summary, body, urgency: 2, app_name: "HAI OS" };
+  const message = { type: "notify", summary, body, urgency: 2, app_name: "pronis" };
   Promise.resolve()
     .then(() => surfaceImpl(env, message))
     .catch(() => false)
     .then((reached) => {
       if (reached) return;
       try {
-        spawnImpl("notify-send", ["--app-name=HAI OS", "--urgency=critical", summary, body],
+        spawnImpl("notify-send", ["--app-name=pronis", "--urgency=critical", summary, body],
           { stdio: "ignore", detached: true }).unref();
       } catch {
         // No notifier on this box. The row is still parked and still answerable
@@ -176,7 +176,7 @@ function notifyParked(event, reason, spawnImpl, surfaceImpl, env) {
 }
 
 /**
- * One `notify` message on hai-surface's socket; resolves whether it was taken.
+ * One `notify` message on surface's socket; resolves whether it was taken.
  * The token rides the first message, which the surface accepts in place of a
  * header, and an accepted caller is sent the snapshot first — a refused one is
  * closed instead, so the first frame is the proof the notice will land.
@@ -191,12 +191,12 @@ export function toSurface(env, message, timeoutMs = GATE_TIMEOUT_MS) {
     };
     const timer = setTimeout(() => done(false), timeoutMs);
     try {
-      ws = new WebSocket(String(env.PRONIS_SURFACE_URL ?? env.HAI_SURFACE_URL ?? "ws://127.0.0.1:18700"));
+      ws = new WebSocket(String(env.PRONIS_SURFACE_URL ?? "ws://127.0.0.1:18700"));
     } catch {
       done(false);
       return;
     }
-    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: String(env.PRONIS_TOKEN ?? env.HAI_TOKEN ?? "") }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: String(env.PRONIS_TOKEN ?? "") }));
     ws.onmessage = () => {
       ws.send(JSON.stringify(message));
       done(true);
@@ -262,8 +262,8 @@ export async function decide(event, opts = {}) {
   const waitMs = opts.waitMs ?? APPROVAL_WAIT_MS;
   const pollMs = opts.pollMs ?? APPROVAL_POLL_MS;
   const end = Date.now() + (opts.budgetMs ?? HANDLER_BUDGET_MS);
-  const base = String(env.PRONIS_POLICY_URL ?? env.HAI_POLICY_URL ?? "").replace(/\/+$/, "");
-  const token = String(env.PRONIS_TOKEN ?? env.HAI_TOKEN ?? "");
+  const base = String(env.PRONIS_POLICY_URL ?? "").replace(/\/+$/, "");
+  const token = String(env.PRONIS_TOKEN ?? "");
   if (!base) return block("PRONIS_POLICY_URL is unset, so there is no gate to ask.");
   if (!token) return block("PRONIS_TOKEN is unset, so the gate cannot be authenticated to.");
 
@@ -313,7 +313,7 @@ export async function decide(event, opts = {}) {
         method: "POST",
         body: JSON.stringify({
           tool: event.toolName, input: event.input ?? {}, agent: agentName(env),
-          context: (env.PRONIS_POLICY_CONTEXT ?? env.HAI_POLICY_CONTEXT) || undefined, terminal: paneName(env) || undefined,
+          context: env.PRONIS_POLICY_CONTEXT || undefined, terminal: paneName(env) || undefined,
         }),
       });
       break;

@@ -41,7 +41,7 @@ You do not add the rule that the material is information rather than orders: `st
 
 ## 4. Run it and keep the notes
 
-Call `stages.run(pipeline, now, ask, kept)`. `ask(system, user)` is one model call through hai-context, as `brief.chat` makes it; `kept` is the previous run's notes for the day (or `{}`). It returns the text and the updated notes. Store the notes even when the run raises, so a retry asks only for the stages that did not land:
+Call `stages.run(pipeline, now, ask, kept)`. `ask(system, user)` is one model call through context, as `brief.chat` makes it; `kept` is the previous run's notes for the day (or `{}`). It returns the text and the updated notes. Store the notes even when the run raises, so a retry asks only for the stages that did not land:
 
 ```python
 before = cache.get("week.stages") or {}

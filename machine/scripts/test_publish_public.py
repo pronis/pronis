@@ -154,12 +154,12 @@ def test_the_hook_checks_a_push_to_github_and_lets_one_to_another_server_through
         return subprocess.run(["sh", str(hook), name, url], cwd=repo, input="\n".join(push_lines(repo, base)) + "\n",
                               capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
 
-    assert push("mirror", "https://git.invalid/hai/myrepo.git").returncode == 0
+    assert push("mirror", "https://git.invalid/pronis/myrepo.git").returncode == 0
     refused = push("origin", "https://github.com/pronis/myrepo.git")
     assert refused.returncode == 1 and SECRET not in refused.stdout + refused.stderr
 
 
-# --check-main: hai-os's main takes only bug fixes; everything else comes by pull request (CONTRIBUTING.md).
+# --check-main: pronis's main takes only bug fixes; everything else comes by pull request (CONTRIBUTING.md).
 
 def test_main_takes_only_fix_commits(box):
     repo, _ = box
@@ -189,34 +189,34 @@ def test_a_branch_push_and_a_merge_from_the_remote_are_not_held(box):
     assert pp.check_main(push_lines(repo, head), repo) == []
 
 
-def test_the_hook_holds_main_in_hai_os_only(tmp_path):
-    """The hook is hai-os's: in its own checkout (or a worktree of it) a push onto main carrying a
+def test_the_hook_holds_main_in_pronis_only(tmp_path):
+    """The hook is pronis's: in its own checkout (or a worktree of it) a push onto main carrying a
     feature is refused; the same hook linked into a sidecar lets it through."""
     scripts = Path(__file__).parent
-    hai = tmp_path / "hai-os"
-    (hai / "machine/scripts").mkdir(parents=True)
+    root = tmp_path / "pronis"
+    (root / "machine/scripts").mkdir(parents=True)
     for name in ("pre-push-check.sh", "publish_public.py"):
-        (hai / "machine/scripts" / name).write_bytes((scripts / name).read_bytes())
-    (hai / "engine").symlink_to(scripts.parents[1] / "engine")
-    git(hai, "init", "-q", "-b", "main")
-    git(hai, "add", "-A")
-    git(hai, "commit", "-qm", "base")
-    base = git(hai, "rev-parse", "HEAD")
+        (root / "machine/scripts" / name).write_bytes((scripts / name).read_bytes())
+    (root / "engine").symlink_to(scripts.parents[1] / "engine")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "base")
+    base = git(root, "rev-parse", "HEAD")
     side = tmp_path / "surface"
     side.mkdir()
     git(side, "init", "-q", "-b", "main")
-    for repo in (hai, side):
+    for repo in (root, side):
         commit(repo, "x.txt", msg="feat: a feature")
     wt = tmp_path / "wt"
-    git(hai, "worktree", "add", "-q", "--detach", str(wt), "HEAD")
-    hook = hai / "machine/scripts/pre-push-check.sh"
+    git(root, "worktree", "add", "-q", "--detach", str(wt), "HEAD")
+    hook = root / "machine/scripts/pre-push-check.sh"
 
     def push(repo, remote):
         lines = f"refs/heads/main {git(repo, 'rev-parse', 'HEAD')} refs/heads/main {remote}\n"
         return subprocess.run(["sh", str(hook), "origin", "https://github.com/pronis/x.git"], cwd=repo, input=lines,
                               capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
 
-    for repo in (hai, wt):
+    for repo in (root, wt):
         refused = push(repo, base)
         assert refused.returncode == 1, refused.stderr
         assert "feat: a feature" in refused.stderr and "CONTRIBUTING.md" in refused.stderr

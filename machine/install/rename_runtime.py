@@ -387,7 +387,7 @@ def _cut_off() -> list[str]:
     import git_sync  # noqa: PLC0415 — only the switch needs it
     from machine.policy import tabs_at_work  # noqa: PLC0415
 
-    held = git_sync.holders("hai-surface")
+    held = git_sync.holders("pronis-surface")
     if git_sync.setup_running():
         held.append("setup is still running")
     panes = tabs_at_work.at_work(every_tab=True)

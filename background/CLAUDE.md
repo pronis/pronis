@@ -11,7 +11,7 @@ The jobs the box runs on its own: the dream tick, the observer, the coder lane. 
 - A file under `.hai-shared/` is written by exactly one box (its own hostname), which is what makes the directory safe to carry over Syncthing; no live SQLite store ever crosses.
 - `PRONIS_BOXES` moves that directory, and a test that runs `observe.py` must set it, or the suite publishes a phantom box into the synced directory.
 - `stores.py` (D.36) carries the same single-writer rule one step further: it dumps `knowledge_chunks`/`documents`/`sessions`/`session_messages` rows (named columns, never the live `.db`, never the FTS5 shadow tables) and a copy of the facts file to `.hai-shared/stores/<hostname>-*`. `stores_import.py` (job `stores-import`) merges the _other_ host's files in through a TEMP staging table, accepting only the exact INSERT form `stores.py` writes; a hard delete does not cross.
-- The owner's fact review crosses as `<hostname>-facts-decisions.json`, written and merged only by hai-surface's `facts.decisions`/`facts.merge` (imported from the composition): the later archive or restore wins, and the import never appends a fact back over this box's archive.
+- The owner's fact review crosses as `<hostname>-facts-decisions.json`, written and merged only by surface's `facts.decisions`/`facts.merge` (imported from the composition): the later archive or restore wins, and the import never appends a fact back over this box's archive.
 - A knowledge document is deleted with `stores.py forget <doc_id>` (a `deleted_at` tombstone the import carries, D.96), never a DELETE, which the other box's dump undoes.
 - Rows a box derives from files git carries (`stores.LOCAL`: `hai-os-docs`, `system:*`) never cross; the dump leaves them out and the import drops them (D.97).
 
@@ -21,10 +21,10 @@ The jobs the box runs on its own: the dream tick, the observer, the coder lane. 
 - An omp hook has 30 seconds to answer a `tool_call`; past that omp logs `Extension handler timed out` and runs the call as if no hook objected, so a gate that waits longer than 30s fails _open_ (`machine/policy/omp_hook.js`'s `APPROVAL_WAIT_MS` cannot be reached).
 - `omp -p --mode json` prints the whole session to stdout — never pass that on as a summary; the transcript's last assistant message is the run's own handover.
 
-- An `omp` tier names the `hai` provider and nothing else: hai-context meters and fences the cloud models as well as the local one, and `run_tier` refuses any other provider (DECISIONS D.43).
-- The coder sandbox carries no cloud key and allows no egress but `127.0.0.1`; a tier that needs a cloud model gets it through hai-context.
+- An `omp` tier names the `hai` provider and nothing else: context meters and fences the cloud models as well as the local one, and `run_tier` refuses any other provider (DECISIONS D.43).
+- The coder sandbox carries no cloud key and allows no egress but `127.0.0.1`; a tier that needs a cloud model gets it through context.
 - `run_tier` appends every run it launches to `coder.RUNS` (`~/.local/state/pronis/coder/runs.jsonl`), which the trust panel reads as real money; a new lane records nothing unless it goes through `run_tier`.
-- Each row carries `fenced` (true for an `omp` runner, which reaches its model through hai-context): the panel adds only the unfenced rows to the fenced ledger, so a run is never charged twice. A row with no such key predates D.43 and counts as unfenced.
+- Each row carries `fenced` (true for an `omp` runner, which reaches its model through context): the panel adds only the unfenced rows to the fenced ledger, so a run is never charged twice. A row with no such key predates D.43 and counts as unfenced.
 - That path is read off the module per call, never bound as a default argument, and `background/conftest.py` redirects it for the whole suite — a fake runner otherwise writes fabricated spend into the owner's own record.
 - Every omp level runs inside `machine/bench/sandbox.py`'s bwrap (D.45): repo writable at `/repo`, omp and `machine/policy` read-only, a throwaway `~/.omp` holding only `models.yml` (copied from `surface/omp-hai-models.yml`), and no lane at all on a box without `bwrap`.
 - A goal run (`run_goal`, `--goal`/`--goal-file`) works in its own worktree on branch `hai-coder/<run>`, never in the checkout it was pointed at; the branch is deleted when its tree matches the base, since the lane can leave empty commits.
@@ -39,16 +39,16 @@ The jobs the box runs on its own: the dream tick, the observer, the coder lane. 
 
 - Every attempt, control runs included, appends one row to `coder.USAGE` (`.hai-shared/usage/<hostname>.jsonl`); `background/conftest.py` redirects it, the skill roots, the plugin list, `PRONIS_MEMORY`, `PRONIS_RESEARCH`, the pages and the summary for the whole suite.
 - `track_record.py` writes pages only through a content-hashed id: the memoryfield index heals on a file appearing or disappearing, never on a file changing.
-- The memoryfield and learn-first are reached only by subprocess (`hai-memory search`, `hai-research skill-draft`); a failure of either leaves the task running without a skill, never stops the run.
-- A skill is inlined with only its untagged and `Code`-tagged blocks (`compose.select`, D.84), and `hai-memory search` runs with `--kind code`.
+- The memoryfield and learn-first are reached only by subprocess (`pronis-memory search`, `research skill-draft`); a failure of either leaves the task running without a skill, never stops the run.
+- A skill is inlined with only its untagged and `Code`-tagged blocks (`compose.select`, D.84), and `pronis-memory search` runs with `--kind code`.
 
 ## The harness-free runner
 
-- `runner = "ctx"` is one completion through hai-context: the files the task names inlined whole, whole files back between `<<<FILE`/`>>>END`, no tool loop (D.46). The default ladder starts there and climbs onto a harness only above it.
+- `runner = "ctx"` is one completion through context: the files the task names inlined whole, whole files back between `<<<FILE`/`>>>END`, no tool loop (D.46). The default ladder starts there and climbs onto a harness only above it.
 - A `ctx` task's instruction must name every file the model needs; it cannot search, and `ctx_paths` reads the paths out of the instruction text.
 - A `ctx` answer may create a new file but may only rewrite a file it was shown, and never one outside the repo — under whole files, a rewrite of an unseen file is written from a guess.
 - A file over `CTX_FILE_MAX_CHARS` is named to the model and not shown: half a file shown comes back as half a file written.
-- A `ctx` step's `cost_usd` is 0.0 on purpose — hai-context's ledger prices the call, this process would be guessing.
+- A `ctx` step's `cost_usd` is 0.0 on purpose — context's ledger prices the call, this process would be guessing.
 
 ## Driving a headless claude
 

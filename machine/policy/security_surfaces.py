@@ -17,11 +17,11 @@ fact reaches the batch report instead of only the diff.
     # any diff at all
     git diff --name-only | machine/policy/security_surfaces.py -
 
-Paths in the list are relative to the hai-os composition root. A diff taken
+Paths in the list are relative to the composition root. A diff taken
 inside a sidecar yields repo-relative names, so `-C` re-prefixes them with the
 sidecar's directory name; without `-C` the names are taken as already rooted.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps pronis python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def declared(path: Path = LIST) -> list[str]:
 def prefix_for(repo: Path | None) -> str:
     """What to prepend to that repo's relative paths to root them at the composition.
 
-    Empty for hai-os itself and for anything outside it — an unknown repo's names
+    Empty for pronis itself and for anything outside it — an unknown repo's names
     are matched as given rather than guessed at.
     """
     if repo is None:
@@ -52,7 +52,7 @@ def prefix_for(repo: Path | None) -> str:
     repo = repo.resolve()
     if repo == ROOT or repo.parent != ROOT:
         return ""
-    return f"{repo.name}/"  # the folder itself, never an old `hai-*` link beside it: the list names folders
+    return f"{repo.name}/"  # the folder itself, never a link beside it: the list names folders
 
 
 def touched(names, prefix: str = "", patterns: list[str] | None = None) -> list[str]:

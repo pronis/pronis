@@ -2,7 +2,7 @@
 
 The coding lane's gate (`background/runner.py`'s `coding_sessions`) counts the agents at work, and
 setup's terminal switch (`machine/install/rename_runtime.py`, plan F5) waits until none is. Stdlib
-only: the switch runs on the system python3. hai-surface's `terminal.effective_state` and
+only: the switch runs on the system python3. surface's `terminal.effective_state` and
 `has_subagents` read the same, restated here because neither caller carries that package.
 """
 

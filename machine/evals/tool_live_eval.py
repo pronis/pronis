@@ -11,7 +11,7 @@ succeeded, and whether the first one is a right pick.
 Only cases whose right tools all leave the accounts unchanged run: a case that
 could add an event, write a draft, move, bin or save a file is skipped (`WRITES`),
 so a run never touches the owner's mail, calendar or Drive beyond reading. A chat
-check reads statuses only (hai-os CLAUDE.md): nothing here prints or stores a reply
+check reads statuses only (pronis CLAUDE.md): nothing here prints or stores a reply
 or a tool result, only tool names, success flags, reply length and timings. The
 `evals` token is read in-process (`chat_turn.py`), so no long-term memory is written.
 

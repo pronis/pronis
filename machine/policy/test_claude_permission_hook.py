@@ -169,13 +169,13 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
     note = tmp_path / "msg.txt"
     note.write_text("Hello Nelson, here is the guide.\n")
     send = {**PROMPT, "cwd": str(tmp_path), "tool_input": {
-        "command": f"python scripts/matrix_send.py '!room:hai' {note.name} guide.html"}}
+        "command": f"python scripts/matrix_send.py '!room:example' {note.name} guide.html"}}
     # HOME has no Matrix token, so the room name stays unresolved and nothing live is asked.
     _, engine = run([{"status": "approved"}], token_file, prompt=send,
                     tmux={"HOME": str(tmp_path)})
     said = engine.hits[0][2]["preview"]
     assert said.startswith("Messages\n")  # the messaging add-on's name, from the catalogue
-    assert "!room:hai" in said and "Hello Nelson, here is the guide." in said
+    assert "!room:example" in said and "Hello Nelson, here is the guide." in said
     assert "guide.html" in said
 
     # A command that only reads the script is no send, and the card says what it does instead.
@@ -190,7 +190,7 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
 def test_a_command_an_addon_claims_shows_the_addon_name(token_file: Path, tmp_path: Path) -> None:
     catalogue = tmp_path / "catalogue.toml"
     catalogue.write_text(
-        '[addons.shots]\nrepo = "hai-shots"\ncommit = ""\ndir = "hai-shots"\ndefault = false\n'
+        '[addons.shots]\nrepo = "shots"\ncommit = ""\ndir = "shots"\ndefault = false\n'
         'name = "Screenshots"\ncommands = ["chromium.* --screenshot"]\n')
     shot = {**PROMPT, "tool_input": {
         "command": "chromium --headless --screenshot=/tmp/a.png https://example.com",
@@ -307,7 +307,7 @@ def test_an_announced_question_marks_its_session_until_the_sweep(
 
 
 class Surface:
-    """hai-surface's socket, enough of it: a snapshot on connect, then every frame kept."""
+    """surface's socket, enough of it: a snapshot on connect, then every frame kept."""
 
     def __init__(self) -> None:
         from websockets.sync.server import serve

@@ -35,7 +35,7 @@ A job that has a configuration note of its own (the prospecting jobs, for instan
 
 The order of the rows is the priority: the top job runs first when several come due on one pass. The arrows swap a job with its neighbour, and with Shift held they send it to the top or the bottom.
 
-**Run now** starts that job at once. It skips the gates, the job's `enabled` switch and its interval. The run is recorded like a scheduled one and counts toward the interval, and only the cockpit itself can send it, not a coding agent. It is off while the job is already running (hover text "already running"). The run is its own user unit, `hai-job-<job>`, so restarting the cockpit does not stop it; `journalctl --user -u hai-job-<job>` shows its output.
+**Run now** starts that job at once. It skips the gates, the job's `enabled` switch and its interval. The run is recorded like a scheduled one and counts toward the interval, and only the cockpit itself can send it, not a coding agent. It is off while the job is already running (hover text "already running"). The run is its own user unit, `pronis-job-<job>`, so restarting the cockpit does not stop it; `journalctl --user -u pronis-job-<job>` shows its output.
 
 Every change made in the panel belongs to this machine alone and is not synced. When no job is defined, the panel says "No jobs in background/jobs.toml.".
 

@@ -16,7 +16,7 @@ The code is meant to stay clean and general: one copy of each mechanism, extende
 
 Two places in particular are where their kind of work goes:
 
-- **Every model call goes through hai-context**, the local proxy (`:18701`), never around it. That is where the spending caps, the ledger of every call and the redaction of what leaves the box are enforced; a call that skips it skips all three.
+- **Every model call goes through context**, the local proxy (`:18701`), never around it. That is where the spending caps, the ledger of every call and the redaction of what leaves the box are enforced; a call that skips it skips all three.
 - **Local models get their work shaped for them.** A small model does well on small, checked steps and badly on one big prompt. [Small questions, then one answer](docs/local-model.md) explains the approach: code cuts the work into steps, each step gets its instructions and only the context it needs, the model picks from a fixed list where it can, and code checks the answer and computes every number. A behaviour that must hold is enforced by code on the model's answer, never by a line in the prompt alone. [Talk and models](docs/talk-and-models.md) shows how a request is routed to a local model, a friend's or the cloud.
 
 ## Start from a problem you have
@@ -128,14 +128,14 @@ When the owner merges, the message box shows this commit before it is made. It i
 What goes where:
 
 - **An idea or a problem you cannot fix yourself** goes in an issue on GitHub (`github.com/pronis/pronis/issues`). An issue is also the light way to say you have started on something before there is a branch worth showing. Open a pull request when you know how to implement the change; until then the discussion on the issue decides its shape.
-- **A new feature** may land before it is fully polished, as long as someone owns it and keeps improving it. Nobody depends on it yet, so it takes nothing away from anyone. The Inbox drafts a reply to each waiting message, but its prompts and its setup on the AI side are not tuned yet, so the shipped layout leaves the panel out until you add it; hai-money runs, but its categories still need checking by hand. Both were added features with an owner, so both could land early. Say on its `?` page what does not work yet, and make it an addon that is off by default if it acts on anything by itself.
+- **A new feature** may land before it is fully polished, as long as someone owns it and keeps improving it. Nobody depends on it yet, so it takes nothing away from anyone. The Inbox drafts a reply to each waiting message, but its prompts and its setup on the AI side are not tuned yet, so the shipped layout leaves the panel out until you add it; money runs, but its categories still need checking by hand. Both were added features with an owner, so both could land early. Say on its `?` page what does not work yet, and make it an addon that is off by default if it acts on anything by itself.
 - **A change to how something already works** needs the most care, all the more as it gets bigger: other people use the current behaviour and may rely on it. Say what problem it solves, and if it overrules an entry in `DECISIONS.md`, say which one and why. The reasoning behind a behaviour change goes into `DECISIONS.md` in the same pull request.
 
 Getting your own box running is [Your first Pronis box](docs/tutorials/first-box.md).
 
 ## Keep the docs with the code
 
-A change is not done until what a person sees is explained. Every panel has a `?` page in `docs/`, and a change to what a panel shows updates that page in the same change; a new system also gets its place in the handbook, and a new page is linked from its subject's hub (a test in hai-surface fails if either half is missing). A step a person must run by hand is documented in the same change, and the reason behind a behaviour goes in the commit message or in `DECISIONS.md`, so the intent outlives the code. Where each kind of knowledge goes (docs, decisions, plans, memory pages) is in [`WHERE.md`](WHERE.md).
+A change is not done until what a person sees is explained. Every panel has a `?` page in `docs/`, and a change to what a panel shows updates that page in the same change; a new system also gets its place in the handbook, and a new page is linked from its subject's hub (a test in surface fails if either half is missing). A step a person must run by hand is documented in the same change, and the reason behind a behaviour goes in the commit message or in `DECISIONS.md`, so the intent outlives the code. Where each kind of knowledge goes (docs, decisions, plans, memory pages) is in [`WHERE.md`](WHERE.md).
 
 You do not have to remember all of this. The rules live in the project's [`CLAUDE.md`](CLAUDE.md) and in [`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), which it imports: the "Plan and verify" section holds the documentation rules above, and the `CLAUDE.md` "Memory" section says where a fact learned during the work goes. An AI coding agent started in this repository reads both, so it updates the docs as part of the change.
 

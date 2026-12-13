@@ -23,7 +23,7 @@ def _env(text: str) -> dict[str, str]:
 def test_the_worker_binds_to_loopback_by_default():
     text = (UNITS / "pronis-rpc-worker.service").read_text(encoding="utf-8")
     assert _env(text)["PRONIS_RPC_HOST"] == "127.0.0.1"
-    assert '-H "$${PRONIS_RPC_HOST:-$$HAI_RPC_HOST}"' in text, "the bind address must come from HAI_RPC_HOST"
+    assert '-H "$$PRONIS_RPC_HOST"' in text, "the bind address must come from PRONIS_RPC_HOST"
 
 
 def test_the_model_server_names_no_peer_by_default():
@@ -39,6 +39,6 @@ def test_no_tracked_file_enables_the_worker():
         path for path in (root / "machine").rglob("*")
         if path.is_file() and path.suffix in {".sh", ".py", ".service", ".target"}
         and path.name != Path(__file__).name
-        and re.search(r"enable[^\n]*hai-rpc-worker", path.read_text(encoding="utf-8", errors="ignore"))
+        and re.search(r"enable[^\n]*pronis-rpc-worker", path.read_text(encoding="utf-8", errors="ignore"))
     ]
     assert hits == []

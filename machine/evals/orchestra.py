@@ -47,7 +47,7 @@ from background import coder  # noqa: E402
 # this directory has a `run.py` too, and bench's modules import each other by bare name.
 BENCH = ROOT / "machine" / "bench"
 sys.path.append(str(BENCH))
-_spec = importlib.util.spec_from_file_location("hai_bench_run", BENCH / "run.py")
+_spec = importlib.util.spec_from_file_location("pronis_bench_run", BENCH / "run.py")
 bench_run = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bench_run)
 

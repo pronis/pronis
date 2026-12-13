@@ -41,12 +41,12 @@ def test_every_gate_command_exists_and_is_executable(c):
 def test_every_port_matches_rules_or_a_boot_unit(c):
     assert c.port not in sm.PROTOTYPE_PORTS, f"{c.repo} claims the v0.3 prototype's port {c.port}"
     lanes = sm.rules_ports()
-    lane = c.repo.removeprefix("hai-")
+    lane = c.repo
     if lane in lanes:
         assert c.port == lanes[lane], f"{c.repo}: SYSTEM.md says {c.port}, RULES.md says {lanes[lane]}"
         return
     # Not a port RULES.md fixes (the engine's own) — then a boot unit must serve it.
-    # A unit that moved into a catalogue addon (Messages' hai-tuwunel) still serves its port.
+    # A unit that moved into a catalogue addon (Messages' tuwunel) still serves its port.
     import sys
     sys.path.insert(0, str(sm.REPO / "machine" / "addons"))
     import addons
@@ -104,7 +104,7 @@ def test_a_file_the_map_says_writes_a_key_actually_writes_it(c):
 def test_the_architecture_template_is_where_the_page_says():
     template = sm.REPO / sm.ARCHITECTURE_TEMPLATE_REL
     assert template.is_file()
-    assert "hai-os/docs/ARCHITECTURE.template.md" in sm.SYSTEM_MD.read_text()
+    assert "docs/ARCHITECTURE.template.md" in sm.SYSTEM_MD.read_text()
     assert "## How it enters OpenJarvis" in template.read_text()
 
 
@@ -184,16 +184,15 @@ def test_every_module_an_architecture_page_names_exists():
     assert not gone, "Modules rows naming what is no longer there: " + ", ".join(gone[:5])
 
 
-def test_doc_paths_cover_the_sidecars_and_skip_what_is_not_hai_os():
+def test_doc_paths_cover_the_sidecars_and_skip_what_is_not_pronis():
     paths = sm.doc_paths()
     assert len(paths) > 100, f"only {len(paths)} docs found — walk broken?"
     rels = {p.relative_to(sm.GITHUB) for p in paths}
     assert Path("SYSTEM.md") in rels and Path("DECISIONS.md") in rels
-    # The folder is `hai-voice` on a fresh clone and `voice` once renamed; the walk sees the real one.
-    voice = (sm.GITHUB / "voice").resolve().relative_to(sm.GITHUB.resolve())
+    voice = Path("voice")
     assert voice / "docs/ARCHITECTURE.md" in rels
     tops = {r.parts[0] for r in rels}
-    assert not tops & {"EvolveJarvis", "engine", "hai-memoryfield", "memoryfield"}, "upstream or memoryfield pages indexed"
+    assert not tops & {"EvolveJarvis", "engine", "memoryfield"}, "upstream or memoryfield pages indexed"
     assert not any(part.startswith(".") for r in rels for part in r.parts), "a hidden tree was walked"
 
 
@@ -207,7 +206,7 @@ def test_index_answers_from_the_docs_and_carries_the_repo(tmp_path):
         assert hits, "the docs must answer a 'how do I change X' query about the system"
         repos = {r[0] for r in store._conn.execute(
             "select json_extract(metadata, '$.repo') from knowledge_chunks")}
-        assert repos == {"hai-os", "voice"}
+        assert repos == {"pronis", "voice"}
     finally:
         store.close()
 
@@ -280,4 +279,4 @@ def test_real_html_docs_include_the_handbook_and_no_app_shell():
     assert "docs/pronis.html" in rels
     shells = {"surface/cockpit/index.html", "surface/avatar/index.html",
               "surface/avatar/rive/index.html", "texting/src/texting/cinny_start.html"}
-    assert not rels & shells and not any(r.startswith("hai-memoryfield") for r in rels)
+    assert not rels & shells and not any(r.startswith("memoryfield") for r in rels)

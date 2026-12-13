@@ -36,14 +36,14 @@ import selftest as st  # noqa: E402  (the cockpit's own browser harness: its fak
 W, H, LIMIT = 640, 360, 150 * 1024
 #: addon id -> (checkout, the manifest's `image` path inside it). One place, so a retake lands where the manifest says.
 TARGETS = {
-    "hands": ("hai-hands", "docs/marketplace-card.png"),
-    "money": ("hai-money", "docs/marketplace-card.png"),
-    "prospects": ("hai-prospects", "docs/marketplace-card.png"),
-    "research": ("hai-research", "docs/marketplace-card.png"),
-    "messages": ("hai-texting", "docs/marketplace-card.png"),
-    "voice": ("hai-voice", "docs/marketplace-card.png"),
+    "hands": ("hands", "docs/marketplace-card.png"),
+    "money": ("money", "docs/marketplace-card.png"),
+    "prospects": ("prospects", "docs/marketplace-card.png"),
+    "research": ("research", "docs/marketplace-card.png"),
+    "messages": ("texting", "docs/marketplace-card.png"),
+    "voice": ("voice", "docs/marketplace-card.png"),
     "morning": ("surface/addons/morning", "docs/marketplace-card.png"),
-    "senses-sources": ("hai-senses-sources", "docs/marketplace-card.png"),
+    "senses-sources": ("senses-sources", "docs/marketplace-card.png"),
 }
 
 NOW = time.time()

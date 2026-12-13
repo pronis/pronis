@@ -1,7 +1,7 @@
-"""Contract: inference reaches the model through hai-context, never around it.
+"""Contract: inference reaches the model through context, never around it.
 
 Measured 2026-09-06 — with `llama-server` on `:8080`, a completion through
-`jarvis serve` succeeded and llama-server logged the eval, while hai-context's
+`jarvis serve` succeeded and llama-server logged the eval, while context's
 access log recorded only `GET /v1/models`. The proxy was up, hai-doctor and
 hai-smoke were green, and everything the proxy exists for (the context window,
 token accounting, KV-slot save/restore, the ledger, escalation) was skipped.
@@ -40,9 +40,9 @@ GATEWAY_UNIT = "pronis-gateway.service"
 
 
 def _unit_ports() -> dict[str, set[int]]:
-    """Every port a HAI unit is up on while the gateway runs its discovery."""
+    """Every port a pronis unit is up on while the gateway runs its discovery."""
     ports: dict[str, set[int]] = {}
-    for unit in sorted(UNITS.glob("pronis*.service")):  # the files; the hai-* names are links to them
+    for unit in sorted(UNITS.glob("pronis*.service")):  # the files
         if unit.name == GATEWAY_UNIT:
             continue
         text = unit.read_text()
@@ -72,7 +72,7 @@ def _openjarvis_default_ports() -> dict[int, list[str]]:
     return probed
 
 
-def test_no_hai_unit_sits_on_a_port_openjarvis_probes():
+def test_no_pronis_unit_sits_on_a_port_openjarvis_probes():
     probed = _openjarvis_default_ports()
     assert 8080 in probed, "engine defaults moved — re-read cli/serve.py before trusting this test"
     collisions = {
@@ -84,7 +84,7 @@ def test_no_hai_unit_sits_on_a_port_openjarvis_probes():
     assert not collisions, (
         f"{collisions} — OpenJarvis discovery finds these as its own engines, and "
         "MultiEngine's last-writer-wins model map routes inference straight to them, "
-        "around hai-context (:18701)"
+        "around context (:18701)"
     )
 
 
@@ -93,7 +93,7 @@ def test_unit_with_two_ports_is_caught_as_a_collision(tmp_path, monkeypatch):
     second port match overwrote its first. A unit whose *earlier* match collides
     with a probed port and whose *later* match (e.g. its healthz literal) does
     not would then lose the collision entirely — which is exactly how
-    hai-context's real :18703 upstream vanished behind its own :18701 healthz.
+    context's real :18703 upstream vanished behind its own :18701 healthz.
     """
     monkeypatch.setattr(sys.modules[__name__], "UNITS", tmp_path)
     (tmp_path / "pronis-fixture.service").write_text(
@@ -128,7 +128,7 @@ class _Recorder(BaseHTTPRequestHandler):
 
     def do_GET(self):  # noqa: N802 — stdlib naming
         self.server.hits.append(f"GET {self.path}")
-        self._json({"data": [{"id": "hai-test-model"}]})
+        self._json({"data": [{"id": "test-model"}]})
 
     def do_POST(self):  # noqa: N802 — stdlib naming
         self.rfile.read(int(self.headers.get("content-length") or 0))
@@ -173,9 +173,9 @@ def test_a_second_engine_on_the_model_steals_the_completion(endpoint):
     intruder = _make_engine("mlx", config)
     # serve.py's own order: the selected engine first, discovered ones after.
     multi = MultiEngine([("llamacpp", selected), ("mlx", intruder)])
-    multi.generate([Message(role=Role.USER, content="hello")], model="hai-test-model")
+    multi.generate([Message(role=Role.USER, content="hello")], model="test-model")
 
-    assert multi.engine_key_for("hai-test-model") == "mlx"
+    assert multi.engine_key_for("test-model") == "mlx"
     assert not [hit for hit in proxy_hits if hit.startswith("POST")], (
         "the configured engine kept the completion — MultiEngine no longer "
         "last-writer-wins, so re-read RULES.md's llama-server port rule"

@@ -1,4 +1,4 @@
-"""The system's display name, read once from `<hai-os root>/NAME`.
+"""The system's display name, read once from `<root>/NAME`.
 
 Code and cockpit text take it from here so a rename is one change to that file.
 """

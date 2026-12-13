@@ -92,7 +92,7 @@ install: done
 
 ## 4. Put a model on it (optional)
 
-The installer stops at a box that boots; it never spends your bandwidth without asking. Chat needs one model somewhere, and it need not be on this box: a friend's model shared with you ([Sharing](../sharing.md)), a model box of your own, or a cloud tier through hai-context ([Talk and models](../talk-and-models.md)) work instead. To run one here, check the price first:
+The installer stops at a box that boots; it never spends your bandwidth without asking. Chat needs one model somewhere, and it need not be on this box: a friend's model shared with you ([Sharing](../sharing.md)), a model box of your own, or a cloud tier through context ([Talk and models](../talk-and-models.md)) work instead. To run one here, check the price first:
 
 ```sh
 machine/install/model-backend.sh --dry-run
@@ -195,7 +195,7 @@ env LLAMACPP_API_KEY="$(cat ~/.config/pronis/tokens/gateway)" \
 
 The key has to be in the environment of _your_ shell; the gateway unit exports it for itself only. Without it you get `Default engine 'llamacpp' is unavailable; using 'vllm'` and then `No model available on engine.`
 
-That question travelled from your shell to the engine, out to `hai-context` on `:18701`, through the context window and the ledger, to a model file on your own disk, and back. No account, no API key, no network.
+That question travelled from your shell to the engine, out to `context` on `:18701`, through the context window and the ledger, to a model file on your own disk, and back. No account, no API key, no network.
 
 ## Your first five minutes in the cockpit
 

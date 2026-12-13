@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """The one writer of the owner's `capabilities.json`: which kinds of work a model may take.
 
-hai-context reads `~/.config/hai/capabilities.json` on every request (`HAI_CAPABILITIES_FILE`
+context reads `~/.config/pronis/capabilities.json` on every request (`PRONIS_CAPABILITIES_FILE`
 moves it), so a write here takes effect with no restart. The file is
 `{"models": {"<model id>": ["human", ...]}}`, keyed by the id's last path part in lower case,
-the key hai-context matches (`modeltier._name`). Nothing else writes it: the cockpit's
+the key context matches (`modeltier._name`). Nothing else writes it: the cockpit's
 Local model panel and a person at a shell both come through this tool.
 
     capabilities.py list [ID ...]      # JSON, one object per model: id, kinds, source, params_b
     capabilities.py set ID [KIND ...]  # that model's kinds; none at all clears it for nothing
     capabilities.py reset ID           # drop the entry, so the table or the size rule applies again
 
-`source` is the rule that decided: `yours` (this file), `table` (hai-context's built-in row),
+`source` is the rule that decided: `yours` (this file), `table` (context's built-in row),
 `size` (an unlisted model whose id names a size) or `default`. `params_b` is the size it
 judged from (the table row's, else the id's named size, else null). `list` with no ids names the
 models in the file. A write copies the file whole and renames it into place; a file that does
 not parse is refused (exit 1) and left as it is, and an unknown kind is refused (exit 2).
 
-Stdlib and hai-context's `src`; runs on `EvolveJarvis/.venv/bin/python`.
+Stdlib and context's `src`; runs on `EvolveJarvis/.venv/bin/python`.
 """
 
 from __future__ import annotations
@@ -30,10 +30,10 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "hai-context" / "src"))
+sys.path.insert(0, str(ROOT / "context" / "src"))
 
-from hai_context import modeltier  # noqa: E402
-from hai_context.identity import KINDS  # noqa: E402
+from context import modeltier  # noqa: E402
+from context.identity import KINDS  # noqa: E402
 
 
 class FileError(Exception):
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         model, rest = args.args[0], args.args[1:]
         key = modeltier._name(model)
-        # hai-context matches any spelling of the id (`Org/Model-35B`), so every one goes.
+        # context matches any spelling of the id (`Org/Model-35B`), so every one goes.
         for written in [k for k in content["models"] if modeltier._name(k) == key]:
             del content["models"][written]
         if args.command == "reset":

@@ -110,14 +110,14 @@ def fake_memory(tmp_path: Path, monkeypatch, hits: list[dict]) -> None:
     """The memoryfield search answering `hits` for any query (coder runs it)."""
     import coder
 
-    script = tmp_path / "hai-memory"
+    script = tmp_path / "pronis-memory"
     script.write_text(f"#!/usr/bin/env python3\nimport json\nprint(json.dumps({hits!r}))\n")
     script.chmod(0o755)
     monkeypatch.setattr(coder, "PRONIS_MEMORY", script)
 
 
 WEB_TO_MARKDOWN = {"score": 0.788, "skill_name": "web-to-markdown", "title": "skill: web-to-markdown",
-                   "source": "skill:hai-research@hai-kit:web-to-markdown", "id": "skill-web-to-markdown"}
+                   "source": "skill:research@kit:web-to-markdown", "id": "skill-web-to-markdown"}
 
 
 def no_repo_run(monkeypatch) -> list:

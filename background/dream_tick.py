@@ -22,7 +22,7 @@ Spec 5's four loop guards are enforced here rather than described:
     same-family model grading itself is not a review, so `ReviewPass` has no
     branch that lets it happen.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -256,7 +256,7 @@ def check_gates(
 ) -> None:
     """Run the gates in cost order; raise `TickBlocked` on the first no.
 
-    The slot lists AFK first, but hai-senses C6 ships the change gate as a
+    The slot lists AFK first, but senses C6 ships the change gate as a
     shell `stat()` that answers before any network call — so a tick with
     nothing new to chew on never pays for the AFK round trip. `battery_gate`
     (upower) and `signed_in_gate` (loginctl) are the same shape of cheap local
@@ -321,7 +321,7 @@ def _run_gate_json(argv: Sequence[str], *, cwd: Path, timeout: float, key: str) 
 
 
 def _resolve_repo_path(spec: str, repos_base: Path) -> tuple[Path, str]:
-    """"hai-senses:adapters/dream_gate.sh" -> (repo dir, "adapters/dream_gate.sh")."""
+    """"senses:adapters/dream_gate.sh" -> (repo dir, "adapters/dream_gate.sh")."""
     repo_name, sep, rest = spec.partition(":")
     if not sep or not repo_name or not rest:
         raise GateConfigError(f"gate spec {spec!r} is not \"repo:path\"")
@@ -329,7 +329,7 @@ def _resolve_repo_path(spec: str, repos_base: Path) -> tuple[Path, str]:
 
 
 def change_gate_from_spec(spec: str, repos_base: Path) -> Callable[[], bool]:
-    """`change_gate = "hai-senses:adapters/dream_gate.sh"` -> its `wakeAgent`
+    """`change_gate = "senses:adapters/dream_gate.sh"` -> its `wakeAgent`
     field. A script that can't run answers `False`, never a guessed `True`."""
     repo, relpath = _resolve_repo_path(spec, repos_base)
     script = repo / relpath
@@ -365,9 +365,9 @@ def sessions_waiting_gate(
 
 
 def afk_gate_from_spec(spec: str, repos_base: Path, minutes: float) -> Callable[[], bool | None]:
-    """`afk_gate = "hai-senses:adapters.dream_gate.away_for_at_least"`.
+    """`afk_gate = "senses:adapters.dream_gate.away_for_at_least"`.
 
-    The function lives in hai-senses's own venv (it reads ActivityWatch over
+    The function lives in senses's own venv (it reads ActivityWatch over
     HTTP itself), so this never imports it --
     it subprocesses that repo's own `adapters/dream_gate.py --minutes N` CLI,
     the same way `run_job` subprocesses a job entrypoint rather than
@@ -529,10 +529,10 @@ class ReviewRepoError(Exception):
 class GitReviewDir:
     """Every file a pass writes here is one commit, so any pass undoes with one.
 
-    nanobot's dream-as-commits, the same mechanism hai-research KN2 gives the
+    nanobot's dream-as-commits, the same mechanism research KN2 gives the
     wiki drafts. It is re-implemented rather than imported because the sidecars
     run in their own venvs and this repo's python is stdlib-only; the commit
-    shape (`<kind>: <note>`) is kept identical so one `hai-changes since` reads
+    shape (`<kind>: <note>`) is kept identical so one `pronis-changes since` reads
     both directories.
     """
 
@@ -541,7 +541,7 @@ class GitReviewDir:
         self.root.mkdir(parents=True, exist_ok=True)
         if not (self.root / ".git").exists():
             self._git("init", "-q")
-            self._git("config", "user.name", "hai-dream-bot")
+            self._git("config", "user.name", "pronis-dream-bot")
             self._git("config", "user.email", "dream@localhost")
 
     def _git(self, *args: str) -> str:
@@ -1231,7 +1231,7 @@ def _parse(value: str | None) -> Any:
 
 # The sidecars are peers of background/ inside the composition root since the
 # 2026-09-08 relocation, and dream.toml's gates name them by directory
-# ("hai-senses:adapters/dream_gate.sh"). Derived from this file rather than
+# ("senses:adapters/dream_gate.sh"). Derived from this file rather than
 # written as a home path, so it cannot point at the pre-relocation copies still
 # on disk as a rollback (DECISIONS.md B.15).
 DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
@@ -1331,7 +1331,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         ports = DreamPorts(
             **gates,
-            # hai-context's own meter, through the one reader that already
+            # context's own meter, through the one reader that already
             # fails closed on every way it can fail (runner.py). Imported here
             # and not at module scope on purpose: runner.py imports this
             # module, so the dependency only runs in one direction — and until

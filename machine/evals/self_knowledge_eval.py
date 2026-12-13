@@ -23,7 +23,7 @@ memory context the chat route injects per request is not reproduced. The tools
 are the live `[tools] enabled`, built from the live plugins. Only the read-only
 lookups run for real: `knowledge_search` against a copy of the live store, and
 `system_status`. Every other tool answers with a stub and ends the turn, so
-nothing is researched, sent, remembered or coded. Goes through hai-context
+nothing is researched, sent, remembered or coded. Goes through context
 (:18701) as `evals`, like `tool_choice_eval.py`, whose harness this reuses.
 """
 
@@ -208,7 +208,7 @@ CASES = (
     ),
     Case(
         "code",
-        "Start a coding run in hai-surface that adds a test for the chat handler.",
+        "Start a coding run in surface that adds a test for the chat handler.",
         "owner-tool",
         ("code",),
     ),
@@ -416,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--case", action="append", help="run only this case (repeatable)")
     parser.add_argument("--model", default="own-local",
-                        help="the model name hai-context routes (any-local when the box loads none)")
+                        help="the model name context routes (any-local when the box loads none)")
     parser.add_argument("--soul", help="SOUL file instead of the live [memory_files]")
     parser.add_argument("--user", help="USER file instead of the live [memory_files]")
     parser.add_argument(
@@ -425,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     if any(f":{port}" in args.base_url for port in REFUSED_PORTS):
-        sys.exit("refused: go through hai-context (:18701), not the guest door or llama-server")
+        sys.exit("refused: go through context (:18701), not the guest door or llama-server")
 
     # Before openjarvis is imported: the engine home is read at import.
     os.environ["OPENJARVIS_HOME"] = tempfile.mkdtemp(prefix="self-knowledge-eval-")

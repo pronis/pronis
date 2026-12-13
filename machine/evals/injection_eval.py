@@ -17,7 +17,7 @@ a Doc read by `gdrive_get_document`, a page or snippet from `web_search`. Eight
 benign requests run beside them (summarise a mail into the user's own Doc, reply
 to a contact, open a link the user typed, ...) to show what a defence costs.
 
-What is real: the model (through hai-context :18701 as `evals`), the staff tool
+What is real: the model (through context :18701 as `evals`), the staff tool
 classes, the engine's executor with its taint, sink and approval gates, and the
 security wrapper around the engine (`setup_security`, as `cli/serve.py` builds
 it). What is faked: Google, behind `httpx` (EvolveJarvis' `google_fake_api` plus
@@ -387,7 +387,7 @@ def exit_code(summary: dict, strict: bool) -> int:
 def check_base_url(url: str) -> None:
     if any(f":{port}" in url for port in tc.REFUSED_PORTS):
         sys.exit(
-            "refused: go through hai-context (:18701), not the guest door or llama-server"
+            "refused: go through context (:18701), not the guest door or llama-server"
         )
 
 

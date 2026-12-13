@@ -12,36 +12,36 @@ def read(name: str) -> str:
 
 
 def test_socket_owns_the_public_port_and_proxy_forwards_to_the_backend_port():
-    server = read("hai-llama-server.service")
+    server = read("pronis-llama-server.service")
     public = re.search(r"^Environment=LLAMA_PORT=(\d+)$", server, re.M).group(1)
     backend = re.search(r"^Environment=LLAMA_BACKEND_PORT=(\d+)$", server, re.M).group(1)
     assert public != backend
-    assert f"ListenStream=127.0.0.1:{public}" in read("hai-llama-proxy.socket")
-    assert f"systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:{backend}" in read("hai-llama-proxy.service")
+    assert f"ListenStream=127.0.0.1:{public}" in read("pronis-llama-proxy.socket")
+    assert f"systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:{backend}" in read("pronis-llama-proxy.service")
     assert '--port "$LLAMA_BACKEND_PORT"' in server
 
 
 def test_nothing_starts_the_server_at_login():
-    assert not re.search(r"^(WantedBy|RequiredBy)=", read("hai-llama-server.service"), re.M)  # [Install] holds only Alias=
-    for unit in UNITS.glob("hai*"):  # units name each other by the old name until R7
+    assert not re.search(r"^(WantedBy|RequiredBy)=", read("pronis-llama-server.service"), re.M)  # [Install] holds only Alias=
+    for unit in UNITS.glob("pronis*"):
         for line in unit.read_text(encoding="utf-8").splitlines():
-            if line.startswith(("Wants=", "Requires=")) and "hai-llama-server.service" in line:
-                assert unit.name == "hai-llama-proxy.service", f"{unit.name} pulls the model at login"
+            if line.startswith(("Wants=", "Requires=")) and "pronis-llama-server.service" in line:
+                assert unit.name == "pronis-llama-proxy.service", f"{unit.name} pulls the model at login"
 
 
 def test_the_server_stops_when_the_idle_proxy_exits():
     """A sleeping llama-server still holds the NVIDIA card awake (measured 2026-10-07);
     only a stopped one lets it suspend. The proxy is the only unit requiring the server."""
-    assert re.search(r"^StopWhenUnneeded=yes$", read("hai-llama-server.service"), re.M)
+    assert re.search(r"^StopWhenUnneeded=yes$", read("pronis-llama-server.service"), re.M)
 
 
 def test_a_backend_that_cannot_start_refuses_callers_instead_of_hanging_them():
     """With Requires=, a failed backend fails the proxy on "dependency" and the socket
     holds every accepted connection unanswered: a box whose GGUF was deleted hung
-    hai-context, then the gateway's start gate, then the update (2026-12-09). Wants=
+    context, then the gateway's start gate, then the update (2026-12-09). Wants=
     starts the proxy anyway, which closes each connection the backend refuses."""
-    for proxy, backend in (("hai-llama-proxy.service", "hai-llama-server.service"),
-                           ("hai-llama-embed-proxy.service", "hai-llama-embed.service")):
+    for proxy, backend in (("pronis-llama-proxy.service", "pronis-llama-server.service"),
+                           ("pronis-llama-embed-proxy.service", "pronis-llama-embed.service")):
         unit = read(proxy)
         assert not re.search(r"^Requires=", unit, re.M), proxy
         assert re.search(rf"^Wants={backend}$", unit, re.M), proxy
@@ -50,8 +50,8 @@ def test_a_backend_that_cannot_start_refuses_callers_instead_of_hanging_them():
         assert re.search(rf"^After={backend}$", unit, re.M), proxy
     # A failed start restart-loops through a start-post health wait (180 s for the chat
     # model) that each new caller's proxy start queues behind; a skipped one does not.
-    for backend, model in (("hai-llama-server.service", "LLAMA_MODEL"),
-                           ("hai-llama-embed.service", "LLAMA_EMBED_MODEL")):
+    for backend, model in (("pronis-llama-server.service", "LLAMA_MODEL"),
+                           ("pronis-llama-embed.service", "LLAMA_EMBED_MODEL")):
         assert f"""ExecCondition=/bin/sh -c 'test -f "${model}"'""" in read(backend), backend
 
 
@@ -64,7 +64,7 @@ def test_the_gateway_start_and_status_checks_never_reach_the_engine():
     sys.path.insert(0, str(Path(__file__).parent))
     import haictl
 
-    gate = re.search(r"wait-healthy\.sh (\S+)", read("hai-gateway.service")).group(1)
+    gate = re.search(r"wait-healthy\.sh (\S+)", read("pronis-gateway.service")).group(1)
     assert gate == "http://127.0.0.1:8000/livez"
     gateway = next(s for s in haictl.SERVICES if s.unit == "pronis-gateway.service")
     assert gateway.health_url == gate
@@ -81,16 +81,16 @@ def test_the_gateway_starts_without_a_model_inside_its_start_timeout():
     without it, so a box with no model restart-looped in "activating" (VM run,
     2026-11-19). It now binds :8000 at once; the start timeout must still outlast the
     gate, or systemd ends the start first (D.72)."""
-    unit = read("hai-gateway.service")
+    unit = read("pronis-gateway.service")
     assert re.search(r"jarvis serve [^']*-e llamacpp --allow-engine-down'", unit)
     assert "OPENJARVIS_ENGINE_WAIT_S" not in unit
-    gate = _setting("hai-gateway.service", r"wait-healthy\.sh \S+ (\d+)")
-    timeout = _setting("hai-gateway.service", r"TimeoutStartSec=(\d+)")
+    gate = _setting("pronis-gateway.service", r"wait-healthy\.sh \S+ (\d+)")
+    timeout = _setting("pronis-gateway.service", r"TimeoutStartSec=(\d+)")
     assert gate < timeout
 
 
 def test_the_model_gets_its_cold_load_inside_the_start_timeout():
     """A cold load took over 60 s on a busy box (2026-10-07, D.72)."""
-    gate = _setting("hai-llama-server.service", r"wait-healthy\.sh \S+ (\d+)")
-    timeout = _setting("hai-llama-server.service", r"TimeoutStartSec=(\d+)")
+    gate = _setting("pronis-llama-server.service", r"wait-healthy\.sh \S+ (\d+)")
+    timeout = _setting("pronis-llama-server.service", r"TimeoutStartSec=(\d+)")
     assert 60 < gate < timeout

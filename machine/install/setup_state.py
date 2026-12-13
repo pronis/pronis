@@ -56,8 +56,8 @@ DEFAULT_ROOT = str(Path(__file__).resolve().parents[2])
 #: install.sh's REPO_LIST, engine first. Restated rather than parsed out of the
 #: shell; `test_setup_state.py` is what holds the two together.
 REPOS = (
-    "EvolveJarvis", "hai-context", "hai-surface", "hai-senses",
-    "hai-voice", "hai-texting",
+    "EvolveJarvis", "context", "surface", "senses",
+    "voice", "texting",
 )
 
 #: install.sh's PRINCIPALS: one token file per caller under ~/.config/pronis/tokens.
@@ -210,19 +210,15 @@ def _names(root: Path) -> dict:
     renames a folder unseen; Run setup renames them."""
     old_names = rename_folders.pending(root)
     folders = migrate_pronis.pending(Path.home())
-    units = migrate_pronis.units_pending(root, _user_units())
     runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending() + rename_runtime.terminals_pending(root) + rename_box.pending()
-    missing = sorted({*old_names, *folders, *units, *runtime})
+    missing = sorted({*old_names, *folders, *runtime})
     if old_names:
         detail = (f"{len(old_names)} folders still have their old names; Run setup gives each its GitHub name "
                   f"({', '.join(f'{n} becomes {companions.public_name(n)}' for n in old_names[:3])}), "
                   "the old name kept as a link")
     elif folders:
-        detail = (f"{len(folders)} of this box's own folders ({', '.join(folders)}) still have the old hai name; "
+        detail = (f"{len(folders)} of this box's own folders ({', '.join(folders)}) still have their old names; "
                   "Run setup renames each to pronis, stopping and starting the services that use them, the old name kept as a link")
-    elif units:
-        detail = (f"{len(units)} services still run under the old hai name ({', '.join(units[:3])}); "
-                  "Run setup links each by its pronis name and keeps the old one as a second name, with nothing stopped")
     elif runtime:
         detail = (f"{len(runtime)} runtime names in this box's files are still the old ones ({'; '.join(runtime)}); "
                   "Run setup renames them in place, every other line kept")
@@ -232,9 +228,9 @@ def _names(root: Path) -> dict:
 
 
 def _shared_memoryfield(root: Path) -> dict:
-    """The `hai-memoryfield` checkout (D.52). Not blocking: without it, learned
+    """The `memoryfield` checkout (D.52). Not blocking: without it, learned
     pages stay on this box, which is how a box without the private repositories runs."""
-    missing = [] if (root / "hai-memoryfield" / ".git").is_dir() else ["hai-memoryfield"]
+    missing = [] if (root / "memoryfield" / ".git").is_dir() else ["memoryfield"]
     return _step("memoryfield", "shared memoryfield", missing,
                  "learned pages shared between boxes" if not missing
                  else "learned pages stay on this box", blocking=False,
@@ -263,13 +259,11 @@ def _user_units() -> Path:
 
 def _units(root: Path) -> dict:
     """The units are symlinked, never copied, so a broken link is as missing as none."""
-    # The files, not the `hai-*` links beside them; a box that has not run setup since the rename
-    # links a unit by that old name only, which still counts as installed (the names step lists it).
+    # The files, not the links beside them.
     units = root / "machine/boot/units"
     shipped = sorted(p.name for p in units.glob("pronis*") if not p.is_symlink())
     installed = _user_units()
-    missing = [name for name in shipped
-               if not (installed / name).exists() and not (installed / f"hai{name.removeprefix('pronis')}").exists()]
+    missing = [name for name in shipped if not (installed / name).exists()]
     return _step("units", "systemd units", missing,
                  f"{len(shipped) - len(missing)}/{len(shipped)} installed in {installed}"
                  if shipped else "no units found in the checkout")
@@ -318,7 +312,7 @@ def _addon_steps(root: Path) -> list[dict]:
     rows = []
     for file in files:
         try:
-            spec = importlib.util.spec_from_file_location(f"hai_setup_{Path(file).parent.name}", file)
+            spec = importlib.util.spec_from_file_location(f"pronis_setup_{Path(file).parent.name}", file)
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             rows += mod.steps(root)
@@ -329,7 +323,7 @@ def _addon_steps(root: Path) -> list[dict]:
 
 
 def _companions(root: Path) -> dict:
-    """The side apps HAI OS works with (`companions.py`). Not blocking: none is
+    """The side apps pronis works with (`companions.py`). Not blocking: none is
     needed. Short until answered once, as Messages is, so the card offers them,
     but only while one is absent: a box that has them all has nothing to ask.
     After that only an app ticked and not yet on the box is short."""
@@ -351,7 +345,7 @@ def _companions(root: Path) -> dict:
 
 def _addons_module():
     # By path, as addons.py loads companions.py: it is a sibling tree, not on this script's sys.path.
-    spec = importlib.util.spec_from_file_location("hai_addons", _ADDONS)
+    spec = importlib.util.spec_from_file_location("addons", _ADDONS)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -383,10 +377,6 @@ MODEL_OFF_SWITCH = "~/.config/systemd/user/pronis-llama-server.service.d/off.con
 def _model(root: Path) -> dict:
     """The seventh step, read out of the unit that serves it (`observe.model`)."""
     switch = Path(MODEL_OFF_SWITCH).expanduser()
-    # a box that has not run rename_box still holds the folder under its old name; either is the switch until F7b
-    old = switch.parents[1] / "hai-llama-server.service.d" / switch.name
-    if old.exists() and not switch.exists():
-        switch = old
     if switch.exists():
         return _step("model", "model backend", [], f"turned off on this box: {switch} exists", blocking=False)
     unit = root / "machine/boot/units/pronis-llama-server.service"
@@ -402,7 +392,7 @@ def _model(root: Path) -> dict:
     step = _step(
         "model", "model backend", missing,
         f"{gguf.name} behind {server}" if not missing
-        else "no model behind the proxy — hai-llama-server skips silently",
+        else "no model behind the proxy — pronis-llama-server skips silently",
         blocking=False,
         fix=str(root / "machine/install/model-backend.sh") if missing else None,
     )
@@ -425,13 +415,13 @@ def _unit_field(text: str):
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    # `auto-update on|off`: the card's "Update automatically" tick (hai-surface setup.auto_update).
+    # `auto-update on|off`: the card's "Update automatically" tick (surface's setup.auto_update).
     if args[:1] == ["auto-update"]:
         if args[1:] not in (["on"], ["off"]):
             print("usage: setup_state.py auto-update on|off", file=sys.stderr)
             return 2
         git_sync.set_auto_update(args[1] == "on")
-    print(json.dumps(read(pronis_env("HAI_REPOS")), indent=1))
+    print(json.dumps(read(pronis_env("PRONIS_REPOS")), indent=1))
     return 0
 
 

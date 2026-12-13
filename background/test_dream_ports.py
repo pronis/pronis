@@ -1,6 +1,6 @@
 """dream_ports: the adapters behind the dream tick's seams, against fakes.
 
-Nothing here reaches hai-context, the engine's stores or the model: every
+Nothing here reaches context, the engine's stores or the model: every
 network call goes through an injected `urlopen` or `fetch`, and the token
 lookup is replaced so the real `~/.config/pronis/tokens` is never read.
 """
@@ -307,7 +307,7 @@ def _vault(root):
 def test_a_note_carries_generated_frontmatter_and_its_new_folder_gets_a_folder_note(tmp_path):
     written = _vault(tmp_path).put_note("Briefings/dream-briefing.md", "# Briefing\n")
     assert written.read_text() == (
-        "---\ngenerated-by: hai-os dream-tick (local model)\ngenerated-at: 2026-09-15\n"
+        "---\ngenerated-by: pronis dream-tick (local model)\ngenerated-at: 2026-09-15\n"
         "generated-confidence: 60\ntags: [llmwritten]\n---\n# Briefing\n"
     )
     folder_note = (tmp_path / "Briefings" / "Briefings.md").read_text()
@@ -522,8 +522,8 @@ def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
 
 
 def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
-    """The Background panel's pick (`PRONIS_JOB_MODEL`) is a tier name; hai-context routes on
-    that tier's model. No pick keeps `local`; an agent tier names an omp slug hai-context
+    """The Background panel's pick (`PRONIS_JOB_MODEL`) is a tier name; context routes on
+    that tier's model. No pick keeps `local`; an agent tier names an omp slug context
     cannot route, so it is refused before any call."""
     monkeypatch.delenv(dream_ports.JOB_MODEL_ENV, raising=False)
     assert dream_ports.job_model() == "local"
@@ -693,7 +693,7 @@ def _fails_then_answers(failures):
     __import__("urllib.error").error.URLError(ConnectionRefusedError(111, "refused")), 500, 502, 504,
 ])
 def test_a_call_that_hit_a_restart_or_a_timeout_is_asked_again_after_a_wait(monkeypatch, failure):
-    """hai-context restarted under morning-brief (500, then ConnectError) and the Tiiny's queue outran the
+    """context restarted under morning-brief (500, then ConnectError) and the Tiiny's queue outran the
     read timeout; each failed a whole job that the next call would have served (2026-12-12)."""
     _tokens(monkeypatch)
     urlopen, calls = _fails_then_answers([failure])
