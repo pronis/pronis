@@ -491,6 +491,16 @@ def test_a_box_without_a_window_rule_or_a_shared_folder_still_finishes(box):
     assert run2(box) and mp._marker2(box).exists() and not (root_of(box) / ".pronis-shared").exists()
 
 
+def test_a_fresh_box_gets_no_link_at_the_old_shared_name(box):
+    """A box installed after the rename has only `.pronis-shared`; no old reader runs there, and the
+    link would appear inside the checkout itself (the fresh-box install test caught it in CI)."""
+    import shutil
+    shutil.rmtree(root_of(box) / ".hai-shared")
+    (root_of(box) / ".pronis-shared").mkdir()
+    assert run2(box) is not None and mp._marker2(box).exists()
+    assert not os.path.lexists(root_of(box) / ".hai-shared")
+
+
 def test_the_second_pass_waits_for_the_first(home, tmp_path):
     assert "once the folder rename" in mp.run2(home, tmp_path)[0] and not mp._marker2(home).exists()
 

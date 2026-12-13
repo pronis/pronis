@@ -460,8 +460,6 @@ def _shared_step(home: Path, root: Path, client: Client | None, after: Callable[
         os.symlink(SHARED_NEW, old)
         after("shared moved")
         lines.append(f"{old}: moved to {new.name}, the old name links to it")
-    elif _real(new) and not os.path.lexists(old):
-        os.symlink(SHARED_NEW, old)
     if _real(new):
         text = box_paths.stignore(root)
         if not (root / ".stignore").exists() or (root / ".stignore").read_text(encoding="utf-8") != text:
