@@ -110,7 +110,7 @@ from dream_ports import PRIORITY_HEADER, ask_model, context_call  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
 from run_monitor import (  # noqa: E402
-    ClaudeEvents, MonitorLimits, OmpEvents, RunMonitor, Tail, Trigger, parse_limits, run_watched,
+    ClaudeEvents, MonitorLimits, OmpEvents, RunMonitor, Tail, Trigger, parse_limits, run_watched, worktree_state,
 )
 from tier_selection import Selection, choose_tier  # noqa: E402,F401
 
@@ -2055,6 +2055,8 @@ def run_tier(
         # A planner or judge reads and keeps the run's limit; only an editing run is the slow one.
         max_time_s = tier.max_time_s or max_time_s
         monitor = tier_limits(tier, monitor)
+    # Only an editing run is stopped for changing nothing: a planner or judge reads by design.
+    watch = RunMonitor(monitor, changed=None if read_only else worktree_state(cwd)) if monitor else None
     if tier.runner == "ctx":
         return record_run(
             run_ctx(
@@ -2069,7 +2071,7 @@ def run_tier(
             run_claude(
                 tier, prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s,
                 read_only=read_only, web=web, tools=tools, runner=runner, unsafe=unsafe,
-                monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
+                monitor=watch, spawn=spawn,
             ),
             tier,
             path=runs,
@@ -2085,7 +2087,7 @@ def run_tier(
         started = time.monotonic()
         step = run_step(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
-            thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=RunMonitor(monitor) if monitor else None, spawn=spawn,
+            thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=watch, spawn=spawn,
             helper=tier.helper, mounts=mounts, kind=kind or "", web=web, tools=tools or "",
         )
         summary = read_session(step.session_path) if step.session_path else None
@@ -2307,6 +2309,9 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
                  " what a failure says before running anything again.")
     if limits is not None and limits.repeated_calls:
         said += f" Making the same tool call {limits.repeated_calls} times in a row also stops you."
+    if limits is not None and limits.calls_without_change:
+        said += (f" So do {limits.calls_without_change} tool calls in a row that change no file in the"
+                 " repository: once you know what to change, write it, then check it.")
     return said
 
 

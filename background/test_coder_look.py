@@ -571,7 +571,7 @@ def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # losing the project it had found. A look only reads; its step budget bounds a stuck one.
     seen: list = []
     real = coder.RunMonitor
-    monkeypatch.setattr(coder, "RunMonitor", lambda limits: seen.append(limits) or real(limits))
+    monkeypatch.setattr(coder, "RunMonitor", lambda limits, **kw: seen.append(limits) or real(limits, **kw))
     look_lane(tmp_path, monkeypatch, looks=[answer()])
     look, plan = seen[:2]  # the look, then the omp planner; the task's agents after them
     assert plan.step_budget == coder.MonitorLimits().planner_step_budget

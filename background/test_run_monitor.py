@@ -87,12 +87,72 @@ def test_the_repeat_rule_can_be_turned_off() -> None:
     assert mon.observe("read", {"path": "a"}, ok=True) is None
 
 
+def test_tool_calls_that_change_no_file_stop_the_agent_at_the_limit() -> None:
+    # Lane run 32's agent made 901 calls in 7 h 41 min and lane run 33's 326 in 3.5 h, every one a
+    # read or a grep in a different form, so no repeat fired; the longest honest stretch without a
+    # change in 120 past sessions was about 110 calls (2026-12-13).
+    mon = RunMonitor(MonitorLimits(calls_without_change=3), changed=lambda: "same")
+    assert mon.observe("bash", {"c": "1"}, ok=True) is None
+    assert mon.observe("bash", {"c": "2"}, ok=True) is None
+    assert mon.observe("bash", {"c": "3"}, ok=True) == Trigger("no_change", "3 tool calls in a row changed no file")
+
+
+def test_a_call_that_changes_the_worktree_starts_the_count_again() -> None:
+    states = iter(["a", "a", "b", "b", "b", "c"])
+    mon = RunMonitor(MonitorLimits(calls_without_change=3), changed=lambda: next(states))
+    for i in range(5):
+        assert mon.observe("bash", {"c": str(i)}, ok=True) is None
+
+
+def test_a_run_with_no_worktree_to_watch_is_never_stopped_for_changing_nothing() -> None:
+    # A planner or a judge only reads; so does a run whose folder is not a git checkout.
+    for mon in (RunMonitor(MonitorLimits(calls_without_change=2)),
+                RunMonitor(MonitorLimits(calls_without_change=2), changed=lambda: None)):
+        for i in range(5):
+            assert mon.observe("bash", {"c": str(i)}, ok=True) is None
+
+
+def test_the_worktree_state_moves_on_an_edit_a_new_file_or_a_commit_and_not_on_an_ignored_one(tmp_path: Path) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / ".gitignore").write_text("build/\n")
+    (tmp_path / "a.cpp").write_text("int a;\n")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
+    state = run_monitor.worktree_state(tmp_path)
+    seen = [state()]
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "out.o").write_text("x")
+    assert state() == seen[-1]
+    (tmp_path / "a.cpp").write_text("int a = 1;\n")
+    seen.append(state())
+    (tmp_path / "b.cpp").write_text("int b;\n")
+    seen.append(state())
+    (tmp_path / "b.cpp").write_text("int b = 2;\n")
+    seen.append(state())
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "work")
+    seen.append(state())
+    assert None not in seen and len(set(seen)) == len(seen)
+    assert run_monitor.worktree_state(tmp_path / "build")() is not None  # inside the checkout still counts
+    plain = tmp_path.parent / (tmp_path.name + "-plain")
+    plain.mkdir()
+    assert run_monitor.worktree_state(plain)() is None
+
+
 # --- the settings ------------------------------------------------------------
 
 
 def test_the_shipped_catalogue_carries_its_monitor_settings() -> None:
     limits = coder.load_catalogue().monitor
-    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_calls=3)
+    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_calls=3, calls_without_change=150)
+
+
+def test_a_negative_count_of_calls_without_a_change_is_refused() -> None:
+    with pytest.raises(ValueError, match="calls_without_change"):
+        run_monitor.parse_limits({"calls_without_change": -1})
 
 
 def test_one_identical_call_in_a_row_is_refused_as_a_setting() -> None:

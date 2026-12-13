@@ -1,9 +1,9 @@
 """Counted triggers that stop a running agent (docs/coding-lane.md §4).
 
 Ported from hai-research's `RunMonitor`, with the same rule: the monitor counts what an
-agent did, it never judges whether the work is good. Three counts, each a setting in
-`tiers.toml [monitor]`: consecutive tool failures, identical calls made in a row, and a
-step budget. A count that trips stops the agent and hands the lane a `Trigger`.
+agent did, it never judges whether the work is good. Four counts, each a setting in
+`tiers.toml [monitor]`: consecutive tool failures, identical calls made in a row, calls in
+a row that changed no file in the agent's checkout, and a step budget. A count that trips stops the agent and hands the lane a `Trigger`.
 
 The module also holds what feeds the monitor live: the two event shapes (omp's session
 JSONL, claude's stream-json) and `run_watched`, which runs a process while following
@@ -13,6 +13,7 @@ lane, so `coder.py` can import it."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import signal
@@ -48,17 +49,23 @@ class MonitorLimits:
     step_budget: int = 150
     #: this many calls in a row of the same tool with the same arguments stop the agent; 0 never
     repeated_calls: int = 3
+    #: this many tool calls in a row that change no file in the checkout stop an editing agent; 0 never
+    calls_without_change: int = 150
     #: an omp planner's own step budget: past it, what it read is written into a plan
     planner_step_budget: int = 30
 
 
 class RunMonitor:
-    def __init__(self, limits: MonitorLimits | None = None) -> None:
+    def __init__(self, limits: MonitorLimits | None = None, changed: Callable[[], str | None] | None = None) -> None:
+        """`changed` is `worktree_state` of an editing agent's checkout; a run that only reads has none."""
         self.limits = limits or MonitorLimits()
+        self._changed = changed if self.limits.calls_without_change else None
         self._failures = 0
         self._steps = 0
         self._last: tuple[str, str] | None = None
         self._repeats = 0
+        self._state = changed() if self._changed else None
+        self._unchanged = 0
 
     def observe(self, tool: str, arguments: dict, *, ok: bool) -> Trigger | None:
         """Called once per finished tool call. Returns the trigger that fired, if any."""
@@ -67,13 +74,50 @@ class RunMonitor:
         self._repeats = self._repeats + 1 if call == self._last else 1
         self._last = call
         self._failures = 0 if ok else self._failures + 1
+        if self._changed is not None:
+            state = self._changed()
+            self._unchanged = 0 if state is None or state != self._state else self._unchanged + 1
+            self._state = state
         if self._steps > self.limits.step_budget:
             return Trigger("step_budget", f"{self._steps} > {self.limits.step_budget}")
         if self._failures >= self.limits.consecutive_failures:
             return Trigger("consecutive_failures", f"{self._failures} on {tool}")
         if self.limits.repeated_calls and self._repeats >= self.limits.repeated_calls:
             return Trigger("repeated_call", f"{tool} {call[1]}")
+        if self._unchanged and self._unchanged >= self.limits.calls_without_change:
+            return Trigger("no_change", f"{self._unchanged} tool calls in a row changed no file")
         return None
+
+
+def worktree_state(repo: Path) -> Callable[[], str | None]:
+    """A fingerprint of the git checkout around `repo`: its HEAD, its diff against HEAD and its
+    untracked, not ignored files with their sizes and times. A build under an ignored folder
+    leaves it as it was. None outside a git checkout, which the monitor never counts."""
+
+    def git(*args: str) -> bytes | None:
+        try:
+            done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return done.stdout if done.returncode == 0 else None
+
+    def state() -> str | None:
+        top = git("rev-parse", "--show-toplevel")
+        head = git("rev-parse", "HEAD")
+        diff = git("diff", "HEAD", "--binary")
+        untracked = git("ls-files", "-o", "--exclude-standard", "-z")
+        if top is None or head is None or diff is None or untracked is None:
+            return None
+        root = Path(top.decode().strip())
+        digest = hashlib.sha256(head + diff)
+        for name in untracked.split(b"\0"):
+            if name:
+                with contextlib.suppress(OSError):
+                    st = (root / name.decode(errors="surrogateescape")).stat()
+                    digest.update(name + f":{st.st_size}:{st.st_mtime_ns}".encode())
+        return digest.hexdigest()
+
+    return state
 
 
 # --- the two event shapes, confirmed on real runs (2026-10-22) -------------------
@@ -274,10 +318,13 @@ def parse_limits(raw: dict) -> MonitorLimits:
         consecutive_failures=int(raw.get("consecutive_failures", default.consecutive_failures)),
         step_budget=int(raw.get("step_budget", default.step_budget)),
         repeated_calls=int(raw.get("repeated_calls", default.repeated_calls)),
+        calls_without_change=int(raw.get("calls_without_change", default.calls_without_change)),
         planner_step_budget=int(raw.get("planner_step_budget", default.planner_step_budget)),
     )
     if min(limits.consecutive_failures, limits.step_budget, limits.planner_step_budget) < 1:
         raise ValueError("[monitor] consecutive_failures, step_budget and planner_step_budget are 1 or more")
     if limits.repeated_calls == 1 or limits.repeated_calls < 0:
         raise ValueError("[monitor] repeated_calls is 2 or more, or 0 for never: at 1 every call would stop the agent")
+    if limits.calls_without_change < 0:
+        raise ValueError("[monitor] calls_without_change is 1 or more, or 0 for never")
     return limits
