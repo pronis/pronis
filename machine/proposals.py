@@ -232,11 +232,13 @@ def listing(*, every: bool = False) -> list[dict]:
     folder = proposals_dir()
     if not folder.is_dir():
         return []
-    records = []
-    for path in sorted(folder.glob("*.json")):
-        record = json.loads(path.read_text(encoding="utf-8"))
-        if every or record["state"] in OPEN:
-            records.append(record)
+    records = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.glob("*.json"))]
+    # A page a later write replaced is gone; the review shows only the replacing write.
+    replaced = {r["change"]["page"].get("replaces") for r in records if r["change"]["type"] == "page"}
+    replaced.discard(None)
+    replaced.discard("")
+    records = [r for r in records if every or (
+        r["state"] in OPEN and r["change"].get("page_id") not in replaced)]
     return sorted(records, key=lambda r: r["at"])
 
 

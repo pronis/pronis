@@ -230,6 +230,18 @@ def test_keep_closes_an_applied_change_and_leaves_it_live(tmp_path):
     assert [r["id"] for r in proposals.listing()] == [waiting["id"]]
 
 
+def test_a_page_another_write_replaced_leaves_the_review():
+    def page(page_id, **extra):
+        change = {"type": "page", "page": {"title": page_id, **extra}, "page_id": page_id}
+        return proposals.add("page", page_id, "w", "src", change, apply=False)
+
+    page("old-11111111")
+    newer = page("new-22222222", replaces="old-11111111")
+
+    assert [r["id"] for r in proposals.listing()] == [newer["id"]]
+    assert len(proposals.listing(every=True)) == 2
+
+
 def test_keep_works_from_another_box(tmp_path, monkeypatch):
     record = proposals.add("skill", "s", "w", "src", skill_change(tmp_path / "f", None, "x"))
     monkeypatch.setattr(proposals.socket, "gethostname", lambda: "elsewhere")

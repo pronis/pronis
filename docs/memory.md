@@ -58,7 +58,7 @@ The write enforces the first point. A shared page that names this box's hostname
 
 Only an agent's own words may become a page. If an agent tries to save text it read somewhere else (a web page, a message), the write is refused and kept as a staged file instead, and the Memory panel counts it.
 
-Every page an agent writes shows up in the evening review on the Morning page, with its text as a diff. The agent must say why it wrote the page, and that reason is the card's first line. An ordinary page is already written when you see it, and you can cancel it there, which deletes it on every machine. A page filed under `code/` is not written at all: it waits in the review until you approve it, and rejecting it drops it.
+Every page an agent writes shows up in the evening review on the Morning page, with its text as a diff. The agent must say why it wrote the page, and that reason is the card's first line. An ordinary page is already written when you see it, and you can cancel it there, which deletes it on every machine. A page filed under `code/` is not written at all: it waits in the review until you approve it, and rejecting it drops it. When an agent corrects a page, the corrected page replaces the old one: the review shows one card, with a diff against the old page, and the old page's card leaves the review.
 
 In the evening the local model reads each card beside the three pages already in the memoryfield nearest to it, and its one sentence says whether the change repeats one of them, adds to one, or is new. The card also names the nearest page and how similar it is. That line comes from the search itself, so it is there even when the model's sentence misses the overlap.
 
