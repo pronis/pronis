@@ -636,7 +636,10 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
         assert (tokens_dir / principal).read_text(encoding="utf-8") == secrets[principal]
     assert f"{token} exists and is non-empty — unchanged" in second.stdout
     assert f"{config} sets proxy — unchanged" in second.stdout
-    # A fresh config is a finished one: nothing the setup card could offer to add.
+    # A fresh config is a finished one: nothing the setup card could offer to add. Read as the
+    # test box, never this one: the box's own addons (catalogue.local.toml) add tools of their own.
+    for name in ("HOME", "PRONIS_REPOS"):
+        monkeypatch.setenv(name, box["env"][name])
     sys.path.insert(0, str(ROOT / "machine/install"))
     try:
         import engine_config

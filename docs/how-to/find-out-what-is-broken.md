@@ -40,7 +40,7 @@ The **System** panel shows the doctor's last answer without a terminal. Its firs
 
 The impaired strip in the cockpit's header reads the same report. Each part not `up` becomes a red chip with its status and how long ago it was asked, for example `voice impaired · 12s ago`. While the cockpit is open, every red part is asked again once a minute, so its chip goes away by itself once the part answers. Parts that were up are not asked again: run the doctor to look at the whole system. An unwired part that is `absent` gets no chip.
 
-A `missing` part (today only `agent launchers`, when Claude Code or omp is not installed) is an amber chip under the label "missing" instead. The strip turns amber rather than red, and so does the title's dot when nothing else is wrong.
+A `missing` part (today only `agent launchers`, when Claude Code or omp is not installed) is an amber chip under the label "missing" instead. The strip turns amber rather than red; the title's dot stays green, since a program not installed is no fault of the interface, and its hover lists it.
 
 ## 3. Match the exact text
 

@@ -119,7 +119,7 @@ box_folders
 # jarvis_turn.py): it writes no long-term memory (only `surface` is in
 # memory_write_principals) and cannot approve `code`, an always-ask tool only
 # `cockpit` approves.
-PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis phone"
+PRINCIPALS="gateway surface senses scheduler doctor evals cockpit research claude-code omp jarvis phone redteam"
 # The name after the colon in pronis-context.service's LoadCredential= is what
 # read_api_key looks for under $CREDENTIALS_DIRECTORY (cloud.py DEFAULT_CREDENTIAL).
 PROXY="http://127.0.0.1:18701"
