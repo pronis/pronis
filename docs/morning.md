@@ -115,7 +115,7 @@ It is written from that week's notes in the Daily Journal, read as they are: wha
 
 It tells the week as its threads, never day by day: no sentence is about one day, no weekday is named and a number is a week's total. An answer that still names two weekdays or more is asked for once more. It is told which workdays have no note, so it never invents one. The model is the one the Morning picker names, the same one that writes the direction from those notes.
 
-The `week-review` background job writes it from 06:00 (Background panel), so the button usually opens on it already written; if the job has not run yet, pressing the button writes it. It is written once per week and kept in this computer's brief cache (`~/.local/state/pronis/brief/week-<the week's Monday>.json`), so later runs and later presses ask the model nothing. The ↻ button next to it writes it again, for example after you filled in a missing day's note. It is also written into the Daily Journal as the week's own note beside the day notes, named after its ISO week (`2026-W48.md`): the text under "The week", then links to the days that have a note. A note already there is left as it is, so your edits in Obsidian stay; only the ↻ button writes it again. A week with no note at all says so instead of a text.
+The `week-review` background job writes it from 06:00 (Background panel), so the button usually opens on it already written; if the job has not run yet, pressing the button writes it. It is written once per week and kept in this computer's brief cache (`~/.local/state/pronis/brief/week-<the week's Monday>.json`), so later runs and later presses ask the model nothing. The ↻ button next to it writes it again, for example after you filled in a missing day's note. It is also written into the Daily Journal as the week's own note beside the day notes, named after its ISO week (`2026-W48.md`): the text under "The week", then links to the days that have a note. A note already there is left as it is, so your edits in Obsidian stay; only the ↻ button writes it again. The note is read back too: a week the other computer already wrote, carried here by Obsidian Sync, shows as that note holds it, and this computer's model is not asked. A week with no note at all says so instead of a text.
 
 ## In the evening
 
@@ -199,7 +199,7 @@ The kind says what the change is: **skill** (a skill the machine drafted for its
 
 ## Earlier days
 
-In the top-right corner of the panel, level with the time, sit two arrows and the date the page is on. **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen. On an earlier day a **Today** button sits after the date and brings the page straight back to today.
+In the top-right corner of the panel, level with the time, sit two arrows and, between them, the date the page is on in short (`Sat 12 Dec 2026`, the full date on hover). **‹** goes back one day, **›** forward one; **›** is greyed out on today, so the page cannot go past it. Press **‹** as many times as you like: each press shows the day before the one on screen. On an earlier day a **Today** button sits left of the arrows and brings the page straight back to today; the arrows never move.
 
 An earlier day is laid out like the evening, because the day is over, and it shows only what the box stored for that date:
 
