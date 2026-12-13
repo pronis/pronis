@@ -352,7 +352,7 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
     "pronis-window": tuple(("surface", f"window/{m}.py") for m in (
-        "window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
+        "window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "name", "pages", "placement",
         "pick_path", "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.
