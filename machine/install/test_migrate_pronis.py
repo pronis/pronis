@@ -29,6 +29,8 @@ class Units:
             if unit not in self.stubborn:
                 self.active.discard(unit)
             return 0
+        if verb == "restart":
+            return 0
         if verb == "start":
             if unit in self.failing:
                 return 1
@@ -491,6 +493,14 @@ def test_a_pair_of_real_shared_folders_is_reported_and_never_merged(box):
     lines = run2(box)
     assert any("merge them by hand" in line for line in lines) and (root_of(box) / ".hai-shared/boxes/h.json").is_file()
     assert not mp._marker2(box).exists()
+
+
+def test_the_window_restarts_after_the_marker_so_its_class_matches_the_rewritten_rule(box):
+    """It was started with the other units, before the marker: still running, it kept hai-window."""
+    units = Units(active={"pronis-window.service"})
+    run2(box, systemctl=units)
+    assert mp._marker2(box).exists() and units.calls[-1] == ("restart", "pronis-window.service")
+    assert units.calls.index(("start", "pronis-window.service")) < units.calls.index(("restart", "pronis-window.service"))
 
 
 def test_the_window_class_rule_changes_one_line_and_kwin_is_asked_to_reload(box):

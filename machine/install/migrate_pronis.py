@@ -537,6 +537,10 @@ def run2(home: Path, root: Path | None = None, dry_run: bool = False, systemctl:
     if complete:
         lines += _kwin_step(home, reload)
         _write(_marker2(home), "2\n")
+        # The window picks its class from the marker when it starts, and it was started above: restarted, it matches
+        # the KWin rule just rewritten.
+        if systemctl("is-active", "--quiet", "pronis-window.service") == 0:
+            systemctl("restart", "pronis-window.service")
     return [*lines, *left, *unread]
 
 
