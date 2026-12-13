@@ -16,3 +16,11 @@ Asked 2026-12-13 (Sunday evening) by the owner, after the Week button showed not
 - Done-check: tests for the save path per part, the cockpit leg pressing edit, ✓ and ✗ on today and on a past day, a screenshot of the row.
 
 Both chunks run in their own worktree and branch; the owner looks at the result in his window before merge.
+
+## State, 2026-12-13 evening
+
+- Chunk A landed on surface `main` (`95c03764`), docs in `a679ee4e`.
+- Chunk B is draft PR pronis/surface#36 (branch `review-edit`), green headless; waits for the owner to look at it in his window, then squash-merge. When it merges, `docs/morning.md` gets:
+  - after "...asks the model to write it again.": "Beside the text, a ✎ pencil turns it into a box in the same place and size. ✓ saves your words (into the day's note, as the machine's own text), ✗ or Escape puts the old text back, and Enter is only a line break. The pencil is there on the direction, the reflection and the week text, today and on any earlier day, and also when the text was written on your other computer, is missing, or its job is off. The ↻ button sits right of the model picker."
+  - the chat paragraph: "Neither text is written to the journal note, kept in the page's browser storage, or open to rewriting." becomes "Neither text is written to the journal note or kept in the page's browser storage."
+  - the week paragraph: "only the ↻ button writes it again" becomes "↻ writes it again, and the ✎ pencil edits that week's text in place (✓ rewrites the note's "The week" section and keeps everything else in it; a week with no note gets one)".
