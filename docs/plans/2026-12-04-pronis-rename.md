@@ -127,6 +127,16 @@ Two landings, because one repository can be held back (a busy or edited checkout
   - What stays: `rename_folders.py`, `migrate_pronis.py`, `rename_runtime.py` and the removal of alias links move an old box over, so they are not leftovers.
 - **Kept on purpose:** the tailnet node, the anneal project name, historical data, `DECISIONS.md` and the plans. `.hai-shared/` is a live Syncthing folder shared by two boxes: a rename there reads as a delete on the other box, so it is its own step, last, with both boxes stopped.
 
+### F9, the last names (owner, 2026-12-13: "handle the rest")
+
+F7b merged on 2026-12-13 (08:25 to 08:33). What still says `hai` is what each repository's leftover check allows; F9 renames every entry that is not history, data already written, an outside identifier (the tailnet node, the anneal project, the Syncthing folder id, the `hai-memory` MCP key, the omp provider id) or the code that moves an old box over. Each chunk shrinks those allow lists.
+
+- **F9.0, the inventory** (read-only): every remaining entry, classified, with its readers in every repository and outside ones (`whisperX`, `hyperscope`, `loci`), and the box state it names.
+- **F9a, the per-service folders**: `~/.local/state/hai-{surface,senses,texting,os}`, `~/.local/share/hai-{texting,window}` and `~/.cache/hai-*` become `pronis-*`. `migrate_pronis.py` (the one mover: stop the units, move, leave a relative link at the old name, start them again, journal outside the moved folders) takes them as a second table, named on the setup card. Every reader resolves the new folder when it exists or the old one is absent, the old one otherwise, at each use, so a box that pulled the code without running setup keeps its databases. A folder nothing reads any more is reported, not moved or deleted.
+- **F9b, `.hai-shared` becomes `.pronis-shared`**, in the same setup step, per box: pause the Syncthing folder, move, leave a link at the old name, write the `.stignore` that names only the new folder, unpause. Each box ignores the other's name until it has moved too, so Syncthing never carries the rename as deletes; between the two boxes' setup runs they share nothing new, which the setup card says. Proven on two throwaway Syncthing instances before it is built. Readers resolve the folder the same way as F9a. The owner's shell export `HAI_TALKS_DIR` is his to change.
+- **F9c, the names the root still owns** (`hai-doctor`, `hai-smoke`, `haictl` and the rest the inventory lists) and what surface draws ("Message hai") or matches (the `hai-window` class): renamed with a tracked old-name link for each file another repository opens by path, for one release.
+- Each chunk: a branch `rename-last` per repository and one draft pull request, the arrival test extended to a box holding the old folders, the gate green; merged root first, as F7b was.
+
 `engine`, `context`, `surface`, `research`, `voice`, `senses`, `hands` are generic as directory names and, in `~/Documents/GitHub`, collide with any other project of the same name. Decided 2026-12-05 (D.184): the import packages and distributions are plain too; only the commands carry `pronis-`.
 
 ## Inventory (2026-12-01)
