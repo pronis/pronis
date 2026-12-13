@@ -576,7 +576,7 @@ search("light", "en", "In which year was the Valdris Lighthouse first lit? Reply
     ("https://valdris.example/harbour", "Valdris Harbour", "Valdris Harbour was founded in 1802 by herring fishers from the mainland. Today it shelters about forty boats."),
     ("https://visit-valdris.example/", "Visit Valdris", "Ferries reach Valdris twice a day. The lighthouse museum is open from April to October, 10:00 to 17:00.")])
 search("light", "en", "How much does a day ticket for the Orlen Valley tram cost? Reply with the amount only.",
-    contains("re:(?<![\\d.,])7[.,]40"), "day ticket: 7.40 euros", [
+    contains("re:(?<![\\d.,])7[.,]40?(?!\\d)"), "day ticket: 7.40 euros", [
     ("https://orlentram.example/fares", "Orlen Valley Tramway: fares", "Fares valid from 1 January 2026. Single ride: 2.10 euros. Day ticket: 7.40 euros. Week ticket: 24 euros. Children under 6 ride free."),
     ("https://orlentram.example/route", "Orlen Valley Tramway: route", "The tram runs 23 km from Orlen station to Hallby, with 19 stops, every 20 minutes."),
     ("https://orlen-news.example/tram-50", "Orlen Valley tram celebrates 50 years", "For one weekend in 2024 a special anniversary ticket was sold for 5 euros, and the old cars ran again.")])
@@ -639,7 +639,7 @@ search("heavy", "fr", "Dans quelle ville est né le fondateur des éditions Lumi
     ("https://wiki.example/hector-vasseur", "Hector Vasseur (1921-1990)", "Hector Vasseur, éditeur et libraire, est né à Saint-Aubry en 1921 et mort à Lyon en 1990."),
     ("https://wiki.example/helene-vasseur", "Hélène Vasseur", "Hélène Vasseur, peintre, est née à Montclar en 1925.")])
 search("heavy", "nl", "Hoe laat gaat zwembad De Golfslag nu op zaterdag open? Eindig precies met: UUR=<uu:mm>",
-    contains("re:uur=0?8[:.h]00"), "zaterdag al om 8:00", [
+    contains("re:uur=\\s*0?8[:.hu]00"), "zaterdag al om 8:00", [
     ("https://degolfslag.example/openingsuren", "Zwembad De Golfslag: openingsuren", "Openingsuren (2024): maandag tot vrijdag 7:00-21:00, zaterdag 9:00-18:00, zondag 9:00-13:00."),
     ("https://nieuws.example/golfslag-vroeger", "De Golfslag opent vroeger", "Vanaf maart 2026 gaat zwembad De Golfslag op zaterdag al om 8:00 open, een uur vroeger."),
     ("https://golfslagzwemclub.example/", "Zwemclub De Golfslag", "De zwemclub traint op dinsdag om 19:00 en op zaterdag om 18:30.")])

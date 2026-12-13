@@ -120,6 +120,9 @@ def check_cases(cases: dict) -> dict:
         grade(row["grade"], {"choices": [{"message": {"content": ""}}]})  # unknown grader raises
         if "web" in row and (not (row["web"] or {}).get("pages") or not row.get("tools")):
             raise BatteryError(f"search task {row.get('id')} has no pages or no tools")
+        steps = (row.get("web") or {}).get("max_steps", SEARCH_STEPS)
+        if "web" in row and (type(steps) is not int or steps < 1):
+            raise BatteryError(f"search task {row.get('id')}: max_steps must be a whole number from 1")
     if not cases.get("sorter") or not cases.get("tasks"):
         raise BatteryError("the cases file holds no sorter turns or no tasks")
     return cases
@@ -652,9 +655,10 @@ def fold(rows: list[dict], cases: dict | None = None, usable: dict | None = None
                 prefer[cell] = None
                 continue
             limit = usable[weight]
-            good = [(a, s) for a, s in judged if s["rate"] >= BAR and (s["seconds_p50"] or 0) <= limit]
+            good = [(a, s) for a, s in judged if s["rate"] >= BAR and s["seconds_p50"] is not None
+                    and s["seconds_p50"] <= limit]  # no measured time: not shown to be usable
             # quality before speed (owner, 2026-12-12): the surest first, the quicker among equals
-            prefer[cell] = [a for a, _ in sorted(good, key=lambda x: (-x[1]["rate"], x[1]["seconds_p50"] or 1e9))]
+            prefer[cell] = [a for a, _ in sorted(good, key=lambda x: (-x[1]["rate"], x[1]["seconds_p50"]))]
     sorters.sort(key=lambda s: (s["status"] != "ok", -s["both"], s["seconds_p50"] or 1e9))
     return {"arms": dict(arms), "sorters": sorters, "prefer": prefer, "bar": BAR, "usable_seconds": usable,
             "min_rows": MIN_ROWS,
@@ -695,7 +699,7 @@ def cost(arms: list[str], cases: dict, *, base: Path | None = None) -> dict:
                               f"`run` stops each cloud arm at --max-usd"} if cloud else None,
             "absent": [] if median else ["seconds_per_call: no earlier routing run on this computer"],
             "not_counted": ["loading each box model (a minute or two each)", "the box's rest between calls",
-                            f"a search task's extra turns (up to {SEARCH_STEPS} calls each, counted as one)"]}
+                            "a search task's extra turns (up to its max_steps calls each, counted as one)"]}
 
 
 def _raise_terminated(*_) -> None:

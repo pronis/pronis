@@ -222,6 +222,8 @@ PASS = [
     ("t-064", "Renew passport, Book dentist and Return library books."),
     ("t-067", "Renouveler la carte d\u2019identit\u00e9, Rendre les livres \u00e0 la biblioth\u00e8que, le dentiste."),
     ("t-065", '{"title": "Dentist", "date": "2027-02-03", "time": "09:30"}'),
+    # Right answers a stricter grader refused on the laptop run (review, 2026-12-13).
+    ("t-072", "7.4 euros"), ("t-072", "7.40"), ("t-084", "UUR=8u00"), ("t-084", "UUR=08:00"),
 ]
 FAIL = [
     ("t-014", "RESULT=200"), ("t-019", "19 euros"), ("t-063", "12 mei"), ("t-046", "Dagelijks"),
@@ -236,6 +238,7 @@ FAIL = [
     ("t-067", "La carte d'identit\u00e9, la biblioth\u00e8que, le dentiste et le garagiste."),
     ("t-017", "Primary. It is not a secondary source."), ("t-060", "this-weekend"),
     ("t-057", "114 June"), ("t-025", "VALUE=480000; OUTLIER=2"),
+    ("t-072", "17.40"), ("t-072", "7.45 euros"), ("t-084", "UUR=9:00"),
 ]
 
 
@@ -685,7 +688,8 @@ def test_search_cells_fold_apart_from_the_single_turn_research_cells_and_propose
     rows += task_rows("a", [False] * 5, kind="research", weight="light")
     tasks = rb.fold(rows)["arms"]["a"]["tasks"]
     assert tasks["search/light"]["rate"] == 1.0 and tasks["research/light"]["rate"] == 0.0
-    assert "search/light" not in rb.fold(rows)["prefer"]
+    prefer = rb.fold(rows)["prefer"]
+    assert set(prefer) == {f"{k}/{w}" for k in rb.KINDS for w in rb.WEIGHTS}  # no search cell among them
 
 
 @pytest.mark.skipif(not CASES.exists(), reason="routing_cases.json not generated yet")
@@ -740,3 +744,41 @@ def test_the_proposed_order_puts_quality_before_speed_until_too_slow_to_use():
     assert folded["prefer"]["human/light"] == ["tie", "sure", "small"]  # slow is past the light limit
     assert folded["prefer"]["human/heavy"] == ["tie", "sure", "slow", "small"]
     assert rb.fold(rows, usable={"light": 60, "heavy": 60})["prefer"]["human/light"] == ["tie", "sure", "slow", "small"]
+
+
+# ---- review, 2026-12-13 ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("steps", [0, -1, "6", True, 2.5])
+def test_a_search_task_needs_a_whole_number_of_steps_from_one(steps):
+    with pytest.raises(rb.BatteryError, match="max_steps"):
+        rb.check_cases({**web_case(max_steps=steps), "sorter": small_cases()["sorter"]})
+
+
+@pytest.mark.parametrize("secs, ranked", [(10.0, True), (10.01, False)])
+def test_a_light_cell_ranks_an_arm_up_to_its_usable_seconds_inclusive(secs, ranked):
+    assert rb.USABLE_SECONDS["light"] == 10.0
+    prefer = rb.fold(task_rows("a", [True] * rb.MIN_ROWS, secs=secs))["prefer"]["human/light"]
+    assert prefer == (["a"] if ranked else [])
+
+
+def test_an_arm_with_no_measured_seconds_is_never_ranked_as_usable():
+    rows = task_rows("timed", [True] * rb.MIN_ROWS, secs=3.0) + task_rows("untimed", [True] * rb.MIN_ROWS, secs=None)
+    folded = rb.fold(rows)
+    assert folded["arms"]["untimed"]["tasks"]["human/light"]["seconds_p50"] is None
+    assert folded["prefer"]["human/light"] == ["timed"]
+
+
+def test_resume_asks_an_errored_search_row_again_and_skips_an_answered_one(tmp_path):
+    script = [call("web_search", query="Halvard Concert Hall architect"), reply("Born in 1948.")]
+    asked = []
+    def fake(model, body, timeout=600.0):
+        asked.append(body)
+        return script[(len(asked) - 1) % 2], 1.0
+    rows, _ = run_with(fake, tmp_path, web_case())
+    assert rows[0]["passed"] and len(asked) == 2
+    asked.clear()
+    run_with(fake, tmp_path, web_case(), done={(rows[0]["arm"], rows[0]["id"])})
+    assert asked == []
+    run_with(fake, tmp_path, web_case(), done=set())
+    assert len(asked) == 2
