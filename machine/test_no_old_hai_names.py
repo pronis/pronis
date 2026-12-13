@@ -39,6 +39,7 @@ ALLOWED: list[tuple[str, str | None, str]] = [
     ("machine/test_no_old_hai_names.py", None, "this check names what it looks for"),
     ("machine/test_pronis_home.py", None, "proves the old folder is no longer read"),
     ("machine/test_pronis_env_readers.py", None, "proves the old variable is no longer read"),
+    ("machine/scripts/test_publish_public.py", None, "proves the leak rules written under the old repository names still apply"),
     ("machine/install/test_setup_state.py", None, "builds boxes whose folders and files still carry the old names"),
     ("machine/THREAT_MODEL.md", None, "a dated reading of the composition under the old names"),
     ("machine/SPEC1-OPEN-ITEMS.md", None, "a dated list against the frozen vault spec"),

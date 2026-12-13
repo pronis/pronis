@@ -247,3 +247,22 @@ def test_a_rebased_branch_is_not_held_for_commits_already_on_the_destination(box
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     git(repo, "update-ref", "refs/remotes/private/main", public)
     assert pp.check_push(lines, repo, conf, remote="origin") == [f"commit {public[:10]}: message or author matches name-rules.txt line 1 (rule 3)"]
+
+
+def test_rules_written_under_the_old_repository_name_still_apply(box):
+    # The owner's rules name each repository as it was called before the rename; a refusing check keeps reading them.
+    repo, conf = box
+    name = repo.name
+    (conf / f"drop-hai-{name}.txt").write_text("private/\n")
+    (conf / "repos.toml").write_text(f'["hai-{name}"]\nnames = false\n')
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, "private/x.txt", body="Bobby\n")
+    out = check(box, base)
+    assert any("private/x.txt" in l and "drop list" in l for l in out), out
+    assert not any("name-rules.txt" in l for l in out), out
+
+
+def test_each_repository_is_also_read_under_its_old_name():
+    assert pp.spellings("pronis") == ["pronis", "hai-os"]
+    assert pp.spellings("engine") == ["engine", "EvolveJarvis"]
+    assert pp.spellings("surface") == ["surface", "hai-surface"]
