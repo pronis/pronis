@@ -5,7 +5,7 @@
 set -eu
 H=${PRONIS_D3_HOME:-$HOME/.cache/pronis-routing}; UVPY=$HOME/.local/share/uv/python
 D=$(dirname "$(readlink -f "$0")")
-G=""; [ "${3:-}" = gpu ] && for d in /dev/nvidia*; do G="$G --dev-bind $d $d"; done
+G=""; [ "${3:-}" = gpu ] && for d in /dev/nvidia*; do if [ -e "$d" ]; then G="$G --dev-bind $d $d"; fi; done
 exec bwrap --unshare-all --die-with-parent --new-session \
   --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --ro-bind /etc /etc \
   --ro-bind /sys /sys --proc /proc --dev /dev $G --tmpfs /tmp \
