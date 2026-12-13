@@ -47,7 +47,12 @@ def this_checkout_keeps_its_remotes():
     before, names = remotes(), folders()
     yield
     assert remotes() == before, "a test changed this checkout's own git remotes"
-    assert folders() == names, "a test renamed this checkout's own folders (rename_folders.py)"
+    after = folders()
+    # The one link setup makes on a fresh checkout, by design: the units still name the old shared folder.
+    link = ROOT / ".hai-shared"
+    if (".hai-shared", True) in after and (".hai-shared", True) not in names and os.readlink(link) == ".pronis-shared":
+        after.remove((".hai-shared", True))
+    assert after == names, "a test renamed this checkout's own folders (rename_folders.py)"
 UNITS = ROOT / "machine" / "boot" / "units"
 # The principal list install.sh mints, read out of the script rather than copied:
 # adding a caller there must show up here, not silently pass.
