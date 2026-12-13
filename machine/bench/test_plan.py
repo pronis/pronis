@@ -376,13 +376,13 @@ taskset = "t.json"
 model = "m"
 [variants.profile]
 model = "m"
-config_dir = "~/.claude-hai"
+config_dir = "~/.claude-shared"
 """,
     )
     plan = load_plan(path)
     by_name = {v.name: v for v in plan.variants}
     assert by_name["bare"].config_dir is None
-    assert by_name["profile"].config_dir == Path("~/.claude-hai").expanduser()
+    assert by_name["profile"].config_dir == Path("~/.claude-shared").expanduser()
     assert by_name["profile"].as_harness_variant().config_dir == by_name["profile"].config_dir
 
     first_profile = _write_plan(

@@ -418,18 +418,18 @@ def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
     """A deferred restart was only in the journal: the card showed every step done while the cockpit
     ran old code behind a coding run (2026-12-08). The lines are git_sync's dry run, as it prints them."""
     monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [
-        "hai-surface: would restart — addons changed since it started; would cut off: a coding goal is running",
-        "hai-gateway: would restart — engine changed since it started",
+        "pronis-surface: would restart — addons changed since it started; would cut off: a coding goal is running",
+        "pronis-gateway: would restart — engine changed since it started",
     ])
     step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
     assert step["ok"] is False and step["blocking"] is False
-    assert step["missing"] == ["hai-surface", "hai-gateway"]
-    assert step["detail"] == ("hai-surface waits: a coding goal is running; "
-                              "hai-gateway restarts on the next sync; the restart button restarts them now and cuts that work off")
+    assert step["missing"] == ["pronis-surface", "pronis-gateway"]
+    assert step["detail"] == ("pronis-surface waits: a coding goal is running; "
+                              "pronis-gateway restarts on the next sync; the restart button restarts them now and cuts that work off")
     monkeypatch.setattr(setup_state.git_sync, "_restart_units", lambda root, dry_run: [
-        "hai-gateway: would restart — engine changed since it started"])
+        "pronis-gateway: would restart — engine changed since it started"])
     step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["restarts"]
-    assert step["detail"] == "hai-gateway restarts on the next sync; the restart button restarts them now"
+    assert step["detail"] == "pronis-gateway restarts on the next sync; the restart button restarts them now"
     assert step["quiet"] is False
     # A box that updates itself gets no card for a restart the sync does by itself (owner, 2026-12-09).
     monkeypatch.setattr(setup_state.git_sync, "auto_update", lambda: True)

@@ -230,7 +230,7 @@ TABLE: list[dict] = [
         "label": "Claude Code",
         "docs": "https://code.claude.com/docs/en/overview",
         "image": "claude-code.png",
-        "why": "The coding agent behind the cockpit's claude and claude-hai tabs; signs in with your own Claude account.",
+        "why": "The coding agent behind the cockpit's claude and claude-shared tabs; signs in with your own Claude account.",
         "version": "2.1.311",
         # The native installer's symlink, mise's shim (both ~/.local/bin) and the old npm-local install.
         "detect": ["which:claude", ".local/bin/claude", ".claude/local/claude"],
@@ -361,7 +361,7 @@ TABLE: list[dict] = [
         # texting's CINNY_VERSION (test_companions reads it back): that addon's install-cinny is the only
         # installer, with its sha256 and its patch to the bundle, so this row has no release of its own.
         "version": "4.12.7",
-        "detect": [".local/share/hai-texting/cinny/index.html"],
+        "detect": [".local/share/pronis/texting/cinny/index.html", ".local/share/hai-texting/cinny/index.html"],
         # No release and no command: companions.sh's post_cinny runs the Messages addon's install-cinny.
     },
     {

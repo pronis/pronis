@@ -85,10 +85,10 @@ What comes back is a set of candidate pages for the memoryfield, the knowledge b
 | What | Where |
 | --- | --- |
 | The briefing | the private vault, `Briefings/dream-briefing.md` |
-| Proposals from reflection | `~/.local/state/hai-os/dream-review/proposals/` |
-| Candidate pages from harvest | `~/.local/state/hai-os/dream-review/pages/`, one file per session, plus one per later part of a resumed session |
-| The listing of proposals and refusals | `~/.local/state/hai-os/dream-review/listing/SUPPRESSED.md` |
-| What carries across ticks | `~/.local/state/hai-os/dream-state.json` |
+| Proposals from reflection | `~/.local/state/pronis/dream/dream-review/proposals/` |
+| Candidate pages from harvest | `~/.local/state/pronis/dream/dream-review/pages/`, one file per session, plus one per later part of a resumed session |
+| The listing of proposals and refusals | `~/.local/state/pronis/dream/dream-review/listing/SUPPRESSED.md` |
+| What carries across ticks | `~/.local/state/pronis/dream/dream-state.json` |
 
 The review directory is a git repository with one commit per file written, so any earlier version can be restored.
 

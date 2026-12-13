@@ -57,6 +57,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from machine import box_paths  # noqa: E402
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: context's contract test loads this file
 APPLIED, PENDING = "applied", "pending"
@@ -71,7 +72,7 @@ MAX_DIFF = 200_000
 
 
 def proposals_dir() -> Path:
-    return Path(pronis_env("PRONIS_PROPOSALS_DIR") or ROOT / ".hai-shared" / "proposals")
+    return Path(pronis_env("PRONIS_PROPOSALS_DIR") or box_paths.shared(ROOT, "proposals"))
 
 
 def memoryfield_repo() -> Path:
@@ -150,7 +151,7 @@ def _apply_files(files: list[dict], side: str) -> None:
 def memory_env() -> dict[str, str]:
     """pronis-memory opens only the field it is named. The cockpit runs this file with none
     set, so the default is the one every unit names (as `coder.PAGES` defaults too)."""
-    root = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(ROOT / ".hai-shared" / "memoryfield")
+    root = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(box_paths.shared(ROOT, "memoryfield"))
     return {**os.environ, "PRONIS_MEMORYFIELD_ROOT": root}
 
 

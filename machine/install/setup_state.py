@@ -218,7 +218,7 @@ def _names(root: Path) -> dict:
     """Folder names (D.180) and the box's own folders' pronis name (migrate_pronis): named here first, since nothing
     renames a folder unseen; Run setup renames them."""
     old_names = rename_folders.pending(root)
-    folders = migrate_pronis.pending(Path.home())
+    folders = migrate_pronis.pending(Path.home(), root)
     runtime = rename_runtime.pending(engine_config_path()) + rename_runtime.marketplace_pending() + rename_runtime.profile_pending() + rename_runtime.toggle_pending() + rename_runtime.containers_pending() + rename_runtime.terminals_pending(root) + rename_box.pending()
     missing = sorted({*old_names, *folders, *runtime})
     if old_names:
@@ -227,7 +227,9 @@ def _names(root: Path) -> dict:
                   "the old name kept as a link")
     elif folders:
         detail = (f"{len(folders)} of this box's own folders ({', '.join(folders)}) still have their old names; "
-                  "Run setup renames each to pronis, stopping and starting the services that use them, the old name kept as a link")
+                  "Run setup renames each to pronis, stopping and starting the services that use them, the old name kept as a link"
+                  + ("; the other box shares nothing new under the shared folder until it has run setup too"
+                     if any(f.startswith(".hai-shared") for f in folders) else ""))
     elif runtime:
         detail = (f"{len(runtime)} runtime names in this box's files are still the old ones ({'; '.join(runtime)}); "
                   "Run setup renames them in place, every other line kept")

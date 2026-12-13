@@ -1,4 +1,4 @@
-"""``hai-doctor`` — the verbatim state of every part of the composition.
+"""``doctor`` — the verbatim state of every part of the composition.
 
 Every other status surface summarises: ``pronis status`` (D4) answers "is the
 unit up", the installer answers "did it install". This one answers "what did
@@ -48,6 +48,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
 import vault_paths  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine import box_paths  # noqa: E402
 
 # The vault row's target: its path is the box's config (`background/vault_paths.py`), never a literal.
 VAULT = "@vault"
@@ -72,6 +74,7 @@ BODY_CHARS = 160
 # hour-old head is three orders of magnitude past that poll. Neither number is
 # the control on its own: depth alone reds a burst, an old head alone reds one
 # poison row retrying while the rest of the queue drains fine.
+QUEUE_TARGET = "~/.local/state/pronis/senses/queue.db"
 QUEUE_DEPTH_LIMIT = 1000
 QUEUE_STALL_S = 3600.0
 
@@ -150,7 +153,7 @@ PARTS: tuple[Part, ...] = (
          unit="pronis-context.service", auth=True),
     Part("senses :18702", "http", "http://127.0.0.1:18702/healthz",
          unit="pronis-senses.service", strict=False, auth=True),
-    Part("senses queue", "queue", "~/.local/state/hai-senses/queue.db",
+    Part("senses queue", "queue", QUEUE_TARGET,
          note="the reported condition is growth without a reader, never raw size: "
               "depth AND a head that has sat unread ($PRONIS_SENSES_QUEUE overrides)"),
     # No port: a WebKit window. It crash-looped unseen on a box where every row here read up (2026-12-08).
@@ -358,6 +361,8 @@ def probe_queue(
     """
     now = time.time() if now is None else now
     path = Path(pronis_env("PRONIS_SENSES_QUEUE") or target).expanduser()
+    if target == QUEUE_TARGET and not pronis_env("PRONIS_SENSES_QUEUE"):  # the table's own path: pick per file, old name before the move
+        path = box_paths.service("state", "senses", "hai-senses", "queue.db")
     if not path.exists():
         return Result(ABSENT, f"{path}: no such path")
     # The -wal is where growth shows first: 4.1 MB of this box's 4.4 MB is WAL.
@@ -569,7 +574,7 @@ def render(rows: list[dict], *, color: bool = False, width: int = 100) -> str:
 
     counts = {status: sum(row["status"] == status for row in rows) for status in STYLE}
     summary = ", ".join(f"{n} {status}" for status, n in counts.items() if n)
-    lines = [paint("1", f"hai-doctor  {len(rows)} parts: {summary}" if rows else "hai-doctor  no parts"), ""]
+    lines = [paint("1", f"doctor  {len(rows)} parts: {summary}" if rows else "doctor  no parts"), ""]
     home = str(Path.home())
     name_w = max((len(row["name"]) for row in rows), default=0)
     lead = name_w + 16  # "  ● " + name + "  " + status:8 + "  "
@@ -622,7 +627,7 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
     """Red lines, in table order. With no ``--require``, every wired part must be
     up, or missing (an optional program never installed) — an unwired part is never a failure, nothing calls it yet, so absent is
     its correct state. With ``--require``, exactly the named parts are judged
-    (substring match), which is how hai-smoke asserts its own scope green without
+    (substring match), which is how smoke asserts its own scope green without
     demanding parts it never started."""
     names = [name.strip() for name in (require or []) if name.strip()]
     if names:
@@ -634,7 +639,7 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="hai-doctor — verbatim state of the composition")
+    parser = argparse.ArgumentParser(description="doctor — verbatim state of the composition")
     default_json = Path(pronis_env("PRONIS_DOCTOR_JSON") or DEFAULT_JSON)
     parser.add_argument("--json", dest="json_path", default=str(default_json),
                         help=f"JSON twin path (default: {DEFAULT_JSON}; $PRONIS_DOCTOR_JSON overrides)")

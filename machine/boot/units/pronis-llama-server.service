@@ -48,7 +48,7 @@ Environment=LLAMA_ARG_REASONING=off
 # ledger compares the name requested against the name answered. Without it that
 # name is the model's absolute path, which differs on every box — one alias and
 # `background/tiers.toml`, `background/coder.py`, `surface/terminals.toml`
-# and `surface/omp-hai-models.yml` all name the same string everywhere.
+# and `surface/omp-door-models.yml` all name the same string everywhere.
 Environment=LLAMA_ARG_ALIAS=hai-local
 # The host-RAM prompt cache defaults to 8192 MiB, and with Nemotron one entry is
 # ~460 MiB, so it filled to ~6 GB resident and pushed the box into swap

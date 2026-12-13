@@ -56,6 +56,14 @@ from trust import load_jobs_table  # run as a script from background/, which is 
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
+sys.path.insert(0, str(REPO))
+from machine import box_paths  # noqa: E402
+
+
+def _under_home(kind: str, new: str, old: str, name: str) -> Path:
+    """A per-service file under `HOME` (which a test or `PRONIS_HOME_OVERRIDE` moves), under whichever name holds it now."""
+    base = HOME / box_paths._BASES[kind]
+    return box_paths.pick(base / "pronis" / new / name, base / old / name)
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
 DEFAULT_SNAPSHOT = HOME / ".local/state/pronis/snapshot.json"
 #: Where each box leaves its own last snapshot for the others to read. One file
@@ -66,7 +74,7 @@ DEFAULT_SNAPSHOT = HOME / ".local/state/pronis/snapshot.json"
 #: deliberately per-box, and the stores themselves stay there. None of them
 #: crosses: a live SQLite file cannot, without losing whatever sits in its `-wal`
 #: (`~/.levain/.levain/memory.db` is the standing proof of that).
-BOXES = Path(pronis_env("PRONIS_BOXES") or REPO / ".hai-shared" / "boxes")
+BOXES = Path(pronis_env("PRONIS_BOXES") or box_paths.shared(REPO, "boxes"))
 AW_BASE = pronis_env("PRONIS_AW_BASE", "http://127.0.0.1:5600")
 
 #: Long enough to be worth reading, short enough that no row is a document.
@@ -574,7 +582,7 @@ def surface() -> dict:
     """
     db = Path(
         pronis_env("PRONIS_SURFACE_SESSION_LOG")
-        or HOME / ".local/state/hai-surface/sessions.db"
+        or _under_home("state", "surface", "hai-surface", "sessions.db")
     )
     # The poll is a STATE_DELTA writing /budget every 30s. Counting around it in
     # SQL keeps this one pass over a file the surface caps at 64 MB.
@@ -709,7 +717,7 @@ def senses() -> dict:
     naming a single file.
     """
     db = Path(
-        pronis_env("PRONIS_SENSES_QUEUE") or HOME / ".local/state/hai-senses/queue.db"
+        pronis_env("PRONIS_SENSES_QUEUE") or _under_home("state", "senses", "hai-senses", "queue.db")
     )
     total, acked, newest = _rows(
         db, "select count(*), coalesce(sum(acked), 0), max(received_at) from events"
@@ -744,7 +752,7 @@ def dial_the_gateway_last_set() -> str | None:
     """
     log = Path(
         pronis_env("PRONIS_SURFACE_SESSION_LOG")
-        or HOME / ".local/state/hai-surface/sessions.db"
+        or _under_home("state", "surface", "hai-surface", "sessions.db")
     )
     try:
         for (payload,) in _rows(

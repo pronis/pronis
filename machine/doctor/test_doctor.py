@@ -1,4 +1,4 @@
-"""hai-doctor against fakes: every status of every probe kind, and the two
+"""doctor against fakes: every status of every probe kind, and the two
 things the output must never contain — a summary, or the shared token."""
 
 from __future__ import annotations
@@ -415,7 +415,7 @@ def test_queue_env_override_redirects_the_path(tmp_path, monkeypatch):
 
 
 def test_queue_row_is_wired_and_reds_the_exit_code(tmp_path, monkeypatch):
-    """A wired row: a queue nothing reads is a failure hai-doctor exits 1 on,
+    """A wired row: a queue nothing reads is a failure doctor exits 1 on,
     which is the whole point of the condition — the day of running that found
     it last time did not have to."""
     now = 10_000_000.0
@@ -487,7 +487,7 @@ def fake_parts() -> list[doctor.Part]:
 def test_render_is_one_line_per_part_with_the_probe_output():
     rows = doctor.collect(fake_parts(), urlopen=urlopen_returning(200, b"ok"))
     lines = doctor.render(rows).splitlines()
-    assert lines[0] == "hai-doctor  2 parts: 1 up, 1 absent"
+    assert lines[0] == "doctor  2 parts: 1 up, 1 absent"
     assert lines[2].split() == ["●", "context", ":18701", "up", "GET", "http://127.0.0.1:18701/healthz", "->", "200", "ok"]
     assert lines[3].split()[:3] == ["○", "voice", "absent"]
     assert "\033[" not in doctor.render(rows)
@@ -622,10 +622,10 @@ def system_md_components() -> dict[str, str]:
 
 
 def test_parts_cover_every_daemonless_component_in_system_md():
-    """SYSTEM.md is the map of what the composition is built from; hai-doctor's
+    """SYSTEM.md is the map of what the composition is built from; doctor's
     PARTS is the map of what it asks. Every component with no port there — no
     daemon to probe — must still show up as a wired=False row, the same
-    honesty hai-smoke's own skip line gives it. `pronis` itself is the root
+    honesty smoke's own skip line gives it. `pronis` itself is the root
     doctor.py lives in, not a part it probes."""
     components = system_md_components()
     # This file parses SYSTEM.md itself rather than importing system_map, so a table
@@ -829,15 +829,15 @@ def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
 
 
 def test_entrypoint_is_executable():
-    assert os.access(Path(__file__).with_name("hai-doctor"), os.X_OK)
-    assert os.access(Path(__file__).with_name("hai-smoke"), os.X_OK)
+    assert os.access(Path(__file__).with_name("doctor"), os.X_OK)
+    assert os.access(Path(__file__).with_name("smoke"), os.X_OK)
 
 
 # --- reap.sh: TERM, wait, escalate to KILL ---------------------------------
 
 
 def test_reap_kills_a_process_that_ignores_term():
-    """The leak this guards: hai-smoke's old cleanup() sent one TERM, never
+    """The leak this guards: smoke's old cleanup() sent one TERM, never
     waited, and rm -rf'd the work dir underneath whatever hadn't exited —
     measured live against `jarvis serve`, still alive 202s after the trap."""
     reap_sh = Path(__file__).with_name("reap.sh")

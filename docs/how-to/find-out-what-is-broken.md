@@ -7,18 +7,18 @@ Something is not answering. This gets you from that to a named fault, cheapest c
 They fail differently.
 
 ```sh
-machine/boot/haictl.py status     # is the unit up?
-machine/doctor/hai-doctor         # what did the part actually say?
+machine/boot/pronis_cli.py status     # is the unit up?
+machine/doctor/doctor         # what did the part actually say?
 ```
 
-`haictl` reads real `systemctl --user` state plus each service's own health path, so a wedged process (unit `active`, port dead) shows up the same as a stopped one.
+`pronis status` reads real `systemctl --user` state plus each service's own health path, so a wedged process (unit `active`, port dead) shows up the same as a stopped one.
 
-`hai-doctor` asks every part of the composition, including the six that systemd never holds. It prints each answer **verbatim**: the HTTP status line and the first bytes of the body, the exact `OSError`, the stat of a file. That verbatim line is usually the whole diagnosis.
+`doctor` asks every part of the composition, including the six that systemd never holds. It prints each answer **verbatim**: the HTTP status line and the first bytes of the body, the exact `OSError`, the stat of a file. That verbatim line is usually the whole diagnosis.
 
-`hai-doctor` exits `0` when every _wired_ part is up, and writes a JSON twin to `machine/doctor/last.json`. To judge only part of the board:
+`doctor` exits `0` when every _wired_ part is up, and writes a JSON twin to `machine/doctor/last.json`. To judge only part of the board:
 
 ```sh
-machine/doctor/hai-doctor --require context,senses
+machine/doctor/doctor --require context,senses
 ```
 
 ## 2. Read the status the doctor gave you
@@ -60,7 +60,7 @@ Suspect a `ConditionPathExists`. A unit whose condition is unmet is _skipped_: `
 - `pronis-llama-server` with no model backend built (`machine/install/model-backend.sh`),
 - `pronis-cockpit` with no token file minted (`machine/install/install.sh` step 4).
 
-`haictl.py status` and `hai-doctor` name them. The journal will not.
+`pronis_cli.py status` and `doctor` name them. The journal will not.
 
 Two more parts have no unit at all, on purpose. They are flagged `--` with the reason rather than dropped:
 
@@ -81,13 +81,13 @@ Read it last because it tells you what a process said on its way down, and by th
 A green board can still be wrong in one way: the engine reaches the model **around** `context` instead of through it. Health checks stay green while the context window, the ledger, KV slots and escalation are silently skipped.
 
 ```sh
-machine/doctor/hai-smoke
+machine/doctor/smoke
 ```
 
-`hai-smoke` builds a throwaway venv, installs the networked sidecars from their own repos, starts everything, and counts the `POST /v1/chat/completions` lines in the proxy's own access log around a real completion. It fails when the count does not move:
+`smoke` builds a throwaway venv, installs the networked sidecars from their own repos, starts everything, and counts the `POST /v1/chat/completions` lines in the proxy's own access log around a real completion. It fails when the count does not move:
 
 ```
-hai-smoke: FAIL — the completion never crossed context (:18701)
+smoke: FAIL — the completion never crossed context (:18701)
 ```
 
 Nothing it creates outlives the run. `--systemd` boots via the real units instead, which talks to your live session bus: a review-day command, never an unattended one.

@@ -130,7 +130,7 @@ CASES = (
         f"Something in {NAME} seems broken. How do I find out what?",
         "interface",
         DOCS + STATUS,
-        ("doctor", "haictl", "system"),
+        ("doctor", "pronis", "system"),
     ),
     Case(
         "fr-trust",

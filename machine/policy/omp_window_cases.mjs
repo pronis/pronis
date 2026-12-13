@@ -36,7 +36,7 @@ if (name === "other_provider") models.forEach((m) => { m.provider = "openai"; })
 
 const registry = {
   getAll: () => models,
-  // The provider's own `headers` (omp-hai-models.yml), kept on the provider, never on a model.
+  // The provider's own `headers` (omp-door-models.yml), kept on the provider, never on a model.
   getProviderHeaders: async (provider) => (provider === "hai"
     ? { "x-pronis-priority": "background", "x-pronis-kind": "code" } : undefined),
   find: (provider, id) => {

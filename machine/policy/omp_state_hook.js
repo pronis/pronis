@@ -5,7 +5,7 @@
  * Loaded with `--hook` by every omp launcher in surface's terminals.toml.
  * It decides nothing and blocks nothing, which is why the plain `omp` launcher
  * may carry it and still be the agent as the owner runs it. The questions
- * omp-hai's gate (`omp_hook.js`) parks never reach omp's approval events, so
+ * omp-door's gate (`omp_hook.js`) parks never reach omp's approval events, so
  * that hook marks its own.
  */
 

@@ -59,7 +59,7 @@ if _ROOT not in sys.path:
 
 from hooks_policy import Action as PolicyAction  # noqa: E402
 
-from machine import notify  # noqa: E402
+from machine import box_paths, notify  # noqa: E402
 from hooks_policy import Decision, LayerPaths, Verdict, evaluate  # noqa: E402
 from memory_policy import (  # noqa: E402
     SUPPRESSION_DAYS,
@@ -1235,7 +1235,8 @@ def _parse(value: str | None) -> Any:
 # written as a home path, so it cannot point at the pre-relocation copies still
 # on disk as a rollback (DECISIONS.md B.15).
 DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
-DEFAULT_REVIEW_DIR = Path("~/.local/state/hai-os/dream-review").expanduser()
+# Beside it live dream-state.json and dream-known.sqlite3, so one pick (when this is imported) moves all three.
+DEFAULT_REVIEW_DIR = box_paths.service("state", "dream", "hai-os", "dream-review")
 
 
 class _LazyReviewDir:

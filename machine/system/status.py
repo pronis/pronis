@@ -47,7 +47,7 @@ from machine.name import NAME  # noqa: E402
 #: What the small model can take in one tool answer.
 LIMIT = 1500
 #: The doctor's launcher (it re-execs under the engine venv) and how long a run may take.
-DOCTOR = ROOT / "machine/doctor/hai-doctor"
+DOCTOR = ROOT / "machine/doctor/doctor"
 DOCTOR_TIMEOUT_S = 30
 #: surface's interpreter: the tab row and the card are read with the cockpit's own code.
 SURFACE_PY = ROOT / "surface/.venv/bin/python"

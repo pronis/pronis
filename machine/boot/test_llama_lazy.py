@@ -58,15 +58,15 @@ def test_a_backend_that_cannot_start_refuses_callers_instead_of_hanging_them():
 def test_the_gateway_start_and_status_checks_never_reach_the_engine():
     """jarvis `/health` calls engine.health(), a GET through :18703 that loads the
     model, so every login and gateway restart cold-loaded it (2026-10-07). The
-    start gate and `haictl status` ask `/livez`, which never leaves the process."""
+    start gate and `pronis_cli status` ask `/livez`, which never leaves the process."""
     import sys
 
     sys.path.insert(0, str(Path(__file__).parent))
-    import haictl
+    import pronis_cli
 
     gate = re.search(r"wait-healthy\.sh (\S+)", read("pronis-gateway.service")).group(1)
     assert gate == "http://127.0.0.1:8000/livez"
-    gateway = next(s for s in haictl.SERVICES if s.unit == "pronis-gateway.service")
+    gateway = next(s for s in pronis_cli.SERVICES if s.unit == "pronis-gateway.service")
     assert gateway.health_url == gate
 
 

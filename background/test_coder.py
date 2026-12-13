@@ -311,7 +311,7 @@ def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
 
 
 def test_a_run_with_the_internet_gets_the_tabs_documentation_server(tmp_path: Path) -> None:
-    # The omp-hai tab looks a library up through context7; a lane or bench run with the web had no such tool.
+    # The omp-door tab looks a library up through context7; a lane or bench run with the web had no such tool.
     root = coder.sandbox_profile(tmp_path / "home", web=True)
     servers = json.loads((root / "profiles" / coder.PROFILE / "agent" / "mcp.json").read_text())["mcpServers"]
     assert servers["context7"]["url"] == "https://mcp.context7.com/mcp"
@@ -324,17 +324,17 @@ def test_a_run_with_the_internet_gets_the_tabs_documentation_server(tmp_path: Pa
 
 
 def test_every_omp_run_is_told_the_local_models_measured_limits(tmp_path: Path) -> None:
-    # omp appends the profile's APPEND_SYSTEM.md to its system prompt; the omp-hai Talk tab reads
+    # omp appends the profile's APPEND_SYSTEM.md to its system prompt; the omp-door Talk tab reads
     # the same template, linked by install.sh, so one text reaches every path.
     root = coder.sandbox_profile(tmp_path / "home")
     told = (root / "profiles" / coder.PROFILE / "agent" / "APPEND_SYSTEM.md").read_text()
-    shipped = (coder.REPO / "surface" / "omp-hai-APPEND_SYSTEM.md").read_text()
+    shipped = (coder.REPO / "surface" / "omp-door-APPEND_SYSTEM.md").read_text()
     assert told == shipped
     for said in ("hai/any-local", "hai/box/", "not verified", "1 of 10", "assumed", "read its answer before you edit",
                  "agent `scout`"):  # the one subagent a helper profile leaves on
         assert said in told
     install = (coder.REPO / "machine" / "install" / "install.sh").read_text()
-    assert "omp-hai-APPEND_SYSTEM.md" in install
+    assert "omp-door-APPEND_SYSTEM.md" in install
 
 
 def test_a_tier_with_a_helper_may_ask_that_one_cloud_model_and_no_other(tmp_path: Path) -> None:
@@ -376,12 +376,12 @@ def test_the_sandbox_routes_by_the_shipped_catalogue_not_a_stale_installed_one(
     monkeypatch.setenv("HOME", str(tmp_path / "owner"))
     root = coder.sandbox_profile(tmp_path / "home")
     copied = (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
-    shipped = (coder.REPO / "surface" / "omp-hai-models.yml").read_text()
+    shipped = (coder.REPO / "surface" / "omp-door-models.yml").read_text()
     assert copied.replace("x-pronis-priority: background", "x-pronis-priority: owner") == shipped
 
 
 def test_the_shipped_qwen_has_room_to_think_and_still_answer() -> None:
-    template = (coder.REPO / "surface" / "omp-hai-models.yml").read_text()
+    template = (coder.REPO / "surface" / "omp-door-models.yml").read_text()
     block = template.split("- id: qwen/qwen3.8-27b", 1)[1].split("- id:", 1)[0]
     cap = int(re.search(r"maxTokens:\s*(\d+)", block).group(1))
     assert cap >= 32768, "a plan's thinking alone ran past 8192 tokens"
@@ -438,7 +438,7 @@ def test_bridged_ports_refuse_a_route_that_leaves_loopback(tmp_path: Path, monke
     agent = tmp_path / "profiles" / coder.PROFILE / "agent"
     agent.mkdir(parents=True)
     catalogue = agent / "models.yml"
-    shipped = Path(coder.__file__).parent.parent / "surface" / "omp-hai-models.yml"
+    shipped = Path(coder.__file__).parent.parent / "surface" / "omp-door-models.yml"
     catalogue.write_text(shipped.read_text(encoding="utf-8"))
     monkeypatch.setenv("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
     assert coder.bridged_ports(tmp_path) == (8000, 18701)
@@ -748,7 +748,7 @@ def test_every_tier_model_is_one_the_shipped_omp_profile_can_reach() -> None:
     fails inside omp on a fresh box. The template diverged once already: it shipped
     no openrouter provider at all while `openrouter-coder` was an offered tier."""
     template = (
-        Path(__file__).resolve().parent.parent / "surface" / "omp-hai-models.yml"
+        Path(__file__).resolve().parent.parent / "surface" / "omp-door-models.yml"
     ).read_text()
     served = {
         line.split("- id:", 1)[1].strip()
@@ -802,7 +802,7 @@ def test_a_local_omp_tier_codes_with_thinking_off_unless_it_names_a_level(tmp_pa
     shipped = coder.load_catalogue().tiers
     assert (shipped["any-local"].thinking, shipped["tiiny"].thinking, shipped["tiiny-think"].thinking) == ("off", "off", "high")
     import yaml  # omp parses the catalogue as YAML; so does the check
-    models = yaml.safe_load((coder.REPO / "surface" / "omp-hai-models.yml").read_text())["providers"]["hai"]["models"]
+    models = yaml.safe_load((coder.REPO / "surface" / "omp-door-models.yml").read_text())["providers"]["hai"]["models"]
     entry = next(m for m in models if m["id"] == "any-local")
     # omp sends no thinking field at all for a model it does not mark `reasoning`; the name
     # `any-local` tells it nothing (seen on the wire: `--thinking=high` sent none, 2026-11-17).
@@ -1850,7 +1850,7 @@ def test_the_catalogue_finds_staged_curated_and_plugin_skills_and_the_first_root
 
 
 def test_the_catalogue_reads_the_claude_profile_the_setting_names(tmp_path: Path, monkeypatch) -> None:
-    profile, plugin = tmp_path / "claude-hai", tmp_path / "plugin"
+    profile, plugin = tmp_path / "claude-shared", tmp_path / "plugin"
     skill(profile / "skills", "foo", "profile text")
     skill(plugin / "skills", "bar", "plugin text")
     (profile / "plugins").mkdir()

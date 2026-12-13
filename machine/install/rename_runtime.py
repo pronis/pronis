@@ -50,7 +50,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import rename_box  # noqa: E402
+from machine import box_paths  # noqa: E402
 
 #: Old package name -> plain one, for the entries of the engine's plugin list.
 PLUGIN_PACKAGES = {"hai_senses": "senses", "hai_context": "context", "hai_research": "research"}
@@ -423,7 +425,7 @@ def terminals_run(root: Path | None = None, tmux_dir: Path | None = None, dry_ru
     A file with no server behind it is removed. Nothing is ended unless the save was written; the surface
     is started again whatever happens after it was stopped."""
     root, folder = root or ROOT, tmux_dir or _tmux_dir()
-    old, state = folder / TMUX_OLD, root / ".hai-shared" / "terminals"
+    old, state = folder / TMUX_OLD, box_paths.shared(root, "terminals")
     if not os.path.lexists(old):
         return []
     if not _surface_reads_new_socket(root):

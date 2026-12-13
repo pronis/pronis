@@ -19,7 +19,7 @@
 #   one command   this script
 #   one config    ~/.config/pronis/tokens/ (one per caller), plus ~/.openjarvis/config.toml
 #   one secret    ~/.config/pronis/credentials/openrouter (asked for once, 0400)
-#   one status    machine/doctor/hai-doctor, run last and printed here
+#   one status    machine/doctor/doctor, run last and printed here
 # Idempotent: safe to re-run — reports "unchanged" for token, config, units.
 set -eu
 unset DISPLAY WAYLAND_DISPLAY
@@ -29,6 +29,8 @@ HERE="$(cd "$(dirname "$0")" && pwd -P)"
 . "$HERE/../boot/journal-tee.sh"
 journal_tee install
 ROOT="$(cd "$HERE/../.." && pwd)"
+# The shared folder this box has now: .pronis-shared once setup moved it (box_paths.shared_name), else .hai-shared.
+if [ -d "$ROOT/.hai-shared" ] && [ ! -L "$ROOT/.hai-shared" ] && [ ! -d "$ROOT/.pronis-shared" ]; then SHARED=.hai-shared; else SHARED=.pronis-shared; fi
 DREAM_TOML="${PRONIS_DREAM_TOML:-$ROOT/background/dream.toml}"
 # The owner's overlay beside it (D.59): gitignored, synced by Syncthing, and
 # the only file the dial is ever written to.
@@ -111,7 +113,7 @@ box_folders
 # whose secret a coding agent's own tool calls can read off disk: it relays
 # questions onto the approvals queue and may withdraw its own rows, never
 # answer them (approval_routes.py's `_refuse_own_row`). `omp` is the same for the
-# omp agents (the omp-hai tab, a Coder panel run, the engine's `code` tool): their
+# omp agents (the omp-door tab, a Coder panel run, the engine's `code` tool): their
 # PRONIS_TOKEN, which raises its own rows and may never answer them. `jarvis` runs the
 # local agent turns an owner's `@jarvis` in a bridged chat starts (surface
 # jarvis_turn.py): it writes no long-term memory (only `surface` is in
@@ -202,6 +204,12 @@ run() {
     sh -c "$1" || fail "command failed: $1"
   fi
 }
+
+# The units and .mcp.json still name .hai-shared (a unit cannot pick): a box on the new folder keeps the old name as a link to it,
+# so a fresh box (neither exists) gets the real .pronis-shared and that link, never a second real folder.
+if [ "$SHARED" = .pronis-shared ] && [ ! -e "$ROOT/.hai-shared" ] && [ ! -L "$ROOT/.hai-shared" ]; then
+  run "mkdir -p '$ROOT/.pronis-shared' && ln -s .pronis-shared '$ROOT/.hai-shared'"
+fi
 
 # MESSAGES_FLAG (from --messages) wins and is stored; with no flag the stored answer stands, and a
 # missing or unreadable one means off. BRIDGES likewise (`~/.config/pronis/bridges`, space separated).
@@ -312,10 +320,10 @@ if command -v pasta >/dev/null 2>&1 && pasta --help 2>&1 | grep -q -- --map-host
   note "pasta    present — sandboxes with internet cannot reach this box's loopback"
 elif command -v pasta >/dev/null 2>&1; then
   # Ubuntu 24.04's passt (2024-02) lacks the option, so a sandbox with internet refuses.
-  note "WARNING: pasta is too old for --map-host-loopback; the scout and the bench candidates will refuse to run, and omp-hai tabs have no internet"
+  note "WARNING: pasta is too old for --map-host-loopback; the scout and the bench candidates will refuse to run, and omp-door tabs have no internet"
   note "  install a newer passt (https://passt.top), one whose 'pasta --help' lists that option"
 else
-  note "WARNING: pasta is missing; the scout and the bench candidates will refuse to run, and omp-hai tabs have no internet"
+  note "WARNING: pasta is missing; the scout and the bench candidates will refuse to run, and omp-door tabs have no internet"
   note "  sudo pacman -S passt"
   note "  sudo apt install passt"
 fi
@@ -388,9 +396,10 @@ step "2/6  repositories"
 # once fail with `cannot lock ref`; wait out a running pass under its own lock
 # (machine/sync/git_sync.py LOCK). Only a composition root has a timer pass to wait on.
 if [ "$DRY" != 1 ] && [ -d "$REPOS/.git" ]; then
-  exec 9>"$REPOS/.git/hai-git-sync.lock"
-  flock -n 9 || { note "git sync is mid-pass — waiting for it (up to 5 minutes)"; flock -w 300 9; } \
-    || fail "git sync still holds $REPOS/.git/hai-git-sync.lock after 5 minutes"
+  # Both names: a pass started before the rename holds the old one.
+  exec 9>"$REPOS/.git/git-sync.lock" 7>"$REPOS/.git/hai-git-sync.lock"
+  flock -n 9 && flock -n 7 || { note "git sync is mid-pass — waiting for it (up to 5 minutes)"; flock -w 300 9 && flock -w 300 7; } \
+    || fail "git sync still holds $REPOS/.git/git-sync.lock after 5 minutes"
 fi
 # Each checkout takes its GitHub name, a link left at the old one (D.180), in the run the setup card starts after
 # naming the folders; the daily sync never renames anything. Before the loop below, which asks for the plain names.
@@ -462,7 +471,7 @@ run "python3 $ROOT/machine/addons/addons.py clone"
 run "python3 $ROOT/machine/install/migrate_pronis.py"
 box_folders; push_resolve
 
-exec 9>&-  # the lock goes with the descriptor; the timer may sync again
+exec 9>&- 7>&-  # the lock goes with the descriptor; the timer may sync again
 
 # The shared memoryfield (D.52): learned pages every instance on this git server
 # reads and writes. Not in REPO_LIST — it has no code to `uv sync`, and it is private,
@@ -474,7 +483,7 @@ fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).
 if [ -f "$(checkout memoryfield)/vault.py" ] || [ "$DRY" = 1 ]; then
-  run "python3 $(checkout memoryfield)/vault.py --local-pages ${PRONIS_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield}/pages"
+  run "python3 $(checkout memoryfield)/vault.py --local-pages ${PRONIS_MEMORYFIELD_ROOT:-$ROOT/$SHARED/memoryfield}/pages"
 fi
 # The person's own vault, named once in ~/.config/pronis/vaults.toml when Obsidian knows exactly one
 # vault holding an AGENTS.md; unnamed, briefings and prospects land in ~/Documents/vault and the
@@ -555,17 +564,17 @@ for entry in $REPO_LIST; do
   # and drop pytest.
   if [ "$name" = EvolveJarvis ]; then
     tree="$(git -C "$dir" rev-parse HEAD:rust 2>/dev/null || true)"
-    if [ -n "$tree" ] && [ "$tree" = "$(cat "$dir/.venv/.hai-rust-build" 2>/dev/null)" ] \
+    if [ -n "$tree" ] && [ "$tree" = "$(cat "$dir/.venv/.rust-build" "$dir/.venv/.hai-rust-build" 2>/dev/null | head -n 1)" ] \
        && ls -d "$dir"/.venv/lib/python*/site-packages/openjarvis_rust >/dev/null 2>&1; then
       note "openjarvis_rust is current with rust/ — not rebuilt"
     else
       run "cd $dir && PATH=$CARGO_BIN:\$PATH $UV run --no-sync maturin develop --release -m rust/crates/openjarvis-python/Cargo.toml"
       # Without a stamp the next run rebuilds once more, so failing to write it is harmless.
-      run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.hai-rust-build 2>/dev/null || true"
+      run "git -C $dir rev-parse HEAD:rust > $dir/.venv/.rust-build 2>/dev/null || true"
     fi
     # The browser_* tools' headless Chromium (no-op once there). The stamp is what
     # git_sync's BROWSER_STAMP reads; a failed download only leaves those tools erroring.
-    run "$dir/.venv/bin/python -m playwright install --only-shell chromium && ls -d $dir/.venv/lib/python*/site-packages/playwright-*.dist-info | sed 's/.*playwright-//; s/.dist-info//' > $dir/.venv/.hai-browser || echo '   WARNING: the browser tools Chromium did not download; git_sync retries it'"
+    run "$dir/.venv/bin/python -m playwright install --only-shell chromium && ls -d $dir/.venv/lib/python*/site-packages/playwright-*.dist-info | sed 's/.*playwright-//; s/.dist-info//' > $dir/.venv/.browser || echo '   WARNING: the browser tools Chromium did not download; git_sync retries it'"
     if [ "$DRY" = 0 ] && ! "$dir/.venv/bin/python" -c "from playwright.sync_api import sync_playwright as p; b = p().start(); b.chromium.launch(headless=True).close(); b.stop()" >/dev/null 2>&1; then
       note "WARNING: the browser tools' Chromium does not start, most likely a missing system library; once, as root:"
       note "  sudo $dir/.venv/bin/python -m playwright install-deps chromium   (apt boxes)"
@@ -730,7 +739,7 @@ else
 fi
 
 # One command on PATH, matching the header's "one command" promise — a
-# two-line wrapper rather than a symlink because haictl.py's own shebang is
+# two-line wrapper rather than a symlink because pronis_cli.py's own shebang is
 # plain `env python3` and RULES.md's composition python runs under EvolveJarvis's
 # venv. Bypasses run() the same way the cloud key below does: it writes
 # content, not a single command line. `pronis` is the name; `haictl`, the old
@@ -739,16 +748,16 @@ case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) note "$HOME/.local/bin is not on PATH — pronis will still be written there; add it to your shell rc yourself, this script never edits one" ;;
 esac
-for HAICTL_BIN in "$HOME/.local/bin/pronis" "$HOME/.local/bin/haictl"; do
-  if [ -f "$HAICTL_BIN" ] && grep -qF "$ROOT/machine/boot/haictl.py" "$HAICTL_BIN" 2>/dev/null; then
-    note "$HAICTL_BIN exists and already points at this checkout — unchanged"
+for CMD_BIN in "$HOME/.local/bin/pronis" "$HOME/.local/bin/haictl"; do
+  if [ -f "$CMD_BIN" ] && grep -qF "$ROOT/machine/boot/pronis_cli.py" "$CMD_BIN" 2>/dev/null; then
+    note "$CMD_BIN exists and already points at this checkout — unchanged"
   elif [ "$DRY" = 1 ]; then
-    echo "   would: write $HAICTL_BIN (wrapper to $ROOT/machine/boot/haictl.py under EvolveJarvis's venv)"
+    echo "   would: write $CMD_BIN (wrapper to $ROOT/machine/boot/pronis_cli.py under EvolveJarvis's venv)"
   else
     mkdir -p "$HOME/.local/bin"
-    printf '#!/bin/sh\nexec "%s/.venv/bin/python" "%s/machine/boot/haictl.py" "$@"\n' "$(checkout EvolveJarvis)" "$ROOT" > "$HAICTL_BIN"
-    chmod +x "$HAICTL_BIN"
-    echo "   + wrote $HAICTL_BIN"
+    printf '#!/bin/sh\nexec "%s/.venv/bin/python" "%s/machine/boot/pronis_cli.py" "$@"\n' "$(checkout EvolveJarvis)" "$ROOT" > "$CMD_BIN"
+    chmod +x "$CMD_BIN"
+    echo "   + wrote $CMD_BIN"
   fi
 done
 
@@ -1027,9 +1036,9 @@ echo
 # below would create `door` beside it. The setup card named it before this run (rename_runtime.py).
 run "python3 $ROOT/machine/install/rename_runtime.py --profiles"
 note "omp coding profile — $HOME/.omp/profiles/door/agent"
-link_profile_file "$(checkout surface)/omp-hai-models.yml" "$HOME/.omp/profiles/door/agent/models.yml"
+link_profile_file "$(checkout surface)/omp-door-models.yml" "$HOME/.omp/profiles/door/agent/models.yml"
 # Appended to omp's system prompt: what a local model measured it cannot do (the lane writes the same file).
-link_profile_file "$(checkout surface)/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/profiles/door/agent/APPEND_SYSTEM.md"
+link_profile_file "$(checkout surface)/omp-door-APPEND_SYSTEM.md" "$HOME/.omp/profiles/door/agent/APPEND_SYSTEM.md"
 # context7 in every omp tab with nothing to set up: Claude Code's plugin URL carries
 # `?client=claude-code-plugin`, which makes context7 demand an OAuth login omp would need
 # once per profile; the plain URL answers without a key (2026-11-22). The template also
@@ -1037,9 +1046,9 @@ link_profile_file "$(checkout surface)/omp-hai-APPEND_SYSTEM.md" "$HOME/.omp/pro
 # mcp.json of the owner's yet.
 link_profile_file "$(checkout surface)/omp-mcp.json" "$HOME/.omp/profiles/door/agent/mcp.json"
 link_profile_file "$(checkout surface)/omp-mcp.json" "$HOME/.omp/profiles/cloud/agent/mcp.json"
-# The theme omp-hai-config.yml and omp-cloud-config.yml name: the owner's messages on their own bubble.
-link_profile_file "$(checkout surface)/omp-theme-hai.json" "$HOME/.omp/profiles/door/agent/themes/hai-titanium.json"
-link_profile_file "$(checkout surface)/omp-theme-hai.json" "$HOME/.omp/profiles/cloud/agent/themes/hai-titanium.json"
+# The theme omp-door-config.yml and omp-cloud-config.yml name: the owner's messages on their own bubble.
+link_profile_file "$(checkout surface)/omp-theme.json" "$HOME/.omp/profiles/door/agent/themes/titanium.json"
+link_profile_file "$(checkout surface)/omp-theme.json" "$HOME/.omp/profiles/cloud/agent/themes/titanium.json"
 if [ -e "$HOME/.omp/agent/mcp.json" ] && ! [ -L "$HOME/.omp/agent/mcp.json" ]; then
   note "$HOME/.omp/agent/mcp.json is your own — left as it is (context7 there is yours to add)"
 else
@@ -1049,7 +1058,7 @@ fi
 # systemd unit's PATH), so an omp found elsewhere by this shell still opens no tab.
 if PATH="$HOME/.bun/bin:$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin" \
     command -v omp >/dev/null 2>&1; then
-  note "omp      present — the omp, omp-hai and omp-cloud tabs can start"
+  note "omp      present — the omp, omp-door and omp-cloud tabs can start"
 else
   note "WARNING: omp is not installed where the cockpit looks; the omp tabs refuse to start"
   note "  tick oh-my-pi on the setup card, or: machine/install/companions.py choose omp && machine/install/companions.sh"
@@ -1180,7 +1189,7 @@ fi
 # lane has no skill suggestions and says nothing. `pronis-memory seed` needs the embedder
 # (llama-server, :18706), which a first install has not started: then it is pending,
 # never a failure. PRONIS_CLAUDE_CONFIG_DIR (default ~/.claude) names where skills are read.
-SEED="PRONIS_MEMORYFIELD_ROOT=${PRONIS_MEMORYFIELD_ROOT:-$ROOT/.hai-shared/memoryfield} $(checkout context)/.venv/bin/pronis-memory seed"
+SEED="PRONIS_MEMORYFIELD_ROOT=${PRONIS_MEMORYFIELD_ROOT:-$ROOT/$SHARED/memoryfield} $(checkout context)/.venv/bin/pronis-memory seed"
 if [ "$DRY" = 1 ]; then
   echo "   would: $SEED   (when the embedder answers on :18706)"
 elif [ -x "$(checkout context)/.venv/bin/pronis-memory" ] \
@@ -1196,9 +1205,9 @@ fi
 run "python3 $ROOT/machine/install/zed_tasks.py"
 
 # --------------------------------------------------------------------------
-step "6/6  hai-doctor"
+step "6/6  doctor"
 if [ "$DRY" = 1 ]; then
-  echo "   would: $ROOT/machine/doctor/hai-doctor"
+  echo "   would: $ROOT/machine/doctor/doctor"
   echo
   echo "install: dry run complete — nothing was written"
   exit 0
@@ -1206,7 +1215,7 @@ fi
 # Red lines here are expected on a first install: nothing is started yet, and
 # starting it is the owner's call, not the installer's. The doctor's own exit
 # code is reported, never inherited.
-"$ROOT/machine/doctor/hai-doctor" || note "(doctor found red lines — expected until the target is started)"
+"$ROOT/machine/doctor/doctor" || note "(doctor found red lines — expected until the target is started)"
 
 # A companion app installed before its pin moved (aw-sync 0.13 on a box, D.93) is never
 # touched by a plain companions.sh, which installs only what is missing: update them here
@@ -1226,12 +1235,12 @@ if [ "$DRY" != 1 ]; then
    the anneal-memory MCP entry could not be checked (claude_mcp.py failed)"
 fi
 
-# The cockpit's claude-hai tab enables the shared Claude Code plugins through --settings
+# The cockpit's claude-shared tab enables the shared Claude Code plugins through --settings
 # (D.168), and Claude Code loads only installed ones. They are installed here, and the
 # person's own ~/.claude/settings.json is put back after, so their own Claude Code enables none.
 if CLAUDE_BIN="$(PATH="$LOGIN_PATH:$HOME/.local/bin" command -v claude)" && [ -x "$(checkout memoryfield)/claude/install-plugins.sh" ]; then
   echo
-  echo "Claude Code plugins for the claude-hai tab:"
+  echo "Claude Code plugins for the claude-shared tab:"
   env -u CLAUDE_CONFIG_DIR CLAUDE_BIN="$CLAUDE_BIN" "$(checkout memoryfield)/claude/install-plugins.sh" --unenabled \
     || INCOMPLETE="$INCOMPLETE
    a Claude Code plugin did not install (see above; the next install run tries again)"
@@ -1266,9 +1275,9 @@ echo "install: done"
 if PATH="$LOGIN_PATH" command -v pronis >/dev/null 2>&1; then
   echo "  up:      pronis up   (down/restart/status also work; haictl, the old name, still does)"
 else
-  echo "  up:      $ROOT/machine/boot/haictl.py start   ($HOME/.local/bin/pronis was written but is not on PATH yet — open a new shell)"
+  echo "  up:      $ROOT/machine/boot/pronis_cli.py start   ($HOME/.local/bin/pronis was written but is not on PATH yet — open a new shell)"
 fi
-echo "  status:  $ROOT/machine/doctor/hai-doctor"
+echo "  status:  $ROOT/machine/doctor/doctor"
 if [ -n "${PUSH_PROBE:-}" ]; then
   echo "  sync:    enabled — journalctl --user -u pronis-git-sync.service -n 20"
 fi
@@ -1290,5 +1299,5 @@ if [ -n "${SSH_CONNECTION:-}" ]; then
   echo "    ssh -N -L 18704:127.0.0.1:18704 -L 18700:127.0.0.1:18700 $USER@<this box>"
   echo "    xdg-open \"http://127.0.0.1:18704/?token=\$(ssh $USER@<this box> cat .config/pronis/tokens/cockpit)\""
   echo "  <this box> is the address you ssh to; a machine running $NAME itself uses other local"
-  echo "  ports: docs/how-to/run-hai-os-in-a-vm.md, \"Reach the cockpit from the host\""
+  echo "  ports: docs/how-to/run-in-a-vm.md, \"Reach the cockpit from the host\""
 fi

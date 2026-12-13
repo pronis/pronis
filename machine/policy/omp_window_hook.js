@@ -3,7 +3,7 @@
  * reports for the model now running (`GET /v1/window`), so the status bar and
  * compaction follow a switch of the model behind `any-local`.
  *
- * Loaded with `--hook` by omp-hai. omp's own model discovery reads a window
+ * Loaded with `--hook` by omp-door. omp's own model discovery reads a window
  * once at launch and caches it, so it cannot follow a switch; the models file
  * only carries the start value. Any failure leaves the model as it is.
  */
@@ -49,7 +49,7 @@ async function follow(pi, ctx) {
     const window = await windowFor(active);
     if (window === null || window === active.contextWindow) return;
     const models = ctx.modelRegistry.getAll().filter((m) => m.provider === PROVIDER);
-    // Same values as the provider's entry in omp-hai-models.yml: this config
+    // Same values as the provider's entry in omp-door-models.yml: this config
     // replaces that entry, and the API key is the env var's name.
     pi.registerProvider(PROVIDER, {
       baseUrl: active.baseUrl, apiKey: "PRONIS_TOKEN", api: active.api, authHeader: true,

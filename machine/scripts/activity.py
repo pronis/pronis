@@ -1,7 +1,7 @@
 """List the cockpit's recent Activity notices and whether each is still unread, never their text.
 
 The Activity panel (surface `cockpit/stream.js`) draws its notice rows from the events
-surface logs in its session store (`~/.local/state/hai-surface/sessions.db`, table `events`):
+surface logs in its session store (`~/.local/state/pronis/surface/sessions.db`, table `events`):
 a CUSTOM `notification` event is one notice, keyed by its timestamp, and a CUSTOM
 `notification.seen` event marks rows read by `key`, `keys` (mark all read) or daemon `id` (its
 app closed the card). A `before` seen is only the page coming on screen, which reads nothing.
@@ -22,12 +22,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 from openjarvis.core.pronis import env as pronis_env
 import sqlite3
 import time
 from pathlib import Path
 
-STORE = "~/.local/state/hai-surface/sessions.db"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine import box_paths  # noqa: E402
+
+STORE = "~/.local/state/pronis/surface/sessions.db"
 SESSIONS = "~/.claude/sessions"
 QUESTIONS = "~/.local/state/pronis/claude-approvals.log"
 TRANSCRIPTS = "~/.claude/projects"
@@ -36,7 +40,7 @@ JOIN_S = 5.0
 
 
 def _store() -> Path:
-    return Path(pronis_env("PRONIS_SURFACE_SESSION_LOG", STORE)).expanduser()
+    return Path(pronis_env("PRONIS_SURFACE_SESSION_LOG") or box_paths.service("state", "surface", "hai-surface", "sessions.db")).expanduser()
 
 
 def session_names(folder: Path) -> dict[str, str]:

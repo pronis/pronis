@@ -56,7 +56,7 @@ The catalogue says which commit of an addon to download the first time. A checko
 
 ## Technical details
 
-**What the Marketplace shows.** The card picture of an addon is the catalogue's `art` key. The addon's own screenshot is the manifest's `image` key. The Blueprint tab draws `docs/hai-os-blueprint.json` with `surface/cockpit/blueprint.js` and `blueprint.css`; the library entry `blueprint` (kind `blueprint`) serves the file, so the reader and this tab show the same data. To change what the blueprint says, edit the JSON: `tests/test_library.py` checks that every pointer in it resolves. An option's `addon` key names the catalogue addon that installs it; "This box" reads the cockpit's last `addons.read` rows and shows that option only while the addon is enabled, and the test fails an `addon` the catalogue lacks.
+**What the Marketplace shows.** The card picture of an addon is the catalogue's `art` key. The addon's own screenshot is the manifest's `image` key. The Blueprint tab draws `docs/blueprint.json` with `surface/cockpit/blueprint.js` and `blueprint.css`; the library entry `blueprint` (kind `blueprint`) serves the file, so the reader and this tab show the same data. To change what the blueprint says, edit the JSON: `tests/test_library.py` checks that every pointer in it resolves. An option's `addon` key names the catalogue addon that installs it; "This box" reads the cockpit's last `addons.read` rows and shows that option only while the addon is enabled, and the test fails an `addon` the catalogue lacks.
 
 **What switching an addon on does.** The apply script is `machine/addons/apply.sh`.
 

@@ -75,8 +75,8 @@ def test_the_engine_context_is_autonomous_unless_the_runner_names_one() -> None:
 
 
 def test_the_approval_names_the_launcher_that_raised_it() -> None:
-    # omp-cloud carries the same gate; its card must not read as omp-hai's.
-    assert _out("allow")["agents"] == ["omp-hai"]
+    # omp-cloud carries the same gate; its card must not read as omp-door's.
+    assert _out("allow")["agents"] == ["omp-door"]
     assert _out("named_agent")["agents"] == ["omp-cloud"]
 
 

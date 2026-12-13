@@ -254,3 +254,360 @@ def test_the_command_runs_against_the_home_it_is_given(home, tmp_path):
     assert out.returncode == 0 and "would move to pronis" in out.stdout
     assert not (home / ".config/pronis").exists()
     assert subprocess.run([sys.executable, str(SCRIPT), "--bogus"], env=env, check=False, capture_output=True).returncode == 2
+
+
+# ---- the second pass: per-service folders, the shared folder, the window class (F9a, F9b) ----
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+TEMPLATE = Path(mp.__file__).resolve().parents[1] / "sync" / "pronis.stignore"
+SERVICE = {".local/state/hai-surface": "sessions.db", ".local/state/hai-senses": "queue.db",
+           ".local/state/hai-texting": "key-backup.json", ".local/state/hai-os": "dream-state.json",
+           ".local/share/hai-texting": "matrix.db", ".local/share/hai-window": "cookies.sqlite",
+           ".cache/hai-voice": "kws.onnx", ".cache/hai-window": "cache.bin", ".cache/hai-gate": "gst.bin",
+           ".cache/hai-micromamba": "micromamba"}
+
+
+class Syncthing:
+    """A fake REST client: the folders it lists and every call made, in order."""
+
+    def __init__(self, path, paused=False, fail_patch=False):
+        self.folders = [{"id": "abcd-1", "path": str(path), "paused": paused}]
+        self.calls, self.fail_patch = [], fail_patch
+
+    def __call__(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if method == "PATCH" and self.fail_patch and body == {"paused": True}:
+            raise OSError("refused")
+        return self.folders if method == "GET" else None
+
+
+@pytest.fixture
+def box(home, tmp_path):
+    """A box that finished the first pass, still holding every per-service folder, a real `.hai-shared` and a KWin rule."""
+    mp.run(home, systemctl=Units())
+    for rel, name in SERVICE.items():
+        (home / rel).mkdir(parents=True)
+        (home / rel / name).write_bytes(rel.encode() * 4)
+    (home / ".local/state/pronis/surface").mkdir()
+    (home / ".local/state/pronis/surface/model.json").write_text("{}")
+    root = home.parent / "checkout"
+    (root / "machine/sync").mkdir(parents=True)
+    (root / "machine/sync/pronis.stignore").write_text(TEMPLATE.read_text())
+    (root / ".stignore").write_text("!/.hai-shared/**\n")  # the root is a Syncthing folder
+    (root / ".hai-shared/boxes").mkdir(parents=True)
+    (root / ".hai-shared/boxes/h.json").write_text("{}")
+    (home / ".local/share/pronis/root").unlink()
+    (home / ".local/share/pronis/root").symlink_to(root)
+    (home / ".config").mkdir(exist_ok=True)
+    (home / ".config/kwinrulesrc").write_text("[hai-window-default-activity]\nactivity=abc\nwmclass=hai-window\n"
+                                              "wmclassmatch=1\n\n[hai-polybar]\nwmclass=polybar\n")
+    return home
+
+
+def root_of(box):
+    return box.parent / "checkout"
+
+
+def run2(box, **kw):
+    kw.setdefault("systemctl", Units())
+    kw.setdefault("client", Syncthing(root_of(box)))
+    kw.setdefault("instances", lambda: [])
+    kw.setdefault("reload", lambda: None)
+    return mp.run2(box, root_of(box), **kw)
+
+
+def snapshot(home: Path, root: Path) -> dict:
+    out = {}
+    for base in (home / ".local", home / ".cache", root):
+        for path in sorted(base.rglob("*")):
+            key = str(path)
+            out[key] = os.readlink(path) if path.is_symlink() else (path.read_bytes() if path.is_file() else None)
+    return out
+
+
+def test_every_service_folder_moves_and_its_old_name_links_to_it(box):
+    lines = run2(box)
+    for rel, name in SERVICE.items():
+        old = box / rel
+        assert old.is_symlink() and not os.path.isabs(os.readlink(old)), rel
+        assert (old / name).read_bytes() == rel.encode() * 4
+    assert (box / ".local/state/pronis/surface/sessions.db").is_file()
+    assert (box / ".local/state/pronis/dream/dream-state.json").is_file()
+    assert (box / ".local/share/pronis/texting/matrix.db").is_file() and (box / ".local/share/pronis/window").is_dir()
+    assert (box / ".cache/pronis/micromamba/micromamba").is_file() and (box / ".cache/pronis/voice/kws.onnx").is_file()
+    assert (box / ".local/state/pronis/surface/model.json").read_text() == "{}"  # the folder it landed in kept its file
+    assert mp._marker2(box).exists() and any("hai-surface" in line for line in lines)
+
+
+def test_a_second_run_changes_nothing_and_says_nothing(box):
+    run2(box)
+    before = snapshot(box, root_of(box))
+    assert run2(box) == [] and snapshot(box, root_of(box)) == before
+
+
+def test_a_same_name_entry_is_reported_and_left_and_the_rest_moves(box):
+    (box / ".local/state/pronis/surface/sessions.db").write_bytes(b"new side")
+    lines = run2(box)
+    old = box / ".local/state/hai-surface"
+    assert old.is_dir() and not old.is_symlink() and (old / "sessions.db").read_bytes() != b"new side"
+    assert (box / ".local/state/pronis/surface/sessions.db").read_bytes() == b"new side"
+    assert any("sessions.db" in line and "both sides" in line for line in lines)
+    assert not mp._marker2(box).exists()  # reported again by the next run, until merged by hand
+    assert "wmclass=hai-window" in (box / ".config/kwinrulesrc").read_text()  # the class waits for the marker
+
+
+def test_units_that_hold_the_folders_stop_in_order_and_start_in_reverse_bridges_included(box):
+    active = {"pronis-surface.service", "pronis-window.service", "pronis-tuwunel.service", "pronis-cinny.service",
+              "pronis-bridge@whatsapp.service", "pronis-senses.service", "pronis-gateway.service"}
+    units = Units(active=active)
+    run2(box, systemctl=units, instances=lambda: ["pronis-bridge@whatsapp.service", "pronis-bridge@signal.service"])
+    stops = [u for verb, u in units.calls if verb == "stop"]
+    starts = [u for verb, u in units.calls if verb == "start"]
+    assert stops == ["pronis-window.service", "pronis-surface.service", "pronis-senses.service",
+                     "pronis-bridge@whatsapp.service", "pronis-cinny.service", "pronis-tuwunel.service"]
+    assert starts == stops[::-1]
+    assert "pronis-gateway.service" not in stops and not mp._journal2(box).exists()
+
+
+def test_a_unit_that_will_not_stop_changes_nothing_and_is_named(box):
+    units = Units(active={"pronis-surface.service"}, stubborn={"pronis-surface.service"})
+    lines = run2(box, systemctl=units)
+    assert any("pronis-surface.service is still running" in line for line in lines)
+    assert not (box / ".local/state/hai-surface").is_symlink() and not mp._marker2(box).exists()
+
+
+@pytest.mark.parametrize("step", ["stop", "move", "pause", "shared moved", "start"])
+def test_a_run_killed_after_a_step_is_finished_by_the_next(box, step):
+    class Killed(Exception):
+        pass
+
+    def kill(name):
+        if name.startswith(step):
+            raise Killed
+
+    units, client = Units(active={"pronis-surface.service", "pronis-tuwunel.service"}), Syncthing(root_of(box))
+    with pytest.raises(Killed):
+        run2(box, systemctl=units, client=client, after=kill)
+    run2(box, systemctl=units, client=client)
+    assert mp._marker2(box).exists() and not mp._journal2(box).exists() and not mp._journal2(box, "paused").exists()
+    assert {"pronis-surface.service", "pronis-tuwunel.service"} <= units.active
+    assert (root_of(box) / ".pronis-shared/boxes/h.json").is_file() and (root_of(box) / ".hai-shared").is_symlink()
+    assert (box / ".local/state/hai-surface").is_symlink() and not client.folders[0]["paused"]
+    assert run2(box) == []
+
+
+def test_the_shared_folder_is_paused_moved_linked_and_unpaused_with_its_ignore_file(box):
+    client = Syncthing(root_of(box))
+    lines = run2(box, client=client)
+    patches = [c for c in client.calls if c[0] == "PATCH"]
+    assert [c[1:] for c in patches] == [("/rest/config/folders/abcd-1", {"paused": True}),
+                                        ("/rest/config/folders/abcd-1", {"paused": False})]
+    assert (root_of(box) / ".pronis-shared/boxes/h.json").is_file()
+    assert os.readlink(root_of(box) / ".hai-shared") == ".pronis-shared"
+    ignore = (root_of(box) / ".stignore").read_text()
+    rules = [x for x in ignore.splitlines() if x.startswith("!")]
+    assert "!/.pronis-shared/**" in rules and not [x for x in rules if ".hai-shared" in x]
+    assert any(".stignore" in line for line in lines) and any("moved to .pronis-shared" in line for line in lines)
+    assert not client.folders[0]["paused"] and not mp._journal2(box, "paused").exists()
+
+
+def test_a_checkout_without_an_ignore_file_gets_none(box):
+    """Another person's box or CI does not sync the root: the move leaves no untracked `.stignore` behind."""
+    (root_of(box) / ".stignore").unlink()
+    run2(box, client=Syncthing(root_of(box)))
+    assert (root_of(box) / ".pronis-shared/boxes/h.json").is_file() and not (root_of(box) / ".stignore").exists()
+
+
+def test_the_folder_is_found_through_a_link_to_the_checkout(box, tmp_path):
+    link = tmp_path / "via-link"
+    link.symlink_to(root_of(box))
+    client = Syncthing(link)
+    run2(box, client=client)
+    assert [c for c in client.calls if c[0] == "PATCH"]
+
+
+def test_a_folder_the_owner_paused_stays_paused(box):
+    client = Syncthing(root_of(box), paused=True)
+    run2(box, client=client)
+    assert not [c for c in client.calls if c[0] == "PATCH"] and (root_of(box) / ".pronis-shared").is_dir()
+
+
+def test_without_syncthing_the_folder_moves_anyway_and_the_line_says_so(box):
+    def down(*_):
+        raise mp.Down("Syncthing is not running")
+
+    lines = run2(box, client=down)
+    assert (root_of(box) / ".pronis-shared").is_dir() and (root_of(box) / ".stignore").is_file()
+    assert any("not running" in line and "without pausing" in line for line in lines)
+    assert mp._marker2(box).exists()
+
+
+def test_a_box_with_no_syncthing_folder_for_this_path_moves_anyway(box, tmp_path):
+    client = Syncthing(tmp_path / "elsewhere")
+    lines = run2(box, client=client)
+    assert (root_of(box) / ".pronis-shared").is_dir() and any("no Syncthing folder" in line for line in lines)
+
+
+def test_a_syncthing_that_cannot_pause_the_folder_stops_the_move(box):
+    client = Syncthing(root_of(box), fail_patch=True)
+    lines = run2(box, client=client)
+    assert (root_of(box) / ".hai-shared").is_dir() and not (root_of(box) / ".hai-shared").is_symlink()
+    assert not (root_of(box) / ".pronis-shared").exists() and not mp._marker2(box).exists()
+    assert any("could not be paused" in line for line in lines)
+
+
+def test_a_failed_unpause_keeps_the_marker_unwritten_and_the_next_run_retries(box):
+    client = Syncthing(root_of(box))
+    real_call = client.__call__
+
+    class Flaky(Syncthing):
+        def __call__(self, method, path, body=None):
+            if body == {"paused": False} and not getattr(self, "tried", False):
+                self.tried = True
+                raise OSError("busy")
+            return Syncthing.__call__(self, method, path, body)
+
+    flaky = Flaky(root_of(box))
+    run2(box, client=flaky)
+    assert not mp._marker2(box).exists() and mp._journal2(box, "paused").exists()
+    run2(box, client=flaky)
+    assert mp._marker2(box).exists() and not mp._journal2(box, "paused").exists()
+
+
+def test_a_pair_of_real_shared_folders_is_reported_and_never_merged(box):
+    (root_of(box) / ".pronis-shared").mkdir()
+    lines = run2(box)
+    assert any("merge them by hand" in line for line in lines) and (root_of(box) / ".hai-shared/boxes/h.json").is_file()
+    assert not mp._marker2(box).exists()
+
+
+def test_the_window_class_rule_changes_one_line_and_kwin_is_asked_to_reload(box):
+    before = (box / ".config/kwinrulesrc").read_text()
+    reloads = []
+    lines = run2(box, reload=lambda: reloads.append(1))
+    assert (box / ".config/kwinrulesrc").read_text() == before.replace("wmclass=hai-window", "wmclass=pronis")
+    assert reloads == [1] and any("kwinrulesrc" in line for line in lines)
+
+
+def test_a_box_without_a_window_rule_or_a_shared_folder_still_finishes(box):
+    (box / ".config/kwinrulesrc").unlink()
+    import shutil
+    shutil.rmtree(root_of(box) / ".hai-shared")
+    assert run2(box) and mp._marker2(box).exists() and not (root_of(box) / ".pronis-shared").exists()
+
+
+def test_the_second_pass_waits_for_the_first(home, tmp_path):
+    assert "once the folder rename" in mp.run2(home, tmp_path)[0] and not mp._marker2(home).exists()
+
+
+def test_folders_nothing_reads_are_reported_never_moved(box):
+    for rel in mp.UNREAD:
+        (box / rel).parent.mkdir(parents=True, exist_ok=True)
+        (box / rel).mkdir() if not rel.endswith(".log") else (box / rel).write_text("x")
+    lines = run2(box)
+    for rel in mp.UNREAD:
+        assert (box / rel).exists() and not (box / rel).is_symlink() and any(rel in line for line in lines), rel
+
+
+def test_a_dry_run_changes_nothing_and_names_the_plan(box):
+    before = (snapshot(box, root_of(box)), (box / ".config/kwinrulesrc").read_text())
+    lines = run2(box, dry_run=True, systemctl=Units(active={"pronis-surface.service"}))
+    assert (snapshot(box, root_of(box)), (box / ".config/kwinrulesrc").read_text()) == before
+    text = "\n".join(lines)
+    for needle in ("would stop pronis-surface.service", "hai-surface: would move", ".hai-shared: would be moved",
+                   "kwinrulesrc: would change the window class", "would start pronis-surface.service"):
+        assert needle in text, needle
+
+
+def test_the_setup_card_names_each_change_and_what_the_other_box_must_do(box):
+    lines = mp.pending(box, root_of(box))
+    assert "~/.local/state/hai-surface" in lines and "~/.cache/hai-micromamba" in lines
+    assert any(line.startswith(".hai-shared") and "other box" in line and "share nothing new" in line for line in lines)
+    assert any("kwinrulesrc" in line for line in lines)
+    run2(box)
+    assert mp.pending(box, root_of(box)) == []
+
+
+def test_the_ignore_file_names_the_folder_the_box_has(tmp_path):
+    from machine import box_paths
+
+    (tmp_path / "machine/sync").mkdir(parents=True)
+    (tmp_path / "machine/sync/pronis.stignore").write_text(TEMPLATE.read_text())
+    (tmp_path / ".hai-shared").mkdir()
+    rules = [x for x in box_paths.stignore(tmp_path).splitlines() if x.startswith("!")]
+    assert "!/.hai-shared/**" in rules and not [x for x in rules if ".pronis-shared" in x]
+    (tmp_path / ".hai-shared").rmdir()
+    (tmp_path / ".pronis-shared").mkdir()
+    (tmp_path / ".hai-shared").symlink_to(".pronis-shared")
+    assert box_paths.stignore(tmp_path) == TEMPLATE.read_text()
+
+
+class _Api(BaseHTTPRequestHandler):
+    seen: list = []
+
+    def do_GET(self):
+        _Api.seen.append((self.path, self.headers.get("X-API-Key")))
+        body = b'[{"id": "f", "path": "/x", "paused": false}]'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_PATCH = do_GET
+
+    def log_message(self, *args):
+        pass
+
+
+def test_the_client_reads_address_and_key_from_config_xml_and_sends_the_key_only_as_a_header(home):
+    server = HTTPServer(("127.0.0.1", 0), _Api)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    cfg = home / ".local/state/syncthing/config.xml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(f'<configuration><gui enabled="true" tls="false"><address>127.0.0.1:{server.server_port}</address>'
+                   "<apikey>sk-test-not-a-secret</apikey></gui></configuration>")
+    try:
+        call = mp.syncthing_client(home)
+        assert call("GET", "/rest/config/folders", None)[0]["id"] == "f"
+        assert _Api.seen == [("/rest/config/folders", "sk-test-not-a-secret")]
+    finally:
+        server.shutdown()
+        server.server_close()
+    with pytest.raises(mp.Down):  # the port now refuses
+        mp.syncthing_client(home)("GET", "/rest/config/folders", None)
+
+
+def test_a_box_with_no_syncthing_settings_raises_down(home):
+    with pytest.raises(mp.Down):
+        mp.syncthing_client(home)
+
+
+def test_the_instances_are_read_from_systemctl_output():
+    out = "pronis-bridge@whatsapp.service loaded active running Matrix bridge whatsapp\n\n"
+    assert mp._instances(lambda: out) == ["pronis-bridge@whatsapp.service"]
+
+
+def test_the_texting_settings_files_name_the_new_folder_after_the_move_and_a_second_run_leaves_them(box):
+    old = f"{box}/.local/share/hai-texting/"
+    bridge = box / ".local/share/hai-texting/bridges/whatsapp"
+    bridge.mkdir(parents=True)
+    (bridge / "config.yaml").write_text(f'token: t0k\nuri: "file:{old}bridges/whatsapp/bridge.db?_txlock=immediate"\n')
+    (bridge / "config.yaml").chmod(0o600)
+    other = box / ".local/share/hai-texting/bridges/signal"
+    other.mkdir()
+    (other / "config.yaml").write_text("uri: file:/elsewhere/bridge.db\n")
+    toml = box / ".config/pronis/tuwunel/tuwunel.toml"
+    toml.parent.mkdir(parents=True)
+    toml.write_text(f'database_path = "{old}tuwunel/db"\n')
+    lines = run2(box)
+    new = f"{box}/.local/share/pronis/texting/"
+    moved = box / ".local/share/pronis/texting/bridges/whatsapp/config.yaml"
+    assert f'file:{new}bridges/whatsapp/bridge.db?_txlock=immediate' in moved.read_text()
+    assert "t0k" in moved.read_text() and (moved.stat().st_mode & 0o777) == 0o600
+    assert toml.read_text() == f'database_path = "{new}tuwunel/db"\n'
+    assert (box / ".local/share/pronis/texting/bridges/signal/config.yaml").read_text() == "uri: file:/elsewhere/bridge.db\n"
+    assert any("2 texting settings file(s)" in line for line in lines) and not any("t0k" in line for line in lines)
+    assert mp._texting_paths(box) == []

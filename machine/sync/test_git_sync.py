@@ -1309,6 +1309,33 @@ def test_a_change_the_unit_already_started_on_restarts_nothing(composition, no_r
     assert git_sync.restart_stale(composition) == []
 
 
+def test_the_ignore_file_a_pull_installs_names_the_shared_folder_the_box_has(composition, no_real_units, monkeypatch):
+    """A pull never changes what a box shares: a box whose checkout still holds the real `.hai-shared` keeps that name."""
+    canonical = composition / "machine/sync/pronis.stignore"
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    canonical.write_text("!/.pronis-shared/**\n")
+    (composition / ".stignore").write_text("old\n")
+    (composition / ".hai-shared").mkdir()
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis.target" else None)
+    git_sync.shared_stale(composition)
+    assert (composition / ".stignore").read_text() == "!/.hai-shared/**\n"
+    (composition / ".hai-shared").rmdir()
+    (composition / ".pronis-shared").mkdir()
+    (composition / ".stignore").write_text("old\n")
+    git_sync.shared_stale(composition)
+    assert (composition / ".stignore").read_text() == "!/.pronis-shared/**\n"
+
+
+def test_a_stamp_from_before_the_rename_counts_until_the_new_one_exists(tmp_path):
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv/.hai-rust-build").write_text("abc\n")
+    assert git_sync._read_stamp(tmp_path, git_sync.RUST_STAMP) == "abc"
+    (tmp_path / ".venv/.rust-build").write_text("def\n")
+    assert git_sync._read_stamp(tmp_path, git_sync.RUST_STAMP) == "def"
+    with pytest.raises(OSError):
+        git_sync._read_stamp(tmp_path, git_sync.BROWSER_STAMP)
+
+
 def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
         composition, no_real_units, monkeypatch, tmp_path):
     """D.93: the other box has to join the ActivityWatch sync with no one at its

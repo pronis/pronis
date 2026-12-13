@@ -1,7 +1,7 @@
 /**
  * The permission gate, in front of a coding agent's tool calls.
  *
- * `terminals.toml`'s `omp-hai` runs omp against a profile whose only model
+ * `terminals.toml`'s `omp-door` runs omp against a profile whose only model
  * provider is context, so every *token* that launcher spends is metered and
  * logged. Its *tool calls* were not: the agent could write a file or run a
  * command without the composition ever seeing it. This hook closes that, and it
@@ -14,7 +14,7 @@
  * approval gate — the tool and its arguments go to the engine:
  *
  *     POST <PRONIS_POLICY_URL>/v1/policy/decide
- *       {"tool": ..., "input": {...}, "agent": "omp-hai"}
+ *       {"tool": ..., "input": {...}, "agent": "omp-door"}
  *     -> {"decision": "allow"|"deny"|"ask", "class": ..., "reason": ...,
  *         "approval": {"action_id": ..., "poll": "/v1/approvals/<id>"}}
  *
@@ -42,7 +42,7 @@
  *   PRONIS_TOKEN       the agents' own bearer token (principal `omp`), handed to
  *                   the child by `terminals.toml`'s `token_env`
  *   PRONIS_POLICY_AGENT  optional; the launcher named on the approval card.
- *                   Unset is `omp-hai`; omp-cloud carries the same gate.
+ *                   Unset is `omp-door`; omp-cloud carries the same gate.
  *   PRONIS_POLICY_CONTEXT  optional; the engine context the call is judged in.
  *                   Unset is `autonomous`. The coder lane sets `sandboxed` for a
  *                   run it confined under bwrap, which meets its own bar.
@@ -67,7 +67,7 @@ const NAME = (() => {
 })();
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
-const agentName = (env) => env.PRONIS_POLICY_AGENT || "omp-hai";
+const agentName = (env) => env.PRONIS_POLICY_AGENT || "omp-door";
 
 /** One HTTP call to the gate. Past this the gate counts as unreachable. */
 export const GATE_TIMEOUT_MS = 5_000;

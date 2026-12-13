@@ -53,7 +53,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
-OUT = Path(pronis_env("PRONIS_STORES_DIR") or REPO / ".hai-shared" / "stores")
+OUT = Path(pronis_env("PRONIS_STORES_DIR") or box_paths.shared(REPO, "stores"))
 
 #: (db path, [(table, columns left out)]) for each store this job crosses.
 #: Adding a store is adding a row here, not a second copy of the plumbing below.
@@ -69,6 +69,9 @@ FACTS = Path(pronis_env("PRONIS_FACTS_PATH") or OPENJARVIS_HOME / "memory_facts.
 # surface's facts module keeps the review state beside the store: point it at the
 # same file, and import it from the composition rather than restate its rules here.
 os.environ["PRONIS_FACTS_PATH"] = str(FACTS)
+sys.path.append(str(REPO))
+from machine import box_paths  # noqa: E402
+
 sys.path.append(str(REPO / "surface" / "src"))  # an explicit PYTHONPATH wins
 from surface import facts as review  # noqa: E402
 #: Rows every box derives for itself from files git already carries

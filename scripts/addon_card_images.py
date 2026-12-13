@@ -301,7 +301,7 @@ def research(s: Shooter, out: Path) -> None:
     st.FRAMES[:] = []
     s.open("cockpit")
     small(s)
-    s.js("window.haiPanels.open('research')")
+    s.js("window.pronisPanels.open('research')")
     time.sleep(1)
     s.js("document.querySelector('#research-list .session').click()")
     time.sleep(1.5)
@@ -312,7 +312,7 @@ def prospects(s: Shooter, out: Path) -> None:
     st.FRAMES[:] = []
     small(s)
     s.open("morning")
-    s.js("window.haiPanels.open('prospects')")
+    s.js("window.pronisPanels.open('prospects')")
     time.sleep(1)
     s.js("document.querySelector('#prospects-tabs [data-tab=\"events\"]').click()")
     time.sleep(1.5)
@@ -336,7 +336,7 @@ def voice(s: Shooter, out: Path) -> None:
     s.open("cockpit")
     s.js("const w = document.getElementById('compose-wake'); w.hidden = false; w.value = '3';")
     small(s)
-    s.js("window.haiPanels.open('talk')")
+    s.js("window.pronisPanels.open('talk')")
     time.sleep(1)
     s.js("document.querySelector('.lift-close').style.display = 'none'")
     s.shot(['dialog[data-panel="talk"]'], out, pad=0)

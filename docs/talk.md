@@ -37,7 +37,7 @@ Before anything has been said, the conversation reads "Nothing said yet." (the p
 
 ## The box you write in
 
-Under the conversation is the compose box, one framed box with a teal edge while you type in it. On top is the text field ("Message hai…"). It grows with what you write up to a few lines and then scrolls. It never scrolls sideways, and shows no scroll bar until it is full, at any zoom. Enter sends and Shift+Enter starts a new line. Under it, on the right, are Talk and Send.
+Under the conversation is the compose box, one framed box with a teal edge while you type in it. On top is the text field ("Message Pronis…"). It grows with what you write up to a few lines and then scrolls. It never scrolls sideways, and shows no scroll bar until it is full, at any zoom. Enter sends and Shift+Enter starts a new line. Under it, on the right, are Talk and Send.
 
 The switches that set how the chat runs sit on the right of the panel's heading, before its **?**: the **tools** menu first, then four switches and the **hey jarvis** choice. On a narrow panel they move under the name. After **tools** comes **research**. While **research** is on, its own **deep** and **think** stand where **agent** and **think** were.
 

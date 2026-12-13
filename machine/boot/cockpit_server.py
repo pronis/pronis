@@ -39,7 +39,7 @@ from machine.pronis_env import home as pronis_home  # noqa: E402
 
 NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"  # a plain script: machine.name is not importable here
 QUERY = re.compile(r"\?\S*")
-DOCTOR = Path(__file__).resolve().parents[1] / "doctor" / "hai-doctor"
+DOCTOR = Path(__file__).resolve().parents[1] / "doctor" / "doctor"
 DOCTOR_TIMEOUT_S = 30
 RECHECK_EVERY_S = 10  # several pages (the window, a tab, a tunnel) share one recheck
 

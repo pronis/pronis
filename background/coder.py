@@ -1,6 +1,6 @@
 """The coding lane the box drives itself: one omp run per level, then a judge.
 
-`terminals.toml`'s `omp-hai` is the attended shape of this — a TUI the owner
+`terminals.toml`'s `omp-door` is the attended shape of this — a TUI the owner
 types in, with `machine/policy/omp_hook.js` in front of every tool call. This is
 the unattended shape of the same launcher: same binary, same profile, same hook,
 same gate, but `omp -p` instead of a terminal. D.15 named this the right split
@@ -97,6 +97,9 @@ ENGINEERING = Path(__file__).resolve().parent.parent / "machine" / "alignment" /
 #: `machine/bench`'s bwrap runner is the composition's only sandbox for an agent
 #: it launches itself, and this repo's python is scripts rather than a package, so the
 #: import is by path — the way the tests reach `coder` itself.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from machine import box_paths  # noqa: E402
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "machine" / "bench"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ENGINEERING.parent))
@@ -141,7 +144,7 @@ SANDBOX_ENV = ("PRONIS_TOKEN", "PRONIS_POLICY_URL")
 WEB_EGRESS = ("*",)
 
 #: The profile whose only model provider is context, so every token this
-#: lane spends is metered and logged (`surface/omp-hai-models.yml`).
+#: lane spends is metered and logged (`surface/omp-door-models.yml`).
 PROFILE = "door"
 
 #: omp routes a turn by the model name its profile owns, never by a base URL
@@ -184,9 +187,9 @@ REPO = Path(__file__).resolve().parent.parent
 #: The usage ledger: one JSON line per task attempt, `<hostname>.jsonl`, one writer per
 #: file. `.hai-shared/` crosses the boxes by Syncthing and is ignored by git (D.35), and
 #: `track_record.py` sums every box's file into each skill's record.
-USAGE = REPO / ".hai-shared" / "usage"
+USAGE = box_paths.shared(REPO, "usage")
 #: The memoryfield's pages, where the fold writes one track-record page per skill.
-PAGES = Path(pronis_env("PRONIS_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
+PAGES = Path(pronis_env("PRONIS_MEMORYFIELD_ROOT") or box_paths.shared(REPO, "memoryfield")) / "pages"
 #: context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
 PRONIS_MEMORY = REPO / "context" / ".venv" / "bin" / "pronis-memory"
@@ -213,7 +216,7 @@ CLAUDE = Path.home() / ".local" / "bin" / "claude"
 #: hooks and skills, unless each is switched off by name (measured 2026-09-15:
 #: `--setting-sources project` still loaded all 18).
 INSTALLED_PLUGINS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
-#: A separate Claude Code profile (a CLAUDE_CONFIG_DIR, e.g. ~/.claude-hai) whose skills and
+#: A separate Claude Code profile (a CLAUDE_CONFIG_DIR, e.g. ~/.claude-shared) whose skills and
 #: plugins the catalogue reads instead of ~/.claude's. Named by one setting that context's
 #: `pronis-memory seed` reads too; read when called. `claude_settings` ignores it: the headless
 #: child runs on the default ~/.claude config, so its plugin-disable list stays `INSTALLED_PLUGINS`.
@@ -433,7 +436,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     omp's profile directory holds auth, sessions and caches as well as the
     catalogue, so binding the owner's own would put every other run's transcript
     inside the sandbox. The catalogue is the only part a run needs, and omp
-    routes by a name only it carries (`surface/omp-hai-models.yml`).
+    routes by a name only it carries (`surface/omp-door-models.yml`).
 
     The setting is the guard against a turn that ends without a tool call. An
     open model says "I will now read the file" and stops, and a harness that
@@ -452,7 +455,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     and omp compacts at that model's window instead of `any-local`'s.
 
     `APPEND_SYSTEM.md`, which omp appends to its system prompt, tells a local model its
-    measured limits; the omp-hai Talk tab reads the same template (install.sh links it).
+    measured limits; the omp-door Talk tab reads the same template (install.sh links it).
     `helper` is the one cloud model the agent may ask through omp's `task` tool: it is the
     model of `scout`, the only subagent left on, which has read tools alone, so the helper
     diagnoses and the local agent makes the change; a per-call `model` stays off so no other
@@ -466,7 +469,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
     # The shipped template, not `~/.omp`'s copy: install.sh never overwrites that one,
     # so a box keeps whatever its first install wrote, and a lane tier only ever
     # names a `hai` model, which the template is the record of (D.43).
-    models = REPO / "surface" / "omp-hai-models.yml"
+    models = REPO / "surface" / "omp-door-models.yml"
     if not models.exists():
         raise CoderError(f"no model catalogue at {models}, and omp cannot route a model without it")
     text = models.read_text(encoding="utf-8")
@@ -499,7 +502,7 @@ def sandbox_profile(root: Path, model: str = MODEL, edit: str = "", window: int 
         encoding="utf-8",
     )
     (agent / "APPEND_SYSTEM.md").write_text(
-        (REPO / "surface" / "omp-hai-APPEND_SYSTEM.md").read_text(encoding="utf-8"), encoding="utf-8")
+        (REPO / "surface" / "omp-door-APPEND_SYSTEM.md").read_text(encoding="utf-8"), encoding="utf-8")
     if web:
         (agent / "mcp.json").write_text((REPO / "surface" / "omp-mcp.json").read_text(encoding="utf-8"),
                                         encoding="utf-8")
@@ -968,7 +971,7 @@ class Tier:
     #: reaches a friend's computer only in a run he set up for it (D.141).
     bench_only: bool = False
     #: A cloud model (`hai/...`) an omp agent on this tier may ask through omp's `task` tool, for
-    #: what is beyond a local model (`surface/omp-hai-APPEND_SYSTEM.md`); empty, it asks none.
+    #: what is beyond a local model (`surface/omp-door-APPEND_SYSTEM.md`); empty, it asks none.
     helper: str = ""
 
 

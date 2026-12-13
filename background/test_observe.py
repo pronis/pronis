@@ -726,12 +726,13 @@ def test_the_anneal_tier_is_not_wired_by_the_old_plugin_name(tmp_path):
 def test_the_default_stores_are_the_ones_surface_and_senses_write():
     # observe.py restates both paths; one that drifts reads a missing file, and the tile is empty with no error.
     text, checked = OBSERVE.read_text(), 0
-    for config, constant, count in (("surface/src/surface/config.py", "DEFAULT_SESSION_LOG", 2),
-                                    ("senses/src/senses/config.py", "DEFAULT_QUEUE", 1)):
+    for config, needle, observe_call, count in (
+            ("surface/src/surface/config.py", '"surface", "sessions.db"', '_under_home("state", "surface", "hai-surface", "sessions.db")', 2),
+            ("senses/src/senses/config.py", 'state_path("queue.db")', '_under_home("state", "senses", "hai-senses", "queue.db")', 1)):
         if not (REPO / config).is_file():
             continue  # that sidecar is not on this box
-        path = re.search(rf'^{constant} = "~/([^"]+)"', (REPO / config).read_text(), re.M)[1]
-        assert text.count(f'HOME / "{path}"') == count, path
+        assert needle in (REPO / config).read_text(), config
+        assert text.count(observe_call) == count, observe_call
         checked += 1
     if not checked:
         pytest.skip("neither surface nor senses is beside this checkout")
