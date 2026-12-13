@@ -173,3 +173,19 @@ def test_forget_tombstones_one_document_and_the_dump_carries_it(tmp_path):
     assert run(tmp_path).returncode == 0
     dump = next((tmp_path / "stores").glob("*-knowledge.sql")).read_text()
     assert '"deleted_at"' in dump and "'c1'" in dump
+
+
+def test_without_an_override_the_dump_goes_to_the_shared_folder_this_box_has(tmp_path):
+    """The scheduler sets no PRONIS_STORES_DIR: `stores` and `stores-import`
+    died on import (NameError) on 2026-12-13."""
+    unset = ("PRONIS_STORES_DIR", "HAI_STORES_DIR")
+    env = {k: v for k, v in os.environ.items() if k not in unset}
+    env["PRONIS_HOME_OVERRIDE"] = str(tmp_path / "home")
+    env["OPENJARVIS_HOME"] = str(tmp_path / "home/.openjarvis")
+    got = subprocess.run(
+        [sys.executable, "-c", "import stores; print(stores.OUT)"],
+        cwd=STORES.parent, env=env, capture_output=True, text=True, timeout=30,
+    )
+    assert got.returncode == 0, got.stderr
+    out = Path(got.stdout.strip())
+    assert out.name == "stores" and out.parent.name in (".pronis-shared", ".hai-shared")
