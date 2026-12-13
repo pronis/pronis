@@ -191,7 +191,7 @@ USAGE = REPO / ".hai-shared" / "usage"
 PAGES = Path(pronis_env("PRONIS_MEMORYFIELD_ROOT") or REPO / ".hai-shared" / "memoryfield") / "pages"
 #: hai-context's memoryfield CLI, in its own venv: the search needs the embedder, which
 #: this stdlib module cannot import.
-PRONIS_MEMORY = REPO / "context" / ".venv" / "bin" / "hai-memory"
+PRONIS_MEMORY = REPO / "context" / ".venv" / "bin" / "pronis-memory"
 #: Where the lane finds a skill it may inline, and where each root's skills came from.
 #: Earlier roots win a name: a staged draft never shadows a skill already in the library
 #: because learn-first refuses a name that exists. Installed plugins' skills are added as
