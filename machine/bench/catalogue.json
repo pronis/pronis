@@ -1,0 +1,207 @@
+{
+  "about": "Models researched or measured for Pronis: what each is built for, where to get it, and what the routing battery measured. Read by estimate.py (Judge my models) and rendered into docs/models.md by catalogue.py. One entry per model; add one after a model is researched or measured, so no judge searches the web for it again.",
+  "runs": {
+    "laptop-2026-12-12": {
+      "where": "Galaxy Book laptop, NVIDIA GeForce RTX 4050 Laptop GPU with 6 GB, one llama-server per model, Q4_K_M files, thinking off, 8192-token context",
+      "source": "docs/research/2026-12-12-routing-battery-results.md",
+      "tasks": "7 synthetic tasks per kind and weight, graded by code",
+      "search": "7 search-loop tasks per weight over fictional offline pages",
+      "sorter": "200 labelled turns in English, French and Dutch; both kind and weight right"
+    }
+  },
+  "models": [
+    {
+      "name": "Qwen3.5-0.8B",
+      "params_b": 0.87,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/Qwen/Qwen3.5-0.8B",
+      "gguf": {"repo": "unsloth/Qwen3.5-0.8B-GGUF", "file": "Qwen3.5-0.8B-Q4_K_M.gguf", "gb": 0.53},
+      "built_for": "A general chat model at the smallest size, with image input.",
+      "weaknesses": "No sorter: 149 of 199 sorting replies named no valid pair. Answers 5 of 14 search tasks from memory without searching, wrongly.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.29, "code/heavy": 0.33, "research/light": 0.43, "research/heavy": 0.0, "reasoning/light": 0.29, "reasoning/heavy": 0.0, "human/light": 0.71, "human/heavy": 0.57, "memory/light": 0.71, "memory/heavy": 0.57},
+        "search": {"light": 0.29, "heavy": 0.57},
+        "search_seconds": {"light": 0.3, "heavy": 0.8},
+        "sorter": 0.05
+      }
+    },
+    {
+      "name": "Lucy",
+      "params_b": 1.72,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/Menlo/Lucy",
+      "gguf": {"repo": "Menlo/Lucy-gguf", "file": "Lucy-Q4_K_M.gguf", "gb": 1.11},
+      "built_for": "Agentic web search: it calls search and fetch tools and answers from the pages.",
+      "weaknesses": "Weak when the text is handed over whole (0.43 on single-turn light research). At search it is no better than a general model of its speed.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.29, "code/heavy": 0.43, "research/light": 0.43, "research/heavy": 0.86, "reasoning/light": 0.71, "reasoning/heavy": 0.57, "human/light": 0.86, "human/heavy": 0.43, "memory/light": 0.86, "memory/heavy": 0.71},
+        "search": {"light": 1.0, "heavy": 0.71},
+        "search_seconds": {"light": 0.7, "heavy": 1.1}
+      }
+    },
+    {
+      "name": "Qwen3.5-2B",
+      "params_b": 2.27,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/Qwen/Qwen3.5-2B",
+      "gguf": {"repo": "unsloth/Qwen3.5-2B-GGUF", "file": "Qwen3.5-2B-Q4_K_M.gguf", "gb": 1.28},
+      "built_for": "A small general chat model with image input.",
+      "weaknesses": "No sorter (0.30). Weak at light code (0.14).",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.14, "code/heavy": 0.57, "research/light": 0.86, "research/heavy": 0.57, "reasoning/light": 0.71, "reasoning/heavy": 0.67, "human/light": 0.86, "human/heavy": 0.43, "memory/light": 0.57, "memory/heavy": 0.57},
+        "search": {"light": 1.0, "heavy": 0.57},
+        "search_seconds": {"light": 0.7, "heavy": 1.5},
+        "sorter": 0.30
+      }
+    },
+    {
+      "name": "Ministral-3-3B",
+      "names": ["Ministral-3-3B-Instruct-2512"],
+      "params_b": 3.85,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512",
+      "gguf": {"repo": "mistralai/Ministral-3-3B-Instruct-2512-GGUF", "file": "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf", "gb": 2.15},
+      "built_for": "A small instruct model with function calling and image input.",
+      "weaknesses": "No sorter (0.30). Weak at code and heavy conversation.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.43, "code/heavy": 0.57, "research/light": 1.0, "research/heavy": 0.71, "reasoning/light": 0.57, "reasoning/heavy": 0.67, "human/light": 1.0, "human/heavy": 0.43, "memory/light": 0.71, "memory/heavy": 0.57},
+        "search": {"light": 1.0, "heavy": 0.86},
+        "search_seconds": {"light": 0.6, "heavy": 1.3},
+        "sorter": 0.30
+      }
+    },
+    {
+      "name": "granite-4.1-3b",
+      "params_b": 3.4,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/ibm-granite/granite-4.1-3b",
+      "gguf": {"repo": "ibm-granite/granite-4.1-3b-GGUF", "file": "granite-4.1-3b-Q4_K_M.gguf", "gb": 2.1},
+      "built_for": "A small dense model with tool calling.",
+      "weaknesses": "No sorter (0.29). Weak at heavy code and heavy conversation.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.43, "code/heavy": 0.29, "research/light": 0.86, "research/heavy": 0.71, "reasoning/light": 0.86, "reasoning/heavy": 0.57, "human/light": 1.0, "human/heavy": 0.29, "memory/light": 0.71, "memory/heavy": 0.86},
+        "search": {"light": 0.71, "heavy": 0.43},
+        "search_seconds": {"light": 0.7, "heavy": 0.7},
+        "sorter": 0.29
+      }
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "params_b": 4.66,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/Qwen/Qwen3.5-4B",
+      "gguf": {"repo": "unsloth/Qwen3.5-4B-GGUF", "file": "Qwen3.5-4B-Q4_K_M.gguf", "gb": 2.74},
+      "built_for": "A general chat model with hybrid thinking and image input.",
+      "weaknesses": "Skipped the search on 3 of 14 search tasks and answered from memory, wrongly.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 1.0, "code/heavy": 0.86, "research/light": 0.86, "research/heavy": 1.0, "reasoning/light": 1.0, "reasoning/heavy": 0.71, "human/light": 0.57, "human/heavy": 0.71, "memory/light": 0.86, "memory/heavy": 0.71},
+        "search": {"light": 0.71, "heavy": 0.86},
+        "search_seconds": {"light": 1.4, "heavy": 3.9},
+        "sorter": 0.56
+      }
+    },
+    {
+      "name": "Ministral-3-8B",
+      "names": ["Ministral-3-8B-Instruct-2512"],
+      "params_b": 8.92,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512",
+      "gguf": {"repo": "mistralai/Ministral-3-8B-Instruct-2512-GGUF", "file": "Ministral-3-8B-Instruct-2512-Q4_K_M.gguf", "gb": 5.2},
+      "built_for": "An instruct model with native function calling, JSON output and image input.",
+      "weaknesses": "Weak at code (0.43 both weights). Does not fit a 6 GB card whole.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.43, "code/heavy": 0.43, "research/light": 0.86, "research/heavy": 0.86, "reasoning/light": 0.71, "reasoning/heavy": 0.86, "human/light": 1.0, "human/heavy": 0.86, "memory/light": 0.71, "memory/heavy": 0.71},
+        "search": {"light": 1.0, "heavy": 0.86},
+        "search_seconds": {"light": 2.9, "heavy": 5.9},
+        "sorter": 0.63
+      }
+    },
+    {
+      "name": "granite-4.1-8b",
+      "params_b": 8.79,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/ibm-granite/granite-4.1-8b",
+      "gguf": {"repo": "ibm-granite/granite-4.1-8b-GGUF", "file": "granite-4.1-8b-Q4_K_M.gguf", "gb": 5.35},
+      "built_for": "A dense model with tool calling in the OpenAI function schema; card: IFEval 87.06, BFCL v3 68.27.",
+      "weaknesses": "Slow on a 6 GB card, which it does not fit whole: heavy tasks took up to 43 seconds.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.57, "code/heavy": 0.71, "research/light": 1.0, "research/heavy": 1.0, "reasoning/light": 1.0, "reasoning/heavy": 0.71, "human/light": 1.0, "human/heavy": 0.71, "memory/light": 0.86, "memory/heavy": 0.71},
+        "search": {"light": 1.0, "heavy": 1.0},
+        "search_seconds": {"light": 3.9, "heavy": 8.7},
+        "sorter": 0.64
+      }
+    },
+    {
+      "name": "Qwen3.5-9B",
+      "params_b": 9.65,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/Qwen/Qwen3.5-9B",
+      "gguf": {"repo": "unsloth/Qwen3.5-9B-GGUF", "file": "Qwen3.5-9B-Q4_K_M.gguf", "gb": 5.68},
+      "built_for": "A general model with hybrid thinking (on by default) and image input; card: BFCL-V4 66.1, IFEval 91.5, TAU2-Bench 79.1.",
+      "weaknesses": "Skipped the search on 3 of 14 search tasks and answered from memory, wrongly. Slow on a 6 GB card, which it does not fit whole: heavy tasks took up to 58 seconds.",
+      "measured": {
+        "run": "laptop-2026-12-12",
+        "tasks": {"code/light": 0.57, "code/heavy": 0.86, "research/light": 1.0, "research/heavy": 1.0, "reasoning/light": 1.0, "reasoning/heavy": 0.57, "human/light": 1.0, "human/heavy": 0.71, "memory/light": 0.86, "memory/heavy": 0.86},
+        "search": {"light": 0.57, "heavy": 0.86},
+        "search_seconds": {"light": 3.8, "heavy": 7.0},
+        "sorter": 0.59
+      }
+    },
+    {
+      "name": "d3.1-nano",
+      "params_b": 2.21,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/vllm-sr/d3.1-nano",
+      "get": "Not a GGUF: needs torch and transformers with trust_remote_code in its own environment (about 5.4 GB), run sandboxed with no network.",
+      "built_for": "A decision model (vLLM Semantic Router): answers choice and yes-or-no questions with a probability per option, never text. Sorts a turn into a kind and a weight.",
+      "weaknesses": "About 30 seconds a turn on the processor; worth it only on a box with a graphics card. Not a chat model.",
+      "measured": {"run": "laptop-2026-12-12", "sorter": 0.82, "sorter_seconds": 0.13}
+    },
+    {
+      "name": "nomic-embed-text-v1.5",
+      "names": ["nomic-embed-text-v1.5.Q8_0"],
+      "params_b": 0.14,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5",
+      "gguf": {"repo": "nomic-ai/nomic-embed-text-v1.5-GGUF", "file": "nomic-embed-text-v1.5.Q8_0.gguf", "gb": 0.15},
+      "built_for": "Text embeddings for search over notes; no answers.",
+      "weaknesses": "As a sorter by its three nearest labelled turns it got 0.50.",
+      "measured": {"run": "laptop-2026-12-12", "sorter": 0.50, "sorter_seconds": 0.07}
+    },
+    {
+      "name": "Qwen3-VL-4B-Instruct",
+      "params_b": 4.44,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct",
+      "gguf": {"repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF", "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf", "gb": 2.5},
+      "built_for": "Vision and language: reads images and documents; 256K context.",
+      "weaknesses": "Not measured here. Needs its projector file (mmproj Q8_0, 0.45 GB) beside the model."
+    },
+    {
+      "name": "gemma-4-E4B-it",
+      "params_b": 8.0,
+      "licence": "Apache-2.0",
+      "card": "https://huggingface.co/google/gemma-4-E4B-it",
+      "gguf": {"repo": "google/gemma-4-E4B-it-qat-q4_0-gguf", "file": "gemma-4-E4B_q4_0-it.gguf", "gb": 5.15},
+      "built_for": "Text, image and audio in, native function calling; 4.5B effective parameters. Card: MMMU Pro 52.6, Tau2 42.2.",
+      "weaknesses": "Not measured here. Tight on a 6 GB card with its projector (0.99 GB)."
+    },
+    {
+      "name": "Arch-Router-1.5B",
+      "params_b": 1.54,
+      "licence": "Katanemo Community Licence: commercial use needs a separate licence from DigitalOcean",
+      "card": "https://huggingface.co/katanemo/Arch-Router-1.5B",
+      "gguf": {"repo": "katanemo/Arch-Router-1.5B.gguf", "file": "Arch-Router-1.5B-Q4_K_M.gguf", "gb": 0.99},
+      "built_for": "A router: given route names with descriptions and a conversation, answers the route that fits.",
+      "weaknesses": "Not measured here. Its licence blocks shared or commercial use without DigitalOcean's licence."
+    }
+  ]
+}
