@@ -630,3 +630,73 @@ def test_the_texting_settings_files_name_the_new_folder_after_the_move_and_a_sec
     assert (box / ".local/share/pronis/texting/bridges/signal/config.yaml").read_text() == "uri: file:/elsewhere/bridge.db\n"
     assert any("2 texting settings file(s)" in line for line in lines) and not any("t0k" in line for line in lines)
     assert mp._texting_paths(box) == []
+
+
+# ---- Syncthing's folder path: off the old checkout link, onto the checkout itself ----
+
+class Folders:
+    """A fake REST client over a real-shaped folder list; PATCH applies its body, as Syncthing does."""
+
+    def __init__(self, *folders, fail_patch=False):
+        self.folders, self.calls, self.fail_patch = [dict(f) for f in folders], [], fail_patch
+
+    def __call__(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if method == "GET":
+            return self.folders
+        if self.fail_patch:
+            raise OSError("refused")
+        next(f for f in self.folders if path.endswith("/" + f["id"])).update(body)
+
+
+def _linked_checkout(tmp_path):
+    root = tmp_path / "GitHub/pronis"
+    root.mkdir(parents=True)
+    (tmp_path / "GitHub/hai-os").symlink_to("pronis")
+    return root
+
+
+def test_a_folder_reached_through_the_old_link_points_at_the_checkout_keeping_its_id(tmp_path):
+    root = _linked_checkout(tmp_path)
+    other = {"id": "models", "label": "models", "path": str(tmp_path / "models"), "paused": False}
+    client = Folders({"id": "hai-os", "label": "hai-os", "path": str(tmp_path / "GitHub/hai-os"), "paused": False}, other)
+    lines = mp.syncthing_root_path(tmp_path, root, client=client)
+    assert client.folders[0] == {"id": "hai-os", "label": "pronis", "path": str(root), "paused": False}
+    assert client.folders[1] == other
+    assert len(lines) == 1 and "now at" in lines[0] and "hai-os" in lines[0]
+    client.calls.clear()
+    assert mp.syncthing_root_path(tmp_path, root, client=client) == []
+    assert [c for c in client.calls if c[0] == "PATCH"] == []
+
+
+def test_a_home_relative_path_stays_home_relative_and_a_chosen_label_is_kept(tmp_path):
+    root = _linked_checkout(tmp_path)
+    client = Folders({"id": "x1", "label": "My code", "path": "~/GitHub/hai-os/", "paused": True})
+    mp.syncthing_root_path(tmp_path, root, client=client)
+    assert client.folders[0] == {"id": "x1", "label": "My code", "path": "~/GitHub/pronis", "paused": True}
+
+
+def test_a_dry_run_names_the_change_and_makes_none(tmp_path):
+    root = _linked_checkout(tmp_path)
+    client = Folders({"id": "hai-os", "label": "hai-os", "path": str(tmp_path / "GitHub/hai-os"), "paused": False})
+    lines = mp.syncthing_root_path(tmp_path, root, client=client, dry_run=True)
+    assert lines and "would point at" in lines[0] and client.calls == [("GET", "/rest/config/folders", None)]
+
+
+def test_without_syncthing_or_when_it_refuses_nothing_changes_and_setup_says_so(tmp_path):
+    root = _linked_checkout(tmp_path)
+
+    def down(*_):
+        raise mp.Down("Syncthing is not running")
+
+    assert mp.syncthing_root_path(tmp_path, root, client=down) == []
+    client = Folders({"id": "hai-os", "label": "hai-os", "path": str(tmp_path / "GitHub/hai-os"), "paused": False},
+                     fail_patch=True)
+    lines = mp.syncthing_root_path(tmp_path, root, client=client)
+    assert client.folders[0]["path"] == str(tmp_path / "GitHub/hai-os") and "run setup again" in lines[0]
+
+
+def test_setup_runs_the_syncthing_path_step_after_both_passes():
+    source = Path(mp.__file__).read_text()
+    main = source[source.index("def main("):]
+    assert main.index("run2(") < main.index("syncthing_root_path(")

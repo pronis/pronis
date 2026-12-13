@@ -18,6 +18,9 @@ to `~/.local/state/pronis/surface`, and the rest of `SERVICE_FOLDERS`), the chec
 (Syncthing's folder paused around the move) and the window class in the owner's KWin rule. Marker `migrated-2`, written
 last. It starts only once `migrated-1` exists, so it never moves a folder through a bridge link.
 
+Every run then points a Syncthing folder that reaches the checkout through a link at the checkout itself
+(`syncthing_root_path`), so the old checkout name can go.
+
 Usage: migrate_pronis.py [--dry-run | --bridge]
 """
 
@@ -485,6 +488,43 @@ def _shared_step(home: Path, root: Path, client: Client | None, after: Callable[
     return lines, done
 
 
+def syncthing_root_path(home: Path, root: Path, client: Client | None = None, dry_run: bool = False) -> list[str]:
+    """Point a Syncthing folder that reaches this checkout through a link (the old `hai-os` name) at the checkout itself.
+
+    Its id stays, so the other boxes keep sharing it; only this box's path changes, and a label that was the link's
+    name takes the checkout's. Syncthing indexes a folder by id and by the names inside it, so the same files under
+    the new path are no change: nothing is rescanned as new or sent to the other box as deleted (checked on a
+    throwaway instance, 2026-12-13). Once every box has run it, the old link carries nothing and can go."""
+    real = os.path.realpath(root)
+    try:
+        call = client or syncthing_client(home)
+        folders = _syncthing_folders(call, home, root)
+    except Down:
+        return []
+    except (OSError, ValueError, KeyError) as exc:
+        return [f"Syncthing's folder for {real}: path left as it is, its settings could not be read ({exc})"]
+    lines = []
+    for folder in folders:
+        path = folder["path"]
+        shown = os.path.normpath(str(home) + path[1:] if path.startswith("~") else path)
+        if shown == real:
+            continue
+        new = "~" + real[len(str(home)):] if path.startswith("~") and real.startswith(str(home) + os.sep) else real
+        body = {"path": new}
+        if folder.get("label") == os.path.basename(shown) != os.path.basename(real):
+            body["label"] = os.path.basename(real)
+        if dry_run:
+            lines.append(f"Syncthing's folder {folder['id']}: would point at {new} instead of the link {path}")
+            continue
+        try:
+            call("PATCH", f"/rest/config/folders/{folder['id']}", body)
+        except (OSError, Down) as exc:
+            lines.append(f"Syncthing's folder {folder['id']}: still at {path} ({exc}); run setup again")
+            continue
+        lines.append(f"Syncthing's folder {folder['id']}: now at {new} instead of the link {path}, the same files")
+    return lines
+
+
 def run2(home: Path, root: Path | None = None, dry_run: bool = False, systemctl: Systemctl = _systemctl,
          instances: Callable[[], list[str]] = _instances, client: Client | None = None,
          reload: Callable[[], None] = _kwin_reload, after: Callable[[str], None] = lambda step: None) -> list[str]:
@@ -553,6 +593,7 @@ def main(argv: list[str]) -> int:
             print(line, flush=True)
         return 0
     lines = run(Path.home(), dry_run="--dry-run" in argv) + run2(Path.home(), ROOT, dry_run="--dry-run" in argv)
+    lines += syncthing_root_path(Path.home(), ROOT, dry_run="--dry-run" in argv)
     for line in lines:
         print(line, flush=True)
     return 1 if any(line.endswith("failed to start, run setup again") for line in lines) else 0
