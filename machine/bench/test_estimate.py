@@ -25,6 +25,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("PRONIS_ESTIMATE_FILE", str(tmp_path / "state" / "estimate.json"))
     monkeypatch.setenv("PRONIS_MODELS_DIR", str(tmp_path / "models"))
     monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_ESTIMATE_RESEARCH_DIR", str(tmp_path / "research-kept"))
     monkeypatch.setattr(est.boxes, "read_boxes", lambda *a, **k: {})
     monkeypatch.setattr(est, "rates", lambda ids: {})
     monkeypatch.setattr(est, "box_queue", lambda: {"tiiny": {"running": None}})
@@ -308,3 +309,68 @@ def test_the_judge_is_told_a_small_model_earns_its_place_only_in_its_narrow_job(
     research, embedding); a zero-shot Qwen3.5-0.8B read 5% of turns right as a sorter."""
     system = est.verdict_messages(IDS, {}, {})[0]["content"]
     assert "only for the one narrow job it was built or trained for" in system
+
+
+# ---- the catalogue and kept research --------------------------------------------------------
+
+KNOWN = "local/Qwen3.5-4B-Q4_K_M"  # in catalogue.json, measured by the battery
+
+
+def test_a_catalogued_model_is_not_searched_and_its_entry_reaches_the_judge(isolated, monkeypatch):
+    """The owner, 2026-12-13: a model is researched once and written down; the judge reads that, not the web."""
+    fake_research(isolated, monkeypatch,
+                  'if "Qwen3.5-4B" in sys.argv[-1]:\n    print(json.dumps({"error": "searched"})); sys.exit(1)\n' + OK_BODY)
+    calls = model_seam(monkeypatch, json.dumps({**GOOD, "models": {KNOWN: GOOD["models"][LOCAL], BOX: GOOD["models"][BOX]}}))
+    code, state = run(ids=[KNOWN, BOX])
+    assert code == 0, state["error"]
+    known = state["research"][KNOWN]
+    assert known["ok"] and known["source"] == "catalogue" and "hybrid thinking" in known["digest"]
+    assert state["research"][BOX]["ok"] and "source" not in state["research"][BOX]
+    entry = state["facts"]["catalogue"][KNOWN]
+    assert entry["measured"]["tasks"]["code/heavy"] >= 0.7 and "RTX 4050" in entry["measured"]["run"]["where"]
+    assert list(state["facts"]["catalogue"]) == [KNOWN]
+    assert "hybrid thinking" in calls[0][2][1]["content"]
+
+
+def test_a_search_is_kept_and_read_instead_of_searching_again(isolated, monkeypatch):
+    fake_research(isolated, monkeypatch, OK_BODY)
+    model_seam(monkeypatch, json.dumps(GOOD))
+    first = run()[1]["research"]
+    fake_research(isolated, monkeypatch, 'print(json.dumps({"error": "searched again"})); sys.exit(1)')
+    code, state = run()
+    assert code == 0
+    for model_id in IDS:
+        kept = state["research"][model_id]
+        assert kept["ok"] and kept["source"] == "kept" and kept["digest"] == first[model_id]["digest"]
+    assert sorted(p.name for p in (isolated / "research-kept").iterdir()) == ["Qwen3.6-35B-A3B.json", "Tiny-4B.json"]
+
+
+def test_a_failed_search_is_not_kept(isolated, monkeypatch):
+    fake_research(isolated, monkeypatch, 'print(json.dumps({"error": "search down"})); sys.exit(1)')
+    model_seam(monkeypatch, json.dumps(GOOD))
+    assert run()[0] == 0
+    assert not (isolated / "research-kept").exists() or not any((isolated / "research-kept").iterdir())
+
+
+def test_cost_counts_searches_only_for_models_neither_catalogued_nor_kept(isolated):
+    assert est.cost("local", [KNOWN, BOX])["calls"] == est.CALLS_PER_MODEL + est.VERDICT_CALLS
+    kept = isolated / "research-kept"
+    kept.mkdir()
+    (kept / "Qwen3.6-35B-A3B.json").write_text(json.dumps({"ok": True, "digest": "d", "claims": []}))
+    assert est.cost("local", [KNOWN, BOX])["calls"] == est.VERDICT_CALLS
+
+
+def test_a_corrupt_kept_search_is_searched_again(isolated, monkeypatch):
+    kept = isolated / "research-kept"
+    kept.mkdir()
+    (kept / "Tiny-4B.json").write_text("{not json")
+    fake_research(isolated, monkeypatch, OK_BODY)
+    model_seam(monkeypatch, json.dumps(GOOD))
+    code, state = run()
+    assert code == 0 and state["research"][LOCAL]["ok"] and "source" not in state["research"][LOCAL]
+    assert json.loads((kept / "Tiny-4B.json").read_text())["ok"]
+
+
+def test_the_judge_is_told_measured_catalogue_rates_outweigh_web_benchmarks():
+    system = est.verdict_messages(IDS, {}, {})[0]["content"]
+    assert "catalogue" in system and "outweigh" in system and "graphics memory" in system
