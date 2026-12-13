@@ -1559,3 +1559,23 @@ def test_a_job_that_starts_failing_is_told_once_until_it_works_again(tmp_path, m
     results["pod-meetings.service"] = "exit-code"
     main(["--manifest", str(manifest)])
     assert [title for title, *_ in sent] == ["pod-meetings is failing"], "it worked in between: told again"
+
+
+def test_a_skipped_turn_between_two_failed_runs_is_the_same_streak(tmp_path, monkeypatch):
+    """prospect-news timed out, waited out its retry gap and timed out again three times a night
+    (2026-12-13): each skip in between cleared it from the failing list, so every retry sent a new
+    notice. Only a run that worked ends a streak; a skip says nothing about whether the job works."""
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text('[jobs.news]\ntrigger = "idle"\nargv = ["true"]\n')
+    now = runner._utcnow()
+
+    runner._notice_failing(manifest, {"news": "FAILED"}, now)
+    runner._notice_failing(manifest, {"news": "skipped (retry wait)"}, now)
+    runner._notice_failing(manifest, {"news": "FAILED"}, now)
+    assert [title for title, *_ in sent] == ["news is failing"], "a skip in between is the same streak"
+
+    runner._notice_failing(manifest, {"news": "ran"}, now)
+    runner._notice_failing(manifest, {"news": "FAILED"}, now)
+    assert [title for title, *_ in sent] == ["news is failing"] * 2, "it worked in between: told again"

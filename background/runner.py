@@ -822,7 +822,8 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> 
     panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
     whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
     failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
-    judged = set(statuses)
+    # A skipped turn ran nothing, so it says nothing about whether the job works.
+    judged = {job_id for job_id, status in statuses.items() if not status.startswith("skipped")}
     store = manifest.with_name(FAILING_STORE)
     try:
         for job_id, entry in load_jobs_table(manifest).items():
