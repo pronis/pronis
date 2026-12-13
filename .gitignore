@@ -13,9 +13,8 @@ machine/bench/report.md
 # Syncthing carries it; every file under it is written by exactly one box.
 .hai-shared
 .pronis-shared/
-background/jobs_last_run.json
+background/jobs_*.json
 background/jobs_last_run.json.lock
-background/jobs_status.json
 # Per-session leftovers: Claude Code handoff notes, Playwright MCP console logs,
 # and the memoryfield writer's lock.
 .claude/handoffs/

@@ -1579,3 +1579,15 @@ def test_a_skipped_turn_between_two_failed_runs_is_the_same_streak(tmp_path, mon
     runner._notice_failing(manifest, {"news": "ran"}, now)
     runner._notice_failing(manifest, {"news": "FAILED"}, now)
     assert [title for title, *_ in sent] == ["news is failing"] * 2, "it worked in between: told again"
+
+
+def test_every_store_the_runner_writes_beside_its_manifest_is_ignored_by_git():
+    """The runner writes its stores next to `jobs.toml`, inside the checkout: one missing from
+    `.gitignore` leaves the live checkout dirty and fails the root gate run there."""
+    names = {value for key, value in vars(runner).items() if key.endswith("_STORE")} | {"jobs_last_run.json"}
+    assert len(names) >= 4
+    repo = Path(runner.__file__).resolve().parent.parent
+    for name in sorted(names):
+        path = f"background/{name}"
+        ignored = subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "--no-index", path])
+        assert ignored.returncode == 0, f"{path} is not in .gitignore"
