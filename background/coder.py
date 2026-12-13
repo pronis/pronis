@@ -3048,6 +3048,20 @@ For reference, the goal the whole run is working toward:
 #: Where the test writer's tests live, and the command that runs some tasks' of them.
 WRITTEN_TESTS = "tests/written"
 WRITTEN_RUN = f"{WRITTEN_TESTS}/run.sh"
+#: The line the lane puts under `run.sh`'s shebang: run as `sh run.sh` in omp's bash tool, that bare `sh`
+#: is omp's built-in shell, where `env -i` fails silently, so the script runs itself again under the real one.
+REAL_SH_GUARD = '[ -n "${WRITTEN_REAL_SH:-}" ] || WRITTEN_REAL_SH=1 exec /bin/sh "$0" "$@"'
+
+
+def guard_real_sh(path: Path) -> None:
+    lines = path.read_text().splitlines(keepends=True)
+    if any(line.rstrip("\n") == REAL_SH_GUARD for line in lines):
+        return
+    at = 1 if lines and lines[0].startswith("#!") else 0
+    if at and not lines[0].endswith("\n"):
+        lines[0] += "\n"
+    lines.insert(at, REAL_SH_GUARD + "\n")
+    path.write_text("".join(lines))
 
 TEST_WRITER_PROMPT = """You write the tests of an automated coding run, each task's just before its code is written.
 Other agents, on a smaller model, do the tasks; your tests are how the run knows each task is done,
@@ -3207,6 +3221,8 @@ def revise_tests(result: OrchestraResult, index: int, why: str, *, cwd: Path, ca
         context=agent_context(writer.runner, catalogue.tests, None, prepared,
                               budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
                               helper=writer.helper)))
+    if (cwd / WRITTEN_RUN).is_file():
+        guard_real_sh(cwd / WRITTEN_RUN)
     stage(cwd)
     revised = git(cwd, "commit-tree", git(cwd, "write-tree").strip(), "-p", head, "-m", "tests revised").strip()
     # Everything the writer changed outside its tests goes; the agent's work comes back as it was.
@@ -4109,6 +4125,9 @@ def write_tests(goal: str, result: OrchestraResult, numbers: Sequence[int], *, c
         info["why"] = f"the writer left no new test or no {WRITTEN_RUN}, so these tasks run without tests of their own"
         _undo(cwd, head)
         return
+    # A prompt line telling omp agents to type `/bin/sh` did not hold (lane run 34): the script enforces it.
+    guard_real_sh(cwd / WRITTEN_RUN)
+    stage(cwd)
     new = commit(cwd, f"tests of task {', '.join(map(str, numbers))} written first [{catalogue.test_writer}]")
     if accepted and not (kept := run_check(["sh", WRITTEN_RUN, *map(str, accepted)], cwd)).ok:
         # Every later attempt's check runs these too, so it could never pass.

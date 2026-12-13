@@ -10,8 +10,10 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -1619,7 +1621,7 @@ def test_tests_written_first_are_each_task_s_check_and_stay_as_written(tmp_path:
     first = next(p for p in runner.prompts if "write app.txt" in p and "You are reviewing" not in p
                  and not p.startswith("You write the tests"))
     assert f"sh {coder.WRITTEN_RUN} 1" in first and "put back" in first
-    assert (root / coder.WRITTEN_RUN).read_text() == written
+    assert (root / coder.WRITTEN_RUN).read_text() == guarded(written)
     assert result.written["writes"][0]["red"] is True
 
 
@@ -1660,7 +1662,7 @@ def test_a_written_test_that_cannot_pass_is_corrected_by_its_writer_not_the_agen
     assert len(revisions) == 1 and "no result line" in revisions[0]
     assert "believe a test is wrong" not in seen[0]
     assert (root / "app.txt").read_text() == "100% tests passed\n", "the writer's change outside its tests was kept"
-    assert coder.git(root, "show", f"{task.commit}:{coder.WRITTEN_RUN}") == right
+    assert coder.git(root, "show", f"{task.commit}:{coder.WRITTEN_RUN}") == guarded(right)
     assert result.written["revisions"][0]["task"] == 1
 
 
@@ -1726,7 +1728,7 @@ def test_a_blocking_defect_becomes_a_written_test_the_retry_must_pass(tmp_path: 
     task = result.tasks[0]
     assert task.status == "done" and len(task.attempts) == 2, result.as_dict()
     assert len(revisions) == 1 and "the timer wraps after an hour" in revisions[0]
-    assert seen == ["test -f app.txt\n", added], "the retry did not meet the new test"
+    assert seen == [guarded("test -f app.txt\n"), guarded(added)], "the retry did not meet the new test"
     assert "rejected attempt" not in coder.git(root, "log", "--format=%s", f"{result.base}..HEAD")
     assert coder.git(root, "diff", "--name-only", f"{task.commit}~1", task.commit).split() == ["app.txt"], \
         "the revised test reached the judge as the agent's own change"
@@ -1810,6 +1812,11 @@ def run_sh(*names: str) -> str:
     return f'for n in ${{@:-{every}}}; do case $n in\n{cases}*) echo "no task $n"; exit 1;; esac; done\n'
 
 
+def guarded(text: str) -> str:
+    """`text` as the lane commits a `run.sh` with no shebang: the real-sh guard on top."""
+    return f"{coder.REAL_SH_GUARD}\n{text}"
+
+
 def leave(cwd: Path, text: str) -> None:
     (cwd / coder.WRITTEN_TESTS).mkdir(parents=True, exist_ok=True)
     (cwd / coder.WRITTEN_RUN).write_text(text)
@@ -1829,6 +1836,8 @@ def test_each_tasks_tests_are_written_when_it_starts_over_the_work_before_it(tmp
         if "written first" in line:
             files = coder.git(root, "show", "--format=", "--name-only", line.split()[0]).split()
             assert files == [coder.WRITTEN_RUN], "what the tests built was committed as a test"
+            committed = coder.git(root, "show", f"{line.split()[0]}:{coder.WRITTEN_RUN}")
+            assert committed.splitlines()[0] == coder.REAL_SH_GUARD, "run.sh was committed without the real-sh guard"
     assert found == [(False, False), (True, True)], "the second task's writer did not start from the first one's work"
     assert "write a.txt" in asked[0] and "write b.txt" not in asked[0]
     assert "write b.txt" in asked[1] and "write a.txt" not in asked[1]
@@ -1853,7 +1862,7 @@ def test_new_tests_that_break_an_accepted_tasks_tests_are_thrown_away(tmp_path: 
 
     root, result, asked, runner = two_task_lane(tmp_path, write)
     assert result.ok and len(asked) == 2, result.as_dict()
-    assert (root / coder.WRITTEN_RUN).read_text() == run_sh("a.txt")
+    assert (root / coder.WRITTEN_RUN).read_text() == guarded(run_sh("a.txt"))
     assert result.written["tasks"] == [1] and "cannot build" in result.written["writes"][1]["why"]
     second = next(p for p in runner.prompts if "Your task, number 2" in p)
     assert f"sh {coder.WRITTEN_RUN} 1'" in second, "task 2's check runs a test nobody wrote"
@@ -1881,10 +1890,12 @@ def test_a_test_writer_that_meets_the_subscription_limit_is_asked_again_after_th
 ) -> None:
     slept: list[float] = []
     monkeypatch.setattr(coder.time, "sleep", slept.append)
+    # `time.sleep` is patched for every thread, so `slept` also holds other waits; the limit is met once, under a lock.
+    once = threading.Lock()
 
     def limited(fake):
         def runner(argv, **kwargs):
-            if kwargs["input"].startswith("You write the tests") and not slept:
+            if kwargs["input"].startswith("You write the tests") and once.acquire(blocking=False):
                 return subprocess.CompletedProcess(
                     argv, 1, stream("You've hit your 5-hour limit · resets 3:10pm (Europe/Brussels)", is_error=True), "")
             return fake(argv, **kwargs)
@@ -1892,7 +1903,7 @@ def test_a_test_writer_that_meets_the_subscription_limit_is_asked_again_after_th
 
     _, result, asked, _ = two_task_lane(
         tmp_path, lambda call, prompt, cwd: leave(cwd, run_sh(*["a.txt", "b.txt"][:call])), runner=limited)
-    assert result.ok and len(slept) == 1 and len(asked) == 2, result.as_dict()
+    assert result.ok and len([s for s in slept if s >= 60]) == 1 and len(asked) == 2, (slept, result.as_dict())
     assert result.written["tasks"] == [1, 2]
 
 
@@ -3741,6 +3752,46 @@ def test_the_written_tests_run_under_the_real_sh_never_omps_builtin_one() -> Non
     told = coder.agent_context("omp", "during", None, "")
     assert "`/bin/sh`" in told and "`env -i`" in told
     assert "`/bin/sh`" not in coder.agent_context("claude", "during", None, "")
+
+
+def test_the_real_sh_guard_goes_once_under_the_shebang(tmp_path: Path) -> None:
+    run = tmp_path / "run.sh"
+    for text, want in [("#!/bin/sh\necho hi\n", ["#!/bin/sh", coder.REAL_SH_GUARD, "echo hi"]),
+                       ("#!/bin/sh", ["#!/bin/sh", coder.REAL_SH_GUARD]),
+                       ("echo hi\n", [coder.REAL_SH_GUARD, "echo hi"]),
+                       ("", [coder.REAL_SH_GUARD])]:
+        run.write_text(text)
+        coder.guard_real_sh(run)
+        coder.guard_real_sh(run)
+        assert run.read_text().splitlines() == want, text
+
+
+def omp_natives() -> Path | None:
+    found = sorted(Path.home().glob(".omp/natives/*/pi_natives.linux-x64-modern.node"))
+    return found[-1] if found and shutil.which("node") else None
+
+
+@pytest.mark.skipif(omp_natives() is None, reason="omp's natives or node are not installed on this box")
+def test_a_guarded_run_sh_passes_env_i_under_omps_builtin_sh(tmp_path: Path) -> None:
+    # Lane run 34's first agent typed `sh tests/written/run.sh 1` despite being told `/bin/sh`, and spent its
+    # 150 calls on why `env -i ... sh -c` printed nothing there: the prompt line alone did not hold.
+    body = 'env -i PATH=/usr/bin:/bin sh -c "echo inner"\necho "rc=$? args=$*"\n'
+    (tmp_path / "plain.sh").write_text("#!/bin/sh\n" + body)
+    (tmp_path / "guarded.sh").write_text("#!/bin/sh\n" + body)
+    coder.guard_real_sh(tmp_path / "guarded.sh")
+    drive = tmp_path / "drive.mjs"
+    drive.write_text(
+        'import { createRequire } from "module";\n'
+        f'const {{ Shell }} = createRequire(import.meta.url)({json.dumps(str(omp_natives()))});\n'
+        'const sh = new Shell({ sessionEnv: { PATH: "/usr/bin:/bin", HOME: process.env.HOME } });\n'
+        'for (const command of process.argv.slice(2)) { let out = "";\n'
+        '  await sh.run({ command, cwd: process.cwd(), timeoutMs: 30000 }, (e, c) => { if (!e) out += c; });\n'
+        '  console.log(JSON.stringify(out)); }\n')
+    done = subprocess.run(["node", str(drive), "sh plain.sh", "sh guarded.sh 1 2"], cwd=tmp_path,
+                          capture_output=True, text=True, timeout=60, check=True)
+    plain, guarded = map(json.loads, done.stdout.splitlines())
+    assert "inner" not in plain, "omp's built-in sh no longer fails env -i: the guard may be dropped"
+    assert guarded == "inner\nrc=0 args=1 2\n"
 
 
 def test_the_crash_advice_names_a_way_past_a_layer_conda_forge_lacks() -> None:
