@@ -1068,6 +1068,9 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
         held = json.loads(journal.read_text())
     except FileNotFoundError:
         held = []
+    # A unit no addon ships any more (texting dropped cinny-other) never starts again: kept, it failed every run.
+    shipped = {Path(u).name for u in contrib["units"]}
+    held = [n for n in held if (n.split("@")[0] + "@.service" if "@" in n else n) in shipped]
     problems: list[str] = []
     blocked: set[str] = set()
     # Units whose old link exists: what the owner had running comes back, what was off is not started.

@@ -80,6 +80,9 @@ elif cmd == "stop":
     active -= {n for n in active if ident(n) == ident(rest[0])}
     save()
 elif cmd == "start":
+    if set(rest) & set(os.environ.get("FAKE_START_FAILS", "").split()):
+        print("Unit not found.", file=sys.stderr)
+        sys.exit(5)
     active.update(rest)
     save()
 elif cmd == "link":
@@ -344,3 +347,18 @@ def test_systemd_loads_each_unit_once(box, tmp_path, pulled):
     loaded = {line.split("Unit ", 1)[1].rstrip(":") for line in done.stdout.splitlines()
               if line.strip().startswith(("→ Unit ", "-> Unit ")) and line.split("Unit ", 1)[1].startswith(("hai-", "pronis-"))}
     assert loaded == set(NEW_ACTIVE), (done.returncode, done.stderr[-2000:], done.stdout[:500])
+
+
+def test_a_held_unit_no_addon_ships_any_more_is_dropped_not_failed_forever(box, monkeypatch):
+    """The laptop on 2026-12-13: the move journal of 2026-12-11 still held pronis-cinny-other, which texting
+    no longer ships; its start failed on every setup run ("failed to start, run setup again") and the journal
+    was never cleared, so the move it guards never finished either."""
+    retired = "pronis-cinny-other.service"
+    box.contrib["units"] = [u for u in box.units if Path(u).name != retired]
+    journal = addons._held_path()
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text(json.dumps([retired, "pronis-tuwunel.service", "pronis-bridge@whatsapp.service"]))
+    monkeypatch.setenv("FAKE_START_FAILS", retired)
+    assert box.apply() == []
+    assert box.active() == {"pronis-tuwunel.service", "pronis-bridge@whatsapp.service"}
+    assert not journal.exists()
