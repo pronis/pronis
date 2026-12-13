@@ -45,6 +45,13 @@ def test_no_two_entries_share_a_name():
     assert len(names) == len(set(names))
 
 
+@pytest.mark.parametrize("entry", [m for m in MODELS if m.get("gguf")], ids=lambda m: m["name"])
+def test_the_judge_finds_each_entry_from_the_file_it_says_to_download(entry):
+    """A box holding the entry's own download is read from the catalogue, never searched (review, 2026-12-13)."""
+    stem = entry["gguf"]["file"].removesuffix(".gguf")
+    assert catalogue.lookup(estimate.readable_name(f"local/{stem}"), DATA) is entry
+
+
 @pytest.mark.parametrize("stem", STEMS)
 def test_the_judge_finds_each_downloaded_model_by_its_readable_name(stem):
     assert catalogue.lookup(estimate.readable_name(f"local/{stem}"), DATA) is not None
