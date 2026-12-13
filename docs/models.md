@@ -34,7 +34,7 @@ OpenJarvis's own model picker (the model name near the top of its left menu, in 
 
 ## The GPU dot
 
-The dot right of the header's model picker is the NVIDIA card. Faint grey means the card is asleep and draws nothing. Green means it is awake for the local model, and a steady glow around it means the model is generating. The dot never moves. Amber means some other program holds the card, which keeps it awake (about 6 W) for no model work.
+The dot right of the header's model picker is the NVIDIA card. Faint grey means the card is asleep and draws nothing. Green means it is awake for the local model, and a steady glow around it means the model is generating. The dot never moves. Amber means some other program holds the card, which keeps it awake (about 6 W) for no model work; words beside the dot then name it, such as "Brave holds the GPU" ("Brave +1 hold the GPU" for two, cut with … when long; the hover has the whole list). The words go away with the amber.
 
 Hovering the dot says how long the card has been on, which programs hold it, and who asked the local model. The asker is the task a caller named (`morning`, `research`, a background job's id), the caller's own name when it named none (`surface`, `gateway`), or `context` for context's own work, such as counting a request's words before forwarding it. The model unloads 90 seconds after its last request, so the last asker stays named until the card is released. The desktop bar's GPU label shows the same names; how a caller names its task is in [Small questions, then one answer](local-model.md#seeing-who-is-using-the-model).
 
