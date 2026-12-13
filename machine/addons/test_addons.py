@@ -17,7 +17,7 @@ REAL_CATALOGUE = SCRIPT.with_name("catalogue.toml")
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    for var in ("PRONIS_ADDONS_CATALOGUE", "PRONIS_REPOS", "PRONIS_COMPANIONS_CATALOGUE", "XDG_CACHE_HOME"):
+    for var in ("PRONIS_ADDONS_CATALOGUE", "PRONIS_ADDONS_LOCAL_CATALOGUE", "PRONIS_REPOS", "PRONIS_COMPANIONS_CATALOGUE", "XDG_CACHE_HOME"):
         monkeypatch.delenv(var, raising=False)
     return tmp_path / "home"
 
@@ -1390,3 +1390,45 @@ def test_inputs_are_keyed_by_the_units_git_sync_restarts(world):
     import git_sync
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
     assert got and set(got) <= set(git_sync.RUNS)
+
+
+# --- the box-local catalogue ------------------------------------------------------------------
+
+def _local(tmp_path, monkeypatch, aid):
+    f = tmp_path / "catalogue.local.toml"
+    f.write_text(f'[addons.{aid}]\nrepo = "private"\ncommit = "abc"\ndir = "{aid}"\ndefault = false\n')
+    monkeypatch.setenv("PRONIS_ADDONS_LOCAL_CATALOGUE", str(f))
+
+
+def test_local_catalogue_adds_its_rows_to_the_shared_ones(tmp_path, monkeypatch):
+    shared = addons.load_catalogue()
+    assert shared
+    _local(tmp_path, monkeypatch, "foo")
+    merged = addons.load_catalogue()
+    assert set(merged) == set(shared) | {"foo"} and merged["foo"]["repo"] == "private"
+
+
+def test_local_row_shadowing_a_shared_id_is_refused(tmp_path, monkeypatch):
+    _local(tmp_path, monkeypatch, next(iter(addons.load_catalogue())))
+    with pytest.raises(addons.ManifestError, match="already in the shared catalogue"):
+        addons.load_catalogue()
+
+
+def test_bad_local_row_names_the_local_file(tmp_path, monkeypatch):
+    f = tmp_path / "catalogue.local.toml"
+    f.write_text('[addons.foo]\nrepo = "private"\n')
+    monkeypatch.setenv("PRONIS_ADDONS_LOCAL_CATALOGUE", str(f))
+    with pytest.raises(addons.ManifestError, match="catalogue.local.toml"):
+        addons.load_catalogue()
+
+
+def test_no_local_file_leaves_the_shared_catalogue_unchanged(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRONIS_ADDONS_LOCAL_CATALOGUE", str(tmp_path / "absent.toml"))
+    assert addons.load_catalogue() == addons.load_catalogue(REAL_CATALOGUE)
+
+
+def test_replacement_catalogue_ignores_the_local_file(tmp_path, monkeypatch):
+    _local(tmp_path, monkeypatch, "foo")
+    assert "foo" not in addons.load_catalogue(REAL_CATALOGUE)
+    monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(REAL_CATALOGUE))
+    assert "foo" not in addons.load_catalogue()

@@ -21,7 +21,7 @@ what it says. See README.md for the manifest schema.
 
 `~/.config/pronis/addons-addressed` holds the ids the owner has switched or dismissed; the rest are "new".
 
-`PRONIS_ADDONS_CATALOGUE` replaces the catalogue path and `PRONIS_REPOS` the repos root (tests).
+`PRONIS_ADDONS_CATALOGUE` replaces the catalogue path (and then the box-local `catalogue.local.toml`, `PRONIS_ADDONS_LOCAL_CATALOGUE`, is not read) and `PRONIS_REPOS` the repos root (tests).
 Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state or manifests.
 """
 
@@ -77,6 +77,10 @@ def catalogue_path() -> Path:
     return Path(pronis_env("PRONIS_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
 
 
+def local_catalogue_path() -> Path:
+    return Path(pronis_env("PRONIS_ADDONS_LOCAL_CATALOGUE") or pronis_home("config") / "catalogue.local.toml")
+
+
 def repos_root() -> Path:
     return Path(pronis_env("PRONIS_REPOS") or HERE.parents[1])
 
@@ -100,7 +104,21 @@ def ticked_apps() -> list[str]:
 # --- catalogue and manifests -----------------------------------------------------------------
 
 def load_catalogue(path: Path | None = None) -> dict[str, dict]:
-    path = path or catalogue_path()
+    """The shared catalogue; the default one also takes the box's own `catalogue.local.toml`, so an
+    explicit path or PRONIS_ADDONS_CATALOGUE stays a full replacement."""
+    out = _read_catalogue(path or catalogue_path())
+    if path or pronis_env("PRONIS_ADDONS_CATALOGUE"):
+        return out
+    local = local_catalogue_path()
+    if local.is_file():
+        for aid, row in _read_catalogue(local).items():
+            if aid in out:
+                raise ManifestError(f"{local}: addons.{aid}: id is already in the shared catalogue")
+            out[aid] = row
+    return out
+
+
+def _read_catalogue(path: Path) -> dict[str, dict]:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:

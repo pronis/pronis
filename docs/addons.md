@@ -128,6 +128,12 @@ A supported addon needs a row in `machine/addons/catalogue.toml`. The required k
 
 A new row is off by default unless there is a reason, because a fresh install should run only the core plus the addons nearly everyone wants. The owner creates repositories on the box's git server, so ask before assuming one exists. A community addon cannot yet be installed from an arbitrary git URL; that is revisited at release.
 
+### A box-local addon (not in the shared catalogue)
+
+A box can carry a private addon that no other box should see. The shared `catalogue.toml` reaches every box that runs Pronis, so a private addon's row goes instead in `~/.config/pronis/catalogue.local.toml`, a file with the same `[addons.<id>]` rows and the same validation. Core reads it after the shared catalogue and adds its rows, so the addon can be enabled and switched like any other on that box.
+
+The file is the owner's per-box configuration: it is never committed and never reaches another box. A row whose id is already in the shared catalogue is refused, so a private addon cannot shadow a supported one, and an absent file changes nothing. A draft addon tried through `PRONIS_ADDONS_CATALOGUE` still replaces the whole catalogue, and the local file is not read then.
+
 For the commands (`enable`, `disable`, `switch`, `dismiss`, `contributions`, `clone`, `apply`, `sync`) and the state files, see `machine/addons/README.md`.
 
 ## Technical details
