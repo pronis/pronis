@@ -426,7 +426,7 @@ def _syncthing_folders(client: Client, home: Path, root: Path) -> list[dict]:
 
 
 def _shared_step(home: Path, root: Path, client: Client | None, after: Callable[[str], None]) -> tuple[list[str], bool]:
-    """Move `.hai-shared` to `.pronis-shared`, link the old name, write `.stignore`; the lines and whether it is finished.
+    """Move `.hai-shared` to `.pronis-shared`, link the old name, rewrite an existing `.stignore`; the lines and whether it is finished.
 
     Syncthing's folder is paused first, so the move is never read as a deletion and carried to the other box; the
     folder id is journaled beside the folders, so a run killed while paused unpauses it next time. A reachable
@@ -462,9 +462,11 @@ def _shared_step(home: Path, root: Path, client: Client | None, after: Callable[
         lines.append(f"{old}: moved to {new.name}, the old name links to it")
     elif _real(new) and not os.path.lexists(old):
         os.symlink(SHARED_NEW, old)
-    if _real(new):
+    # Only a root Syncthing carries holds `.stignore` (git_sync refreshes it the same way): a checkout without
+    # one (another person's box, CI) gets no stray untracked file.
+    if _real(new) and (root / ".stignore").is_file():
         text = box_paths.stignore(root)
-        if not (root / ".stignore").exists() or (root / ".stignore").read_text(encoding="utf-8") != text:
+        if (root / ".stignore").read_text(encoding="utf-8") != text:
             _write(root / ".stignore", text)
             lines.append(f"{root / '.stignore'}: written from machine/sync/pronis.stignore, it names {new.name}")
     if ids:

@@ -147,6 +147,7 @@ def _old_folders_box(tmp_path: Path) -> tuple[Path, Path]:
     (home / ".local/state/pronis/migrated-1").write_text("1\n")
     (root / "machine/sync").mkdir(parents=True)
     (root / "machine/sync/pronis.stignore").write_text((UNITS.parents[1] / "sync/pronis.stignore").read_text())
+    (root / ".stignore").write_text("!/.hai-shared/**\n")  # the root is a Syncthing folder
     (root / ".hai-shared/boxes").mkdir(parents=True)
     (root / ".hai-shared/boxes/h.json").write_text("{}")
     return home, root

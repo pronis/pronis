@@ -296,6 +296,7 @@ def box(home, tmp_path):
     root = home.parent / "checkout"
     (root / "machine/sync").mkdir(parents=True)
     (root / "machine/sync/pronis.stignore").write_text(TEMPLATE.read_text())
+    (root / ".stignore").write_text("!/.hai-shared/**\n")  # the root is a Syncthing folder
     (root / ".hai-shared/boxes").mkdir(parents=True)
     (root / ".hai-shared/boxes/h.json").write_text("{}")
     (home / ".local/share/pronis/root").unlink()
@@ -411,6 +412,13 @@ def test_the_shared_folder_is_paused_moved_linked_and_unpaused_with_its_ignore_f
     assert "!/.pronis-shared/**" in rules and not [x for x in rules if ".hai-shared" in x]
     assert any(".stignore" in line for line in lines) and any("moved to .pronis-shared" in line for line in lines)
     assert not client.folders[0]["paused"] and not mp._journal2(box, "paused").exists()
+
+
+def test_a_checkout_without_an_ignore_file_gets_none(box):
+    """Another person's box or CI does not sync the root: the move leaves no untracked `.stignore` behind."""
+    (root_of(box) / ".stignore").unlink()
+    run2(box, client=Syncthing(root_of(box)))
+    assert (root_of(box) / ".pronis-shared/boxes/h.json").is_file() and not (root_of(box) / ".stignore").exists()
 
 
 def test_the_folder_is_found_through_a_link_to_the_checkout(box, tmp_path):
