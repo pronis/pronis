@@ -3727,6 +3727,20 @@ def test_an_omp_agent_with_a_helper_is_told_when_to_ask_it() -> None:
     assert "`task`" not in coder.agent_context("claude", "during", None, "", helper="hai/some/model")
 
 
+def test_the_written_tests_run_under_the_real_sh_never_omps_builtin_one() -> None:
+    # Lane run 32's task 2 agent ran `sh tests/written/run.sh 1` 452 times over nine hours without writing
+    # code: in omp's bash tool a bare `sh` is omp's built-in shell, where `env -i` exits 1 with no output,
+    # so three of task 1's checks failed only for the agent while the lane's own check passed.
+    result = coder.OrchestraResult(base="x", written={"tasks": [1, 2]})
+    argv = coder.written_check(["sh", "scripts/check.sh"], result, [1, 2])
+    assert argv[:2] == ["/bin/sh", "-c"]
+    assert argv[2].endswith("&& /bin/sh tests/written/run.sh 1 2")
+    assert coder.written_check(None, result, [2])[2] == "/bin/sh tests/written/run.sh 2"
+    told = coder.agent_context("omp", "during", None, "")
+    assert "`/bin/sh`" in told and "`env -i`" in told
+    assert "`/bin/sh`" not in coder.agent_context("claude", "during", None, "")
+
+
 def test_the_crash_advice_names_a_way_past_a_layer_conda_forge_lacks() -> None:
     # conda-forge ships no validation layer for lane run 21's graphics library, so "install it from
     # conda-forge" sent the agent to gdb instead.

@@ -2337,6 +2337,9 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
     if runner == "omp":
         lines.append("The repository's git directory is not in your sandbox, so git commands on it fail and"
                      " `.git` is read-only: leave both alone. The lane commits your changes after you stop.")
+        lines.append("In your bash tool a bare `sh` is omp's built-in shell, not the system's: `env -i` and other"
+                     " programs it starts can fail there with exit 1 and no output. Run a shell script with"
+                     " `/bin/sh`, as the lane does.")
     if runner == "omp" and helper:
         lines.append("A stronger model answers through your `task` tool (its agent is `scout`): it reads the"
                      " repository but cannot change or run anything. When one failure survives three of your"
@@ -3101,8 +3104,9 @@ def written_check(check: Sequence[str] | None, result: OrchestraResult, numbers:
     numbers = [n for n in numbers if n in result.written.get("tasks", ())]
     if not numbers:  # run.sh with no number runs every task's tests
         return check
-    tests = f"sh {WRITTEN_RUN} {' '.join(map(str, numbers))}"
-    return ["sh", "-c", (f"{shlex.join(check)} && " if check else "") + tests]
+    # `/bin/sh`, not `sh`: in omp's bash tool a bare `sh` is omp's built-in shell, where `env -i` fails.
+    tests = f"/bin/sh {WRITTEN_RUN} {' '.join(map(str, numbers))}"
+    return ["/bin/sh", "-c", (f"{shlex.join(check)} && " if check else "") + tests]
 
 
 def put_back(cwd: Path, commit_id: str, *paths: str) -> list[str]:
