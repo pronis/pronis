@@ -1434,6 +1434,13 @@ def changed(repo: Path, *span: str) -> set[str]:
     return set(out.splitlines())
 
 
+def clashing_edits(repo: Path, branch: str, upstream: str) -> list[str]:
+    """Uncommitted edits to files an incoming commit also changes. Only these block the pull; anywhere
+    else git carries an edit across untouched. The setup card reads the same answer (setup_state.py)."""
+    base = git(repo, "merge-base", branch, upstream)
+    return sorted(changed(repo) & changed(repo, base, upstream))
+
+
 def track(repo: Path, remote: str, branch: str) -> None:
     """Give the branch its upstream when it has none: a plain `git push` refuses without one and
     `git status` shows no ahead/behind."""
@@ -1673,10 +1680,7 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
         reason = busy(repo)
         if reason:
             return f"{name}: {behind} behind but {reason}, skipped"
-        # An uncommitted edit only blocks the pull when an incoming commit
-        # touches the same file; anywhere else git carries it across untouched.
-        base = git(repo, "merge-base", branch, f"{rname}/{branch}")
-        clash = sorted(changed(repo) & changed(repo, base, f"{rname}/{branch}"))
+        clash = clashing_edits(repo, branch, f"{rname}/{branch}")
         if clash:
             return (f"{name}: {behind} behind and uncommitted edits to "
                     f"{', '.join(clash)} conflict with them — needs a person, skipped")

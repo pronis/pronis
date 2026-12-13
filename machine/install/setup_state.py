@@ -150,7 +150,7 @@ def _updates(root: Path) -> dict:
                               timeout=10, check=False)
         return done.stdout.strip() if done.returncode == 0 else ""
 
-    waiting, titles, count, seen = [], [], 0, set()
+    waiting, titles, count, seen, blocked = [], [], 0, set(), []
     for repo in (root, *(root / name for name in REPOS)):
         if not (repo / ".git").exists() or repo.resolve() in seen:
             continue
@@ -162,18 +162,27 @@ def _updates(root: Path) -> dict:
         waiting.append(name)
         count += int(counts[1])
         titles += [f"{name}: {t}" for t in git(repo, "log", "--format=%s", "-n", "5", "HEAD..@{u}").splitlines()]
+        try:
+            clash = git_sync.clashing_edits(repo, "HEAD", "@{u}")
+        except (git_sync.GitError, subprocess.TimeoutExpired):
+            clash = []
+        if clash:
+            blocked.append(f"{name} until its uncommitted edits to {', '.join(clash)} are committed or put away")
     # A box that takes updates pulls on its next tick: asking for the button there read as broken.
     taker = "the next sync takes them by itself" if git_sync.auto_update() else "Update takes them"
     # Unless the tick itself fails: the card promised it for two hours while every run died (2026-12-09).
     failed = git_sync.systemctl("is-failed", "--quiet", "pronis-git-sync.service").returncode == 0
     if git_sync.auto_update() and failed:
         taker = "the sync failed on its last run (journalctl --user -u pronis-git-sync); Update takes them"
+    # Nor while an uncommitted edit clashes with them: every pass skips that checkout (2026-12-13).
+    elif git_sync.auto_update() and blocked:
+        taker = "the sync skips " + "; ".join(blocked)
     detail = (f"{count} update(s) waiting in {', '.join(waiting)}; {taker}"
               if waiting else "every checkout has what was last fetched")
     step = _step("updates", "updates", waiting, detail, blocking=False)
     step["titles"] = titles
     # Quiet: listed, never a reason to open the card. Update automatically means no card for updates (owner, 2026-12-09).
-    step["quiet"] = git_sync.auto_update() and not failed
+    step["quiet"] = git_sync.auto_update() and not failed and not blocked
     return step
 
 

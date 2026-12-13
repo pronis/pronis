@@ -377,6 +377,43 @@ def test_a_fetched_update_is_a_short_step_naming_its_titles_and_never_blocks(box
     assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["quiet"] is False
 
 
+def test_an_update_blocked_by_an_uncommitted_edit_names_it_instead_of_promising_the_sync(box, tmp_path, monkeypatch):
+    """git_sync skips a checkout whose uncommitted edit touches a file an incoming commit changes;
+    the card promised "the next sync takes them" for that checkout while every pass skipped it (2026-12-13)."""
+    monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "sync.toml")
+    (tmp_path / "sync.toml").write_text("auto_update = true\n")
+
+    def git(cwd, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+    server = tmp_path / "surface.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(server))
+    for name in ("upstream", "surface"):
+        git(tmp_path, "clone", "-q", str(server), str(box / name))
+    (box / "upstream/health.js").write_text("one\n")
+    (box / "upstream/other.js").write_text("one\n")
+    git(box / "upstream", "add", ".")
+    git(box / "upstream", "commit", "-q", "-m", "first")
+    git(box / "upstream", "push", "-q", "origin", "main")
+    git(box / "surface", "pull", "-q")
+    (box / "upstream/health.js").write_text("two\n")
+    git(box / "upstream", "commit", "-q", "-am", "incoming")
+    git(box / "upstream", "push", "-q", "origin", "main")
+    git(box / "surface", "fetch", "-q")
+
+    # An edit to a file no incoming commit touches rides across the pull: the promise holds.
+    (box / "surface/other.js").write_text("mine\n")
+    step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]
+    assert step["detail"] == "1 update(s) waiting in surface; the next sync takes them by itself"
+
+    (box / "surface/health.js").write_text("mine\n")
+    step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]
+    assert step["detail"] == ("1 update(s) waiting in surface; the sync skips surface until its uncommitted "
+                              "edits to health.js are committed or put away")
+    assert step["quiet"] is False
+
+
 def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
     """A deferred restart was only in the journal: the card showed every step done while the cockpit
     ran old code behind a coding run (2026-12-08). The lines are git_sync's dry run, as it prints them."""
