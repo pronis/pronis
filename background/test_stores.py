@@ -178,7 +178,7 @@ def test_forget_tombstones_one_document_and_the_dump_carries_it(tmp_path):
 def test_without_an_override_the_dump_goes_to_the_shared_folder_this_box_has(tmp_path):
     """The scheduler sets no PRONIS_STORES_DIR: `stores` and `stores-import`
     died on import (NameError) on 2026-12-13."""
-    unset = ("PRONIS_STORES_DIR", "HAI_STORES_DIR")
+    unset = ("PRONIS_STORES_DIR",)
     env = {k: v for k, v in os.environ.items() if k not in unset}
     env["PRONIS_HOME_OVERRIDE"] = str(tmp_path / "home")
     env["OPENJARVIS_HOME"] = str(tmp_path / "home/.openjarvis")
