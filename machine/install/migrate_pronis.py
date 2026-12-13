@@ -312,8 +312,11 @@ def _service_units(systemctl: Systemctl, instances: Callable[[], list[str]]) -> 
     return out
 
 
-def _move_folder(old: Path, new: Path) -> tuple[str, bool]:
-    """Move `old` to `new` (entry by entry into a real folder, a same-name entry left) and link `old` to it."""
+def _move_folder(old: Path, new: Path, cache: bool = False) -> tuple[str, bool]:
+    """Move `old` to `new` (entry by entry into a real folder, a same-name entry left) and link `old` to it.
+
+    In a cache folder the same-name entry on the old side is dropped instead: the new side's copy is the one the code
+    now writes (the gate's `gst-registry.bin`), and either rebuilds when missing."""
     new.parent.mkdir(parents=True, exist_ok=True)
     if not os.path.lexists(new):
         os.rename(old, new)
@@ -321,7 +324,9 @@ def _move_folder(old: Path, new: Path) -> tuple[str, bool]:
         return f"{old}: moved to {new}, the old name links to it", True
     kept = []
     for entry in sorted(os.listdir(old)):
-        if os.path.lexists(new / entry):
+        if os.path.lexists(new / entry) and cache:
+            (shutil.rmtree if (old / entry).is_dir() and not (old / entry).is_symlink() else os.unlink)(old / entry)
+        elif os.path.lexists(new / entry):
             kept.append(entry)
         else:
             os.rename(old / entry, new / entry)
@@ -519,7 +524,7 @@ def run2(home: Path, root: Path | None = None, dry_run: bool = False, systemctl:
                     f"nothing moved: {', '.join(stuck)} is still running; stop it and run setup again", *left]
     complete = not left
     for old, new in todo:
-        line, ok = _move_folder(old, new)
+        line, ok = _move_folder(old, new, cache=old.parent == home / ".cache")
         lines.append(line)
         complete = complete and ok
         after(f"move {old}")

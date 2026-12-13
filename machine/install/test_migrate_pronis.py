@@ -359,6 +359,15 @@ def test_a_same_name_entry_is_reported_and_left_and_the_rest_moves(box):
     assert "wmclass=hai-window" in (box / ".config/kwinrulesrc").read_text()  # the class waits for the marker
 
 
+def test_a_cache_file_on_both_sides_keeps_the_new_copy_and_the_move_finishes(box):
+    """The gate wrote ~/.cache/pronis/gate/gst-registry.bin before setup ran: a cache copy is not the person's to merge."""
+    (box / ".cache/pronis/voice").mkdir(parents=True)
+    (box / ".cache/pronis/voice/kws.onnx").write_bytes(b"new side")
+    lines = run2(box)
+    assert os.path.islink(box / ".cache/hai-voice") and (box / ".cache/pronis/voice/kws.onnx").read_bytes() == b"new side"
+    assert not any("both sides" in line for line in lines) and mp._marker2(box).exists()
+
+
 def test_units_that_hold_the_folders_stop_in_order_and_start_in_reverse_bridges_included(box):
     active = {"pronis-surface.service", "pronis-window.service", "pronis-tuwunel.service", "pronis-cinny.service",
               "pronis-bridge@whatsapp.service", "pronis-senses.service", "pronis-gateway.service"}
