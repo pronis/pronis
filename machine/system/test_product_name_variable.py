@@ -21,7 +21,7 @@ ANDROID = "engine/frontend/src-tauri-android"
 #: Path from the pronis root -> why that file holds the literal name.
 STATIC = {
     "background/jobs.toml": "job descriptions are data the scheduler shows as written",
-    "docs/hai-os-blueprint.json": "prose data of the blueprint page",
+    "docs/blueprint.json": "prose data of the blueprint page",
     "voice/pyproject.toml": "package description; TOML cannot read a variable",
     "voice/units/pronis-wake.service": "systemd Description= line",
     "surface/terminals.toml": "a terminal's title, data the cockpit shows as written",

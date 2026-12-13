@@ -580,3 +580,26 @@ def test_a_box_with_no_syncthing_settings_raises_down(home):
 def test_the_instances_are_read_from_systemctl_output():
     out = "pronis-bridge@whatsapp.service loaded active running Matrix bridge whatsapp\n\n"
     assert mp._instances(lambda: out) == ["pronis-bridge@whatsapp.service"]
+
+
+def test_the_texting_settings_files_name_the_new_folder_after_the_move_and_a_second_run_leaves_them(box):
+    old = f"{box}/.local/share/hai-texting/"
+    bridge = box / ".local/share/hai-texting/bridges/whatsapp"
+    bridge.mkdir(parents=True)
+    (bridge / "config.yaml").write_text(f'token: t0k\nuri: "file:{old}bridges/whatsapp/bridge.db?_txlock=immediate"\n')
+    (bridge / "config.yaml").chmod(0o600)
+    other = box / ".local/share/hai-texting/bridges/signal"
+    other.mkdir()
+    (other / "config.yaml").write_text("uri: file:/elsewhere/bridge.db\n")
+    toml = box / ".config/pronis/tuwunel/tuwunel.toml"
+    toml.parent.mkdir(parents=True)
+    toml.write_text(f'database_path = "{old}tuwunel/db"\n')
+    lines = run2(box)
+    new = f"{box}/.local/share/pronis/texting/"
+    moved = box / ".local/share/pronis/texting/bridges/whatsapp/config.yaml"
+    assert f'file:{new}bridges/whatsapp/bridge.db?_txlock=immediate' in moved.read_text()
+    assert "t0k" in moved.read_text() and (moved.stat().st_mode & 0o777) == 0o600
+    assert toml.read_text() == f'database_path = "{new}tuwunel/db"\n'
+    assert (box / ".local/share/pronis/texting/bridges/signal/config.yaml").read_text() == "uri: file:/elsewhere/bridge.db\n"
+    assert any("2 texting settings file(s)" in line for line in lines) and not any("t0k" in line for line in lines)
+    assert mp._texting_paths(box) == []

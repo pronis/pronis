@@ -50,7 +50,7 @@ permissions = { defaultMode = "acceptEdits" }
 #
 # [variants.profile]
 # model = "claude-sonnet-5"
-# config_dir = "~/.claude-hai"
+# config_dir = "~/.claude-shared"
 
 # --- The Pronis coding lane as a variant (see README "The coding lane as a variant") ---
 # `lane` runs `background/coder.py` `orchestrate` instead of `claude -p`: `planner`

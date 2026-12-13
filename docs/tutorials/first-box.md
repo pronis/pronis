@@ -6,7 +6,7 @@ Allow forty minutes, most of it downloads. You need a Linux account with `git` a
 
 > **Not yet run end to end.** Steps 1, 3, 5, 7 and 8 are transcribed from the installer's and boot's READMEs and have not been executed from start to finish. The first real run corrects this page; see [Provenance](#provenance).
 
-On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-hai-os-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep Pronis apart from your own desktop in a virtual machine and use it from your usual browser: [Run Pronis in a virtual machine](../how-to/run-hai-os-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
+On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep Pronis apart from your own desktop in a virtual machine and use it from your usual browser: [Run Pronis in a virtual machine](../how-to/run-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
 
 One prerequisite needs an administrator, once. The hands addon (desktop control, on by default) depends on pygobject, which publishes no wheel, so its install step builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them: without them that step stops before building, names the line below, and the rest of the install goes on without hands until you run it and install again:
 
@@ -87,7 +87,7 @@ The same six steps, for real. The installer:
 ```
 install: done
   start:   systemctl --user enable --now pronis.target
-  status:  …/machine/doctor/hai-doctor
+  status:  …/machine/doctor/doctor
 ```
 
 ## 4. Put a model on it (optional)
@@ -145,19 +145,19 @@ journalctl --user -u pronis-git-sync.service -n 20
 Two questions, two commands. First, _are the units up_:
 
 ```sh
-machine/boot/haictl.py status
+machine/boot/pronis_cli.py status
 ```
 
 Then, _what did each part actually say_:
 
 ```sh
-machine/doctor/hai-doctor
+machine/doctor/doctor
 ```
 
 The doctor asks every part of the composition and prints its answer verbatim: the HTTP status line, the first bytes of the body, the exact error. On a started box every line reads `up` (a green `●`; `◐` is impaired, `○` absent, a yellow `◌` missing: optional programs this box never installed, such as Claude Code or omp, which do not fail the exit code), and the command exits `0`:
 
 ```
-hai-doctor  19 parts: 19 up
+doctor  19 parts: 19 up
 
   ● openjarvis server  up        GET http://127.0.0.1:8000/livez -> 200 {"status":"ok"}
   ● model endpoint     up        GET http://127.0.0.1:18703/health -> 200 {"status":"ok"}
@@ -178,7 +178,7 @@ The page lives on `:18704`, and it needs the shared token exactly once. A browse
 xdg-open "http://127.0.0.1:18704/?token=$(cat ~/.config/pronis/tokens/cockpit)"
 ```
 
-On a box you reached over SSH (a virtual machine, or a machine with no screen), this command has no desktop to open into. Open the cockpit from the browser of the machine you are sitting at instead, through an SSH tunnel: [Reach the cockpit from the host](../how-to/run-hai-os-in-a-vm.md#4-reach-the-cockpit-from-the-host).
+On a box you reached over SSH (a virtual machine, or a machine with no screen), this command has no desktop to open into. Open the cockpit from the browser of the machine you are sitting at instead, through an SSH tunnel: [Reach the cockpit from the host](../how-to/run-in-a-vm.md#4-reach-the-cockpit-from-the-host).
 
 The page strips `token=` out of the address bar as it loads, so the reload and the bookmark you make from it carry no secret. You get a live view of what the system is doing: what it noticed, what it is thinking, what it says.
 
@@ -205,7 +205,7 @@ To reach a page, press its button in the header, or open the page list with Ctrl
 
 The first time you open the cockpit after the install, a gold ring turns around the avatar, with "New here? Take the tour" under it. Click either for a tour of about eight minutes, narrated by the box and written into Talk as it goes: the library behind the face with its guides and the documents to read first, the four pages, the model menu and lending your model to friends, how to change the layout, the Marketplace, the engine underneath, and the help on every panel. It ends in Talk, where you can ask about any of it. The × beside the chip puts it away; the small play button under the face, or Ctrl+K and "tour", plays it, or a single panel's tour, any time ([The tour](../surface.md#the-tour)).
 
-To ask the model a question, use the Talk panel on the Cockpit page: type in the box that says "Message hai…" and press Enter, or press Talk and speak. Past talks are listed on the left, and the conversation on the right.
+To ask the model a question, use the Talk panel on the Cockpit page: type in the box that says "Message Pronis…" and press Enter, or press Talk and speak. Past talks are listed on the left, and the conversation on the right.
 
 ## Add more from the Marketplace
 
@@ -222,7 +222,7 @@ A box that boots the whole composition from one target, one secret file protecti
 - **What is this made of?** [`SYSTEM.md`](../../SYSTEM.md) — every component on one page, with its port, its contract and where its decisions live.
 - **I want to do a specific thing.** [`docs/how-to/`](../how-to/README.md) — back up, diagnose, import a corpus, bring up a second box.
 - **How do I change a component?** That repo's `docs/ARCHITECTURE.md`, then `SYSTEM.md`'s "How to change one of them".
-- **Why is it built this way?** The Marketplace's **Blueprint** tab weighs the alternatives slot by slot (its data is [`docs/hai-os-blueprint.json`](../hai-os-blueprint.json)).
+- **Why is it built this way?** The Marketplace's **Blueprint** tab weighs the alternatives slot by slot (its data is [`docs/blueprint.json`](../blueprint.json)).
 
 ## Provenance
 

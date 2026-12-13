@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "install"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import rename_box
 from test_unit_rename import SYSTEMD, UNITS, _blocks, _files, _load, _not_loaded
@@ -134,3 +135,74 @@ def test_a_box_step_killed_after_the_env_lines_and_before_the_folder_move_is_fin
     rename_box.run(home, reload=lambda: None)  # the next run finishes the move
     gateway = _blocks(_load(units, [p.name for p in _files()]))["pronis-gateway.service"]
     assert "PRONIS_RPC_PORT=7777" in gateway
+
+
+def _old_folders_box(tmp_path: Path) -> tuple[Path, Path]:
+    """A box that finished the first pass but still holds every per-service folder and a real `.hai-shared`."""
+    home, root = tmp_path / "home", tmp_path / "checkout"
+    for rel, name in OLD_FOLDERS.items():
+        (home / rel).mkdir(parents=True)
+        (home / rel / name).write_text(rel)
+    (home / ".local/state/pronis").mkdir(parents=True, exist_ok=True)
+    (home / ".local/state/pronis/migrated-1").write_text("1\n")
+    (root / "machine/sync").mkdir(parents=True)
+    (root / "machine/sync/pronis.stignore").write_text((UNITS.parents[1] / "sync/pronis.stignore").read_text())
+    (root / ".hai-shared/boxes").mkdir(parents=True)
+    (root / ".hai-shared/boxes/h.json").write_text("{}")
+    return home, root
+
+
+OLD_FOLDERS = {".local/state/hai-surface": "sessions.db", ".local/state/hai-senses": "queue.db",
+               ".local/state/hai-os/dream-review": "r.md", ".local/share/hai-texting": "matrix.db",
+               ".cache/hai-voice": "kws.onnx", ".cache/hai-micromamba": "micromamba"}
+
+
+class _Systemctl:
+    def __call__(self, verb, *args):
+        return 3 if verb == "is-active" else 0
+
+
+def _migrate(home: Path, root: Path, after=lambda step: None) -> list[str]:
+    import migrate_pronis
+
+    return migrate_pronis.run2(home, root, systemctl=_Systemctl(), instances=lambda: [], client=lambda *a, **k: [],
+                               reload=lambda: None, after=after)
+
+
+def test_a_box_with_the_old_service_folders_ends_with_every_reader_on_the_moved_files(tmp_path: Path, monkeypatch) -> None:
+    home, root = _old_folders_box(tmp_path)
+    assert _migrate(home, root)
+    from machine import box_paths
+
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
+    picks = {("state", "surface", "hai-surface", "sessions.db"): ".local/state/pronis/surface/sessions.db",
+             ("state", "senses", "hai-senses", "queue.db"): ".local/state/pronis/senses/queue.db",
+             ("state", "dream", "hai-os", "dream-review/r.md"): ".local/state/pronis/dream/dream-review/r.md",
+             ("share", "texting", "hai-texting", "matrix.db"): ".local/share/pronis/texting/matrix.db",
+             ("cache", "voice", "hai-voice", "kws.onnx"): ".cache/pronis/voice/kws.onnx",
+             ("cache", "micromamba", "hai-micromamba", "micromamba"): ".cache/pronis/micromamba/micromamba"}
+    for (kind, new, old, rel), want in picks.items():
+        got = box_paths.service(kind, new, old, *rel.split("/"))
+        assert got == home / want and got.is_file(), want
+        assert (home / want.replace("pronis/", "").replace(new + "/", old + "/", 1)).is_file()  # the old name still opens it
+    assert box_paths.shared_name(root) == ".pronis-shared"
+    assert (root / ".pronis-shared/boxes/h.json").is_file() and os.readlink(root / ".hai-shared") == ".pronis-shared"
+    assert (root / ".stignore").read_text().count(".pronis-shared") and "!/.hai-shared" not in (root / ".stignore").read_text()
+    assert (home / ".local/state/pronis/migrated-2").is_file()
+    assert _migrate(home, root) == []  # a second run changes nothing
+
+
+def test_a_migration_killed_after_the_stop_step_is_finished_by_the_next_run(tmp_path: Path) -> None:
+    home, root = _old_folders_box(tmp_path)
+
+    def kill(step: str) -> None:
+        if step == "stop":
+            raise KeyboardInterrupt(step)
+
+    with pytest.raises(KeyboardInterrupt):
+        _migrate(home, root, kill)
+    assert not (home / ".local/state/pronis/migrated-2").exists()
+    _migrate(home, root)
+    assert (home / ".local/state/pronis/migrated-2").is_file()
+    assert os.readlink(home / ".local/state/hai-surface")
+    assert (home / ".local/state/pronis/surface/sessions.db").is_file() and (root / ".pronis-shared/boxes/h.json").is_file()

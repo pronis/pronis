@@ -12,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proposals  # noqa: E402
+import box_paths  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -116,7 +117,7 @@ def test_the_page_commands_open_the_shared_field_when_the_caller_names_none(tmp_
     proposals.add("page", "fact 2", "w", "s", {"type": "page", "page": {"title": "g", "body": "b", "category": "learned"}})
 
     roots = [json.loads(line)["root"] for line in log.read_text().splitlines()]
-    assert roots == [str(proposals.ROOT / ".hai-shared" / "memoryfield"), str(tmp_path / "field")]
+    assert roots == [str(box_paths.shared(proposals.ROOT, "memoryfield")), str(tmp_path / "field")]
 
 
 def test_an_approved_skill_is_seeded_into_the_memoryfield(tmp_path, monkeypatch):

@@ -11,7 +11,8 @@ machine/bench/report.md
 # State the two boxes share and git never should: the record of which terminals
 # were open with omp's per-tab transcripts, and each box's published snapshot.
 # Syncthing carries it; every file under it is written by exactly one box.
-.hai-shared/
+.hai-shared
+.pronis-shared/
 background/jobs_last_run.json
 background/jobs_last_run.json.lock
 background/jobs_status.json

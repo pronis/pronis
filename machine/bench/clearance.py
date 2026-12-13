@@ -35,12 +35,14 @@ ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(ROOT / "background"), str(ROOT / "context" / "src")]
 
 from plan import read_rows  # noqa: E402
+sys.path.insert(0, str(ROOT))
+from machine import box_paths  # noqa: E402
 from track_record import load_rows  # noqa: E402
 from context import modeltier  # noqa: E402
 from context.identity import KINDS  # noqa: E402
 
 PUBLISHED = ROOT / "docs/research/data/2026-11-local-coding-bench/results.jsonl"
-USAGE = ROOT / ".hai-shared/usage"
+USAGE = box_paths.shared(ROOT, "usage")
 TIERS = ROOT / "background/tiers.toml"
 CONTROLS = {"(golden)", "(start)"}
 # Both bench task types test code work. The ledger's rows are lane runs, all code.

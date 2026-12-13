@@ -128,12 +128,12 @@ def _has_origin(args: list[str], **_: object) -> subprocess.CompletedProcess:
 
 
 def _enables(monkeypatch: pytest.MonkeyPatch, units: Path) -> list[list[str]]:
-    """Every enable or mask that setup (machine/install/install.sh) and `pronis start` (haictl) run,
+    """Every enable or mask that setup (machine/install/install.sh) and `pronis start` (pronis_cli) run,
     without `--now`, which needs a running manager."""
-    import haictl
+    import pronis_cli
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(units.parents[1]))
-    calls = [c[2:] for c in haictl.start_commands(ROOT, run=_has_origin)]
+    calls = [c[2:] for c in pronis_cli.start_commands(ROOT, run=_has_origin)]
     setup = (ROOT / "machine/install/install.sh").read_text()
     calls += [line.split() for line in re.findall(r'run "systemctl --user ((?:enable|mask) [^"]+)"', setup)]
     assert len(calls) >= 4, calls

@@ -88,7 +88,7 @@ def remote_of(repo: Path) -> str | None:
 
 
 def pick_remote(names: list[str]) -> str | None:
-    """`remote_of` for a checkout whose remote names are already known (haictl reads them through its own runner)."""
+    """`remote_of` for a checkout whose remote names are already known (pronis_cli reads them through its own runner)."""
     return "origin" if "origin" in names else None
 
 

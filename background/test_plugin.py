@@ -531,7 +531,7 @@ def test_an_empty_plan_is_refused(tmp_path: Path) -> None:
 
 # --- code: runners ---------------------------------------------------------
 
-OPTIONS = [{"key": "omp-hai", "title": "omp on the local model"}, {"key": "claude", "title": "Claude Code"}]
+OPTIONS = [{"key": "omp-door", "title": "omp on the local model"}, {"key": "claude", "title": "Claude Code"}]
 
 
 def _no_socket(*a, **k):
@@ -540,7 +540,7 @@ def _no_socket(*a, **k):
 
 def test_the_spec_offers_the_lane_and_every_launcher_in_the_listing() -> None:
     spec = plugin.CodeTool(list_launchers=lambda: OPTIONS).spec
-    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask", "omp-hai", "claude"]
+    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask", "omp-door", "claude"]
     assert "omp on the local model" in spec.description and "Claude Code" in spec.description
     assert spec.parameters["required"] == ["levels", "cwd"]
 
@@ -595,7 +595,7 @@ def test_the_talk_lane_runs_on_whichever_local_model_is_loaded() -> None:
     # had switched it off for the Tiiny (2026-11-12).
     import yaml
 
-    models = yaml.safe_load((plugin.SURFACE / "omp-hai-models.yml").read_text())
+    models = yaml.safe_load((plugin.SURFACE / "omp-door-models.yml").read_text())
     ids = {m["id"] for m in models["providers"]["hai"]["models"]}
     assert coder.MODEL == "hai/any-local" and coder.MODEL.split("/", 1)[1] in ids
     assert plugin.JUDGE_MODEL == "any-local"
@@ -695,14 +695,14 @@ def _token(tmp_path: Path) -> tuple[Path, ...]:
 
 
 def test_a_spawn_sends_the_frame_the_surface_expects_and_returns_its_reply(tmp_path: Path) -> None:
-    server, url, got = _fake_surface([{"spawned": "hai-omp-hai-3", "title": "omp"}])
+    server, url, got = _fake_surface([{"spawned": "hai-omp-door-3", "title": "omp"}])
     try:
-        reply = plugin.spawn_tab("omp-hai", "/work/proj", "do it", url=url, token_files=_token(tmp_path))
+        reply = plugin.spawn_tab("omp-door", "/work/proj", "do it", url=url, token_files=_token(tmp_path))
     finally:
         server.shutdown()
-    assert reply == {"spawned": "hai-omp-hai-3", "title": "omp"}
+    assert reply == {"spawned": "hai-omp-door-3", "title": "omp"}
     assert got == [{"token": "secret", "frame": {
-        "type": "terminal.spawn", "launcher": "omp-hai", "cwd": "/work/proj", "task": "do it"}}]
+        "type": "terminal.spawn", "launcher": "omp-door", "cwd": "/work/proj", "task": "do it"}}]
 
 
 def test_frames_before_the_reply_are_skipped(tmp_path: Path) -> None:
@@ -733,12 +733,12 @@ def test_a_launcher_run_opens_a_tab_in_a_plain_directory_and_names_it(tmp_path: 
 
     def spawn(*args):
         sent(*args)
-        return {"spawned": "hai-omp-hai-3", "title": "omp (local)"}
+        return {"spawned": "hai-omp-door-3", "title": "omp (local)"}
 
-    result = _tool(spawn).execute(levels=["fix the bug"], cwd=str(tmp_path), runner="omp-hai")
+    result = _tool(spawn).execute(levels=["fix the bug"], cwd=str(tmp_path), runner="omp-door")
     assert result.success
-    assert sent.calls == [("omp-hai", str(tmp_path), "fix the bug")]
-    assert "hai-omp-hai-3" in result.content and "omp (local)" in result.content
+    assert sent.calls == [("omp-door", str(tmp_path), "fix the bug")]
+    assert "hai-omp-door-3" in result.content and "omp (local)" in result.content
     assert "terminal panel" in result.content
     # 2026-11-13: a tab's answer never comes back on its own; the model must know where to read it.
     assert "do not come back" in result.content and "tab_messages" in result.content
@@ -754,10 +754,10 @@ def test_several_levels_become_one_numbered_task(tmp_path: Path) -> None:
 
 
 def test_a_refused_spawn_fails_and_names_the_allowed_runners(tmp_path: Path) -> None:
-    refused = {"spawn_error": "cwd is outside the home directory", "allowed": ["omp-hai", "claude"]}
+    refused = {"spawn_error": "cwd is outside the home directory", "allowed": ["omp-door", "claude"]}
     result = _tool(lambda *a: refused).execute(levels=["x"], cwd=str(tmp_path), runner="claude")
     assert not result.success
-    assert "outside the home directory" in result.content and "omp-hai, claude" in result.content
+    assert "outside the home directory" in result.content and "omp-door, claude" in result.content
 
 
 def test_no_surface_is_a_failed_run_never_a_started_one(tmp_path: Path) -> None:
@@ -771,7 +771,7 @@ def test_no_surface_is_a_failed_run_never_a_started_one(tmp_path: Path) -> None:
 def test_an_unknown_runner_fails_before_any_call_and_lists_the_options(tmp_path: Path) -> None:
     result = _tool(_no_socket).execute(levels=["x"], cwd=str(tmp_path), runner="codex")
     assert not result.success
-    assert "lane, omp-hai, claude" in result.content
+    assert "lane, omp-door, claude" in result.content
 
 
 def test_a_launcher_run_needs_a_directory_that_exists(tmp_path: Path) -> None:

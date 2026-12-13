@@ -3,7 +3,7 @@
     python3 tab_sandbox.py -- omp --profile door ...
 
 The cockpit puts this in front of a launcher marked `sandbox = true` in
-`terminals.toml` (`omp-hai`). Inside, the agent sees:
+`terminals.toml` (`omp-door`). Inside, the agent sees:
 
 - its tab's folder, writable, at the same path;
 - the composition root (its hooks, the memoryfield, context's venv), read-only;

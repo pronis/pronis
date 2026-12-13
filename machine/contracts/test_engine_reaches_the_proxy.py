@@ -2,8 +2,8 @@
 
 Measured 2026-09-06 — with `llama-server` on `:8080`, a completion through
 `jarvis serve` succeeded and llama-server logged the eval, while context's
-access log recorded only `GET /v1/models`. The proxy was up, hai-doctor and
-hai-smoke were green, and everything the proxy exists for (the context window,
+access log recorded only `GET /v1/models`. The proxy was up, doctor and
+smoke were green, and everything the proxy exists for (the context window,
 token accounting, KV-slot save/restore, the ledger, escalation) was skipped.
 
 Why: `serve.py` selects the configured engine, then wraps it together with

@@ -89,7 +89,7 @@ def doctor_report(tmp_path, **row):
 
 
 def test_a_red_part_that_came_back_is_up_in_the_report_the_page_reads(served, tmp_path):
-    """Through the real hai-doctor: the page read an outage's report for 85 minutes after it ended (2026-12-11)."""
+    """Through the real doctor: the page read an outage's report for 85 minutes after it ended (2026-12-11)."""
     doctor_report(tmp_path, status="absent")
     status, body = get(served, "/data/doctor.json", token=SECRET)
     assert status == 200
@@ -108,7 +108,7 @@ def test_nothing_red_or_no_token_runs_no_doctor(served, tmp_path, monkeypatch, r
 
 def test_a_doctor_that_hangs_or_is_gone_still_serves_the_last_report(served, tmp_path, monkeypatch):
     before = doctor_report(tmp_path, status="absent").read_bytes()
-    for error in (subprocess.TimeoutExpired("hai-doctor", 1), OSError("gone")):
+    for error in (subprocess.TimeoutExpired("doctor", 1), OSError("gone")):
         monkeypatch.setattr("machine.boot.cockpit_server.subprocess.run", mock.Mock(side_effect=error))
         assert get(served, "/data/doctor.json", token=SECRET) == (200, before)
 

@@ -85,7 +85,7 @@ def _journal_since(stamp: str) -> list[str]:
 def test_a_loopback_query_returns_json_and_no_log_holds_it(container) -> None:
     assert _search("wikipedia")["results"], "a plain query returned no results"
 
-    probe = f"haiprobe{uuid.uuid4().hex}"
+    probe = f"qprobe{uuid.uuid4().hex}"
     stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 2))
     answer = _search(probe)
     assert answer["query"] == probe and "results" in answer

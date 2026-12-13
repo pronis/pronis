@@ -164,7 +164,7 @@ def test_an_optional_program_never_installed_is_a_note_not_down(box):
 
 
 def fake_doctor(box: Path, body: str) -> Path:
-    script = box / "hai-doctor"
+    script = box / "doctor"
     script.write_text(f"#!/bin/sh\n{body}\n")
     script.chmod(0o755)
     return script
@@ -218,7 +218,7 @@ def test_part_detail_finds_a_thing_named_inside_a_parts_line(box):
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
     (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
         {"name": "agent launchers", "status": "up",
-         "output": "claude 2.1 (claude, claude-hai); omp omp/18.18.1 (omp, omp-hai, omp-cloud)", "note": ""},
+         "output": "claude 2.1 (claude, claude-shared); omp omp/18.18.1 (omp, omp-door, omp-cloud)", "note": ""},
         {"name": "context :18701", "status": "up", "output": "200 ok", "note": ""}]}))
     for asked in ("omp", "the omp tab", "OMP-cloud"):
         assert status.part_detail(asked).startswith("agent launchers: up."), asked

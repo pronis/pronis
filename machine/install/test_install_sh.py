@@ -292,7 +292,7 @@ def test_an_install_over_ssh_ends_with_the_tunnel_to_the_cockpit() -> None:
     assert shlex.split(tunnel) == ["ssh", "-N", "-L", "18704:127.0.0.1:18704", "-L", "18700:127.0.0.1:18700",
                                    "hai@<this", "box>"]
     assert 'xdg-open "http://127.0.0.1:18704/?token=$(ssh hai@<this box> cat .config/pronis/tokens/cockpit)"' in out
-    assert "run-hai-os-in-a-vm.md" in out
+    assert "run-in-a-vm.md" in out
 
 
 def test_a_local_install_prints_no_tunnel() -> None:

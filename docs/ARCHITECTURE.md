@@ -36,7 +36,7 @@ It writes the engine's config and does not load into it. On a fresh config, `mac
 | `machine/system/system_map.py` | `SYSTEM.md` as data: component table, size lint, KnowledgeStore index |
 | `machine/system/run_all_gates.py` | runs every component's `.conductor-check` |
 | `machine/install/install.sh` | fresh account to a running box; `model-backend.sh` builds llama.cpp and serves `:18703` |
-| `machine/boot/haictl.py`, `machine/boot/units/` | one-command boot; systemd user units under `pronis.target` |
+| `machine/boot/pronis_cli.py`, `machine/boot/units/` | one-command boot; systemd user units under `pronis.target` |
 | `machine/doctor/` | what every part of the composition actually says, stdlib-only |
 | `machine/policy/hooks_policy.py` | the policy evaluator |
 | `machine/alignment/` | constitution proposals (`proposals/SOUL.md`) and the seed |

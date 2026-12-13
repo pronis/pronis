@@ -333,6 +333,30 @@ def _move_folder(old: Path, new: Path) -> tuple[str, bool]:
     return f"{old}: moved into {new}, the old name links to it", True
 
 
+def _texting_paths(home: Path) -> list[str]:
+    """Rewrite the old texting folder's absolute prefix in each bridge `config.yaml` and `tuwunel.toml` (they name their
+    databases by path and hold tokens: the text is replaced in-process, never printed). Idempotent."""
+    old, new = f"{home}/.local/share/hai-texting/", f"{home}/.local/share/pronis/texting/"
+    files = sorted((home / ".local/share/pronis/texting/bridges").glob("*/config.yaml"))
+    files.append(home / ".config/pronis/tuwunel/tuwunel.toml")
+    changed = 0
+    for file in files:
+        if not file.is_file():
+            continue
+        text = file.read_text(encoding="utf-8")
+        if old not in text:
+            continue
+        mode = file.stat().st_mode & 0o7777
+        tmp = file.with_name(f".{file.name}.{os.getpid()}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text.replace(old, new))
+        os.chmod(tmp, mode)
+        os.replace(tmp, file)
+        changed += 1
+    return [f"{changed} texting settings file(s) now name {new} for their databases"] if changed else []
+
+
 def _kwin_reload() -> None:
     for tool in ("qdbus6", "qdbus"):
         if shutil.which(tool):
@@ -497,6 +521,7 @@ def run2(home: Path, root: Path | None = None, dry_run: bool = False, systemctl:
         lines.append(line)
         complete = complete and ok
         after(f"move {old}")
+    lines += _texting_paths(home)
     lines += _start(home, held, systemctl, _journal2(home))
     after("start")
     shared, finished = _shared_step(home, root, client, after)

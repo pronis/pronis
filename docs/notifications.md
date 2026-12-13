@@ -221,6 +221,6 @@ The cockpit only receives notifications while it holds the desktop's notificatio
 
 **Quiet notifications and do not disturb.** The report file a background job may leave is the `PRONIS_JOB_REPORT` file. Lines that arrived before the briefcase existed get it too, the next time Pronis restarts.
 
-**Looking up Activity lines from a terminal.** The session store is `~/.local/state/hai-surface/sessions.db`.
+**Looking up Activity lines from a terminal.** The session store is `~/.local/state/pronis/surface/sessions.db`.
 
 **When nothing appears.** The README of `surface` describes the takeover.

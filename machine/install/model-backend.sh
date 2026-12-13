@@ -247,5 +247,5 @@ if [ "$DRY" = 1 ]; then
 else
   echo "pronis-model-backend: done"
   echo "  start:   systemctl --user restart pronis-llama-server.service pronis-llama-embed.service"
-  echo "  status:  $ROOT/machine/doctor/hai-doctor"
+  echo "  status:  $ROOT/machine/doctor/doctor"
 fi

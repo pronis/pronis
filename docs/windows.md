@@ -14,7 +14,7 @@ The guest guide (`docs/guest-guide.html`) is the page for guests.
 
 ## On Windows, use WSL2
 
-If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, Pronis installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since the cockpit is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks. The other route is a full Linux VM (Hyper-V, VirtualBox) with the cockpit reached over an SSH tunnel; it has been run end to end: [Run Pronis in a virtual machine](how-to/run-hai-os-in-a-vm.md). Its steps for the journal, a friend's model and the sync apply inside WSL2 too.
+If you are on Windows and want to run or contribute to the full system, use WSL2 (Windows Subsystem for Linux): a real Linux kernel in a light virtual machine, built into Windows 10 (version 2004, build 19041, or later) and Windows 11. Inside it, Pronis installs and runs as on any Ubuntu box, and the cockpit opens in your Windows browser, since the cockpit is a plain HTTP server on localhost. This route has not yet been tried end to end on a Windows machine; report what breaks. The other route is a full Linux VM (Hyper-V, VirtualBox) with the cockpit reached over an SSH tunnel; it has been run end to end: [Run Pronis in a virtual machine](how-to/run-in-a-vm.md). Its steps for the journal, a friend's model and the sync apply inside WSL2 too.
 
 What touches the Windows desktop is lost or reduced: hands (it drives the Linux desktop, not Windows), notification capture, desktop idle detection, the native cockpit window and the avatar. Everything headless (engine, context, the door, background jobs, git sync, the coding lane's sandbox) runs as on Linux.
 
@@ -59,7 +59,7 @@ and run `wsl --shutdown` once for it to take effect. The same settings are also 
 Follow [Your first Pronis box](tutorials/first-box.md) from an Ubuntu terminal, with two differences:
 
 - **Clone into the Linux home** (for example `~/Documents/GitHub/pronis`), never under `/mnt/c/`. Windows drives are mounted over a slow bridge without Linux permissions, and the installer's chmod-protected token files would not hold.
-- **Install the packages a fresh Ubuntu lacks** first: the two `apt install` lines, linger and the git author in [step 1 of the VM guide](how-to/run-hai-os-in-a-vm.md#1-create-the-guest). Linger keeps the user services running when the last Ubuntu terminal closes; `instanceIdleTimeout` above keeps the distribution itself up.
+- **Install the packages a fresh Ubuntu lacks** first: the two `apt install` lines, linger and the git author in [step 1 of the VM guide](how-to/run-in-a-vm.md#1-create-the-guest). Linger keeps the user services running when the last Ubuntu terminal closes; `instanceIdleTimeout` above keeps the distribution itself up.
 - **Install Tailscale inside Ubuntu** (its Linux install script), not only on Windows, if the repositories or the door are reached over a tailnet. The Windows Git Credential Manager note in the tutorial does not apply inside WSL; `credential.helper store` works as written.
 
 ### 5. Open the cockpit

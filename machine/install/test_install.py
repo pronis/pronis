@@ -4,7 +4,7 @@ The real run is driven against a fake ``$HOME`` and fake checkouts, with ``uv``
 and ``systemctl`` stubbed on ``PATH`` — the two commands that would otherwise
 reach the network or the owner's live session bus. Everything else is the real
 script: the real token mint, the real ``machine/boot/install.sh``, the real
-engine config, the real ``hai-doctor``.
+engine config, the real ``doctor``.
 """
 
 from __future__ import annotations
@@ -257,7 +257,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     assert str(box["home"] / ".config" / "pronis" / "token") in out
     assert f"would: sh {ROOT}/machine/boot/install.sh" in out
     assert 'host = "http://127.0.0.1:18701"' in out
-    assert f"would: {ROOT}/machine/doctor/hai-doctor" in out
+    assert f"would: {ROOT}/machine/doctor/doctor" in out
     assert "bin/pronis-memory seed" in out
     assert "would: tailscale serve --bg --https=18710 http://127.0.0.1:18710" in out
     assert "would: docker run searxng/searxng:" in out
@@ -621,8 +621,8 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # No checkout had a remote, so nothing was fetched and nothing was cloned.
     assert "no remote" in first.stdout
     assert "git clone" not in first.stdout
-    # hai-doctor ran last, and it read the token this run minted.
-    assert first.stdout.index("6/6  hai-doctor") > first.stdout.index("4/6  local tokens")
+    # doctor ran last, and it read the token this run minted.
+    assert first.stdout.index("6/6  doctor") > first.stdout.index("4/6  local tokens")
     # Read from the JSON twin: the board wraps rows and writes $HOME as ~.
     doctor = json.loads(Path(box["env"]["PRONIS_DOCTOR_JSON"]).read_text(encoding="utf-8"))
     tokens_row = [p for p in doctor["parts"] if p["name"] == "local tokens"]
@@ -1007,7 +1007,7 @@ def test_a_new_box_lists_the_home_box_once_and_never_on_the_home_box(box: dict):
 def test_the_omp_profile_is_a_link_to_the_template_and_a_stale_copy_is_kept(box: dict):
     """A copy went stale on the author's box (2026-09-22: no Qwen maxTokens fix)."""
     make_checkouts(box)
-    template = box["repos"] / "surface" / "omp-hai-models.yml"
+    template = box["repos"] / "surface" / "omp-door-models.yml"
     template.write_text("providers: {}\n", encoding="utf-8")
     profile = box["home"] / ".omp" / "profiles" / "door" / "agent" / "models.yml"
 
@@ -1057,7 +1057,7 @@ def test_an_install_writes_the_pronis_command_and_keeps_haictl_as_its_old_name(b
     bin_dir = Path(box["env"]["HOME"]) / ".local/bin"
     for name in ("pronis", "haictl"):
         wrapper = (bin_dir / name).read_text(encoding="utf-8")
-        assert wrapper.startswith("#!/bin/sh\nexec ") and "/machine/boot/haictl.py\" \"$@\"\n" in wrapper, name
+        assert wrapper.startswith("#!/bin/sh\nexec ") and "/machine/boot/pronis_cli.py\" \"$@\"\n" in wrapper, name
         assert os.access(bin_dir / name, os.X_OK), name
 
 
@@ -1605,14 +1605,14 @@ def test_a_write_before_the_folder_move_on_a_hai_only_box_ends_up_under_pronis(b
 def test_a_profile_link_to_the_checkouts_old_name_is_repointed_without_a_backup(box: dict) -> None:
     """An installed box links `$REPOS/hai-surface/...`; the checkout is now `surface` with a link at the old name."""
     make_checkouts(box)
-    (box["repos"] / "surface" / "omp-hai-models.yml").write_text("providers: {}\n", encoding="utf-8")
+    (box["repos"] / "surface" / "omp-door-models.yml").write_text("providers: {}\n", encoding="utf-8")
     (box["repos"] / "hai-surface").symlink_to("surface")
     profile = box["home"] / ".omp" / "profiles" / "door" / "agent" / "models.yml"
     profile.parent.mkdir(parents=True)
-    profile.symlink_to(box["repos"] / "hai-surface" / "omp-hai-models.yml")
+    profile.symlink_to(box["repos"] / "hai-surface" / "omp-door-models.yml")
     result = install(box)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert os.readlink(profile) == str(box["repos"] / "surface" / "omp-hai-models.yml")
+    assert os.readlink(profile) == str(box["repos"] / "surface" / "omp-door-models.yml")
     assert not profile.with_name("models.yml.bak").exists() and "is not a link to" not in result.stdout
     again = install(box)
     assert "models.yml links to the template — unchanged" in again.stdout
@@ -1620,7 +1620,7 @@ def test_a_profile_link_to_the_checkouts_old_name_is_repointed_without_a_backup(
 
 def test_a_profile_link_to_another_file_is_still_kept_as_a_backup(box: dict) -> None:
     make_checkouts(box)
-    (box["repos"] / "surface" / "omp-hai-models.yml").write_text("providers: {}\n", encoding="utf-8")
+    (box["repos"] / "surface" / "omp-door-models.yml").write_text("providers: {}\n", encoding="utf-8")
     elsewhere = box["home"] / "mine.yml"
     elsewhere.write_text("providers: {mine: {}}\n", encoding="utf-8")
     profile = box["home"] / ".omp" / "profiles" / "door" / "agent" / "models.yml"
@@ -1630,7 +1630,7 @@ def test_a_profile_link_to_another_file_is_still_kept_as_a_backup(box: dict) -> 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "is not a link to" in result.stdout
     assert os.readlink(profile.with_name("models.yml.bak")) == str(elsewhere)
-    assert profile.resolve() == (box["repos"] / "surface" / "omp-hai-models.yml").resolve()
+    assert profile.resolve() == (box["repos"] / "surface" / "omp-door-models.yml").resolve()
 
 
 def test_an_addon_apply_that_cannot_stop_a_unit_is_noted_and_the_rest_of_the_install_runs(box: dict) -> None:
