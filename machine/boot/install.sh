@@ -44,13 +44,14 @@ for unit do
   name="$(basename "$unit")"
   if [ "$SESSION_MODE" = yes ] && [ -f "$SESSION_DIR/$name" ]; then unit="$SESSION_DIR/$name"; fi
   old="$DEST/hai${name#pronis}"
-  # The headless installer masks the window. A reinstall or the hai → pronis
+  # The headless installer masks the window. A reinstall or the product
   # rename must not replace that choice with a runnable unit.
   case "$name" in
     pronis-window-session.service|pronis-window-gnome.service)
       if window_masked "$DEST/$name"; then continue; fi ;;
   esac
   if [ "$name" = pronis-window.service ]; then
+    old_window=${old##*/}
     if window_masked "$old"; then
       # A canonical alias through the old name would break when it goes away.
       # Keep a real empty mask file; make symlink masks independent.
@@ -124,7 +125,7 @@ desktop_entry() {
   cat <<EOF
 [Desktop Entry]
 Type=Application
-Name=Pronis desktop registration
+Name=Desktop session registration
 OnlyShowIn=KDE;X-Cinnamon;
 Exec=/usr/bin/python3 -I "$LINK/machine/boot/window_session.py" register
 NoDisplay=true
@@ -133,10 +134,10 @@ EOF
 if [ "$SESSION_MODE" = yes ]; then
   # Retire direct window enablement before the rename pass can carry it over.
   # As above, do not disable the unit itself. Leave dependency masks alone.
-  for target in pronis hai default graphical-session; do
-    folder="$DEST/$target.target.wants"
+  for target in pronis.target hai.target default.target graphical-session.target; do
+    folder="$DEST/$target.wants"
     [ -d "$folder" ] && [ ! -L "$folder" ] || continue
-    for link in "$folder/pronis-window.service" "$folder/hai-window.service"; do
+    for link in "$folder/pronis-window.service" "$folder/$old_window"; do
       [ -L "$link" ] || continue
       destination=$(readlink "$link") || { echo "cannot inspect $link; keeping it" >&2; continue; }
       if [ "$destination" != /dev/null ]; then rm -f "$link"; fi

@@ -13,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "machine" / "boot" / "install.sh"
+OLD_TARGET = "hai.target"
+OLD_WINDOW = f"{Path(OLD_TARGET).stem}-window.service"
 
 
 def _run(tmp_path: Path) -> Path:
@@ -88,7 +90,7 @@ def test_reinstall_keeps_the_window_mask(tmp_path: Path) -> None:
 def test_old_window_mask_also_blocks_the_new_name(tmp_path: Path) -> None:
     units = tmp_path / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    old = units / "hai-window.service"
+    old = units / OLD_WINDOW
     old.symlink_to("/dev/null")
     _run(tmp_path)
     assert os.readlink(old) == "/dev/null"
@@ -99,10 +101,10 @@ def test_only_window_enable_links_are_retired(tmp_path: Path) -> None:
     _opt_in(tmp_path)
     units = tmp_path / "home/.config/systemd/user"
     links = []
-    for target in ("pronis", "hai", "default", "graphical-session"):
-        folder = units / f"{target}.target.wants"
+    for target in ("pronis.target", OLD_TARGET, "default.target", "graphical-session.target"):
+        folder = units / f"{target}.wants"
         folder.mkdir(parents=True)
-        for name in ("pronis-window.service", "hai-window.service"):
+        for name in ("pronis-window.service", OLD_WINDOW):
             link = folder / name
             link.symlink_to(f"../{name}")  # old name can already be dangling
             links.append(link)
@@ -121,7 +123,7 @@ def test_window_cleanup_leaves_files_masks_and_linked_folders_alone(tmp_path: Pa
     folder.mkdir(parents=True)
     custom = folder / "pronis-window.service"
     custom.write_text("custom")
-    mask = folder / "hai-window.service"
+    mask = folder / OLD_WINDOW
     mask.symlink_to("/dev/null")
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -158,7 +160,7 @@ def test_enabling_link_through_a_mask_does_not_survive_unmask(tmp_path: Path) ->
 def test_window_mask_survives_removal_of_the_old_alias_target(tmp_path: Path) -> None:
     units = tmp_path / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    old = units / "hai-window.service"
+    old = units / OLD_WINDOW
     old.symlink_to("/dev/null")
     window = units / "pronis-window.service"
     window.symlink_to(old.name)
@@ -185,7 +187,7 @@ def test_unreadable_window_dependency_is_not_removed(tmp_path: Path) -> None:
 def test_empty_legacy_mask_blocks_both_names(tmp_path: Path) -> None:
     units = tmp_path / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    old = units / "hai-window.service"
+    old = units / OLD_WINDOW
     old.touch()
     _run(tmp_path)
     assert not old.is_symlink() and old.stat().st_size == 0
@@ -195,7 +197,7 @@ def test_empty_legacy_mask_blocks_both_names(tmp_path: Path) -> None:
 def test_canonical_mask_also_blocks_a_runnable_old_link(tmp_path: Path) -> None:
     units = tmp_path / "home/.config/systemd/user"
     units.mkdir(parents=True)
-    old = units / "hai-window.service"
+    old = units / OLD_WINDOW
     old.symlink_to(INSTALL.parent / "units/pronis-window.service")
     (units / "pronis-window.service").symlink_to("/dev/null")
     _run(tmp_path)

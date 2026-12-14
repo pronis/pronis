@@ -158,8 +158,12 @@ class Broker:
                 selected.unlink(missing_ok=True)
 
 
-WINDOW = "pronis-window.service"
-OLD = "hai-window.service"
+def window_units(name: str) -> tuple[str, str]:
+    """Use the same current and pre-rename unit names as the installer."""
+    return f"pronis-{name}", f"hai-{name}"
+
+
+WINDOW, OLD = window_units("window.service")
 SESSION = "pronis-window-session.service"
 PREREQUISITES = ("pronis.target", "pronis-cockpit.service", SESSION)
 

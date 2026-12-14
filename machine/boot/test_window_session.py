@@ -117,7 +117,7 @@ def test_read_only_probes_parse_missing_legacy_and_login(monkeypatch):
             return "\n".join(f"{k}={v}" for k, v in LOGIN.items())
         assert args[:3] == ["systemctl", "--user", "show"]
         return "\n\n".join(f"Id={name}\nActiveState=active\nLoadState=loaded\nUnitFileState=linked" for name in
-                             (*ws.PREREQUISITES, ws.WINDOW)) + "\n\nId=hai-window.service\nLoadState=not-found\n"
+                             (*ws.PREREQUISITES, ws.WINDOW)) + f"\n\nId={ws.OLD}\nLoadState=not-found\n"
 
     monkeypatch.setattr(ws, "output", output)
     assert ws.ready(ws.states())
