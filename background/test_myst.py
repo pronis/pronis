@@ -37,9 +37,10 @@ def _info(running: bool = True) -> str:
 
 
 class Docker:
-    def __init__(self, *, running=True, exists=True, log=LOG, restart_code=0, up_after=0):
+    def __init__(self, *, running=True, exists=True, log=LOG, restart_code=0, up_after=0, kernel="", kernel_code=0):
         self.running, self.exists, self.log, self.restart_code = running, exists, log, restart_code
         self.up_after, self.calls, self.inspects = up_after, [], 0
+        self.kernel, self.kernel_code = kernel, kernel_code
 
     def __call__(self, cmd, timeout):
         self.calls.append(cmd)
@@ -51,6 +52,10 @@ class Docker:
             return _done(0, _info(self.running and self.inspects > self.up_after))
         if cmd[1] == "logs":
             return _done(0, self.log)
+        if cmd[0] == "journalctl":
+            return _done(self.kernel_code, self.kernel)
+        if cmd[1] == "exec":
+            return _done(0, "Mysterium Node\n  Version: 1.42.0\n")
         if cmd[1] == "restart":
             return _done(self.restart_code, "", "boom" if self.restart_code else "")
         raise AssertionError(cmd)
@@ -72,6 +77,24 @@ def test_running_status_is_parsed_and_labelled() -> None:
     assert "Errors (ERR) in the last 30m: 1" in out and "Warnings (WRN) in the last 30m: 1" in out
     assert "Found cached outbound IP in the log: yes" in out
     assert "\x1b" not in out
+
+
+BLOCKED = ("Dec 14 07:50:03 box kernel: [UFW BLOCK] IN=myst1 OUT=enx0 MAC= SRC=10.182.1.2 DST=203.0.113.5"
+           " LEN=60 PROTO=TCP SPT=47488 DPT=443 SYN URGP=0")
+OTHER = "Dec 14 07:50:04 box kernel: [UFW BLOCK] IN=enx0 OUT= MAC=aa SRC=192.168.1.9 DST=192.168.1.6 PROTO=UDP"
+
+
+def test_version_and_firewall_refusals_are_reported() -> None:
+    out = myst.MystStatusTool(run=Docker(kernel="\n".join([BLOCKED, OTHER, BLOCKED]))).execute().content
+    assert "Node version: 1.42.0" in out
+    # Only the node's own forwarded traffic counts, not the LAN's blocks.
+    assert "refused by this computer's firewall in the last 30m: 2 logged" in out
+    assert "never to the home network" in out
+
+
+def test_firewall_quiet_or_unreadable_is_said_outright() -> None:
+    assert "firewall in the last 30m: none." in myst.MystStatusTool(run=Docker(kernel=OTHER)).execute().content
+    assert "firewall: not checked" in myst.MystStatusTool(run=Docker(kernel_code=1)).execute().content
 
 
 def test_addresses_are_redacted() -> None:

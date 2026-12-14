@@ -97,6 +97,11 @@ def status_text(run: Run) -> str:
         f"Restart count: {info.get('RestartCount', 'unknown')}",
         f"Image: {(info.get('Config') or {}).get('Image') or 'unknown'}",
     ]
+    if _running(info):
+        ver = run(["docker", "exec", name, "myst", "version"], 15)
+        found = re.search(r"Version:\s*(\S+)", ver.stdout or "") if ver.returncode == 0 else None
+        lines.append(f"Node version: {found.group(1) if found else 'could not be read'}")
+    lines.append(_firewall(run))
     live = _pings(_log(run, "--since", f"{CLIENT_S}s") or [])
     lines.append(f"Client sessions connected now: {len(live) or 'none'}")
     latest: dict[str, str] = {}
@@ -137,6 +142,21 @@ def status_text(run: Run) -> str:
     cached = any("Found cached outbound IP" in x for x in log)
     lines.append(f"Found cached outbound IP in the log: {'yes' if cached else 'no'}")
     return "\n".join(lines)
+
+
+def _firewall(run: Run) -> str:
+    """How many client connections the host firewall dropped: ufw's FORWARD DROP silently breaks
+    the node while every service still reports Running (2026-12-14, ~150 SYNs an hour)."""
+    done = run(["journalctl", "-k", "--since", f"-{LOG_WINDOW[:-1]}min", "--no-pager", "-q"], 15)
+    if done.returncode != 0:
+        return "Client connections refused by this computer's firewall: not checked, the kernel log could not be read."
+    n = sum(1 for x in (done.stdout or "").splitlines() if "BLOCK" in x and " IN=myst" in x)
+    if not n:
+        return f"Client connections refused by this computer's firewall in the last {LOG_WINDOW}: none."
+    return (f"Client connections refused by this computer's firewall in the last {LOG_WINDOW}: {n} logged"
+            " (the kernel logs only a few a minute, so likely more). Clients cannot reach the internet"
+            " through the node: the owner must allow forwarding from the node's interface"
+            " to the internet, never to the home network, which needs sudo: no tool here can do it.")
 
 
 def _log(run: Run, *window: str) -> list[tuple[datetime, str]] | None:
@@ -282,7 +302,8 @@ class MystStatusTool(_MystTool):
             description=(
                 "The state of the Mysterium node (a Docker container) now: whether it is"
                 " running, since when, its restart count and image, the latest status of each"
-                " of its services, how many client sessions are connected, and the errors and"
+                " of its services, its version, how many client sessions are connected, how many"
+                " client connections this computer's firewall refused, and the errors and"
                 " warnings in its log over the last 30 minutes. Read only. Asked about a past"
                 " moment (why was it interrupted at 8:49), give that time as `at`: the answer"
                 " then also says whether the node was interrupted around it."
