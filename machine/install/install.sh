@@ -1175,6 +1175,9 @@ fi
 # cockpit ever wrote it.
 run "python3 $ROOT/machine/alignment/compose.py"
 
+# Only join targets that are already up. Do this before a stale window's try-restart.
+run "python3 -I $ROOT/machine/boot/window_session.py upgrade"
+
 # A re-run on a box that is already up: every running unit whose code moved after
 # it started comes back on the new code, and a stopped one stays stopped — the
 # same step pronis-git-sync.timer takes after each pull (machine/sync/README.md).

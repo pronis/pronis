@@ -1,0 +1,14 @@
+[Unit]
+Description=Pronis desktop session coordinator
+PartOf=pronis.target
+After=pronis.target pronis-cockpit.service
+Requisite=pronis.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I %h/.local/share/pronis/root/machine/boot/window_session.py broker
+ExecStopPost=/usr/bin/python3 -I %h/.local/share/pronis/root/machine/boot/window_session.py disarm
+Restart=on-failure
+RestartSec=2
+# systemd-notify reports whether a login owns the window.
+NotifyAccess=all

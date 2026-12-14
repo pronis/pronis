@@ -854,3 +854,23 @@ def test_a_core_unit_whose_program_is_missing_still_degrades_the_box():
     gateway = next(row for row in rows if row["name"] == "gateway")
     assert gateway["state"] == "failed"
     assert pronis_cli.degraded(rows)
+
+
+def test_only_a_live_waiting_coordinator_excuses_an_inactive_window():
+    svc = next(s for s in pronis_cli.SERVICES if s.name == "window")
+    assert svc.unit is not None
+    for active, status, window, expected in (
+        ("active", "waiting for desktop", "inactive", "off"),
+        ("active", "window masked", "inactive", "off"),
+        ("failed", "waiting for desktop", "inactive", "inactive"),
+        ("active", "desktop registered", "inactive", "inactive"),
+        ("active", "waiting for desktop", "failed", "failed"),
+    ):
+        run = _fake_systemctl({
+            svc.unit: (window, "UnitFileState=linked"),
+            "pronis-window-session.service": (active, f"ActiveState={active}\nStatusText={status}"),
+        })
+        row = pronis_cli.check_service(svc, run=run)
+        assert row["state"] == expected
+        assert pronis_cli.degraded([row]) == (expected != "off")
+    assert pronis_cli.STOP_ORDER[0] == "pronis-window-session.service"

@@ -1,0 +1,13 @@
+[Unit]
+Description=Register the GNOME compositor for the Pronis window
+PartOf=gnome-session.target
+After=gnome-session.target
+Requisite=gnome-session.target
+StartLimitIntervalSec=90
+StartLimitBurst=8
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I %h/.local/share/pronis/root/machine/boot/window_session.py gnome
+Restart=on-failure
+RestartSec=5

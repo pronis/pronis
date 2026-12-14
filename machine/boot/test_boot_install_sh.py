@@ -19,7 +19,7 @@ def _run(tmp_path: Path) -> Path:
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     fakebin = tmp_path / "bin"
-    fakebin.mkdir()
+    fakebin.mkdir(exist_ok=True)
     systemctl = fakebin / "systemctl"
     systemctl.write_text("#!/bin/sh\nexit 0\n")
     systemctl.chmod(0o755)
@@ -33,6 +33,173 @@ def _run(tmp_path: Path) -> Path:
     )
     assert result.returncode == 0, result.stderr
     return home
+
+
+def _opt_in(tmp_path: Path) -> Path:
+    marker = tmp_path / "home/.config/pronis/session-window"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()
+    return marker
+
+
+def test_ordinary_reinstall_keeps_direct_start_even_inside_gnome(tmp_path, monkeypatch):
+    units = tmp_path / "home/.config/systemd/user"
+    link = units / "pronis.target.wants/pronis-window.service"
+    link.parent.mkdir(parents=True)
+    link.symlink_to("../pronis-window.service")
+    for desktop in ("Hyprland", "GNOME", "KDE", "X-Cinnamon", ""):
+        monkeypatch.setenv("XDG_CURRENT_DESKTOP", desktop)
+        home = _run(tmp_path)
+        assert link.is_symlink()
+        assert "pronis-window.service" in (units / "pronis.target").read_text()
+        assert "window_session.py" not in (units / "pronis-window.service").read_text()
+        assert not (units / "pronis-window-session.service").is_symlink()
+        assert not (units / "gnome-session.target.wants/pronis-window-gnome.service").is_symlink()
+        assert not (home / ".config/autostart/pronis-window-session.desktop").exists()
+
+
+def test_session_choice_persists_across_setup_and_can_be_reversed(tmp_path):
+    home = _run(tmp_path)
+    units = home / ".config/systemd/user"
+    marker = _opt_in(tmp_path)
+    for _ in range(2):
+        _run(tmp_path)
+        for name in ("pronis.target", "pronis-window.service", "pronis-window-session.service",
+                     "pronis-window-gnome.service"):
+            assert (units / name).samefile(INSTALL.parent / "session-units" / name)
+    marker.unlink()
+    _run(tmp_path)
+    assert (units / "pronis.target").samefile(INSTALL.parent / "units/pronis.target")
+    assert (units / "pronis-window.service").samefile(INSTALL.parent / "units/pronis-window.service")
+    assert not (units / "pronis-window-session.service").is_symlink()
+    assert not (units / "gnome-session.target.wants/pronis-window-gnome.service").is_symlink()
+    assert not (home / ".config/autostart/pronis-window-session.desktop").exists()
+
+
+def test_reinstall_keeps_the_window_mask(tmp_path: Path) -> None:
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    window = units / "pronis-window.service"
+    window.symlink_to("/dev/null")
+    _run(tmp_path)
+    assert os.readlink(window) == "/dev/null"
+
+
+def test_old_window_mask_also_blocks_the_new_name(tmp_path: Path) -> None:
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    old = units / "hai-window.service"
+    old.symlink_to("/dev/null")
+    _run(tmp_path)
+    assert os.readlink(old) == "/dev/null"
+    assert os.readlink(units / "pronis-window.service") == "/dev/null"
+
+
+def test_only_window_enable_links_are_retired(tmp_path: Path) -> None:
+    _opt_in(tmp_path)
+    units = tmp_path / "home/.config/systemd/user"
+    links = []
+    for target in ("pronis", "hai", "default", "graphical-session"):
+        folder = units / f"{target}.target.wants"
+        folder.mkdir(parents=True)
+        for name in ("pronis-window.service", "hai-window.service"):
+            link = folder / name
+            link.symlink_to(f"../{name}")  # old name can already be dangling
+            links.append(link)
+    other = folder / "other.service"
+    other.symlink_to("../other.service")
+    _run(tmp_path)
+    assert not any(link.is_symlink() for link in links)
+    assert other.is_symlink()
+    assert (units / "pronis-window.service").is_file()
+
+
+def test_window_cleanup_leaves_files_masks_and_linked_folders_alone(tmp_path: Path) -> None:
+    _opt_in(tmp_path)
+    units = tmp_path / "home/.config/systemd/user"
+    folder = units / "default.target.wants"
+    folder.mkdir(parents=True)
+    custom = folder / "pronis-window.service"
+    custom.write_text("custom")
+    mask = folder / "hai-window.service"
+    mask.symlink_to("/dev/null")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (units / "graphical-session.target.wants").symlink_to(outside)
+    external = outside / "pronis-window.service"
+    external.symlink_to("missing")
+    _run(tmp_path)
+    assert custom.read_text() == "custom"
+    assert os.readlink(mask) == "/dev/null"
+    assert external.is_symlink()
+
+
+def test_empty_window_unit_is_also_a_mask(tmp_path: Path) -> None:
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    window = units / "pronis-window.service"
+    window.touch()
+    _run(tmp_path)
+    assert not window.is_symlink() and window.stat().st_size == 0
+
+
+def test_enabling_link_through_a_mask_does_not_survive_unmask(tmp_path: Path) -> None:
+    _opt_in(tmp_path)
+    units = tmp_path / "home/.config/systemd/user"
+    folder = units / "default.target.wants"
+    folder.mkdir(parents=True)
+    (units / "pronis-window.service").symlink_to("/dev/null")
+    link = folder / "pronis-window.service"
+    link.symlink_to("../pronis-window.service")
+    _run(tmp_path)
+    assert not link.is_symlink()
+
+
+def test_window_mask_survives_removal_of_the_old_alias_target(tmp_path: Path) -> None:
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    old = units / "hai-window.service"
+    old.symlink_to("/dev/null")
+    window = units / "pronis-window.service"
+    window.symlink_to(old.name)
+    _run(tmp_path)
+    old.unlink()
+    _run(tmp_path)
+    assert os.readlink(window) == "/dev/null"
+
+
+def test_unreadable_window_dependency_is_not_removed(tmp_path: Path) -> None:
+    _opt_in(tmp_path)
+    folder = tmp_path / "home/.config/systemd/user/default.target.wants"
+    folder.mkdir(parents=True)
+    link = folder / "pronis-window.service"
+    link.symlink_to("/dev/null")
+    readlink = tmp_path / "bin/readlink"
+    readlink.parent.mkdir()
+    readlink.write_text("#!/bin/sh\nexit 1\n")
+    readlink.chmod(0o755)
+    _run(tmp_path)
+    assert link.is_symlink()
+
+
+def test_empty_legacy_mask_blocks_both_names(tmp_path: Path) -> None:
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    old = units / "hai-window.service"
+    old.touch()
+    _run(tmp_path)
+    assert not old.is_symlink() and old.stat().st_size == 0
+    assert os.readlink(units / "pronis-window.service") == "/dev/null"
+
+
+def test_canonical_mask_also_blocks_a_runnable_old_link(tmp_path: Path) -> None:
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    old = units / "hai-window.service"
+    old.symlink_to(INSTALL.parent / "units/pronis-window.service")
+    (units / "pronis-window.service").symlink_to("/dev/null")
+    _run(tmp_path)
+    assert old.samefile("/dev/null")
 
 
 def test_the_notification_name_is_claimed_for_this_box(tmp_path: Path) -> None:
@@ -186,3 +353,35 @@ def test_an_alias_line_links_the_unit_under_its_second_name(tmp_path: Path) -> N
         assert os.readlink(dest / name) == "pronis-x.service", name
     assert sorted(p.name for p in dest.iterdir() if p.is_symlink()) == [
         "other-x.service", "other-y.service", "pronis-llama-server.service", "pronis-plain.service", "pronis-x.service"]
+
+
+def test_desktop_hook_registers_only_and_respects_user_override(tmp_path: Path) -> None:
+    _opt_in(tmp_path)
+    home = _run(tmp_path)
+    hook = home / ".config/autostart/pronis-window-session.desktop"
+    text = hook.read_text()
+    assert "OnlyShowIn=KDE;X-Cinnamon;" in text
+    units = home / ".config/systemd/user"
+    hook_unit = units / "gnome-session.target.wants/pronis-window-gnome.service"
+    assert hook_unit.resolve() == (INSTALL.parent / "session-units/pronis-window-gnome.service").resolve()
+    unit = hook_unit.read_text()
+    assert "PartOf=gnome-session.target" in unit and "window_session.py gnome" in unit
+    assert "pronis.target" not in unit and "Wants=" not in unit and "Requires=" not in unit
+    hypr = (INSTALL.parent / "window-session.hyprland.conf").read_text()
+    assert hypr.strip() == "exec-once = /usr/bin/python3 -I ~/.local/share/pronis/root/machine/boot/window_session.py hyprland"
+    assert f'Exec=/usr/bin/python3 -I "{home}/.local/share/pronis/root/machine/boot/window_session.py" register' in text
+    assert "systemctl" not in text and "window.py" not in text
+    hook.write_text("[Desktop Entry]\nHidden=true\n")
+    _run(tmp_path)
+    assert hook.read_text() == "[Desktop Entry]\nHidden=true\n"
+
+
+def test_new_session_helpers_respect_existing_masks(tmp_path: Path) -> None:
+    _opt_in(tmp_path)
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    helpers = [units / name for name in ("pronis-window-session.service", "pronis-window-gnome.service")]
+    for unit in helpers:
+        unit.symlink_to("/dev/null")
+    _run(tmp_path)
+    assert all(unit.samefile("/dev/null") for unit in helpers)

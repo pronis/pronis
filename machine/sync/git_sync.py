@@ -352,7 +352,8 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     # (test_git_sync.py walks window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
-    "pronis-window": tuple(("surface", f"window/{m}.py") for m in (
+    "pronis-window-session": ((".", "machine/boot/window_session.py"),),
+    "pronis-window": ((".", "machine/boot/window_session.py"),) + tuple(("surface", f"window/{m}.py") for m in (
         "window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "name", "pages", "placement",
         "pick_path", "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
@@ -457,6 +458,7 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
     # A question being recorded is lost, and asked again: nothing to hold for.
     "pronis-wake": (),
     # Playback is `unit_sounding`; nothing else in the window outlasts a click.
+    "pronis-window-session": (("unit_sounding", "sound is playing", "pronis-window"),),
     "pronis-window": (),
     # The sense queue is durable and re-delivers; the adapters only poll.
     "pronis-senses": (),
@@ -1248,6 +1250,22 @@ def scripts_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     return reports
 
 
+def _restart_inputs(root: Path, unit: str, pairs: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """Direct-start windows don't run the registrar or the guarded launcher."""
+    folder = "units"
+    if unit == "pronis-window-session":
+        folder = "session-units"
+    elif unit == "pronis-window":
+        try:
+            if (_user_units() / f"{unit}.service").samefile(root / "machine/boot/session-units" / f"{unit}.service"):
+                folder = "session-units"
+        except OSError:
+            pass
+        if folder == "units":
+            pairs = tuple(p for p in pairs if p != (".", "machine/boot/window_session.py"))
+    return (*pairs, (".", f"machine/boot/{folder}/{unit}.service"))
+
+
 def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = False,
                    force: bool = False) -> list[str]:
     """Restart every running unit whose code changed after it started; one line each.
@@ -1264,7 +1282,7 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
     stale: dict[str, dict[str, list[str]]] = {}
     inputs = addon_inputs(root)
     for unit, pairs in RUNS.items():
-        pairs = (*pairs, (".", f"machine/boot/units/{unit}.service"))
+        pairs = _restart_inputs(root, unit, pairs)
         present = [(name, prefix) for name, prefix in pairs if (root / name / ".git").exists()]
         started = unit_started(unit)
         if started is None:

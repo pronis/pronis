@@ -18,13 +18,53 @@ ln -sfn "$ROOT" "$LINK.$$"
 mv -Tf "$LINK.$$" "$LINK"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$DEST"
+# systemd treats both an empty unit file and a link to /dev/null as masked.
+window_masked() {
+  [ "$1" -ef /dev/null ] || { [ -f "$1" ] && [ ! -s "$1" ]; }
+}
+
+# This choice belongs to the account, not the environment of the setup process.
+SESSION_DIR="$ROOT/machine/boot/session-units"
+SESSION_MODE=no
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/pronis/session-window" ]; then
+  SESSION_MODE=yes
+  for name in pronis.target pronis-window.service pronis-window-gnome.service pronis-window-session.service; do
+    [ -s "$SESSION_DIR/$name" ] || { echo "missing session unit: $name" >&2; exit 1; }
+  done
+fi
+
 # Each unit is linked by its own name. Where this box still has the unit's old name, that name first becomes a relative
 # link to the new one: systemd then takes a service running under it for the new unit, so nothing starts twice; setup
 # removes the old links right after (machine/install/rename_box.py).
-for unit in "$UNITS_DIR"/*; do
-  ln -sfn "$unit" "$DEST/$(basename "$unit")"
+set -- "$UNITS_DIR"/*
+if [ "$SESSION_MODE" = yes ]; then
+  set -- "$@" "$SESSION_DIR/pronis-window-session.service" "$SESSION_DIR/pronis-window-gnome.service"
+fi
+for unit do
   name="$(basename "$unit")"
+  if [ "$SESSION_MODE" = yes ] && [ -f "$SESSION_DIR/$name" ]; then unit="$SESSION_DIR/$name"; fi
   old="$DEST/hai${name#pronis}"
+  # The headless installer masks the window. A reinstall or the hai → pronis
+  # rename must not replace that choice with a runnable unit.
+  case "$name" in
+    pronis-window-session.service|pronis-window-gnome.service)
+      if window_masked "$DEST/$name"; then continue; fi ;;
+  esac
+  if [ "$name" = pronis-window.service ]; then
+    if window_masked "$old"; then
+      # A canonical alias through the old name would break when it goes away.
+      # Keep a real empty mask file; make symlink masks independent.
+      if [ -L "$DEST/$name" ] || ! window_masked "$DEST/$name"; then
+        ln -sfn /dev/null "$DEST/$name"
+      fi
+      continue
+    fi
+    if window_masked "$DEST/$name"; then
+      if [ -L "$old" ]; then ln -sfn "$name" "$old"; fi
+      continue
+    fi
+  fi
+  ln -sfn "$unit" "$DEST/$name"
   if [ -L "$old" ]; then ln -sfn "$name" "$old"; fi
 done
 # An `Alias=` line in [Install] names the unit a second way (a rename keeps the old name
@@ -76,6 +116,63 @@ done
 rm -f "$DEST/pronis.target.wants/pronis-llama-server.service"
 # D.67: the same for the embedder, which pronis.target used to want directly.
 rm -f "$DEST/pronis.target.wants/pronis-llama-embed.service"
+GNOME_WANTS="$DEST/gnome-session.target.wants"
+GNOME_UNIT=pronis-window-gnome.service
+AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+HOOK="$AUTOSTART/pronis-window-session.desktop"
+desktop_entry() {
+  cat <<EOF
+[Desktop Entry]
+Type=Application
+Name=Pronis desktop registration
+OnlyShowIn=KDE;X-Cinnamon;
+Exec=/usr/bin/python3 -I "$LINK/machine/boot/window_session.py" register
+NoDisplay=true
+EOF
+}
+if [ "$SESSION_MODE" = yes ]; then
+  # Retire direct window enablement before the rename pass can carry it over.
+  # As above, do not disable the unit itself. Leave dependency masks alone.
+  for target in pronis hai default graphical-session; do
+    folder="$DEST/$target.target.wants"
+    [ -d "$folder" ] && [ ! -L "$folder" ] || continue
+    for link in "$folder/pronis-window.service" "$folder/hai-window.service"; do
+      [ -L "$link" ] || continue
+      destination=$(readlink "$link") || { echo "cannot inspect $link; keeping it" >&2; continue; }
+      if [ "$destination" != /dev/null ]; then rm -f "$link"; fi
+    done
+  done
+  # The GNOME target owns this helper. It does not own the window or the composition.
+  if [ -f "$SESSION_DIR/$GNOME_UNIT" ] && [ ! -L "$GNOME_WANTS" ]; then
+    mkdir -p "$GNOME_WANTS"
+    if [ ! -e "$GNOME_WANTS/$GNOME_UNIT" ] && [ ! -L "$GNOME_WANTS/$GNOME_UNIT" ]; then
+      ln -s "../$GNOME_UNIT" "$GNOME_WANTS/$GNOME_UNIT"
+    fi
+  fi
+  # Only register the login. Never let desktop autostart launch the avatar or
+  # start the composition. Keep an existing entry (including Hidden=true).
+  if [ ! -e "$HOOK" ] && [ ! -L "$HOOK" ]; then
+    mkdir -p "$AUTOSTART"
+    # Exec is a desktop-entry command, not shell text. Quote the stable path
+    # and refuse characters needing an additional layer of escaping.
+    case "$LINK" in
+      *[!a-zA-Z0-9_./' '-]*) echo "cannot encode desktop hook path; skipping" >&2 ;;
+      *)
+        desktop_entry > "$HOOK"
+        ;;
+    esac
+  fi
+else
+  # Only undo links installed by this checkout. Never remove masks or user overrides.
+  if [ "$(readlink "$DEST/$GNOME_UNIT" || :)" = "$SESSION_DIR/$GNOME_UNIT" ] &&
+     [ ! -L "$GNOME_WANTS" ] && [ "$(readlink "$GNOME_WANTS/$GNOME_UNIT" || :)" = "../$GNOME_UNIT" ]; then
+    rm -f "$GNOME_WANTS/$GNOME_UNIT"
+  fi
+  for name in "$GNOME_UNIT" pronis-window-session.service; do
+    if [ "$(readlink "$DEST/$name" || :)" = "$SESSION_DIR/$name" ]; then rm -f "$DEST/$name"; fi
+  done
+  if [ -f "$HOOK" ] && [ ! -L "$HOOK" ] && desktop_entry | cmp -s - "$HOOK"; then rm -f "$HOOK"; fi
+fi
 systemctl --user daemon-reload
 
 # The desktop's notification name. Two packaged files in /usr/share/dbus-1/

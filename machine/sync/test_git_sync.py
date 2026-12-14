@@ -1123,6 +1123,32 @@ def test_unit_sounding_ignores_an_idle_web_audio_stream(monkeypatch):
     assert not git_sync.unit_sounding("pronis-window")
 
 
+def test_window_session_changes_are_inputs_to_supervised_restarts():
+    for unit in ("pronis-window", "pronis-window-session"):
+        assert (".", "machine/boot/window_session.py") in git_sync.RUNS[unit]
+        assert unit in git_sync.UNIT_HOLDERS
+
+
+def test_sync_tracks_only_the_installed_window_variant(tmp_path, monkeypatch):
+    monkeypatch.setattr(git_sync, "_user_units", lambda: tmp_path)
+    root = Path(__file__).resolve().parents[2]
+    name = "pronis-window"
+    link = tmp_path / (name + ".service")
+    for variant in ("units", "session-units"):
+        unit = f"machine/boot/{variant}/{name}.service"
+        link.symlink_to(root / unit)
+        inputs = git_sync._restart_inputs(root, name, git_sync.RUNS[name])
+        assert (".", unit) in inputs
+        assert ((".", "machine/boot/window_session.py") in inputs) == (variant == "session-units")
+        link.unlink()
+
+
+def test_window_session_defers_for_window_playback(monkeypatch):
+    monkeypatch.setattr(git_sync, "unit_busy", lambda unit: False)
+    monkeypatch.setattr(git_sync, "unit_sounding", lambda unit: unit == "pronis-window")
+    assert "sound is playing" in git_sync.holders("pronis-window-session")
+
+
 def test_the_windows_own_checks_never_restart_it(composition, no_real_units, monkeypatch):
     surface = composition / "surface"
     (surface / "window").mkdir(parents=True)

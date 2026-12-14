@@ -2,6 +2,33 @@
 
 Nine processes had no owner: nothing started them, ordered them, restarted a crashed one, or made a degraded one visible instead of silently absent. This directory is systemd `--user` units for all of them (no sudo — RULES.md), plus `pronis_cli.py status`, which reads real `systemctl --user` state and each service's own health path so a wedged process (state `active`, port dead) shows up the same as a stopped one.
 
+## Window registration (experimental, opt-in per account)
+
+By default, including after an unattended update, `pronis.target` still starts the existing supervised window directly. No desktop registration, compositor config edit or new login is required for existing Hyprland, GNOME, Plasma or Cinnamon users. The installer never selects a mode from its own desktop.
+
+To try session-aware startup, save any cockpit work first. Stop Pronis with `pronis down`, then from the checkout root run:
+
+```sh
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+mkdir -p "$config/pronis"
+touch "$config/pronis/session-window"
+sh machine/boot/install.sh
+python3 -I machine/boot/window_session.py upgrade
+pronis up
+```
+
+The marker selects `session-units/` on every setup. This affects **all** logins of this user, not just GNOME. Only opt in if every desktop you need has a registration method below; an unregistered desktop will wait, not fall back to a possibly stale display. To switch back, run `pronis down`, stop the GNOME registrar with `systemctl --user stop pronis-window-gnome.service`, remove only the marker above and any Hyprland include you added, then rerun `sh machine/boot/install.sh` and `pronis up`. Log out of other registered desktops before switching. Setup retires old direct window enablement links on opt-in; returning to direct mode restores the normal target dependency, not custom enablement links.
+
+The desktop hook registers a login, **not** a window. The first eligible login holds a private runtime lock through user switching. Logout or death of the hook releases it. The composition's `pronis-window-session.service` selects that registration and requests only `pronis-window.service`. The latter checks the selection again and execs the GTK program in place, keeping the main PID, restart policy and watchdog. `down` disarms the coordinator first. A healthy coordinator waiting for a login is different from a failed window.
+
+- GNOME Wayland: `gnome-session.target` starts `pronis-window-gnome.service`. The helper checks the supplied Wayland socket's same-user peer against the bus owner of `org.gnome.Shell`. It does not need `XDG_SESSION_ID`, a Shell extension, or a running `xdg-desktop-autostart.target`. The launcher uses the explicit local DISPLAY and XAUTHORITY through libxcb and requires the X11 listener to have the same peer PID. This assumes Mutter created the XWayland listener; other arrangements fail closed. Native GNOME X11 is not covered.
+- Standalone Hyprland: in a compatible hyprlang configuration, include `source = ~/.local/share/pronis/root/machine/boot/window-session.hyprland.conf` before a new login. The `exec-once` hook checks the supplied instance signature, Wayland display and peer PID against `hyprctl -j instances`. A tty login is not by itself evidence for or against a Hyprland instance. Setup never edits compositor configuration. Neither hook starts GTK.
+- Both compositor hooks pin the verified process with a Linux pidfd. The first valid registration owns the window until that process or its registration ends. A shared GNOME user manager may not create a second registration for a simultaneous GNOME login; do not infer multi-login support from a single login test.
+- KDE and Cinnamon retain the XDG entry and require a local logind identity. A failed identity probe suspends admission without handing off ownership. No hook searches process environments or guesses a display name.
+- Full setup reconciles newly linked helpers for targets already running before sync restarts stale services. A pull alone does not install hooks. A new login may be needed to adopt a changed registration script.
+
+Acceptance needs real logins: test composition-first and login-first, masked and headless startup, two logins and handoff, logout while the user manager lingers, crash/watchdog restart, sync during playback, down concurrent with login, and subsequent up. Check that the actual avatar appears on the intended desktop, not just unit state.
+
 ## Prerequisites
 
 - `~/.config/pronis/tokens/` — one token file per principal — must exist before `pronis-context`, `pronis-surface`, `pronis-senses` or `pronis-gateway` will start; each reads it at startup and refuses loud when neither it nor the pre-migration `~/.config/pronis/token` is readable (`read_tokens` in each sidecar's `config.py`; the gateway unit exports `tokens/gateway` as `LLAMACPP_API_KEY`). The units still condition on `~/.config/pronis/token`, which the installer always leaves in place as the gateway's own secret. `machine/install/install.sh` mints them, along with everything else below.

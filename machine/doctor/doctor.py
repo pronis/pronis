@@ -50,6 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
 import vault_paths  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine import box_paths  # noqa: E402
+from machine.boot.window_session import idle_reason  # noqa: E402
 
 # The vault row's target: its path is the box's config (`background/vault_paths.py`), never a literal.
 VAULT = "@vault"
@@ -426,6 +427,9 @@ def probe_unit(unit: str, *, systemctl: str = "systemctl", timeout: float = 5.0)
         return Result(ABSENT, f"{detail}: turned off on this box", off=True)
     if not state.get("UnitFileState"):
         return Result(ABSENT, detail)
+    if unit == "pronis-window.service" and state.get("ActiveState") == "inactive":
+        if why := idle_reason(subprocess.run, systemctl, timeout):
+            return Result(ABSENT, f"{detail}: {why}", off=True)
     if state.get("ActiveState") == "active" and state.get("SubState") == "running":
         return Result(UP, detail)
     return Result(IMPAIRED, detail)

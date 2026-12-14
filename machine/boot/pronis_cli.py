@@ -54,6 +54,7 @@ from machine.name import NAME  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sync"))
 import git_sync  # noqa: E402 — the one resolver of the remote a box syncs with
+from machine.boot.window_session import idle_reason  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
 import trust  # noqa: E402
@@ -158,6 +159,8 @@ def check_service(
         return {"name": svc.name, "state": "n/a", "detail": svc.gap, "ok": False}
     state = systemctl_state(svc.unit, run=run)
     why = None if state == "active" else turned_off(svc, run=run)
+    if not why and svc.unit == "pronis-window.service" and state == "inactive":
+        why = idle_reason(run)
     if why:
         return {"name": svc.name, "state": "off", "detail": why, "ok": False}
     if svc.health_url is None:
@@ -328,6 +331,7 @@ def cmd_start(
 # restart a bridge being stopped; bridges (a template, stopped by glob) go before
 # the Tuwunel they run against, Cinny and aw-sync depend on nothing here.
 STOP_ORDER: tuple[str, ...] = (
+    "pronis-window-session.service",  # disarm login-triggered starts before teardown
     "pronis-bridges-resume.service",
     "pronis-bridge@*.service",
     "pronis-cinny.service",

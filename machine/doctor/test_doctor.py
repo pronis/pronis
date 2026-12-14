@@ -1007,6 +1007,22 @@ def test_vault_row_probes_the_vault_the_box_configures(tmp_path, monkeypatch):
     assert doctor.check(_real_part("vault"))["status"] == doctor.ABSENT
 
 
+def test_only_idle_live_coordinator_excuses_inactive_window(tmp_path):
+    fake = tmp_path / "systemctl"
+    for status, active, expected in (("waiting for desktop", "active", True), ("window masked", "active", True),
+                                     ("waiting for desktop", "failed", False), ("desktop registered", "active", False)):
+        fake.write_text(f"""#!/bin/sh
+case "$*" in
+  *pronis-window-session.service) echo ActiveState={active}; echo 'StatusText={status}' ;;
+  *) echo ActiveState=inactive; echo SubState=dead; echo UnitFileState=linked ;;
+esac
+""")
+        fake.chmod(0o755)
+        row = doctor.probe_unit("pronis-window.service", systemctl=str(fake))
+        assert row.off == expected
+        assert row.status == (doctor.ABSENT if expected else doctor.IMPAIRED)
+
+
 def test_the_avatar_window_row_reads_its_unit_and_a_mask_as_off(tmp_path):
     """The window has no port, so it crash-looped while every row read up (2026-12-08); install.sh masks it on a
     box with no desktop session, which is off, not broken."""
