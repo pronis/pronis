@@ -3866,6 +3866,37 @@ def test_a_tasks_size_scales_its_attempts_minutes_and_tool_calls(tmp_path: Path,
     assert seen == [(minutes, calls)] * attempts
 
 
+def test_a_task_for_a_local_model_names_its_files_and_no_more_than_its_tier_takes(tmp_path: Path) -> None:
+    # Lane runs 13 to 35 (2026-12-03 to 12-14): Opus planned task 1 for the Tiiny's Qwen at 3,300 to
+    # 7,700 characters, seven files and more, and in every run that started it the agent read for
+    # its whole budget without writing one; a prompt line asking for tasks one agent finishes did not hold.
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[lane]\nlocal_task_files = 2\nmax_tasks = 12\n'
+                    '[tiers.q]\nrunner = "omp"\nmodel = "hai/box/b/Q/m"\nuse_for = "x"\n'
+                    '[tiers.c]\nrunner = "ctx"\nmodel = "any-local"\nuse_for = "x"\n')
+    cat = coder.load_catalogue(path)
+    assert (cat.tiers["q"].max_files, cat.tiers["c"].max_files, cat.tiers["a"].max_files) == (2, 2, 0)
+
+    def plan(tier: str, files: list[str] | None, count: int = 1) -> str:
+        task = {"title": "t", "tier": tier, "instruction": "x"} | ({} if files is None else {"files": files})
+        return json.dumps({"tasks": [task] * count})
+
+    assert coder.parse_plan(plan("q", ["a.c", "b.c"]), cat)[0].files == ["a.c", "b.c"]
+    with pytest.raises(coder.CoderError, match=r"task 1 changes 3 files; tier q takes at most 2 a task"):
+        coder.parse_plan(plan("q", ["a.c", "b.c", "c.c"]), cat)
+    with pytest.raises(coder.CoderError, match=r"task 1 lists no `files`"):
+        coder.parse_plan(plan("c", None), cat)
+    assert coder.parse_plan(plan("a", None), cat)[0].files == []
+    assert len(coder.parse_plan(plan("a", None, 12), cat)) == 12
+    with pytest.raises(coder.CoderError, match="1 to 12 tasks"):
+        coder.parse_plan(plan("a", None, 13), cat)
+    assert "at most 2 files" in coder.plan_size_lines(cat.pin(coder="q"), 3600)["size_rule"]
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/box/b/Q/m"\nuse_for = "x"\nmax_files = 5\n')
+    assert (coder.load_catalogue(path).tiers["q"].max_files, coder.load_catalogue(path).max_tasks) == (5, 8)
+    shipped = coder.load_catalogue()
+    assert (shipped.tiers["tiiny-helped"].max_files, shipped.tiers["opus"].max_files) == (3, 0)
+
+
 def test_a_plan_without_a_size_is_medium_and_an_unknown_size_is_refused() -> None:
     assert coder.parse_plan('{"tasks": [{"title": "t", "tier": "haiku", "instruction": "x"}]}',
                             catalogue())[0].size == "medium"

@@ -250,6 +250,8 @@ SECRET_NAME = re.compile(r"TOKEN|SECRET|PASSW|API_KEY|_KEY$|CREDENTIAL", re.IGNO
 QUOTA_EXHAUSTED = re.compile(r"session limit|usage limit|rate limit|hour limit|weekly limit", re.IGNORECASE)
 
 MAX_TASKS = 8
+#: `[lane] local_task_files`' default: the most files a task on a local model's tier may change.
+LOCAL_TASK_FILES = 3
 #: `[sizes]` when tiers.toml sets none: a task's size scales its attempts, minutes and tool calls.
 TASK_SIZES = {"small": 0.5, "medium": 1.0, "large": 1.5}
 #: A task class is a label a record is counted by, so it is kept short and comparable.
@@ -1064,6 +1066,10 @@ class Tier:
     #: A cloud model (`hai/...`) an omp agent on this tier may ask through omp's `task` tool, for
     #: what is beyond a local model (`surface/omp-hai-APPEND_SYSTEM.md`); empty, it asks none.
     helper: str = ""
+    #: The most files one task on this tier may change, which the plan lists in its `files`; 0, no
+    #: limit. A local model read for its whole budget without writing on tasks of seven files and more
+    #: (lane runs 13 to 35), so a local tier gets `[lane] local_task_files` unless it sets its own.
+    max_files: int = 0
 
 
 RUNNERS = ("ctx", "omp", "claude")
@@ -1201,6 +1207,8 @@ class Catalogue:
     ask: str = ""
     #: `[lane] concurrency`: how many independent tasks run at once; 1 is one after another.
     concurrency: int = 2
+    #: `[lane] max_tasks`: the most tasks a plan may hold; a goal split for a local tier needs more.
+    max_tasks: int = MAX_TASKS
     #: `[look]`: what a project the look step picks must meet.
     look: LookRules = field(default_factory=LookRules)
     #: `[roles] quota_wait_s`: how long a read-only claude run (planner, judge) that meets the
@@ -1293,7 +1301,10 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
     except (OSError, tomllib.TOMLDecodeError) as err:
         raise CoderError(f"cannot read the tier catalogue {path}: {err}") from None
     tiers: dict[str, Tier] = {}
+    lane = data.get("lane") or {}
     for name, raw in (data.get("tiers") or {}).items():
+        model = str(raw.get("model", ""))
+        local = is_local_model(model) or (raw.get("runner") == "ctx" and model in ("local", "any-local"))
         tier = Tier(
             name=name,
             runner=str(raw.get("runner", "")),
@@ -1312,7 +1323,10 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             omp_model=dict(raw.get("omp_model") or {}),
             bench_only=raw.get("bench_only", False) is True,
             helper=str(raw.get("helper", "")),
+            max_files=int(raw.get("max_files", lane.get("local_task_files", LOCAL_TASK_FILES) if local else 0)),
         )
+        if tier.max_files < 0:
+            raise CoderError(f"tier {name!r} sets max_files = {tier.max_files}; it is files, or 0 for no limit")
         if tier.runner not in RUNNERS or not tier.model:
             raise CoderError(f"tier {name!r} needs a model and a runner out of {RUNNERS}")
         if tier.helper and (tier.runner != "omp" or not tier.helper.startswith(f"{LOCAL_PROVIDER}/")):
@@ -1345,7 +1359,8 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         monitor=_monitor_limits(data.get("monitor") or {}),
         tests=str(roles.get("tests", "during")),
         ask=str(roles.get("ask", "")),
-        concurrency=int((data.get("lane") or {}).get("concurrency", 2)),
+        concurrency=int(lane.get("concurrency", 2)),
+        max_tasks=int(lane.get("max_tasks", MAX_TASKS)),
         look=_look_rules(data.get("look") or {}),
         quota_wait_s=int(roles.get("quota_wait_s", 6 * 3600)),
         test_writer=str(roles.get("test_writer", "")),
@@ -2696,7 +2711,7 @@ URLs of the primary docs. Use this rarely.
 Tasks run in order, each after the one before it. Tasks that change disjoint files may run at the same time: give `"after": []` to a task that needs none of the others, or list the task numbers (1-based) it needs, such as `"after": [1, 2]`. Leave `after` out to run a task after the previous one. When in doubt, leave it out: two tasks that touch the same file conflict, and the later one is run again.
 
 Reply with the plan as one JSON object, and nothing after it:
-{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "kind": "build", "size": "medium", "skill": null, "after": [], "instruction": "..."}}]}}
+{{"tasks": [{{"title": "...", "tier": "<tier name>", "class": "...", "kind": "build", "size": "medium", "skill": null, "after": [], "files": ["path/a", "path/b"], "instruction": "..."}}]}}
 
 The goal:
 {goal}"""
@@ -2720,7 +2735,9 @@ def plan_size_lines(catalogue: Catalogue, max_time_s: int) -> dict[str, str]:
                           f" that one agent on it finishes it, building and testing included, within"
                           f" {limits.step_budget} tool calls and {(tier.max_time_s or max_time_s) // 60} minutes."
                           " Split a large change into tasks that each build and pass on their own, even where"
-                          " they touch the same code, and never tell an agent to use another tier."),
+                          " they touch the same code, and never tell an agent to use another tier."
+                          + (f" A task on it changes at most {tier.max_files} files, listed in its `files`;"
+                             " split the work as finely as that needs." if tier.max_files else "")),
             "kind_rule": kind + ")." + size}
 
 
@@ -3347,6 +3364,8 @@ class TaskRecord:
     follow_ups: str = ""
     #: The planner's `size` for the task, a key of `[sizes]`: it scales the task's attempts and budgets.
     size: str = "medium"
+    #: The files the planner says the task changes; a tier with `max_files` refuses more.
+    files: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -3572,8 +3591,8 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
     if found is None:
         raise CoderError("the reply holds no JSON object with `tasks`")
     tasks = found["tasks"]
-    if not isinstance(tasks, list) or not 1 <= len(tasks) <= MAX_TASKS:
-        raise CoderError(f"a plan holds 1 to {MAX_TASKS} tasks")
+    if not isinstance(tasks, list) or not 1 <= len(tasks) <= catalogue.max_tasks:
+        raise CoderError(f"a plan holds 1 to {catalogue.max_tasks} tasks")
     plan = []
     for n, raw in enumerate(tasks, 1):
         if not isinstance(raw, dict):
@@ -3593,7 +3612,15 @@ def parse_plan(text: str, catalogue: Catalogue, skills: dict[str, SkillRef] | No
         size = str(raw.get("size") or "medium").strip().lower()
         if size not in catalogue.sizes:
             raise CoderError(f"task {n}'s size {size!r} is not one of {tuple(catalogue.sizes)}")
-        record = TaskRecord(title or f"task {n}", tier, instruction, klass=klass, kind=kind, size=size)
+        files = raw.get("files")
+        files = list(dict.fromkeys(str(f) for f in files)) if isinstance(files, list) else []
+        cap = catalogue.tier(tier).max_files
+        if cap and not files:
+            raise CoderError(f"task {n} lists no `files`, which a task on tier {tier} must")
+        if cap and len(files) > cap:
+            raise CoderError(f"task {n} changes {len(files)} files; tier {tier} takes at most {cap} a task,"
+                             " so split it into tasks that each build and pass on their own")
+        record = TaskRecord(title or f"task {n}", tier, instruction, klass=klass, kind=kind, size=size, files=files)
         skill = raw.get("skill")
         if skill:
             ref = (skills or {}).get(str(skill))
@@ -3794,7 +3821,9 @@ def orchestrate(
 
     tier_records = tier_selection.load_records(USAGE)
     tiers_text = "\n".join(
-        "\n".join([f"- {t.name}: {t.use_for} An agent on it has {(t.max_time_s or max_time_s) // 60} minutes for a task.",
+        "\n".join([f"- {t.name}: {t.use_for} An agent on it has {(t.max_time_s or max_time_s) // 60} minutes for a task"
+                   + (f", and a task on it changes at most {t.max_files} files, listed in its `files`." if t.max_files
+                      else "."),
                    *(f"    {line}" for line in tier_selection.record_lines(t.name, tier_records))])
         for t in catalogue.offered()
     )
@@ -3854,7 +3883,7 @@ def orchestrate(
     for _ in range(0 if plan is not None else 2):
         prompt = PLANNER_PROMPT.format(
             context=planner_context(planner_limits, max_time_s, web) + (f"\n\n{looked_for}" if looked_for else ""),
-            tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), **plan_size_lines(catalogue, max_time_s),
+            tiers=tiers_text, max_tasks=catalogue.max_tasks, **check_lines(check), **plan_size_lines(catalogue, max_time_s),
             skills=skills_block, goal=goal,
             check_plan="" if check else PLANNER_CHECK_RULE.format(timeout=CHECK_TIMEOUT_S),
             rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),

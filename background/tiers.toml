@@ -85,6 +85,11 @@ prefer_pass = 0.8
 # (docs/coding-lane.md, "Fanning out"). 1 runs every task one after another.
 [lane]
 concurrency = 2
+# The most tasks a plan may hold, and the most files one task on a local model's tier may change
+# (a tier's own `max_files` overrides it; 0 is no limit). A local model read for its whole budget
+# without writing on tasks of seven files and more (lane runs 13 to 35, 2026-12-03 to 12-14).
+max_tasks = 16
+local_task_files = 3
 
 # What a project the look step picks must meet before a goal in an empty repository starts from
 # its code (docs/coding-lane.md, "Looking first"). Both are read off GitHub's API, never the model.
