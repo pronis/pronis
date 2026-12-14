@@ -954,7 +954,7 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: False)
     monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: False)
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: False)
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: False)
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": False)
     monkeypatch.setattr(git_sync, "agent_ticking", lambda: False)
     monkeypatch.setattr(git_sync, "approval_pending", lambda: False)
     monkeypatch.setattr(git_sync, "bench_running", lambda: False)
@@ -1494,14 +1494,14 @@ def test_an_owner_model_call_in_flight_defers_the_restart_of_context(
 
 def test_a_live_research_run_defers_the_units_it_runs_through(composition, no_real_units,
                                                               monkeypatch):
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": lane == "research")
     change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert "pronis-context.service" not in restarted(no_real_units)
     assert "pronis-context: context changed, restart deferred — a research run is live" in reports
-    assert ("ledger_running", "a research run is live", "research") in git_sync.UNIT_HOLDERS["pronis-surface"]
+    assert ("ledger_running", "a research run is live", "research", "pronis-surface") in git_sync.UNIT_HOLDERS["pronis-surface"]
 
 
 def test_a_running_bridge_install_holds_the_surface_restart(tmp_path, monkeypatch):
@@ -1515,7 +1515,7 @@ def test_a_running_bridge_install_holds_the_surface_restart(tmp_path, monkeypatc
 
     assert git_sync.LEDGERS["bridge"] == "bridges/runs.jsonl"
     assert REAL_LEDGER_RUNNING("bridge")
-    assert ("ledger_running", "a bridge install is running", "bridge") in git_sync.UNIT_HOLDERS["pronis-surface"]
+    assert ("ledger_running", "a bridge install is running", "bridge", "pronis-surface") in git_sync.UNIT_HOLDERS["pronis-surface"]
 
 
 def test_every_unit_git_sync_restarts_has_a_holders_entry():
@@ -1592,7 +1592,7 @@ def test_bench_running_reads_the_active_tiiny_units(monkeypatch):
 
 def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_units,
                                                           monkeypatch):
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": lane == "research")
     change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, force=True)
@@ -1641,6 +1641,25 @@ def test_ledger_running_needs_a_running_row_whose_pid_still_runs_its_argv(tmp_pa
     assert REAL_LEDGER_RUNNING(lane) is False  # the run died with its row still `running`
 
 
+def test_a_run_outside_the_unit_never_holds_that_units_restart(tmp_path, monkeypatch):
+    # A coding lane started as its own unit (pbr-lane35.service) wrote a `running` goal row; surface's
+    # restart, which cannot cut it off, was held for hours. Inside surface's cgroup it still holds.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    ledger = tmp_path / "pronis" / git_sync.LEDGERS["goal"]
+    ledger.parent.mkdir(parents=True)
+    argv = Path(f"/proc/{os.getpid()}/cmdline").read_bytes().decode().split("\0")[:-1]
+    ledger.write_text(json.dumps({"id": "g1", "status": "running", "pid": os.getpid(), "argv": argv}) + "\n")
+    inside: list[str] = []
+    monkeypatch.setattr(git_sync, "unit_pids", lambda unit: inside if unit == "pronis-surface" else [])
+
+    assert REAL_LEDGER_RUNNING("goal") is True  # context holds for any live goal: it calls context
+    assert REAL_LEDGER_RUNNING("goal", "pronis-surface") is False
+    inside.append(str(os.getpid()))
+    assert REAL_LEDGER_RUNNING("goal", "pronis-surface") is True
+    assert ("ledger_running", "a coding goal is running", "goal", "pronis-surface") in git_sync.UNIT_HOLDERS["pronis-surface"]
+    assert ("ledger_running", "a coding goal is running", "goal") in git_sync.UNIT_HOLDERS["pronis-context"]
+
+
 REAL_AGENT_TICKING = git_sync.agent_ticking
 REAL_APPROVAL_PENDING = git_sync.approval_pending
 
@@ -1686,7 +1705,7 @@ def approvals(home: Path, status: str, expires_in: timedelta) -> None:
 def test_a_talk_turn_holds_until_it_parks_on_an_approval(tmp_path, monkeypatch):
     # 2026-11-14: a restart between a Talk turn's model calls left its reply nowhere.
     monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "talk")
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": lane == "talk")
     monkeypatch.setattr(git_sync, "approval_pending", REAL_APPROVAL_PENDING)
     for unit in ("pronis-surface", "pronis-gateway", "pronis-context"):
         assert ("talk_turn_running", "a Talk turn is running") in git_sync.UNIT_HOLDERS[unit]
