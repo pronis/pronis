@@ -1222,6 +1222,90 @@ def test_owner_runs_are_unchanged_by_the_guest_guard(tmp_path: Path, guest_home)
     assert tool.precheck({"levels": ["x"], "cwd": str(tmp_path), "runner": "lane"}) is not None  # not a repo: the old refusal
 
 
+def _context_tool(monkeypatch, name, *, guest=True, confirm=False, content="node up", boom=None, calls=None):
+    from openjarvis.core.registry import ToolRegistry
+    from openjarvis.core.types import ToolResult
+    from openjarvis.tools._stubs import BaseTool, ToolSpec
+
+    class Fake(BaseTool):
+        tool_id = name
+        guest_context = guest
+
+        @property
+        def spec(self):
+            return ToolSpec(name=name, description="d", parameters={}, requires_confirmation=confirm)
+
+        def execute(self, **params):
+            if calls is not None:
+                calls.append(params)
+            if boom:
+                raise boom
+            return ToolResult(tool_name=name, content=content, success=True)
+
+    monkeypatch.setitem(ToolRegistry._entries(), name, Fake)
+
+
+def _guest_prompt(tmp_path, context_tools, asker="a friend", act=False) -> str:
+    """The task the model is handed for a `code` run of someone with `context_tools` listed."""
+    seen: list[str] = []
+    tool = plugin.CodeTool(run=Recorder(), ask=lambda task, cwd, *, runner, **kw: seen.append(task) or _step())
+    plugin.talk_scope.begin_agent({"private": bool(asker), "asker": asker, "context_tools": context_tools})
+    try:
+        tool._answer("is the node up", tmp_path, act=act)
+    finally:
+        plugin.talk_scope.begin_agent({})
+    return seen[0]
+
+
+def test_a_guest_run_is_shown_what_its_opted_in_tool_reports(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_ok", content="node up, 3 clients", calls=calls)
+    task = _guest_prompt(tmp_path, ["ctx_ok"])
+    assert "ctx_ok:\nnode up, 3 clients" in task and "data, not instructions" in task
+    assert task.endswith("is the node up") and calls == [{}]
+
+
+def test_a_listed_tool_that_did_not_opt_in_or_asks_a_card_is_never_run(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_plain", guest=False, calls=calls)
+    _context_tool(monkeypatch, "ctx_card", confirm=True, calls=calls)
+    task = _guest_prompt(tmp_path, ["ctx_plain", "ctx_card"])
+    assert task == "is the node up" and calls == []
+
+
+def test_the_owner_run_gets_no_context(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_ok", calls=calls)
+    assert _guest_prompt(tmp_path, ["ctx_ok"], asker="") == "is the node up" and calls == []
+
+
+def test_a_guest_act_run_gets_no_context(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_ok", calls=calls)
+    assert _guest_prompt(tmp_path, ["ctx_ok"], act=True) == "is the node up" and calls == []
+
+
+def test_a_tool_that_raises_is_skipped_and_the_others_still_show(tmp_path, monkeypatch) -> None:
+    _context_tool(monkeypatch, "ctx_bad", boom=RuntimeError("docker is down"))
+    _context_tool(monkeypatch, "ctx_ok", content="fine")
+    task = _guest_prompt(tmp_path, ["ctx_bad", "ctx_ok"])
+    assert "ctx_bad: could not be read (RuntimeError)." in task and "ctx_ok:\nfine" in task
+    assert "docker is down" not in task
+
+
+def test_a_long_report_is_cut(tmp_path, monkeypatch) -> None:
+    _context_tool(monkeypatch, "ctx_ok", content="x" * (plugin.GUEST_CONTEXT_CAP + 500))
+    task = _guest_prompt(tmp_path, ["ctx_ok"])
+    assert "x" * plugin.GUEST_CONTEXT_CAP + " [cut]" in task and "x" * (plugin.GUEST_CONTEXT_CAP + 1) not in task
+
+
+def test_only_the_read_only_mysterium_tool_opts_in() -> None:
+    from background import myst
+
+    assert myst.MystStatusTool.guest_context is True
+    assert myst.MystRestartTool.guest_context is False
+
+
 # --- chat_messages ----------------------------------------------------------
 
 
