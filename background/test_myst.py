@@ -37,8 +37,10 @@ def _info(running: bool = True) -> str:
 
 
 class Docker:
-    def __init__(self, *, running=True, exists=True, log=LOG, restart_code=0, up_after=0):
+    def __init__(self, *, running=True, exists=True, log=LOG, restart_code=0, up_after=0,
+                 quality='{"quality":0.12}'):
         self.running, self.exists, self.log, self.restart_code = running, exists, log, restart_code
+        self.quality = quality
         self.up_after, self.calls, self.inspects = up_after, [], 0
 
     def __call__(self, cmd, timeout):
@@ -51,6 +53,8 @@ class Docker:
             return _done(0, _info(self.running and self.inspects > self.up_after))
         if cmd[1] == "logs":
             return _done(0, self.log)
+        if cmd[1] == "exec" and "wget" in cmd:
+            return _done(0, self.quality) if self.quality else _done(1, "", "wget: connection refused")
         if cmd[1] == "exec":
             return _done(0, "Mysterium Node\n  Version: 1.42.0\n")
         if cmd[1] == "restart":
@@ -78,6 +82,15 @@ def test_running_status_is_parsed_and_labelled() -> None:
 
 def test_version_is_reported() -> None:
     assert "Node version: 1.42.0" in myst.MystStatusTool(run=Docker()).execute().content
+
+
+@pytest.mark.parametrize("answer, line", [
+    ('{"quality":0.12}', "Quality score (the node's own API): 0.12"),
+    ("", "Quality score: could not be read"),
+    ("<html>", "Quality score: could not be read"),
+])
+def test_quality_is_reported(answer, line) -> None:
+    assert line in myst.MystStatusTool(run=Docker(quality=answer)).execute().content
 
 
 def test_addresses_are_redacted() -> None:

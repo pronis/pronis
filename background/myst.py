@@ -82,6 +82,18 @@ def _running(info: dict[str, Any] | None) -> bool:
     return bool(info and (info.get("State") or {}).get("Running"))
 
 
+def _quality(run: Run, name: str) -> str:
+    """The quality score the node itself reports (tequilapi, inside the container)."""
+    done = run(["docker", "exec", name, "wget", "-qO-", "http://127.0.0.1:4050/node/provider/quality"], 15)
+    try:
+        score = json.loads(done.stdout)["quality"] if done.returncode == 0 else None
+    except (ValueError, KeyError, TypeError):
+        score = None
+    if not isinstance(score, (int, float)) or isinstance(score, bool):
+        return "Quality score: could not be read"
+    return f"Quality score (the node's own API): {score:g}"
+
+
 def status_text(run: Run) -> str:
     """The labelled report both tools return; each negative is stated outright."""
     name = container()
@@ -101,6 +113,7 @@ def status_text(run: Run) -> str:
         ver = run(["docker", "exec", name, "myst", "version"], 15)
         found = re.search(r"Version:\s*(\S+)", ver.stdout or "") if ver.returncode == 0 else None
         lines.append(f"Node version: {found.group(1) if found else 'could not be read'}")
+        lines.append(_quality(run, name))
     live = _pings(_log(run, "--since", f"{CLIENT_S}s") or [])
     lines.append(f"Client sessions connected now: {len(live) or 'none'}")
     latest: dict[str, str] = {}
@@ -287,7 +300,7 @@ class MystStatusTool(_MystTool):
             description=(
                 "The state of the Mysterium node (a Docker container) now: whether it is"
                 " running, since when, its restart count and image, the latest status of each"
-                " of its services, its version, how many client sessions are connected, and the errors and"
+                " of its services, its version and quality score, how many client sessions are connected, and the errors and"
                 " warnings in its log over the last 30 minutes. Read only. Asked about a past"
                 " moment (why was it interrupted at 8:49), give that time as `at`: the answer"
                 " then also says whether the node was interrupted around it."
