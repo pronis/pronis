@@ -127,6 +127,8 @@ In agent mode the model is told today's date with each request. When it has spen
 
 Each search tool (`web_search`, `vault_find`, `gmail_search_emails`, `docs` and the other tools that search or find) runs at most 3 times in one answer. A fourth search with the same tool does not run, and the model is told to answer from what it already found and to say what it did not find. Without that limit, the local model reworded a search for something that does not exist 5 to 7 times. The number is `[agent] search_budget` in the engine's `~/.openjarvis/config.toml` (3 by default; 0 removes the limit). An older check also counts calls to any one tool, but it only warns in the log and never stops a call.
 
+If you refuse an approval card in a talk, or leave it until it expires, the model does not ask again in that turn. It stops using tools, tells you what it was trying to do and asks why you refused. Reply with what to change, or tell it to go ahead, and it tries again in the new turn ([Trust, approvals and spending](trust.md)). An `@jarvis` reply in a chat room keeps to the same rule and to the same search limit.
+
 The local model sometimes writes a tool call out as text instead of making it, about once in a hundred calls. context, which every local answer passes through, spots a reply that is nothing but such a call to a tool the model was offered, and turns it back into the call, so the tool runs and you never see the raw text. Its record keeps what the model actually wrote.
 
 The rulebook it reads is the composed one, which a fresh install points the engine at. A box installed earlier is offered the switch on the setup card, as "persona".

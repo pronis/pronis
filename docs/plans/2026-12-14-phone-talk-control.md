@@ -31,3 +31,4 @@ Each chunk: its own worktree (`git worktree add ~/.cache/worktrees/<topic> -b <t
 ## Progress
 
 - 2026-12-14: plan written from the morning's record.
+- 2026-12-14: chunk 1 on EvolveJarvis main (c11dcd61, 53afa346, 1ef8d504; lint fe06d34c), gate `OK: no leaked name; ruff; 11782 passed`. The search budget's cause: @jarvis replies run in `_stream_managed_agent`, a hand-written loop that never built a `LoopGuard`. Takes effect once the gateway restarts. Left out: `native_openhands` and `rlm` still run without the budget; two parallel calls in one round can both raise a card before the first refusal lands.
