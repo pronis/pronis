@@ -85,7 +85,9 @@ def test_version_is_reported() -> None:
 
 
 @pytest.mark.parametrize("answer, line", [
-    ('{"quality":0.12}', "Quality score (the node's own API): 0.12"),
+    ('{"quality":0.12}', "Quality score: 0.12 of 3 (under 0.5, the network sends it little or no traffic)"),
+    ('{"quality":0.5}', "Quality score: 0.5 of 3 (0.5 or more, business clients may use it"),
+    ('{"quality":2.1}', "Quality score: 2.1 of 3 (1.8 or more, every kind of consumer"),
     ("", "Quality score: could not be read"),
     ("<html>", "Quality score: could not be read"),
 ])

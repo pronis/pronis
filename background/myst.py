@@ -91,7 +91,13 @@ def _quality(run: Run, name: str) -> str:
         score = None
     if not isinstance(score, (int, float)) or isinstance(score, bool):
         return "Quality score: could not be read"
-    return f"Quality score (the node's own API): {score:g}"
+    if score < 0.5:
+        band = "under 0.5, the network sends it little or no traffic"
+    elif score < 1.8:
+        band = "0.5 or more, business clients may use it, not yet every consumer"
+    else:
+        band = "1.8 or more, every kind of consumer may use it"
+    return f"Quality score: {score:g} of 3 ({band})"
 
 
 def status_text(run: Run) -> str:
@@ -298,12 +304,20 @@ class MystStatusTool(_MystTool):
         return ToolSpec(
             name="myst_status",
             description=(
-                "The state of the Mysterium node (a Docker container) now: whether it is"
-                " running, since when, its restart count and image, the latest status of each"
-                " of its services, its version and quality score, how many client sessions are connected, and the errors and"
-                " warnings in its log over the last 30 minutes. Read only. Asked about a past"
-                " moment (why was it interrupted at 8:49), give that time as `at`: the answer"
-                " then also says whether the node was interrupted around it."
+                "The state of this computer's Mysterium node (a Docker container) now. Mysterium is"
+                " a decentralised VPN: the node lets other people's traffic out through this"
+                " internet connection and is paid for it. Reports whether it is running, since"
+                " when, its restart count and image, the latest status of each of its services,"
+                " its version, its quality score, how many client sessions are connected, and"
+                " the errors and warnings in its log over the last 30 minutes. Read only."
+                " The quality score (0 to 3, from Mysterium's quality service) decides how much"
+                " traffic the network sends: from 0.5 business clients may use the node, from"
+                " 1.8 every kind of consumer. It averages four measures: the share of"
+                " connections that succeed (last 2 weeks), measured bandwidth (48 hours),"
+                " latency (7 days) and uptime (24 hours), so after an outage it climbs back over"
+                " days, and a restart never raises it. Asked about a past moment (why was it"
+                " interrupted at 8:49), give that time as `at`: the answer then also says"
+                " whether the node was interrupted around it."
             ),
             parameters={"type": "object", "properties": {"at": {
                 "type": "string",
@@ -346,7 +360,8 @@ class MystRestartTool(_MystTool):
                 "Restart the Mysterium node's Docker container, wait up to 30 seconds for it to"
                 " run again, and return its state. Other people's sessions run through the node"
                 " and drop while it restarts, so the owner is asked to approve every call. Call"
-                " it with no arguments, only after `myst_status` shows a problem."
+                " it with no arguments, only after `myst_status` shows the node stopped or a service"
+                " not Running. A restart never raises a low quality score: it costs uptime."
             ),
             parameters={"type": "object", "properties": {}},
             category="system",
