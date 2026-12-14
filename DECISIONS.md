@@ -3193,3 +3193,13 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Adding `omp` to `BACKGROUND_PRINCIPALS`: the next caller added without a mark would pass as the owner again. Marking the owner's terminal by a separate token: the profile's header does it without a second secret on disk.
 
 **Known limit.** A request the owner starts himself from a principal outside the list (an omp profile written by hand, hai-research asked from a terminal) now waits behind him as background until it sends `x-pronis-priority: owner`. On a box whose surface checkout predates the profile's mark, his omp terminal is background until its next sync.
+
+## D.204 — A scheduled model job waits out the owner's own work instead of failing behind it
+
+**Decision.** Before a gated job that calls a model starts, the runner asks context (`GET /v1/guests/queue` as `scheduler`, one `owner_holds` flag per model, never a login) whether the owner's own requests hold the model the job would use: the box's when one is listed, else this card's. While they do, the job is skipped as `model-box` and asked again next pass. A job cut at its time limit while he holds the model is recorded `waited`, not `failed`, and is left out of the failure notice. When context cannot say, the job runs as before.
+
+**Why.** On 2026-12-14 a two-hour Red Team scan (owner priority since `c392169`, D.203's list) held the Tiiny with back-to-back calls. Under his `background_wait` `absolute`, a background call waits until he has been quiet for two minutes, which a scan never is. prospect-event got six calls in three hours and morning-brief none in an hour; both were killed at their caps and read FAILED, though neither was broken. The owner chose this of three options.
+
+**Rejected.** Letting the morning brief's few calls ahead of the scan: each would evict the scan's ~121K-token prefix from the box's single KV slot, about 190 s to refill. Doing nothing: the panel would keep reporting a working job as failed whenever he runs a long job of his own.
+
+**Known limit.** A job's model is assumed local: a job switched to a cloud tier in the Background panel also waits while the owner holds the box. The check is asked at start and at the cut, not between, so a job that started on a free box still waits behind him until its limit, then reads `waited`.
