@@ -844,11 +844,16 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
            "units": [], "setup_steps": [], "install_scripts": [], "sync_scripts": [], "doctor": [], "overrides": [], "provides": {}, "jobs_owner": {},
-           "surface": [], "pages": [], "missing": []}
+           "surface": [], "pages": [], "missing": [], "broken": {}}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
-        m = _manifest(catalogue, root, aid)
+        try:
+            m = _manifest(catalogue, root, aid)
+        except ManifestError as exc:
+            # One addon's bad manifest costs only that addon; its Marketplace card shows the error (rows()).
+            out["broken"][aid] = str(exc)
+            continue
         if m is None:
             # Enabled before its checkout exists (a fresh box's defaults, an adoption, a clone that
             # failed, a pull of core that came before the addon's): it contributes nothing yet, and
@@ -1063,7 +1068,7 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
     # Only a switched-off addon's folder is swept: an enabled addon owns every link into its own
     # folder, declared or not (bridge instances its sync enables, links its owner made), so an apply
     # never stops a unit of an addon that is still on (the 2026-11-24 bridge outage).
-    on = set(contrib["addons"]) | set(contrib["missing"])
+    on = set(contrib["addons"]) | set(contrib["missing"]) | set(contrib["broken"])
     kept = [addon_dir(catalogue[a], root).resolve() for a in on if a in catalogue]
     homes = [h for a, row in catalogue.items() if a not in on
              for h in [addon_dir(row, root).resolve()]

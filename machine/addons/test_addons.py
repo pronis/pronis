@@ -1108,6 +1108,16 @@ def test_an_enabled_addon_with_no_checkout_yet_blocks_no_other(world):
     assert c["engine"]["plugins"] == ["aa.plugin"]
 
 
+def test_an_enabled_addon_with_a_broken_manifest_blocks_no_other(world):
+    """A redteam description past 200 characters hid every addon's panel, Messages' button included (2026-12-14)."""
+    world.add("aa", '[engine]\nplugins = ["aa.plugin"]\n')
+    world.add("bad", description='"' + "x" * 201 + '"')
+    world.on("aa", "bad")
+    c = addons.contributions(*world.args())
+    assert c["addons"] == ["aa"] and c["engine"]["plugins"] == ["aa.plugin"]
+    assert list(c["broken"]) == ["bad"] and "description" in c["broken"]["bad"]
+
+
 def test_a_page_panel_keeps_its_place_and_a_grid_panel_names_none(world):
     d = world.add("pg", extra='[[panels]]\nid = "a"\ncategory = "x"\njs = "p.js"\nplace = "page"\n'
                               '[[panels]]\nid = "b"\ncategory = "x"\njs = "p.js"\nplace = "grid"\n')
