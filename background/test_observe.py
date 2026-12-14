@@ -8,12 +8,16 @@ it, or a source handing the page something it must not show.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
+import select
 import sqlite3
+import stat
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -27,41 +31,43 @@ TILES = ("doctor", "knowledge", "memory", "security", "agents", "sessions",
          "traces", "conversation", "senses", "context", "operator", "model")
 
 
+def observer_env(tmp: Path, **env: str) -> dict[str, str]:
+    return {
+        **os.environ,
+        "PRONIS_HOME_OVERRIDE": str(tmp / "home"),
+        # The jobs table merges the addons ~/.config/pronis/addons turns on: the defaults here.
+        "HOME": str(tmp / "home"),
+        "OPENJARVIS_HOME": str(tmp / "home/.openjarvis"),
+        "PRONIS_DOCTOR_JSON": str(tmp / "missing-doctor.json"),
+        "PRONIS_VAULT": str(tmp / "missing-vault"),
+        "PRONIS_SURFACE_SESSION_LOG": str(tmp / "missing-sessions.db"),
+        # Port 1 refuses instantly: an unreachable ActivityWatch without a
+        # three-second timeout in every test.
+        "PRONIS_AW_BASE": "http://127.0.0.1:1",
+        "PRONIS_CONTEXT_DB": str(tmp / "missing-context.sqlite3"),
+        "PRONIS_SENSES_QUEUE": str(tmp / "missing-queue.db"),
+        # Not the repo's real jobs.toml: a test that reads the running box
+        # measures the box, not the code.
+        "PRONIS_JOBS_TOML": str(tmp / "missing-jobs.toml"),
+        "PRONIS_LLAMA_UNIT": str(tmp / "missing-llama.service"),
+        # Unset, not pointed at a file: "this box has not said where its
+        # anneal store is" is the state the memory tile has to report.
+        "PRONIS_ANNEAL_DB": "",
+        "PRONIS_ANNEAL_MCP_COMMAND": "",
+        "PRONIS_MEMORYFIELD_ROOT": "",
+        "PRONIS_MEMORYFIELD_SHARED_ROOT": str(tmp / "missing-shared-memoryfield"),
+        "PRONIS_SNAPSHOT": str(tmp / "snapshot.json"),
+        # Never publish a test snapshot into the synced directory.
+        "PRONIS_BOXES": str(tmp / "boxes"),
+        **env,
+    }
+
+
 def run(tmp: Path, **env: str) -> tuple[dict, Path]:
     """One snapshot against a box described entirely by `env`."""
     out = tmp / "snapshot.json"
     proc = subprocess.run(
-        [sys.executable, str(OBSERVE)],
-        env={
-            **os.environ,
-            "PRONIS_HOME_OVERRIDE": str(tmp / "home"),
-            # The jobs table merges the addons ~/.config/pronis/addons turns on: the defaults here.
-            "HOME": str(tmp / "home"),
-            "OPENJARVIS_HOME": str(tmp / "home/.openjarvis"),
-            "PRONIS_DOCTOR_JSON": str(tmp / "missing-doctor.json"),
-            "PRONIS_VAULT": str(tmp / "missing-vault"),
-            "PRONIS_SURFACE_SESSION_LOG": str(tmp / "missing-sessions.db"),
-            # Port 1 refuses instantly: an unreachable ActivityWatch without a
-            # three-second timeout in every test.
-            "PRONIS_AW_BASE": "http://127.0.0.1:1",
-            "PRONIS_CONTEXT_DB": str(tmp / "missing-context.sqlite3"),
-            "PRONIS_SENSES_QUEUE": str(tmp / "missing-queue.db"),
-            # Not the repo's real jobs.toml: a test that reads the running box
-            # measures the box, not the code.
-            "PRONIS_JOBS_TOML": str(tmp / "missing-jobs.toml"),
-            "PRONIS_LLAMA_UNIT": str(tmp / "missing-llama.service"),
-            # Unset, not pointed at a file: "this box has not said where its
-            # anneal store is" is the state the memory tile has to report.
-            "PRONIS_ANNEAL_DB": "",
-            "PRONIS_ANNEAL_MCP_COMMAND": "",
-            "PRONIS_MEMORYFIELD_ROOT": "",
-            "PRONIS_MEMORYFIELD_SHARED_ROOT": str(tmp / "missing-shared-memoryfield"),
-            "PRONIS_SNAPSHOT": str(out),
-            # Never the repository's own: a test that publishes into the synced
-            # directory hands the other box a snapshot of a box that does not exist.
-            "PRONIS_BOXES": str(tmp / "boxes"),
-            **env,
-        },
+        [sys.executable, str(OBSERVE)], env=observer_env(tmp, **env),
         capture_output=True, text=True, timeout=120,
     )
     assert proc.returncode == 0, proc.stderr
@@ -736,3 +742,199 @@ def test_the_default_stores_are_the_ones_surface_and_senses_write():
         checked += 1
     if not checked:
         pytest.skip("neither surface nor senses is beside this checkout")
+
+
+# Only the sample values and interleaving are controlled. Both processes run
+# main(), acquire real kernel locks, and publish via the real atomic writer.
+RACE_WRITER = """
+import fcntl
+import os
+import sys
+sys.path.insert(0, sys.argv[1])
+import observe
+
+real_flock = fcntl.flock
+role = sys.argv[2]
+if role == 'ordered-first':
+    def pause_after_first_lock(fd, operation):
+        real_flock(fd, operation)
+        fcntl.flock = real_flock
+        print('first lock', flush=True)
+        assert input() == 'publish'
+    fcntl.flock = pause_after_first_lock
+elif role == 'second':
+    def signal_contention(fd, operation):
+        try:
+            return real_flock(fd, operation | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('blocked', flush=True)
+            return real_flock(fd, operation)
+    fcntl.flock = signal_contention
+
+def sample():
+    if role == 'first':
+        print('sampled', flush=True)
+        assert input() == 'publish'
+    return {'host': os.uname().nodename, 'generated': role}
+
+observe.snapshot = sample
+observe.SECTIONS = ()
+raise SystemExit(observe.main([]))
+"""
+
+
+@contextmanager
+def observer_child(args, env):
+    with subprocess.Popen([sys.executable, *args], env=env, text=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as child:
+        try:
+            yield child
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
+def next_line(child):
+    assert select.select([child.stdout], [], [], 10)[0], "observer sent no progress event"
+    return child.stdout.readline().strip()
+
+
+def finish(child, input=None):
+    stdout, stderr = child.communicate(input, timeout=10)
+    assert child.returncode == 0, f"stdout={stdout}\nstderr={stderr}"
+
+
+@pytest.mark.parametrize("overlap", ["boxes", "snapshot", "swapped", "same-directory"])
+def test_observers_serialize_sampling_and_publication_for_either_output(tmp_path, overlap):
+    boxes = tmp_path / "boxes"
+    boxes.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(boxes, target_is_directory=True)
+    local = tmp_path / "local"
+    out = local / "snapshot.json"
+    first_env = observer_env(tmp_path, PRONIS_BOXES=str(boxes), PRONIS_SNAPSHOT=str(out))
+    second_env = observer_env(tmp_path, PRONIS_BOXES=str(alias),
+                              PRONIS_SNAPSHOT=str(tmp_path / "other" / "snapshot.json"))
+    if overlap == "boxes":
+        shared_output = boxes / f"{os.uname().nodename}.json"
+    elif overlap == "snapshot":
+        second_env.update(PRONIS_BOXES=str(tmp_path / "other-boxes"), PRONIS_SNAPSHOT=str(out))
+        shared_output = out
+    elif overlap == "swapped":
+        local.mkdir()
+        # Pause with only one lock held. If reversed roles mean reversed
+        # acquisition, the second writer takes the other lock and deadlocks.
+        second_env.update(PRONIS_BOXES=str(local), PRONIS_SNAPSHOT=str(alias / "board.out"))
+        shared_output = None
+    else:
+        out = alias / "board.out"
+        first_env["PRONIS_SNAPSHOT"] = second_env["PRONIS_SNAPSHOT"] = str(out)
+        shared_output = out
+
+    cmd = ["-c", RACE_WRITER, str(OBSERVE.parent)]
+    first_role = "ordered-first" if overlap == "swapped" else "first"
+    with observer_child([*cmd, first_role], first_env) as first:
+        assert next_line(first) == ("first lock" if overlap == "swapped" else "sampled")
+        with observer_child([*cmd, "second"], second_env) as second:
+            blocked = next_line(second) == "blocked"
+            if not blocked:
+                # On the broken build, force the newer reading to publish
+                # before releasing the already-sampled old reading.
+                finish(second)
+            finish(first, "publish\n")
+            if blocked:
+                finish(second)
+    if shared_output is not None:
+        assert json.loads(shared_output.read_text())["generated"] == "second", "stale overwrite"
+    assert blocked, "the second observer did not contend on the shared lock set"
+
+
+def test_atomic_output_keeps_legacy_umask_and_replaces_final_symlinks(tmp_path):
+    target = tmp_path / "untouched"
+    target.write_text("never open this through an output symlink")
+    out = tmp_path / "snapshot.json"
+    out.symlink_to(target)
+    old_temp = out.with_suffix(".json.tmp")
+    old_temp.symlink_to(target)
+    for mask, expected in (("0o022", 0o644), ("0o027", 0o640), ("0o077", 0o600)):
+        result = subprocess.run(
+            [sys.executable, "-c", "import os, runpy, sys; "
+             "os.umask(int(sys.argv.pop(1), 8)); sys.path.insert(0, sys.argv[1]); "
+             "runpy.run_path(sys.argv[2], run_name='__main__')", mask, str(OBSERVE.parent), str(OBSERVE)],
+            env=observer_env(tmp_path), capture_output=True, text=True, timeout=10,
+        )
+        assert result.returncode == 0, result.stderr
+        shared = tmp_path / "boxes" / f"{os.uname().nodename}.json"
+        assert stat.S_IMODE(out.stat().st_mode) == stat.S_IMODE(shared.stat().st_mode) == expected
+        assert not out.is_symlink()
+        assert old_temp.is_symlink()
+        assert target.read_text() == "never open this through an output symlink"
+
+
+def test_local_snapshot_cannot_alias_the_shared_output(tmp_path):
+    shared = tmp_path / "boxes"
+    shared.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(shared, target_is_directory=True)
+    name = f"{os.uname().nodename}.json"
+    (shared / name).write_text('{"previous": true}\n')
+    result = subprocess.run([sys.executable, str(OBSERVE)],
+                            env=observer_env(tmp_path, PRONIS_SNAPSHOT=str(alias / name)),
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert "must not overwrite this box's shared reading" in result.stderr
+    assert (shared / name).read_text() == '{"previous": true}\n'
+
+
+def test_stdout_ignores_publication_lock_and_does_not_write(tmp_path):
+    out = tmp_path / "snapshot.json"
+    shared = tmp_path / "boxes"
+    out.write_text('{"previous": true}\n')
+    held = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        child = subprocess.run([sys.executable, str(OBSERVE), "--stdout"], env=observer_env(tmp_path),
+                               capture_output=True, text=True, timeout=10)
+    finally:
+        os.close(held)
+    assert child.returncode == 0, child.stderr
+    assert json.loads(child.stdout)["boxes"]
+    assert out.read_text() == '{"previous": true}\n'
+    assert not shared.exists()
+
+
+def test_failed_atomic_replace_keeps_the_previous_snapshot_and_cleans_its_temp(tmp_path, monkeypatch):
+    sys.path.insert(0, str(OBSERVE.parent))
+    import observe
+
+    path = tmp_path / "snapshot.json"
+    path.write_text('{"previous": true}\n')
+    def fail(*args, **kwargs):
+        raise OSError("disk failed")
+
+    monkeypatch.setattr(observe.os, "replace", fail)
+    with observe._publication_directories(tmp_path) as (directory,):
+        with pytest.raises(OSError, match="disk failed"):
+            observe._write(directory, path.name, '{"next": true}\n')
+    assert path.read_text() == '{"previous": true}\n'
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_runner_run_observe_publishes_both_files(tmp_path):
+    out = tmp_path / "snapshot.json"
+    out.write_text('{"previous": true}\n')
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text(
+        "[jobs.observe]\nenabled = true\n"
+        f"repo = {str(REPO)!r}\nentrypoint = \"background/observe.py\"\n"
+        "trigger = \"idle\"\ngates = []\n"
+    )
+    result = subprocess.run(
+        [sys.executable, str(REPO / "background/runner.py"), "--manifest", str(manifest), "--run", "observe"],
+        env=observer_env(tmp_path, PRONIS_JOBS_TOML=str(manifest)), capture_output=True, text=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    shared = tmp_path / "boxes" / f"{os.uname().nodename}.json"
+    assert "boxes" not in json.loads(shared.read_text())
+    assert json.loads(out.read_text())["boxes"]["hosts"]

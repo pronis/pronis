@@ -38,6 +38,7 @@ Run it: `background/observe.py [--stdout]`. Writes `$PRONIS_SNAPSHOT`, default
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 from openjarvis.core.pronis import env as pronis_env
@@ -48,8 +49,11 @@ import tomllib
 import urllib.error
 import urllib.request
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import vault_paths
 from trust import load_jobs_table  # run as a script from background/, which is on sys.path
@@ -1032,27 +1036,64 @@ def snapshot() -> dict:
     }
 
 
-def _write(path: Path, text: str) -> None:
+def _write(directory: int, name: str, text: str) -> None:
     """Whole, then moved: the page polls one of these files and the other box
     reads the other, and a half-written one is a parse error at both ends."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
+    if not name or name in (".", "..") or "/" in name:
+        raise ValueError(f"not a filename in the locked directory: {name!r}")
+    tmp = f".observe-{uuid4().hex}.tmp"
+    # O_EXCL does not follow a pre-existing symlink. Request the old writer's
+    # creation mode, so the kernel applies the umask (or inherited default ACL).
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=directory)
+    try:
+        with os.fdopen(fd, "w") as file:
+            file.write(text)
+        os.replace(tmp, name, src_dir_fd=directory, dst_dir_fd=directory)
+    except BaseException:
+        try:
+            os.unlink(tmp, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+@contextmanager
+def _publication_directories(*paths: Path) -> Iterator[list[int]]:
+    """Lock both output directories before sampling, without a synced lockfile."""
+    with ExitStack() as stack:
+        by_inode: dict[tuple[int, int], int] = {}
+        directories: list[int] = []
+        for path in paths:
+            path.mkdir(parents=True, exist_ok=True)
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            stack.callback(os.close, fd)
+            st = os.fstat(fd)
+            # Aliases (including symlinks) must not acquire the same flock twice.
+            directories.append(by_inode.setdefault((st.st_dev, st.st_ino), fd))
+        # A writer may use either directory in either role. Always take the
+        # same order, even when two writers share only part of their lock sets.
+        for key in sorted(by_inode):
+            fcntl.flock(by_inode[key], fcntl.LOCK_EX)
+        yield directories
 
 
 def main(argv: list[str]) -> int:
-    data = snapshot()
     if "--stdout" in argv:
+        data = snapshot()
         print(json.dumps({**data, "boxes": boxes()}, indent=1, sort_keys=False))
         return 0
     # This box's reading goes out first, carrying no `boxes` of its own: what
     # every box publishes is what it measured, and the sum is each reader's own
     # arithmetic over all of them. A published total would be a total of totals.
-    _write(BOXES / f"{data['host']}.json", json.dumps(data, indent=1, sort_keys=False))
-    data["boxes"] = boxes()
     path = Path(pronis_env("PRONIS_SNAPSHOT") or DEFAULT_SNAPSHOT)
-    _write(path, json.dumps(data, indent=1, sort_keys=False))
+    with _publication_directories(BOXES, path.parent) as (shared, local):
+        data = snapshot()
+        box_name = f"{data['host']}.json"
+        if shared == local and box_name == path.name:
+            raise SystemExit("observe: PRONIS_SNAPSHOT must not overwrite this box's shared reading")
+        _write(shared, box_name, json.dumps(data, indent=1, sort_keys=False))
+        data["boxes"] = boxes()
+        _write(local, path.name, json.dumps(data, indent=1, sort_keys=False))
     live = [n for n in SECTIONS if "error" not in data[n]]
     seen = ", ".join(h["host"] for h in data["boxes"]["hosts"]) or "none"
     print(f"observe: {path} — {len(live)}/{len(SECTIONS)} sections live: {', '.join(live)}")
