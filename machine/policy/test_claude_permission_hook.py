@@ -448,3 +448,30 @@ def test_a_sweep_with_nothing_parked_asks_nobody(token_file: Path, tmp_path: Pat
         assert engine.hits == []
     finally:
         engine.server.shutdown()
+
+
+def test_a_new_prompt_or_a_session_end_retires_what_esc_left_behind(
+    token_file: Path, tmp_path: Path,
+) -> None:
+    """Esc on a dialog runs no Stop hook: the next prompt, or the session ending, is what says it is gone."""
+    for event_name in ("UserPromptSubmit", "SessionEnd"):
+        state = tmp_path / event_name / "s1"
+        state.mkdir(parents=True)
+        (state / "toolu_01").write_text("r1")
+        engine = Engine([{"status": "pending"}])
+        try:
+            sweep(engine.url, token_file, tmp_path / event_name,
+                  {"hook_event_name": event_name, "session_id": "s1"})
+            assert "POST /v1/approvals/r1/withdraw" in engine.paths(), event_name
+            assert list(state.iterdir()) == [], event_name
+        finally:
+            engine.server.shutdown()
+
+
+def test_the_cockpit_hooks_sweep_on_a_new_prompt_and_at_session_end() -> None:
+    hooks = json.loads((HOOK.parent / "claude_hooks.json").read_text())["hooks"]
+    for event_name in ("Stop", "UserPromptSubmit", "SessionEnd"):
+        commands = [h["command"] for entry in hooks.get(event_name, []) for h in entry["hooks"]]
+        assert any("claude_permission_hook.py" in c and "--sweep" in c for c in commands), (
+            f"{event_name} does not sweep: a question cancelled with Esc stays open on the phone"
+        )

@@ -9,8 +9,9 @@ the hook waits, so the question can be answered from two places:
   which withdraws the parked row so the orb's card goes away with it. It does
   not always kill it (2.1.274 leaves the hook polling an answered dialog), so
   the row is also keyed on disk and swept by `--sweep`, wired into
-  `PostToolUse` and `Stop`: the call that ran, or the turn that ended, is what
-  says the question is closed;
+  `PostToolUse`, `Stop`, `UserPromptSubmit` and `SessionEnd`: the call that ran,
+  the turn that ended, a new prompt or the session's end (Esc runs no Stop hook)
+  is what says the question is closed;
 * the orb or the cockpit — this process sees the row resolved and answers the
   dialog on the owner's behalf: approved allows, denied denies with the owner's
   message (or a plain one) as what Claude is told.
@@ -237,7 +238,7 @@ def cockpit_tab() -> dict:
 
 
 def sweep() -> int:
-    """`PostToolUse` / `Stop`: retire rows whose dialog is gone.
+    """`PostToolUse` / `Stop` / `UserPromptSubmit` / `SessionEnd`: retire rows whose dialog is gone.
 
     Claude Code does not reliably kill the waiting hook when the owner answers
     in the terminal, and an orphan left polling keeps a card on the orb for the
@@ -263,7 +264,9 @@ def sweep() -> int:
         except Exception:  # noqa: BLE001 - no token, no surface, no websockets: the row stays unread
             pass
     folder = STATE_DIR / session
-    ends_turn = str(event.get("hook_event_name") or "").startswith("Stop")
+    # Esc on a dialog runs no Stop hook: the next prompt or the session's end says it is gone too.
+    name = str(event.get("hook_event_name") or "")
+    ends_turn = name.startswith("Stop") or name in ("UserPromptSubmit", "SessionEnd")
     one = _safe(event.get("tool_use_id"))
     if not one and not ends_turn:
         return 0  # a tool call that does not name itself retires nothing
