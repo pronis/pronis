@@ -510,6 +510,35 @@ def test_a_dirty_worktree_is_never_fast_forwarded_over(pair):
     assert git_sync.notice_reason(report) == "conflict"
 
 
+@pytest.mark.parametrize("incoming", ["changed", "untracked"])
+def test_a_build_rewriting_a_tracked_ignored_file_does_not_block_a_fast_forward(pair, incoming):
+    """The 2026-12-14 engine case: frontend/tsconfig.tsbuildinfo is tracked though .gitignore
+    names it, every `tsc -b` rewrites it, and an incoming commit touching it left the box
+    "needs a person". Build output is restored from HEAD and the pull goes through."""
+    server, clone = pair
+    push_from_other(pair, ".gitignore", "*.tsbuildinfo\n", "ignore build info")
+    other = clone.parent / "other"
+    (other / "app.tsbuildinfo").write_text("build one\n")
+    run(other, "add", "--force", "app.tsbuildinfo")
+    run(other, "commit", "--quiet", "-m", "tracked by mistake")
+    run(other, "push", "--quiet", "origin", "main")
+    assert "fast-forwarded" in git_sync.sync(clone)
+
+    if incoming == "changed":
+        (other / "app.tsbuildinfo").write_text("build two\n")
+        run(other, "commit", "--quiet", "-am", "rebuilt")
+    else:
+        run(other, "rm", "--quiet", "--cached", "app.tsbuildinfo")
+        run(other, "commit", "--quiet", "-m", "untrack")
+    run(other, "push", "--quiet", "origin", "main")
+
+    (clone / "app.tsbuildinfo").write_text("build here\n")
+    report = git_sync.sync(clone)
+    assert "fast-forwarded 1 commit" in report, report
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+    assert run(clone, "status", "--porcelain") == ""
+
+
 def test_an_edit_to_another_file_does_not_block_a_fast_forward(pair):
     """The 2026-10-14 case: surface sat 7 commits behind over a CSS edit
     none of them touched. The pull goes through and the edit rides along."""

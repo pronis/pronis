@@ -26,7 +26,8 @@ What it will do, per repository, on the branch that is already checked out:
 
 What it will never do, because an unattended process doing any of it is how
 work disappears: resolve a conflict, rebase, reset (save `held_back`'s
-`--keep` onto a server that already holds every local change), checkout a
+`--keep` onto a server that already holds every local change, and HEAD's copy
+of a tracked file .gitignore names, which a build rewrites), checkout a
 different branch, stash, or force a push. A conflict — an incoming change to a file
 edited here, or a merge that would not apply cleanly — is the one case that
 needs a person: it is left untouched and notified at once. Every other skip is
@@ -1444,11 +1445,26 @@ def changed(repo: Path, *span: str) -> set[str]:
     return set(out.splitlines())
 
 
-def clashing_edits(repo: Path, branch: str, upstream: str) -> list[str]:
-    """Uncommitted edits to files an incoming commit also changes. Only these block the pull; anywhere
-    else git carries an edit across untouched. The setup card reads the same answer (setup_state.py)."""
+def overlapping_edits(repo: Path, branch: str, upstream: str) -> set[str]:
+    """Uncommitted edits to files an incoming commit also changes. Only these can block the pull;
+    anywhere else git carries an edit across untouched."""
     base = git(repo, "merge-base", branch, upstream)
-    return sorted(changed(repo) & changed(repo, base, upstream))
+    return changed(repo) & changed(repo, base, upstream)
+
+
+def build_output(repo: Path, paths: set[str]) -> set[str]:
+    """The tracked `paths` the repo's .gitignore names: build output committed by mistake, which
+    every build rewrites (the engine's frontend/tsconfig.tsbuildinfo held a box back, 2026-12-14)."""
+    if not paths:
+        return set()
+    return set(git(repo, "check-ignore", "--no-index", "--", *sorted(paths), check=False).splitlines())
+
+
+def clashing_edits(repo: Path, branch: str, upstream: str) -> list[str]:
+    """The overlapping edits a person must settle: build output is not one, since sync() puts
+    HEAD's copy back before pulling. The setup card reads the same answer (setup_state.py)."""
+    edits = overlapping_edits(repo, branch, upstream)
+    return sorted(edits - build_output(repo, edits))
 
 
 def track(repo: Path, remote: str, branch: str) -> None:
@@ -1690,10 +1706,15 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
         reason = busy(repo)
         if reason:
             return f"{name}: {behind} behind but {reason}, skipped"
-        clash = clashing_edits(repo, branch, f"{rname}/{branch}")
+        edits = overlapping_edits(repo, branch, f"{rname}/{branch}")
+        build = build_output(repo, edits)
+        clash = sorted(edits - build)
         if clash:
             return (f"{name}: {behind} behind and uncommitted edits to "
                     f"{', '.join(clash)} conflict with them — needs a person, skipped")
+        if build and not dry_run:
+            # The next build writes it again; only HEAD's copy lets the pull land.
+            git(repo, "checkout", "--", *sorted(build))
         if ahead == "0":
             if dry_run:
                 return f"{name}: would fast-forward {behind} commit(s)"
