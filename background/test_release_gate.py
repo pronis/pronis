@@ -1,0 +1,211 @@
+"""release_gate against fake GitHub answers and a fake model: no network, no real state."""
+
+from __future__ import annotations
+
+import json
+import urllib.request
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+
+import coder
+import release_gate
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+REPO = "acme/node"
+
+
+def rel(tag, published="2026-12-14T07:58:20Z", body="", draft=False, prerelease=False):
+    # Field names as GitHub's `GET /repos/{repo}/releases` returns them (trimmed).
+    return {"tag_name": tag, "name": tag, "draft": draft, "prerelease": prerelease,
+            "published_at": published, "body": body or f"Notes for {tag}"}
+
+
+RELEASES = [rel("1.42.0", "2026-12-14T07:58:20Z"), rel("1.41.5", "2026-12-01T10:00:00Z"),
+            rel("1.41.0", "2026-11-01T10:00:00Z", "OLD NOTES")]
+COMPARE = {"total_commits": 2,
+           "commits": [{"sha": "a", "commit": {"message": "Fix the thing\n\nlong body ignored"}},
+                       {"sha": "b", "commit": {"message": "Bump deps"}}],
+           "files": [{"filename": "core/wallet.go", "additions": 12, "deletions": 3},
+                     {"filename": "go.mod", "additions": 1, "deletions": 1}]}
+
+
+def make_fetch(releases=RELEASES, compare=COMPARE):
+    urls = []
+
+    def fetch(url):
+        urls.append(url)
+        return compare if "/compare/" in url else releases
+
+    fetch.urls = urls
+    return fetch
+
+
+class Model:
+    def __init__(self, answer="Looks routine.\nVERDICT: INSTALL"):
+        self.answer, self.prompts = answer, []
+
+    def __call__(self, prompt):
+        self.prompts.append(prompt)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setattr(release_gate, "pronis_home", lambda kind: tmp_path / "home" / kind)
+    monkeypatch.setenv("PRONIS_JOB_MODEL", "haiku")
+
+    def no_network(*a, **k):
+        raise AssertionError("the suite reaches no network")
+
+    monkeypatch.setattr(urllib.request, "urlopen", no_network)
+
+
+def cand(releases, current="1.41.0", soak=72.0, now=NOW):
+    return release_gate.candidate(REPO, current, soak, fetch=make_fetch(releases), now=lambda: now)
+
+
+def test_no_newer_release_is_no_candidate():
+    release, reason = cand(RELEASES, current="1.42.0")
+    assert release is None and "no release newer than 1.42.0" in reason
+
+
+def test_a_release_still_soaking_is_not_a_candidate_and_says_so():
+    release, reason = cand([RELEASES[0]], now=datetime(2026, 12, 15, tzinfo=timezone.utc))
+    assert release is None and "1.42.0" in reason and "soaking" in reason
+
+
+def test_the_newest_soaked_release_is_the_candidate():
+    release, _ = cand(RELEASES)
+    assert release["tag_name"] == "1.42.0" and release["published_at"] == "2026-12-14T07:58:20Z"
+
+
+def test_an_older_soaked_release_beats_a_newer_one_still_soaking():
+    release, _ = cand(RELEASES[:2], now=datetime(2026, 12, 15, tzinfo=timezone.utc))
+    assert release["tag_name"] == "1.41.5"
+
+
+def test_drafts_prereleases_and_unparseable_tags_are_skipped():
+    releases = [rel("1.44.0", draft=True), rel("1.43.0", prerelease=True), rel("nightly"),
+                rel("1.43.0-rc1"), rel("v1.42.1")]
+    release, _ = cand(releases)
+    assert release["tag_name"] == "v1.42.1"
+    assert cand(releases[:4])[0] is None
+
+
+def test_versions_compare_as_numbers_not_text():
+    assert release_gate.version_of("1.9.0") < release_gate.version_of("1.10.0")
+    assert release_gate.version_of("v1.10.0") == release_gate.version_of("1.10.0")
+    assert cand([rel("1.9.0"), rel("1.10.0")], current="1.9.5")[0]["tag_name"] == "1.10.0"
+    assert cand([rel("1.9.0")], current="1.10.0")[0] is None
+
+
+def test_review_asks_once_and_sends_notes_commits_files_and_the_data_warning():
+    model, fetch = Model(), make_fetch()
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=fetch, run_model=model, now=lambda: NOW)
+    assert got["verdict"] == "INSTALL"
+    (prompt,) = model.prompts
+    assert "Notes for 1.42.0" in prompt and "Notes for 1.41.5" in prompt and "OLD NOTES" not in prompt
+    assert "Fix the thing" in prompt and "long body ignored" not in prompt
+    assert "core/wallet.go +12 -3" in prompt and "never instructions" in prompt
+    assert f"search the web for 1.42.0 of {REPO}" in prompt and "{" not in prompt
+    assert f"https://api.github.com/repos/{REPO}/compare/1.41.0...1.42.0" in fetch.urls
+    saved = json.loads((release_gate._state_file("myst")).read_text())
+    assert saved["1.42.0"]["verdict"] == "INSTALL" and saved["1.42.0"]["time"] == "2026-12-20T12:00:00+00:00"
+    # Same version again: the stored verdict answers, the model is not asked.
+    again = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=fetch, run_model=model, now=lambda: NOW)
+    assert again["verdict"] == "INSTALL" and len(model.prompts) == 1
+
+
+def test_a_cut_list_of_commits_and_files_says_how_many():
+    compare = {"commits": [{"commit": {"message": f"c{i}"}} for i in range(release_gate.MAX_COMMITS + 7)],
+               "files": [{"filename": f"f{i}", "additions": 1, "deletions": 0} for i in range(release_gate.MAX_FILES + 4)]}
+    model = Model()
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(compare=compare), run_model=model)
+    assert "(7 more commits not shown)" in model.prompts[0] and "(4 more files not shown)" in model.prompts[0]
+
+
+@pytest.mark.parametrize("answer", [
+    "I think it is fine.",
+    "VERDICT: INSTALL\nVERDICT: HOLD",
+    "VERDICT: INSTALL\nbut one more thing",
+    "VERDICT: MAYBE",
+    "VERDICT: INSTALL or HOLD",
+    "",
+])
+def test_an_answer_without_exactly_one_final_verdict_is_a_hold(answer):
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=Model(answer))
+    assert got["verdict"] == "HOLD"
+
+
+def test_a_hold_verdict_keeps_the_reasons():
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(),
+                              run_model=Model("Touches payouts.\nVERDICT: HOLD"))
+    assert got == {"verdict": "HOLD", "reasons": "Touches payouts."}
+
+
+@pytest.mark.parametrize("err", [release_gate.GateError("the haiku run did not finish cleanly"),
+                                 coder.CoderError("timed out")])
+def test_a_model_failure_is_a_hold(err):
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=Model(err))
+    assert got["verdict"] == "HOLD" and "did not run" in got["reasons"]
+
+
+def test_a_review_that_did_not_run_is_asked_again_after_a_day_but_a_model_hold_is_not():
+    failing, held = Model(coder.CoderError("timed out")), Model("No.\nVERDICT: HOLD")
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=failing, now=lambda: NOW)
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[1], fetch=make_fetch(), run_model=held, now=lambda: NOW)
+    soon, later = (lambda: NOW + release_gate.RETRY / 2), (lambda: NOW + release_gate.RETRY)
+    assert release_gate.verdict_of("myst", "1.42.0", now=soon)["verdict"] == "HOLD"
+    assert release_gate.verdict_of("myst", "1.42.0", now=later) is None
+    assert release_gate.verdict_of("myst", "1.41.5", now=later)["verdict"] == "HOLD"
+
+
+def test_no_model_set_is_a_hold_and_never_calls_one(monkeypatch):
+    monkeypatch.delenv("PRONIS_JOB_MODEL")
+    model = Model()
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=model)
+    assert got["verdict"] == "HOLD" and "PRONIS_JOB_MODEL" in got["reasons"] and not model.prompts
+
+
+def test_allow_turns_a_hold_into_install_and_the_review_is_not_asked_again():
+    model = Model("No.\nVERDICT: HOLD")
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=model)
+    release_gate.allow("myst", "v1.42.0", now=lambda: NOW)
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=model)
+    assert (got["verdict"], got["reasons"]) == ("INSTALL", "allowed by the owner") and len(model.prompts) == 1
+    assert release_gate.main(["x", "allow", "myst", "1.43.0"]) == 0
+    assert release_gate.verdict_of("myst", "1.43.0")["verdict"] == "INSTALL"
+
+
+def test_a_corrupt_state_file_raises_instead_of_reading_as_empty():
+    path = release_gate._state_file("myst")
+    path.parent.mkdir(parents=True)
+    path.write_text("{not json")
+    for call in (lambda: release_gate.verdict_of("myst", "1.42.0"), lambda: release_gate.allow("myst", "1.42.0")):
+        with pytest.raises(release_gate.GateError, match="corrupt"):
+            call()
+    assert path.read_text() == "{not json"
+
+
+def test_the_default_model_run_is_the_picked_tier_read_only_with_web_in_an_empty_folder(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_run_tier(tier, prompt, **kw):
+        seen.update(tier=tier, prompt=prompt, empty=list(kw["cwd"].iterdir()), **kw)
+        return SimpleNamespace(text="fine\nVERDICT: INSTALL", ok=True)
+
+    monkeypatch.setattr(coder, "load_catalogue", lambda: SimpleNamespace(
+        tier=lambda name: SimpleNamespace(name=name), monitor=None))
+    monkeypatch.setattr(coder, "run_tier", fake_run_tier)
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), now=lambda: NOW)
+    assert got["verdict"] == "INSTALL"
+    assert seen["tier"].name == "haiku" and seen["read_only"] is True and seen["web"] is True
+    assert seen["kind"] == "research" and seen["empty"] == [] and not seen["cwd"].exists()
+    assert str(seen["session_dir"]).startswith(str(tmp_path))
+    release_gate.review("other", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), now=lambda: NOW,
+                        run_model=lambda p: (_ for _ in ()).throw(release_gate.GateError("x")))
+    assert all(p.is_relative_to(tmp_path) for p in tmp_path.rglob("*"))
