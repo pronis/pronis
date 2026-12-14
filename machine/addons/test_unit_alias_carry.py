@@ -124,7 +124,7 @@ class Box:
             path = self.root / "texting/units" / new
             path.write_text("[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=pronis.target\n")
             self.units.append(str(path))
-        self.contrib = {"units": self.units, "addons": [], "missing": []}
+        self.contrib = {"units": self.units, "addons": [], "missing": [], "broken": {}}
 
     def old_install(self, off=()):
         """The box before the rename: absolute links named hai-*, each also in the target's wants folder."""
@@ -295,7 +295,7 @@ def test_a_manifest_still_on_the_old_names_behaves_as_before(box):
     """new root, old units (the pin has not moved): no new name, so no pair, no stop, no link rename."""
     old = box.root / "texting/units/hai-tuwunel.service"
     old.write_text("[Service]\nExecStart=/bin/true\n")
-    box.contrib = {"units": [str(old)], "addons": [], "missing": []}
+    box.contrib = {"units": [str(old)], "addons": [], "missing": [], "broken": {}}
     box.set_active({"hai-tuwunel.service"})
     assert box.apply() == []
     assert box.active() == {"hai-tuwunel.service"}
