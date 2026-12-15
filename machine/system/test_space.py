@@ -71,6 +71,14 @@ def test_a_folder_name_du_cannot_take_or_print_counts_in_the_folder_around_it(ho
     assert scan["unmeasured"] == []
 
 
+@pytest.mark.parametrize("odd", ["a\rb", "a\x85b", "a\u2028b"])
+def test_a_name_with_a_rarer_line_break_keeps_its_size(home, odd):
+    fill(home, odd)
+    scan = space.scan()
+    assert [row["name"] for row in scan["folders"]] == [f"~/{odd}"]
+    assert scan["unmeasured"] == []
+
+
 def test_games_and_unknown_folders_are_listed_and_nothing_is_counted_twice(home):
     fill(home, ".local/share/Steam/steamapps/common/A Game", 900_000)
     (home / ".steam").mkdir()

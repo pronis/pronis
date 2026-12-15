@@ -137,12 +137,12 @@ def sizes(folders: list[Path]) -> dict[Path, int]:
         argv = ["ionice", "-c", "3", *argv]
     try:
         # An unreadable file inside makes du exit 1 and still print the total.
-        # Its complaints can name a file that is not UTF-8.
-        out = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=DU_TIMEOUT_S).stdout
+        out = subprocess.run(argv, capture_output=True, timeout=DU_TIMEOUT_S).stdout
     except subprocess.TimeoutExpired as late:
-        out = (late.stdout or b"").decode(errors="replace")
+        out = late.stdout or b""
     found = {}
-    for line in out.splitlines():
+    # Split on "\n" alone: reading it as text would also break a name at a carriage return and its like.
+    for line in out.decode(errors="replace").split("\n"):
         size, _, name = line.partition("\t")
         if size.isdigit():
             found[Path(name)] = int(size)
