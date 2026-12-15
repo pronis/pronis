@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -20,7 +21,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(space, "LEAST_BYTES", 100_000)
     monkeypatch.setattr(space, "OUTSIDE", {})
-    monkeypatch.setattr(space, "held_open", lambda device: [])
+    monkeypatch.setattr(space, "held_open", lambda devices: [])
     (tmp_path / "bin").mkdir()
     for real in ("nice", "du"):  # this computer's own uv, npm and docker stay out of reach
         (tmp_path / "bin" / real).symlink_to(shutil.which(real))
@@ -69,6 +70,61 @@ def test_games_and_unknown_folders_are_listed_and_nothing_is_counted_twice(home)
     assert "Steam" in shown["~/.local/share/Steam/steamapps/common/A Game"]["what"]
 
 
+def test_many_folders_too_small_for_a_row_count_in_the_one_they_are_in(home):
+    """Forty folders of 0.9 GB each were 36 GB that no row showed."""
+    for n in range(4):
+        fill(home, f".cache/small-{n}", 60_000)
+    (only,) = space.scan()["folders"]
+    assert only["name"] == "~/.cache" and 240_000 <= only["bytes"] < 350_000
+    assert "smaller folders" in only["what"]
+    file = home / ".local/state/pronis/space.json"
+    today = json.loads(file.read_text())[date.today().isoformat()]
+    file.write_text(json.dumps({(date.today() - timedelta(days=1)).isoformat(): today}))
+    (home / ".cache/small-0/more").write_bytes(b"x" * 30_000)
+    (only,) = space.scan()["folders"]
+    assert 28_000 <= only["grew"] < 40_000
+
+
+def test_a_linked_home_and_a_linked_cache_are_followed(home, tmp_path_factory, monkeypatch):
+    tool(home, "uv", "exit 0")
+    fill(home, "elsewhere/uv")
+    (home / ".cache").mkdir()
+    (home / ".cache/uv").symlink_to(home / "elsewhere/uv")
+    fill(home, ".cache/worktrees/copy")
+    link = tmp_path_factory.mktemp("link") / "home"
+    link.symlink_to(home)
+    monkeypatch.setenv("HOME", str(link))
+    shown = {row["id"]: row for row in space.scan()["folders"]}
+    assert set(shown) == {"uv", "~/.cache/worktrees/copy"}
+    assert shown["uv"]["clean"] and "working copy" in shown["~/.cache/worktrees/copy"]["what"]
+
+
+def test_a_folder_that_cannot_be_read_or_went_away_does_not_stop_the_scan(home, monkeypatch):
+    fill(home, "Movies")
+    fill(home, ".config/locked", 10)
+    listed = space.children
+    monkeypatch.setattr(space, "children", lambda folder: [*listed(folder), folder / "gone"])
+    (home / ".config").chmod(0)
+    try:
+        assert [row["name"] for row in space.scan()["folders"]] == ["~/Movies"]
+    finally:
+        (home / ".config").chmod(0o755)
+
+
+def test_a_folder_on_another_disk_is_named_and_not_counted(home, monkeypatch):
+    fill(home, "Movies")
+    fill(home, "usb")
+    fill(home, "part")
+    real_devices, real_size = space.devices, space.disk_size
+    monkeypatch.setattr(space, "devices", lambda paths: {
+        path: {"usb": -1, "part": -2}.get(path.name, device) for path, device in real_devices(paths).items()})
+    monkeypatch.setattr(space, "disk_size", lambda path: 5 if path.name == "usb" else real_size(path))
+    shown = space.scan()
+    assert shown["other_disks"] == ["~/usb"]
+    names = {row["name"] for row in shown["folders"]}
+    assert {"~/Movies", "~/part"} <= names and "~/usb" not in names  # "part" is of the same disk
+
+
 def git(folder, *argv):
     subprocess.run([shutil.which("git", path="/usr/bin:/bin:/usr/local/bin"), "-C", str(folder), "-c", "user.name=t",
                     "-c", "user.email=t@hai.invalid", *argv], check=True, capture_output=True)
@@ -90,6 +146,7 @@ def test_a_working_copy_says_whether_its_work_is_saved(home):
             git(copy, "push", "origin", name)
         if name == "dirty":
             (copy / "new").write_text("x")
+            git(copy, "config", "status.showUntrackedFiles", "no")
     fill(home, ".cache/worktrees/no-git")
     for row in space.scan()["folders"]:
         said[row["name"].rsplit("/", 1)[-1]] = row["what"]
@@ -97,6 +154,7 @@ def test_a_working_copy_says_whether_its_work_is_saved(home):
     assert "committed and pushed" in said["pushed"]
     assert "NOT saved" in said["unpushed"] and "NOT saved" in said["dirty"]
     assert "cannot say" in said["no-git"]
+    assert space.is_saved(home / ".cache/worktrees/pushed", time.monotonic()) is None  # out of time
 
 
 def test_a_second_scan_says_what_grew_since_the_oldest_one_of_the_week(home):
@@ -113,7 +171,33 @@ def test_a_second_scan_says_what_grew_since_the_oldest_one_of_the_week(home):
     assert again["since"] == days[1] and 400_000 <= movies["grew"] < 500_000
 
 
-@pytest.mark.parametrize("damaged", ["{", "[]"])
+def test_a_scan_cut_short_keeps_what_an_earlier_one_measured_that_day(home):
+    space.growth({"~/a": 1, "~/b": 2}, "2026-12-15")
+    space.growth({"~/a": 3}, "2026-12-15")
+    assert space.growth({"~/a": 4, "~/b": 4}, "2026-12-16") == ({"~/a": 1, "~/b": 2}, "2026-12-15")
+
+
+def test_a_history_that_cannot_be_written_leaves_no_half_file(home, monkeypatch, capsys):
+    def full(self, target):
+        raise OSError("No space left on device")
+    monkeypatch.setattr(space.Path, "replace", full)
+    space.growth({"~/a": 1}, "2026-12-15")
+    assert "not written" in capsys.readouterr().err
+    assert list((home / ".local/state/pronis").iterdir()) == []
+
+
+def test_a_history_folder_that_cannot_be_made_still_lists_the_folders(home, capsys):
+    fill(home, "Movies")
+    (home / ".local/state").mkdir(parents=True)
+    (home / ".local/state").chmod(0o500)
+    try:
+        assert [row["name"] for row in space.scan()["folders"]] == ["~/Movies"]
+    finally:
+        (home / ".local/state").chmod(0o700)
+    assert "not written" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("damaged", ["{", "[]", '{"2026-12-15": 1}'])
 def test_a_damaged_history_still_lists_the_folders(home, capsys, damaged):
     fill(home, "Movies")
     (home / ".local/state/pronis").mkdir(parents=True)
@@ -128,9 +212,16 @@ def test_a_deleted_file_still_held_open_names_its_program(monkeypatch, tmp_path)
     with tempfile.TemporaryFile(dir=tmp_path) as held:
         held.write(b"x" * 4_000_000)
         held.flush()
-        rows = {row["id"]: row for row in space.held_open(tmp_path.stat().st_dev)}
+        rows = {row["id"]: row for row in space.held_open({tmp_path.stat().st_dev})}
         assert rows[f"held:{os.getpid()}"]["bytes"] >= 4_000_000
         assert rows[f"held:{os.getpid()}"]["clean"] is None
+        child = subprocess.Popen(["sleep", "30"], pass_fds=[held.fileno()])
+        try:
+            both = [row["id"] for row in space.held_open({tmp_path.stat().st_dev})]
+        finally:
+            child.kill()
+            child.wait()
+        assert both.count(f"held:{os.getpid()}") + both.count(f"held:{child.pid}") == 1
 
 
 def test_a_cache_whose_tool_is_gone_is_listed_without_a_clean(home):
