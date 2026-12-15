@@ -606,32 +606,78 @@ def _state_home() -> Path:
     return base / "pronis" if (base / "pronis").exists() else base / "hai"
 
 
-def ledger_running(lane: str) -> bool:
-    """Whether `lane`'s ledger (`LEDGERS`) has a run in flight: the newest row for its id says
-    `running` and its pid still runs the argv it recorded. A row without an argv predates the
-    field and holds nothing, so a pid reused since cannot hold a unit forever. A recorded
-    `<question>` stands for a guest's question research kept out of the record."""
-    path = _state_home() / LEDGERS[lane]
+def _ledger(lane: str) -> dict[str, dict]:
+    """The newest row of each run in `lane`'s ledger (`LEDGERS`), by the run's id."""
     last: dict[str, dict] = {}
     try:
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in (_state_home() / LEDGERS[lane]).read_text(encoding="utf-8").splitlines():
             with contextlib.suppress(ValueError):
                 row = json.loads(line)
                 if isinstance(row, dict):
                     last[str(row.get("id"))] = row
     except OSError:
+        return {}
+    return last
+
+
+def _row_live(row: dict) -> bool:
+    """Whether a ledger row's run is in flight: it says `running` and its pid still runs the argv
+    it recorded. A row without an argv predates the field and holds nothing, so a pid reused since
+    cannot hold a unit forever. A recorded `<question>` stands for a guest's question research
+    kept out of the record."""
+    pid, argv = row.get("pid"), row.get("argv")
+    if row.get("status") != "running" or type(pid) is not int or not isinstance(argv, list):
         return False
-    for row in last.values():
-        pid, argv = row.get("pid"), row.get("argv")
-        if row.get("status") != "running" or type(pid) is not int or not isinstance(argv, list):
+    try:
+        live = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")[:-1]
+    except OSError:
+        return False
+    return len(live) == len(argv) and all(want in (got, "<question>") for want, got in zip(argv, live))
+
+
+def ledger_running(lane: str) -> bool:
+    """Whether `lane`'s ledger has a run in flight."""
+    return any(_row_live(row) for row in _ledger(lane).values())
+
+
+def _package_folders(run: Path) -> list[Path]:
+    """The package environments installed under a coding run: a conda or micromamba prefix (an
+    install cut off midway has its package records and no `history` yet) or a Python venv. Never a
+    checkout's own root, and never through a link, which could lead to the owner's own."""
+    found = []
+    for at, folders, files in os.walk(run):
+        if ".git" in files or ".git" in folders:
             continue
-        try:
-            live = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")[:-1]
-        except OSError:
+        with contextlib.suppress(OSError):
+            if "pyvenv.cfg" in files or ("conda-meta" in folders and any(
+                    name == "history" or name.endswith(".json") for name in os.listdir(Path(at, "conda-meta")))):
+                found.append(Path(at))
+                folders.clear()
+    return found
+
+
+def coder_leftovers(dry_run: bool = False) -> list[str]:
+    """Remove the packages that coding runs cut off midway (a restart, memory, power) had installed.
+
+    A run that ends removes its own worktree; a killed one kept 1.3 to 1.8 GB for good, 12.1 GB
+    over eight runs (2026-12-15). Only the installed packages go, which a new run downloads again:
+    the worktree can hold the only copy of uncommitted work, so it stays, as do the sessions. A run
+    with no row yet may be starting, so it is left alone."""
+    reports = []
+    for run, row in _ledger("goal").items():
+        folder = _state_home() / "coder" / "runs" / run
+        if Path(run).name != run or not folder.is_dir() or _row_live(row):
             continue
-        if len(live) == len(argv) and all(want in (got, "<question>") for want, got in zip(argv, live)):
-            return True
-    return False
+        gone = _package_folders(folder)
+        if not dry_run:
+            for path in gone:
+                shutil.rmtree(path, ignore_errors=True)
+            gone = [path for path in gone if not path.exists()]
+        if gone:
+            names = ", ".join(str(path.relative_to(folder)) for path in gone)
+            reports.append(f"coding run {run}: {'would remove' if dry_run else 'removed'} {len(gone)} package "
+                           f"folders it left when it was cut off ({names}); its work is kept in {folder}")
+    return reports
 
 
 def guest_chatting() -> bool:
@@ -1910,6 +1956,9 @@ def main(argv: list[str] | None = None) -> int:
             print(report, flush=True)
     for report in config_private(dry_run=args.dry_run):
         print(report, flush=True)  # done, nothing to escalate
+    if not args.restart_only:
+        for report in coder_leftovers(dry_run=args.dry_run):
+            print(report, flush=True)
 
     if args.dry_run:
         return 0
