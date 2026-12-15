@@ -132,6 +132,16 @@ One notice from Claude Code is also turned into an approval. When Claude Code in
 
 When the click goes to an application that offers to open on a click (Thunderbird opening the mail), its window is also brought to the front. On Wayland an application may raise its own window only with a permission the notification service hands it, which the cockpit cannot give, so it asks the desktop to bring that window forward instead: KDE Plasma through a small KWin script, Hyprland directly. An application with several windows may come forward on a different one than the notification is about.
 
+## Focus mode
+
+A coding agent sometimes opens a page or a picture for you to look at. While **focus mode** is on, whatever it opens waits, and opens by itself about ten seconds after focus mode ends, so nothing lands on top of a film, a call or work you are concentrating on. The agent is told that it waits and carries on with the rest of its work. Notifications are not part of it: [do not disturb](#quiet-notifications-and-do-not-disturb), the button beside it, holds those back.
+
+The button is in the cockpit's header, left of do not disturb: a camera's focus frame around a dot. Click it and the dot fills in slate grey-blue; click again and what waited opens.
+
+On KDE Plasma, focus mode also turns on by itself. An activity there is a separate desktop with its own windows, and each one remembers its own switch. The activity named `Default` starts with focus mode off and every other one starts with it on, so if you keep films in an activity of their own, going there holds everything back and coming home releases it. If you want agents to open things in one of your other activities, go there and click the button once: that activity stays off from then on. To have agents open things in an activity with another name than `Default`, write `PRONIS_AGENTS_ACTIVITY=<its name>` in `~/.config/environment.d/agents.conf` and log in again. On a desktop without activities there is one switch, off until you click it.
+
+What an agent tests never reaches your screen, with focus mode on or off: the commands it runs have no display. Only Claude Code is covered today, and a script that starts a browser by itself is not held back. `systemctl --user list-units 'agent-open-*'` in a terminal lists what is waiting, and `systemctl --user stop 'agent-open-*'` drops it.
+
 ## Quiet notifications and do not disturb
 
 A **quiet** notification gets only its line in the Activity panel. It has no popup card, no sound cue, and no orange line under the dock at the top of the cockpit. It still counts for the orange dot on the Messages button, and it dims and clears like any other. Four things make a notification quiet:
