@@ -2483,6 +2483,21 @@ def test_a_spent_subscription_stops_the_run_instead_of_climbing_the_ladder(tmp_p
     assert "session limit" in result.reason and not result.ok
 
 
+def recorded_waits(slept: list[float]):
+    """A `time.sleep` that records the lane's waits and really sleeps the short ones.
+
+    `coder.time` is the `time` module, so a patched sleep reaches every caller: `subprocess`'s wait with a
+    timeout polls with sleeps of a millisecond and up, which a no-op turned into thousands of entries."""
+    real = time.sleep
+
+    def sleep(seconds: float) -> None:
+        if seconds >= 1:
+            slept.append(seconds)
+        else:
+            real(seconds)
+    return sleep
+
+
 def judge_on_spent_subscription(spent: int, resets_in_s: int):
     """A claude whose judge meets the subscription's 5-hour limit `spent` times (the
     fifteenth lane run's words and rate_limit_event, 2026-12-05), then keeps the task."""
@@ -2520,7 +2535,7 @@ def test_a_judge_that_meets_the_subscription_limit_waits_for_the_reset_and_judge
     root = repo(tmp_path)
     _, seen, runner = judge_on_spent_subscription(spent=2, resets_in_s=600)
     slept: list[float] = []
-    monkeypatch.setattr(coder.time, "sleep", slept.append)
+    monkeypatch.setattr(coder.time, "sleep", recorded_waits(slept))
     result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner,
                                check=[sys.executable, "-c", "pass"])
     assert result.tasks[0].status == "done" and seen == {"judged": 3, "acted": 1}
@@ -2534,7 +2549,7 @@ def test_a_judge_still_limited_after_the_longest_wait_blocks_the_task_and_keeps_
     root = repo(tmp_path)
     _, seen, runner = judge_on_spent_subscription(spent=99, resets_in_s=4000)
     slept: list[float] = []
-    monkeypatch.setattr(coder.time, "sleep", slept.append)
+    monkeypatch.setattr(coder.time, "sleep", recorded_waits(slept))
     lane = dataclasses.replace(catalogue(same_tier_retries=1), quota_wait_s=6000)
     result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=lane, runner=runner,
                                check=[sys.executable, "-c", "pass"])
