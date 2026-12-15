@@ -107,6 +107,22 @@
         ]
       }
     ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$HOME/.local/share/pronis/root/machine/policy/pane_state.sh\" done",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "exec \"$HOME/.local/share/pronis/root/engine/.venv/bin/python\" \"$HOME/.local/share/pronis/root/machine/policy/claude_permission_hook.py\" --sweep",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "SessionEnd": [
       {
         "hooks": [

@@ -34,6 +34,14 @@ running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }
 ev=; [ -t 0 ] || ev=$(cat)
 agent=$(printf '%s' "$ev" | sed -n 's/.*"agent_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
 waiting_for=$(tmux show-option -pqv -t "$TMUX_PANE" @hai_waiting_for 2>/dev/null)
+# claude_permission_hook.py saw its dialog answered: working again before the
+# approved call ends, but only for the agent whose wait it is, and never over a
+# turn that ended meanwhile.
+if [ "$1" = answered ]; then
+  [ "$agent" = "$waiting_for" ] &&
+    [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)" = waiting ] || exit 0
+  set -- working
+fi
 if [ "$1" = working ] && printf '%s' "$ev" | grep -q '"agent_id"[[:space:]]*:'; then
   # Except the call right after its own approval was answered: the wait was
   # its, and nothing else would end it (the tab stayed orange, 2026-12-08).

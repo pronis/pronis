@@ -34,6 +34,7 @@ CLAUDE_STATES = {
     "PostToolUseFailure": "working",
     "Stop": "done",
     "StopFailure": "done",
+    "Interrupt": "done",
 }
 
 
@@ -152,6 +153,27 @@ def test_a_subagents_answered_approval_gives_the_tab_back(pane: Pane, tmp_path: 
     run("PermissionRequest", '{"tool_name":"AskUserQuestion"}')
     run("PostToolUse", '{"tool_name":"Bash","agent_id":"c3"}')
     assert pane.state() == "waiting"
+
+
+def test_an_answered_prompt_gives_the_tab_back_only_to_the_agent_that_asked(pane: Pane) -> None:
+    """`answered` (claude_permission_hook.py) ends a wait while the approved call still
+    runs; late, after the turn ended, or from another agent, it changes nothing."""
+    def mark(word: str, payload: str = "{}") -> None:
+        subprocess.run(["sh", str(SCRIPT), word], input=payload, text=True, env=pane.env, check=True, timeout=5)
+
+    mark("waiting")
+    mark("answered", '{"agent_id":"a1"}')
+    assert pane.state() == "waiting"
+    mark("answered")
+    assert pane.state() == "working"
+    mark("done")
+    mark("answered")
+    assert pane.state() == "done"
+    mark("waiting", '{"agent_id":"a1"}')
+    mark("answered")
+    assert pane.state() == "waiting"
+    mark("answered", '{"agent_id":"a1"}')
+    assert pane.state() == "working"
 
 
 def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> None:

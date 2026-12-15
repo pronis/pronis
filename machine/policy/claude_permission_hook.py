@@ -9,12 +9,16 @@ the hook waits, so the question can be answered from two places:
   which withdraws the parked row so the orb's card goes away with it. It does
   not always kill it (2.1.274 leaves the hook polling an answered dialog), so
   the row is also keyed on disk and swept by `--sweep`, wired into
-  `PostToolUse`, `Stop`, `UserPromptSubmit` and `SessionEnd`: the call that ran,
-  the turn that ended, a new prompt or the session's end (Esc runs no Stop hook)
-  is what says the question is closed;
+  `PostToolUse`, `Stop`, `Interrupt`, `UserPromptSubmit` and `SessionEnd`: the
+  call that ran, the turn that ended or was cancelled with Esc, a new prompt or
+  the session's end is what says the question is closed;
 * the orb or the cockpit — this process sees the row resolved and answers the
   dialog on the owner's behalf: approved allows, denied denies with the owner's
   message (or a plain one) as what Claude is told.
+
+Claude Code runs no hook when a dialog is answered, only when the approved call
+ends, so this process also gives the cockpit tab its working mark back: on the
+card's answer, or once the dialog it saw has left the pane's screen.
 
 A question is not a permission. `AskUserQuestion` and `ExitPlanMode` reach
 this hook too, but their dialog takes a choice among options, free text or a
@@ -237,8 +241,36 @@ def cockpit_tab() -> dict:
     return {"terminal": name} if name else {}
 
 
+def mark_tab(word: str, event: dict) -> None:
+    """Tell `pane_state.sh` this dialog is `answered`, or `waiting` again."""
+    try:
+        subprocess.run(["sh", str(PANE_STATE), word], input=json.dumps(event), text=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass  # the call's own end still marks the tab
+
+
+def dialog_on_screen() -> bool | None:
+    """Whether this pane shows a permission dialog now; None where there is no pane to read.
+
+    Read off the dialog's footer, and only in the last lines: the conversation above
+    may quote it. Joined, because a narrow tab wraps it."""
+    pane = os.environ.get("TMUX_PANE")
+    if not pane:
+        return None
+    try:
+        shown = subprocess.run(["tmux", "capture-pane", "-p", "-t", pane], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if shown.returncode != 0:
+        return None
+    last = [line for line in shown.stdout.splitlines() if line.strip()][-3:]
+    return "esc to cancel" in " ".join(" ".join(last).split()).lower()
+
+
 def sweep() -> int:
-    """`PostToolUse` / `Stop` / `UserPromptSubmit` / `SessionEnd`: retire rows whose dialog is gone.
+    """`PostToolUse` / `Stop` / `Interrupt` / `UserPromptSubmit` / `SessionEnd`: retire rows whose dialog is gone.
 
     Claude Code does not reliably kill the waiting hook when the owner answers
     in the terminal, and an orphan left polling keeps a card on the orb for the
@@ -264,9 +296,10 @@ def sweep() -> int:
         except Exception:  # noqa: BLE001 - no token, no surface, no websockets: the row stays unread
             pass
     folder = STATE_DIR / session
-    # Esc on a dialog runs no Stop hook: the next prompt or the session's end says it is gone too.
+    # Esc on a dialog runs Interrupt, not Stop; on a Claude Code without that event, the
+    # next prompt or the session's end says it is gone.
     name = str(event.get("hook_event_name") or "")
-    ends_turn = name.startswith("Stop") or name in ("UserPromptSubmit", "SessionEnd")
+    ends_turn = name.startswith("Stop") or name in ("Interrupt", "UserPromptSubmit", "SessionEnd")
     one = _safe(event.get("tool_use_id"))
     if not one and not ends_turn:
         return 0  # a tool call that does not name itself retires nothing
@@ -369,8 +402,14 @@ def main() -> int:
         signal.signal(signum, answered_elsewhere)
 
     deadline = time.monotonic() + WAIT_S
+    seen: bool | None = None  # None until the dialog was drawn once: before that, absent says nothing
     while time.monotonic() < deadline:
         time.sleep(POLL_S)
+        shown = dialog_on_screen()
+        if shown is not None and shown != seen and (shown or seen):
+            if seen is not None:
+                mark_tab("waiting" if shown else "answered", event)
+            seen = shown
         try:
             row = call("GET", poll, token)
         except (OSError, ValueError, urllib.error.URLError):
@@ -379,6 +418,8 @@ def main() -> int:
         if status == "pending":
             continue
         forget()  # answered, denied or expired: the row is the engine's now
+        if status in ("approved", "denied") and not (trail and any(trail.parent.iterdir())):
+            mark_tab("answered", event)  # no sibling dialog of this session is still open
         if status == "approved":
             decision("allow")
         elif status == "denied":
