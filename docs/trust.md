@@ -103,7 +103,7 @@ On your own phone, a card that waits while the app is in the background arrives 
 
 A search of your private notes is a question only the cockpit may answer: the engine refuses that approval from any other connection, so an agent in a terminal cannot grant it to itself.
 
-**A held message from another session.** When Claude Code in a cockpit terminal holds a message that another Claude session sent it, a card titled "Held message from another session" asks "Deliver it to that session's Claude?". Approve delivers the message; Deny drops it. The cockpit answers by typing the choice into that terminal. If the question there is already gone (you answered it in the terminal, or a newer one replaced it), the cockpit opens that terminal and says so in Activity.
+**A held message from another session.** When Claude Code in a cockpit terminal holds a message that another Claude session sent it, a card titled "Held message from another session" shows the message and the name its sender gives itself, and asks "Deliver it to that session's Claude?". The cockpit reads the text off that terminal's screen, where Claude Code cuts long lines and long messages; a last line giving the message's full length in lines and characters means part of it is missing. If the text cannot be read, the card tells you to open the terminal and read it there. Approve delivers the whole message; Deny drops it. The cockpit answers by typing the choice into that terminal, and only while the message shown there is still the one on the card. If it is gone or changed (you answered it in the terminal, or a newer one replaced it), the cockpit opens that terminal and says so in Activity.
 
 ## What costs money
 
