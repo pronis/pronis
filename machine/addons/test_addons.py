@@ -99,6 +99,9 @@ steps = "setup.py"
 script = "bin/install.sh"
 [sync]
 script = "bin/sync.py"
+[senses]
+checks = ["full.checks"]
+pythonpath = ["src"]
 [[doctor]]
 name = "full :1"
 url = "http://127.0.0.1:1/v"
@@ -125,7 +128,8 @@ id = "calendar"
         "install_script": f"{top}/bin/install.sh", "sync_script": f"{top}/bin/sync.py",
         "doctor": [{"name": "full :1", "url": "http://127.0.0.1:1/v", "note": "",
                     "when_file": "full-choice", "when_words": ["own"]}],
-        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None, "image": None, "docs": None, "pages": [],
+        "overrides": [{"kind": "panel", "id": "calendar"}], "surface": None,
+        "senses": {"checks": ["full.checks"], "pythonpath": [f"{top}/src"]}, "image": None, "docs": None, "pages": [],
     }
 
 
@@ -200,6 +204,11 @@ def test_surface_empty_with_no_addon_enabled(world):
     ('[surface]\nhandlers = ["a..b", "A"]\n', "surface.handlers"),
     ('[surface]\nhandlers = []\n', "surface.handlers"),
     ('[surface]\n', "surface.handlers"),
+    ('[senses]\nchecks = ["Bad-Name"]\n', "senses.checks"),
+    ('[senses]\nchecks = []\n', "senses.checks"),
+    ('[senses]\npythonpath = ["."]\n', "senses.checks"),
+    ('[senses]\nchecks = ["a"]\npythonpath = ["gone"]\n', "senses.pythonpath"),
+    ('[senses]\nchecks = ["a"]\nevery = 5\n', "senses"),
     ('[surface]\nhandlers = ["ok"]\nbogus = 1\n', "surface.bogus"),
     ('[surface]\nhandlers = ["ok"]\npythonpath = ["nope"]\n', "surface.pythonpath"),
     ('[surface]\nhandlers = ["ok"]\npythonpath = [".."]\n', "surface.pythonpath"),
@@ -992,7 +1001,16 @@ def test_inputs_name_the_enabled_set_the_env_file_and_each_handler_addons_checko
     world.on("events", "panel-only")
     got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
     assert got == {"pronis-gateway": [str(world.state_path), str(addons.env_path())],
-                   "pronis-surface": [str(world.state_path), str(world.repos / "events/.git/HEAD")]}
+                   "pronis-surface": [str(world.state_path), str(world.repos / "events/.git/HEAD")],
+                   "pronis-senses-machine": [str(world.state_path), str(addons.senses_env_path())]}
+
+
+def test_inputs_name_the_checkout_of_an_addon_that_brings_checks(world):
+    world.add("watch", extra='[senses]\nchecks = ["watch.checks"]\n')
+    world.on("watch")
+    got = addons.unit_inputs(addons.contributions(*world.args()), *world.args())
+    assert got["pronis-senses-machine"][-1] == str(world.repos / "watch/.git/HEAD")
+    assert str(world.repos / "watch/.git/HEAD") not in got["pronis-surface"]
 
 
 def test_inputs_name_the_branch_file_of_a_handler_addon_checked_out_on_a_branch(world):

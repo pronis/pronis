@@ -37,6 +37,7 @@ Tables:
 - `[install]`: `script`, a shell script that `install.sh` runs for each enabled addon, with `UV` and `PYTHON_PIN` in its environment. It must be safe to run twice. See [the installer's README](../machine/install/README.md).
 - `[sync]`: `script`, a Python script that `git_sync` runs after every pull while the addon is on, to keep the addon's running parts in line with what the pull brought.
 - `[surface]`: `handlers` (a required, non-empty list of dotted module names whose message handlers surface registers; a kind that collides with a core handler is refused) and `pythonpath` (directories that must exist, default the addon directory itself).
+- `[senses]`: `checks` (a required, non-empty list of dotted module names, each with a `checks()` function that returns the addon's checks) and `pythonpath` (directories that must exist, default the addon directory itself). While the addon is on, the checks run beside the core ones and have rows in the [Desktop senses](desktop-senses.md) panel. How to write one is in the README of the senses repository.
 - `[[doctor]]`: a row in the doctor while the addon is on. `name` and `url` are required (`url` is an HTTP health probe), `note` is optional. `when_file` (a bare file name under `~/.config/pronis/`) and `when_words` go together: the row appears only while that file reads one of the words.
 - `[[overrides]]`: `kind` (`panel` or `job`) and `id`. While the addon is on, it replaces that core panel or job; turning it off restores core's. Only one addon may override a given id.
 
@@ -85,6 +86,10 @@ script = "scripts/addon-sync.py"
 
 [surface]
 handlers = ["weather.handlers"]
+pythonpath = ["src"]
+
+[senses]
+checks = ["weather.checks"]
 pythonpath = ["src"]
 
 [[doctor]]

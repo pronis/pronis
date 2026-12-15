@@ -97,6 +97,7 @@ def test_zero_addons_engine_lists_are_the_head_strings():
 def test_zero_addons_write_no_generated_file(box):
     addons.sync_files(addons.current())
     assert not (box / "home/.config/pronis/addons.env").exists()
+    assert not (box / "home/.config/pronis/senses-addons.env").exists()
     assert not (box / "home/.config/systemd/user/pronis.target.d").exists()
 
 
@@ -170,6 +171,23 @@ def test_env_file_is_core_then_addon_path_and_removed_with_the_addon(box):
     enable(box)
     addons.sync_files(addons.current())
     assert not (box / "home/.config/pronis/addons.env").exists()
+
+
+def test_the_checks_env_file_names_modules_and_paths_and_goes_with_the_addon(box):
+    """The unit reads it from this path, and the runner reads these two names."""
+    d = add_addon(box)
+    with open(d / "addon.toml", "a") as f:
+        f.write('[senses]\nchecks = ["demo.checks", "demo.more"]\npythonpath = ["src", "."]\n')
+    enable(box, "demo")
+    addons.sync_files(addons.current())
+    written = box / "home/.config/pronis/senses-addons.env"
+    top = d.resolve()
+    assert written.read_text() == f'PYTHONPATH="{top / "src"}:{top}"\nPRONIS_SENSES_CHECKS="demo.checks demo.more"\n'
+    unit = (ROOT / "machine/boot/units/pronis-senses-machine.service").read_text()
+    assert "EnvironmentFile=-%h/.config/pronis/senses-addons.env\n" in unit
+    enable(box)
+    assert addons.sync_files(addons.current()) is True
+    assert not written.exists()
 
 
 def test_sync_files_reports_a_change_only_once(box):
