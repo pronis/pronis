@@ -18,7 +18,7 @@ Each alert has these buttons:
 
 A snoozed or expected warning still notifies you if it turns critical. If you press either button on an alert that is already critical, it stays silent. The alert itself stays in the panel, dimmed, until the problem is gone.
 
-You are notified when an alert opens and when it turns critical. After that you are reminded at most every 6 hours, and once a day for the disk and for a service that logs errors. An alert that comes back within an hour of ending is treated as the same one and waits for that reminder; after a longer quiet you are notified again. An alert that is over closes by itself without a notification, and moves to the folded list at the bottom, which keeps the last 7 days.
+You are notified when an alert opens and when it turns critical. After that you are reminded at most every 6 hours, and once a day for the disk, the internet speed and a service that logs errors. An alert that comes back within an hour of ending is treated as the same one and waits for that reminder; after a longer quiet you are notified again. An alert whose figure this computer stops giving, such as the Wi-Fi signal once the cable is in, ends after 5 minutes without it. An alert that is over closes by itself without a notification, and moves to the folded list at the bottom, which keeps the last 7 days.
 
 ## When a Claude Code tab is the cause
 
@@ -38,8 +38,8 @@ Under the alerts there is one row per check, with its main figure, the last 24 h
 | Memory | RAM and swap left, how long programs stood still waiting for memory, programs closed to free memory | 15% of RAM left with swap nearly full too, for a minute | programs stood still for 10% of a minute, or a program was closed |
 | Heat | the processor's temperature and load | 90 °C for 2 minutes | 95 °C for 2 minutes |
 | Graphics | how busy the Intel and NVIDIA graphics chips are, and the NVIDIA card's temperature and memory | 87 °C for 2 minutes | 93 °C for 2 minutes |
-| Network quality | delay and lost packets to your router and to the internet, the share of packets sent again, the cable's speed or the Wi-Fi signal | 3% lost, 3 times the usual delay, half the usual cable speed or 25% Wi-Fi signal, for 5 minutes | no connection for 2 minutes |
-| Internet speed, off until you switch it on | a download and an upload once a day | half the usual speed, measured twice | none |
+| Network quality | delay and lost packets to your router and to the internet, the share of packets sent again, the cable's speed or the Wi-Fi signal | 3% lost for 11 minutes; or for 5 minutes: 3 times the usual delay (from 40 ms to the internet, 20 ms to the router), 150 ms to the internet, half the usual cable speed or 25% Wi-Fi signal | no connection for 2 minutes |
+| Internet speed, off until you switch it on | a download and an upload once a day | half the usual speed, in two tests in a row | none |
 | Network use | what this computer receives and sends | 10 times the usual for half an hour | none |
 | Background services | the services Pronis runs on: stopped or restarting, and the errors they log | down for 1 minute, or 100 errors in an hour | down for 10 minutes |
 
@@ -51,9 +51,11 @@ The grey band behind a line is what is usual on this computer at this hour, with
 
 ## The network
 
-**Network quality** tells you where a fault is. Once a minute it sends ten small packets to your router and ten to one address on the internet, and the figures are the middle of the last 10 minutes. When your router answers well and the internet does not, the fault is past your home; when the router answers badly too, look at your own cable or Wi-Fi first. An alert says which of the two it is. A network that drops these packets and carries everything else is not reported as down: the check then tries to open a connection before it says so.
+**Network quality** tells you where a fault is. Once a minute it sends ten small packets to your router and ten to one address on the internet, and the figures are the middle of the last 10 minutes. When your router answers well and the internet does not, the fault is past your home; when the router answers badly too, look at your own cable or Wi-Fi first. An alert says which of the two it is. A network that drops these packets and carries everything else is not reported as down: the check then tries to open a connection before it says so. Lost packets have to outlast those 10 minutes, so a single bad minute is told to nobody.
 
-**Internet speed** is the only check that uses much data, so it is off until you switch it on in Watching. Once a day, from 5 in the morning or as soon as the computer is on after that, it downloads at most 50 MB and uploads at most 25 MB. A slow result is measured once more an hour later, and you are told only when both were slow. What your other programs moved at the same moment is counted in, so a busy line does not read as a slow one.
+What is usual was learned on the network this computer is on most days. On another one, such as your phone's hotspot or the office, the figures are shown and nothing is compared.
+
+**Internet speed** is the only check that uses much data, so it is off until you switch it on in Watching. Once a day, from 5 in the morning or as soon as the computer is on after that, it downloads at most 50 MB and uploads at most 25 MB. A slow result is measured once more an hour later, and you are told only when both were slow in the same direction. A test that fails is tried again an hour later, and at most three run in a day. It never runs on a network other than your usual one, so it does not use up a phone's data. What your other programs moved at the same moment is counted in, so a busy line does not read as a slow one.
 
 **Network use** has no limit that is right for everyone, so it is compared with what is usual on your computer at that hour. It cannot alert during its first 14 days, while it learns that. It also takes at least 3 Mbit/s of sending or 20 Mbit/s of receiving, because ten times very little is still very little. If this computer runs a Mysterium node, what the node passes on for other people is taken out of both figures and shown as a figure of its own.
 
@@ -154,9 +156,9 @@ This example watches a web page and a Mysterium node. Replace `/path/to/pronis` 
 }
 ```
 
-A command is a list: the program, then each argument. It never goes through a shell, so `|`, `*` and `$` mean nothing in it. It prints one JSON object, such as `{"quality": 2.3, "running": true}`, and only the figures named under `metrics` are read. `"unit": "yes/no"` marks something that is so or not so. `"keep": false` leaves a figure out of the history. `drop_of` makes a figure out of another one: how far that one is under the middle of its last `days`, once 3 days are known.
+A command is a list: the program, then each argument. It never goes through a shell, so `|`, `*` and `$` mean nothing in it. It prints one JSON object, such as `{"quality": 2.3, "running": true}`, and only the figures named under `metrics` are read. `"unit": "yes/no"` marks something that is so or not so. `"keep": false` leaves a figure out of the history. `drop_of` makes a figure out of another one: how far that one is under the middle of its last `days` (4 or more), once 3 days are known.
 
-A rule alerts when its figure reaches `warn` or `critical`: at that number or more, or with `"below": true`, at that number or less. `hold_s` is how long that has to last. `margin` is how far back the figure has to go before the alert ends. `{quality:.2f}` in a text is replaced by the figure, with two decimals.
+A rule alerts when its figure reaches `warn` or `critical`: at that number or more, or with `"below": true`, at that number or less. Each figure has one rule, with both numbers in it if you want both. `hold_s` is how long that has to last. `margin` is how far back the figure has to go before the alert ends. `{quality:.2f}` in a text is replaced by the figure, with two decimals.
 
 An entry with a mistake in it stays in the panel as "not available" with the reason, and the other checks go on.
 
@@ -201,7 +203,7 @@ A line under the tabs says why:
 
 **Where it runs.** `pronis-senses-machine` reads the checks and raises the alerts; `pronis-senses` (port 18702) answers the panel at `/v1/senses/health`. Only the `surface` token is let in (on a computer set up before each program had its own token, the shared one), and the cockpit passes on a change only from its own page. An agent in a terminal tab holds that token too, so this keeps other programs out, not a determined agent.
 
-**What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, figures only. `~/.config/pronis/senses.json` holds your switches, your limits and the checks of your own.
+**What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, figures only. `~/.config/pronis/senses.json` holds your switches, your limits and the checks of your own. `networks.json`, beside the first, holds on which days of the last 28 this computer was on which network, by its router's hardware address.
 
 **Addresses the network checks use.** Set `PRONIS_SENSES_OUTSIDE` to another address to ping (`1.1.1.1` unless you change it) and `PRONIS_SENSES_SPEED_SERVER` to another server for the speed test (`https://speed.cloudflare.com`; it has to offer the same `/__down` and `/__up` pages), both in the environment of `pronis-senses-machine`, then restart it. The pings come to about 5 MB a day, half of it to the internet.
 
