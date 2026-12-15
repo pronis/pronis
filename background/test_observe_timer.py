@@ -10,6 +10,7 @@ import pytest
 
 import runner
 from background import observe_timer
+from machine.install.migrate_pronis import LEGACY_NAME, SERVICE_FOLDERS
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "background/jobs.toml"
@@ -24,6 +25,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
     monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "engine-home"))
     manifest = tmp_path / "jobs.toml"
@@ -238,11 +240,12 @@ def test_opt_in_refuses_a_job_the_owner_changed(box, installed):
     assert not next(j for j in runner.load_jobs(box) if j.id == "observe").enabled
 
 
-@pytest.mark.parametrize("existing", [".local/state/pronis/setup-head", ".local/share/hai/root",
-                                      ".local/share/pronis/root", ".config/hai/token", ".openjarvis/config.toml",
-                                      "config/systemd/user/pronis-scheduler.timer", "run/systemd/user/hai.target",
+@pytest.mark.parametrize("existing", [".local/state/pronis/setup-head", f".local/share/{LEGACY_NAME}/root",
+                                      ".local/share/pronis/root", f".config/{LEGACY_NAME}/token", ".openjarvis/config.toml",
+                                      "config/systemd/user/pronis-scheduler.timer", f"run/systemd/user/{LEGACY_NAME}.target",
                                       ".config/systemd/user/pronis-observe.timer.d/off.conf",
                                       "jobs_status.json", "jobs.local.toml", "engine-home/config.toml",
+                                      "cache/pronis/addon-about.json",
                                       "data/openjarvis/config.toml", ".local/share/openjarvis/config.toml"])
 def test_setup_checks_for_existing_install_before_creating_config(box, existing):
     assert observe_timer.new_box(box)
@@ -352,8 +355,6 @@ def test_reordering_runner_jobs_cannot_freeze_an_adopted_timer(box, monkeypatch)
 
 
 def test_all_legacy_per_service_folders_rule_out_a_new_box(box):
-    from machine.install.migrate_pronis import SERVICE_FOLDERS
-
     assert observe_timer.new_box(box)
     for parent, old, _ in SERVICE_FOLDERS:
         folder = box.parent / parent / old

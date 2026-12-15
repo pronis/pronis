@@ -14,6 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "machine" / "boot" / "install.sh"
 
+sys.path.insert(0, str(ROOT))
+from machine.install.migrate_pronis import LEGACY_NAME  # noqa: E402
+
 
 def _run(tmp_path: Path, *args: str) -> Path:
     home = tmp_path / "home"
@@ -278,17 +281,17 @@ def test_private_legacy_schedules_survive_setup_without_a_parallel_unit(tmp_path
     units.mkdir(parents=True)
     private = tmp_path / "private/machine/boot/units"
     private.mkdir(parents=True)
-    links = {"hai-scheduler.service": private / "hai-scheduler.service",
-             "hai-scheduler.timer": private / "pronis-scheduler.timer",
-             "hai-observe.service": private / "hai-observe.service",
-             "hai-observe.timer": Path("../custom.timer")}
-    (private / "hai-scheduler.service").touch()
+    links = {f"{LEGACY_NAME}-scheduler.service": private / f"{LEGACY_NAME}-scheduler.service",
+             f"{LEGACY_NAME}-scheduler.timer": private / "pronis-scheduler.timer",
+             f"{LEGACY_NAME}-observe.service": private / f"{LEGACY_NAME}-observe.service",
+             f"{LEGACY_NAME}-observe.timer": Path("../custom.timer")}
+    (private / f"{LEGACY_NAME}-scheduler.service").touch()
     for name, target in links.items():
         (units / name).symlink_to(target)
     _run(tmp_path)
     for name, target in links.items():
         assert (units / name).readlink() == target
-        assert not os.path.lexists(units / name.replace("hai-", "pronis-"))
+        assert not os.path.lexists(units / name.replace(f"{LEGACY_NAME}-", "pronis-"))
 
 
 def test_legacy_links_from_the_previous_install_still_become_relative_aliases(tmp_path):
@@ -296,10 +299,10 @@ def test_legacy_links_from_the_previous_install_still_become_relative_aliases(tm
     units.mkdir(parents=True)
     old = tmp_path / "gone/machine/boot/units"
     (units / "pronis.target").symlink_to(old / "pronis.target")
-    (units / "hai-scheduler.timer").symlink_to(old / "hai-scheduler.timer")
-    (units / "hai-scheduler.service").symlink_to(old / "pronis-scheduler.service")
+    (units / f"{LEGACY_NAME}-scheduler.timer").symlink_to(old / f"{LEGACY_NAME}-scheduler.timer")
+    (units / f"{LEGACY_NAME}-scheduler.service").symlink_to(old / "pronis-scheduler.service")
     _run(tmp_path)
     for kind in ("timer", "service"):
         name = f"pronis-scheduler.{kind}"
-        assert os.readlink(units / f"hai-scheduler.{kind}") == name
+        assert os.readlink(units / f"{LEGACY_NAME}-scheduler.{kind}") == name
         assert (units / name).resolve() == ROOT / "machine/boot/units" / name

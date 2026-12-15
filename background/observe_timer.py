@@ -114,14 +114,14 @@ def _unit_entries(units: Path):
 
 def new_box(manifest: Path) -> bool:
     """Called by the full installer BEFORE it creates any folders. Absence of config alone says nothing."""
-    from machine.install.migrate_pronis import FOLDERS, SERVICE_FOLDERS
+    from machine.install.migrate_pronis import FOLDERS, LEGACY_NAME, SERVICE_FOLDERS
 
     home = Path.home()
     bases = {home / folder for folder in FOLDERS}
     for key in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"):
         if os.environ.get(key):
             bases.add(Path(os.environ[key]))
-    names = {"hai", "pronis", *(old for _, old, _ in SERVICE_FOLDERS)}
+    names = {LEGACY_NAME, "pronis", *(old for _, old, _ in SERVICE_FOLDERS)}
     evidence = [base / name for base in bases for name in names]
     if os.environ.get("OPENJARVIS_HOME"):
         evidence.append(Path(os.environ["OPENJARVIS_HOME"]).expanduser())
@@ -134,7 +134,7 @@ def new_box(manifest: Path) -> bool:
         return False
     for base in bases:
         try:
-            if any(p.name.startswith(("pronis-", "hai-", "pronis.", "hai."))
+            if any(p.name.startswith(("pronis-", f"{LEGACY_NAME}-", "pronis.", f"{LEGACY_NAME}."))
                    for p in _unit_entries(base / "systemd/user")):
                 return False
         except FileNotFoundError:
