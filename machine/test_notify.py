@@ -254,3 +254,22 @@ def test_concurrent_notices_from_two_processes_all_land(state_file):
     ]
     assert [p.wait(timeout=60) for p in procs] == [0, 0]
     assert len(json.loads(state_file.read_text())) == 50
+
+
+def test_a_program_that_cannot_import_this_sends_one_notice(monkeypatch, capsys):
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda *a, **k: sent.append((a, k)))
+    asked = ["--title=Little disk space", "--body=--key=x", "--urgency=critical",
+             "--key=health:disk:/", "--ref=health:disk:/"]
+    assert notify.main(asked) == 0
+    assert sent == [(("Little disk space", "--key=x", "critical"),
+                     {"key": "health:disk:/", "ref": "health:disk:/"})]
+
+
+def test_the_command_line_says_when_a_notice_went_nowhere(monkeypatch, capsys):
+    def nowhere(*_, **__):
+        raise OSError("no desktop")
+
+    monkeypatch.setattr(notify, "send", nowhere)
+    assert notify.main(["--title=x"]) == 1
+    assert "no desktop" in capsys.readouterr().err

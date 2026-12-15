@@ -254,3 +254,27 @@ def clear_resolved(active_keys: set[str], *, prefix: str, state_file: Path = STA
         pruned = {k: v for k, v in state.items() if not k.startswith(prefix) or k in active_keys}
         if pruned != state:
             _save(state_file, pruned)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """One notice from a program that cannot import this module (senses, with its own
+    interpreter and its own count of when to remind). Exit 1 when it went nowhere."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Send one notice to the screen.")
+    parser.add_argument("--title", required=True)
+    parser.add_argument("--body", default="")
+    parser.add_argument("--urgency", choices=list(URGENCY), default="normal")
+    parser.add_argument("--key", default="", help="names the job to the Claude a double-click opens")
+    parser.add_argument("--ref", default="", help="a later notice with the same ref takes its row")
+    args = parser.parse_args(argv)
+    try:
+        send(args.title, args.body, args.urgency, key=args.key, ref=args.ref)
+    except Exception as exc:  # noqa: BLE001 - whatever stopped it, the caller tries again later
+        print(f"notice not sent: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
