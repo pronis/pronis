@@ -436,9 +436,10 @@ LEDGERS = {
 UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
     # A research run, a coding goal and a bridge install (the messages addon, a QR or login the owner
     # is in the middle of) run in surface's cgroup; the first two call context between steps.
-    "pronis-surface": (("ledger_running", "a research run is live", "research"),
-                    ("ledger_running", "a coding goal is running", "goal"),
-                    ("ledger_running", "a bridge install is running", "bridge"),
+    # Held only while the run lives in surface's cgroup: a lane started as its own unit outlives it.
+    "pronis-surface": (("ledger_running", "a research run is live", "research", "pronis-surface"),
+                    ("ledger_running", "a coding goal is running", "goal", "pronis-surface"),
+                    ("ledger_running", "a bridge install is running", "bridge", "pronis-surface"),
                     ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running"),
                     ("brief_writing", "a Morning page text is being written")),
@@ -596,9 +597,10 @@ def _state_home() -> Path:
     return Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser() / "pronis"
 
 
-def ledger_running(lane: str) -> bool:
+def ledger_running(lane: str, unit: str = "") -> bool:
     """Whether `lane`'s ledger (`LEDGERS`) has a run in flight: the newest row for its id says
-    `running` and its pid still runs the argv it recorded. A row without an argv predates the
+    `running` and its pid still runs the argv it recorded; with `unit`, only a run inside that
+    unit's cgroup counts, since a restart of the unit cannot cut off one outside it. A row without an argv predates the
     field and holds nothing, so a pid reused since cannot hold a unit forever. A recorded
     `<question>` stands for a guest's question research kept out of the record."""
     path = _state_home() / LEDGERS[lane]
@@ -619,7 +621,8 @@ def ledger_running(lane: str) -> bool:
             live = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")[:-1]
         except OSError:
             continue
-        if len(live) == len(argv) and all(want in (got, "<question>") for want, got in zip(argv, live)):
+        if (len(live) == len(argv) and all(want in (got, "<question>") for want, got in zip(argv, live))
+                and (not unit or str(pid) in unit_pids(unit))):
             return True
     return False
 

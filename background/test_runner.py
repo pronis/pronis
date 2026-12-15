@@ -1591,3 +1591,53 @@ def test_every_store_the_runner_writes_beside_its_manifest_is_ignored_by_git():
         path = f"background/{name}"
         ignored = subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "--no-index", path])
         assert ignored.returncode == 0, f"{path} is not in .gitignore"
+
+
+# The owner's own work on the model box (2026-12-14: a two-hour Red Team scan held the Tiiny,
+# prospect-event and morning-brief waited for it to their kill and read FAILED).
+
+def test_the_owner_hold_is_read_from_context_as_the_scheduler(tmp_path, monkeypatch):
+    _write_token_store(tmp_path, monkeypatch, scheduler="sched-secret")
+    seen: list = []
+    held = b'{"card": {"owner_holds": false}, "boxes": {"tiiny": {"owner_holds": true}}}'
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(held, seen=seen)) is True
+    assert seen[0].full_url.endswith("/v1/guests/queue")
+    assert seen[0].get_header("Authorization") == "Bearer sched-secret"
+    free = b'{"card": {"owner_holds": true}, "boxes": {"tiiny": {"owner_holds": false}}}'
+    # A job goes to the box when one is listed: his chat on the laptop's card does not hold it.
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(free)) is False
+    no_box = b'{"card": {"owner_holds": true}, "boxes": {}}'
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(no_box)) is True
+    # A context from before the flag (403 to the scheduler), or one down: unknown.
+    refused = urllib.error.HTTPError("u", 403, "forbidden", {}, None)
+    assert runner.owner_holds_model(urlopen=_urlopen_raising(refused)) is None
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(b'{"card": {}}')) is None
+
+
+def test_a_model_job_waits_while_the_owner_holds_the_model(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("battery",))
+    job = replace(job, model="ctx-any-local")
+    held = GatePorts(owner_holds_model=lambda: True)
+    with pytest.raises(TickBlocked, match="model-box"):
+        check_job_gates(job, held)
+    assert run_job(job, held) is False and not marker.exists()
+    # A job that calls no model never asks; unknown (an older context) runs as before.
+    check_job_gates(replace(job, model=""), held)
+    assert run_job(job, GatePorts(owner_holds_model=lambda: None)) is True and marker.exists()
+
+
+def test_a_model_job_cut_while_the_owner_holds_the_model_waits_and_is_not_failed(tmp_path):
+    repo = tmp_path / "slow"
+    repo.mkdir()
+    (repo / "entry.py").write_text("import time\ntime.sleep(60)\n")
+    job = Job(id="slow", repo=repo, entrypoint="entry.py", trigger="idle", gates=("battery",),
+              model="ctx-any-local", timeout=timedelta(seconds=1), min_interval=timedelta(minutes=30))
+    asks = iter([False, True])  # free when it starts, held by the time it is cut
+    reasons: dict[str, str] = {}
+    store = tmp_path / "jobs_last_run.json"
+    results = run_all([job], GatePorts(owner_holds_model=lambda: next(asks)),
+                      store_path=store, skip_reasons=reasons)
+    assert results == {"slow": False} and reasons == {"slow": "model-box"}
+    rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
+    assert [r["status"] for r in rows if r["job"] == "slow"] == ["running", "waited"]
+    assert "slow" not in json.loads(store.read_text() if store.exists() else "{}")  # next pass asks again

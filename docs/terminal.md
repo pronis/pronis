@@ -18,7 +18,7 @@ Right of the agents, just before **+**, the **coder** button hands a goal to the
 
 - the goal;
 - an optional check that must pass after every task. A goal that comes with its tests already written gets far better work from a local model: [What a local model can code](research/2026-11-local-coding-bench.md) has the measurements and how to use the lane best;
-- two menus, "reasoning" for the model that plans the goal and "coding" for the one model every task runs on. Both read "auto" to leave the choice to the lane.
+- two menus, "reasoning" for the model that plans the goal and "coding" for the one model every task runs on. Both read "auto" to leave the choice to the lane. Beside each model that runs through `claude` or `omp`, the menu says whether that program was found on this computer ("omp found", "omp not found"); a run on a model whose program is missing fails. "Found" says nothing about being signed in;
 - an **Internet** box, off by default: ticked, the coding agents can reach the internet for the run, to install packages and read documentation; unticked, they work with no network (`--web` in [the coding lane](coding-lane.md)).
 
 **start** sends the form. **cancel**, Escape or a second click on **coder** closes it. In a narrow panel the form takes a second line, so its buttons stay in view. Under the fields a grey line says what happened: "planning…" once sent, the reason when the run is refused (for example a folder outside `~/Documents/GitHub`, a folder that is not the top of a repository, or a run already going) or fails, and the last run's result once it ends.
@@ -91,7 +91,7 @@ The marker is a small dot before the label, and it comes from the agent's own ho
 - **Amber with a glow** is waiting for you, even while a background subagent of that agent keeps working. It is the only dot that glows, because it is the only state that wants you.
 - **Green** is done. Once you have looked at the tab, the green dims, so the bright green dots left on the row are the finished agents you have not yet read. The cockpit remembers which finish you saw in the browser, so a reload does not light every tab again.
 - **Pale green with a ring** is done, but a command the agent started is still running in the background, such as a test suite. It never dims; once the command ends, the dot turns into the plain green of a finished tab.
-- **Red** is a launcher whose program ended with an error, such as openjarvis giving up on the engine or a failed install. Its output stays in the tab; read its last lines for why. It stays red after you have looked at it.
+- **Red** is a launcher whose program ended with an error or was killed, such as openjarvis giving up on the engine or a failed install. Its output stays in the tab; read its last lines for why. It stays red after you have looked at it.
 
 The tab you are on is drawn in the accent colour with a teal tint. A label longer than 28 characters is cut short; hovering the tab shows the whole of it as the tab's name, its title, the task, its state ("failed" for a red dot), and "command running" when a background command is still going, separated by dashes.
 
@@ -174,7 +174,7 @@ Both Claude Code's conversations and the record of open tabs are synced between 
 
 That makes a tab the place to leave one focused task for later: start a Claude Code tab, give it the task, and interrupt it with Escape if it should not run yet. The conversation is recorded, and the tab is still there the next day, restart or not, resumed where it stopped. Only **stop** throws it away.
 
-Nothing is restored while any session is still running: a missing tab on a live server is one that finished while nobody watched, and bringing it back would undo that. A tab you stopped is forgotten and never comes back.
+Nothing is restored while any session is still running: a missing tab on a live server is one that finished while nobody watched, and bringing it back would undo that. A tab you stopped is forgotten and never comes back. A tab that the shutdown itself ends is not: the cockpit asks the system whether it is shutting down before it forgets a tab, and while the page is open it checks every second that each open tab is written down.
 
 An empty server means tmux said that no server is running. When tmux does not answer at all (it timed out, or it failed for another reason), nothing is restored and the tabs wait, because a server may still be alive behind it and starting the tabs again would run every agent twice. The idle shutdown counts such a moment as busy. When the socket file was removed while the server kept running, the cockpit finds that server by its socket and has it recreate the file, so the tabs come back as they were instead of being restarted.
 

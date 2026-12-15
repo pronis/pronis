@@ -415,6 +415,34 @@ def read_cloud_spent_today(*, urlopen: Callable | None = None, timeout: float = 
     )
 
 
+#: Whether the owner holds each model (`owner_holds`, counts only), beside the meters.
+QUEUE_URL = TOKEN_METER_URL.removesuffix("/v1/tokens/spent") + "/v1/guests/queue"
+
+
+def owner_holds_model(*, urlopen: Callable | None = None, timeout: float = 2.0) -> bool | None:
+    """Whether a model job's calls would wait behind the owner's own: context's flag for the
+    model box (`any-local` goes to a box first), or for this card when no box is listed.
+    None when context cannot say (down, or from before the flag): the job runs as it always did,
+    since holding every model job on an unanswered read would stop them all on such a box."""
+    token = token_for(read_tokens(TOKEN_DIR, TOKEN_FILE), SCHEDULER)
+    if token is None:
+        return None
+    request = urllib.request.Request(QUEUE_URL, method="GET")
+    request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with (urlopen or DEFAULT_URLOPEN)(request, timeout=timeout) as response:
+            body = json.loads(response.read())
+        gates = list(body["boxes"].values()) or [body["card"]]
+        return any(bool(g["owner_holds"]) for g in gates)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:  # HTTPError is an OSError
+        print(f"model box: {QUEUE_URL} did not say ({type(exc).__name__}), not holding jobs", file=sys.stderr)
+        return None
+
+
+class Starved(subprocess.CalledProcessError):
+    """A model job cut at its timeout while the owner held the model: it waited, it did not fail."""
+
+
 @dataclass
 class GatePorts:
     """BG2's gates as callables — the same `bool | None` contract `DreamPorts`
@@ -441,6 +469,8 @@ class GatePorts:
     #: job tolerates beside it; None is no limit.
     coding_sessions: Callable[[], int | None] = lambda: 0
     max_coding_sessions: int | None = None
+    #: Whether the owner's own calls hold the model a job would use (`owner_holds_model`).
+    owner_holds_model: Callable[[], bool | None] = lambda: False
 
 
 def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> GatePorts:
@@ -471,6 +501,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         daily_usd=caps_for(adapters.dial, read_overrides(dream_toml_path)).per_day_usd,
         coding_sessions=coding_sessions,
         max_coding_sessions=adapters.max_coding_sessions,
+        owner_holds_model=owner_holds_model,
     )
 
 
@@ -537,6 +568,10 @@ def check_job_gates(
             raise TickBlocked(
                 "min-interval", f"last ran {elapsed} ago, floor is {job.min_interval}"
             )
+    # A model job started behind the owner's own calls waits for all of them under his
+    # `background_wait` `absolute`: a two-hour scan held two jobs to their kill (2026-12-14).
+    if wanted and job.model and ports.owner_holds_model() is True:
+        raise TickBlocked("model-box", "your own work holds the model; asked again next pass")
     # Last, not first: the change gate stamps its marker when it answers yes, so
     # asking it ahead of a gate that then says no spends the change on a run that
     # never happens, and the next pass, with the owner finally away, finds
@@ -602,13 +637,15 @@ def run_job(
         if on_blocked is not None:
             on_blocked(blocked.gate)
         return False
-    _launch(job)
+    _launch(job, ports.owner_holds_model if job.gates else None)
     return True
 
 
-def _launch(job: Job) -> None:
+def _launch(job: Job, owner_holds: Callable[[], bool | None] | None = None) -> None:
     """Subprocess the job's entrypoint and record the run, as `run_job` does once
-    its gates say yes and as `--run` does without asking them."""
+    its gates say yes and as `--run` does without asking them. A model job cut at its
+    timeout while `owner_holds` says the owner holds the model is recorded `waited` and
+    raised as `Starved`."""
     started = datetime.now(UTC)
     run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
     row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
@@ -640,6 +677,11 @@ def _launch(job: Job) -> None:
             code = child.wait(timeout=job.timeout.total_seconds())
         except subprocess.TimeoutExpired:
             _kill_group(child)
+            if job.model and owner_holds is not None and owner_holds() is True:
+                status = "waited"
+                print(f"{job.id}: cut after {job.timeout}, waiting behind your own work on the model",
+                      file=sys.stderr)
+                raise Starved(124, argv) from None
             print(f"{job.id}: killed after {job.timeout}", file=sys.stderr)
             raise subprocess.CalledProcessError(124, argv) from None
         except BaseException:
@@ -904,6 +946,12 @@ def run_all(
         )
         try:
             ran = run_job(job, ports, last_run=last_run.get(job.id), now=now, on_blocked=on_blocked)
+        except Starved:
+            # Unstamped: the next pass asks again, and its gate holds it while he still works.
+            results[job.id] = False
+            if skip_reasons is not None:
+                skip_reasons[job.id] = "model-box"
+            continue
         except subprocess.CalledProcessError as failed:
             results[job.id] = False
             failures[job.id] = failed

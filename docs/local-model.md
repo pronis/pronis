@@ -36,7 +36,7 @@ context is the proxy every model call goes through: it keeps the transcripts, th
 
 ## Seeing who is using the model
 
-The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then names who asked, for example `GPU llama-server: morning`. Hovering the cockpit's GPU dot shows the same names.
+The NVIDIA card wakes whenever the local model loads, and the bar's GPU label then names who asked, for example `GPU llama-server: morning`. Any other program holding the card, such as a browser, is named alone. `GPU crashed, reboot` in red means the NVIDIA driver stopped answering and nothing can use the card until the computer restarts. Hovering the cockpit's GPU dot shows the same names.
 
 A caller says what it is with the `x-pronis-task` header, which context records on each exchange beside the token that sent it. A new caller should send a task, so the label never reads only `surface`.
 
