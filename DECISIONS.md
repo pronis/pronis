@@ -3203,3 +3203,19 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Letting the morning brief's few calls ahead of the scan: each would evict the scan's ~121K-token prefix from the box's single KV slot, about 190 s to refill. Doing nothing: the panel would keep reporting a working job as failed whenever he runs a long job of his own.
 
 **Known limit.** A job's model is assumed local: a job switched to a cloud tier in the Background panel also waits while the owner holds the box. The check is asked at start and at the cut, not between, so a job that started on a free box still waits behind him until its limit, then reads `waited`.
+
+## D.205 — Core watches the computer and keeps the alerts; the Desktop senses addon plugs desktop watching into it
+
+**Date:** 2026-12-15 · **Extends:** D.157 · **Files:** senses `src/senses/health.py`, `src/senses/checks/`, `adapters/machine.py`; surface `cockpit/checks.js`, `src/surface/health.py`; pronis `machine/notify.py`, `machine/system/space.py`; plan `docs/plans/2026-12-15-desktop-senses.md`
+
+**Decision.** One engine in senses runs checks, keeps their history, learns what is usual and raises alerts. It is core, with the checks every computer needs (disk, memory, heat, Pronis's services) and the Desktop senses panel. Watching the desktop and security stay in the addon and will hand their checks to the same engine. Code detects and decides; a model may later sort and explain alerts, once one is measured good enough, and never closes one. Disk, memory and heat use fixed limits. Only figures with no natural limit, such as network use, will be compared with what is usual.
+
+**Why.** On 2026-12-15 the owner's disk was 93% full and the low-memory killer had closed programs on 21 of 25 days, and nothing had told them: machine events were capped below the level that notifies, and nothing read the disk. A computer that is always nearly full would learn that this is normal, hence the fixed limits. The owner chose core for the engine and the addon for the watching.
+
+**The tab behind an alert.** A memory or heat alert names the Claude Code tab that uses the most, and leads to it with a message typed in, unsent. Sending it unasked is a switch per check, off by default, since it acts on its own: critical only, each tab once per half hour, with a notice each time. The message is fixed text and one figure; a process name or a path is chosen by whatever runs, so neither ever enters it.
+
+**Rejected.** A monitoring stack (Netdata, Prometheus with Alertmanager): a second store, a second alert path and a second page to keep secure, for a handful of figures `/proc` already gives. A model deciding what is an alert: no local model measured so far sorts well enough on the CPU, and an alert must work with every model off. A timer that cleans caches by itself: deleting stays two presses by a person.
+
+**Known limit.** The limits are starting guesses, to be tuned on the first weeks of history. Network and Mysterium checks and the addon's checks are later steps of the plan.
+
+**Who:** the owner, 2026-12-15 (core and addon split, first alerts); the limits and the storage are suggested by Claude.

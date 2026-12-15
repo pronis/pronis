@@ -1,5 +1,5 @@
 [Unit]
-Description=Pronis senses adapter: machine vitals (CPU temp and load, RAM, battery, power, GPU)
+Description=Pronis senses adapter: machine vitals (CPU temp and load, RAM, battery, power, GPU) and health checks
 After=pronis-senses.service
 Requires=pronis-senses.service
 PartOf=pronis-senses.service pronis.target
@@ -7,6 +7,8 @@ PartOf=pronis-senses.service pronis.target
 [Service]
 Type=exec
 WorkingDirectory=%h/.local/share/pronis/root/senses
+# An alert's notice goes through notify.py, on the engine's interpreter: this one has no websockets.
+Environment="PRONIS_SENSES_NOTIFY=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/machine/notify.py"
 ExecStart=%h/.local/share/pronis/root/senses/.venv/bin/python -m adapters.machine
 Restart=on-failure
 RestartSec=5
