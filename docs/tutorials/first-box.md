@@ -14,7 +14,7 @@ One prerequisite needs an administrator, once. The hands addon (desktop control,
 sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
 ```
 
-(Fedora: `cairo-devel gobject-introspection-devel pkgconf-pkg-config python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer checks for these in step 1 and stops there with this command if they are missing. Beyond them you do not need `sudo`: nothing else is installed outside your home directory.
+(Fedora: `cairo-devel cairo-gobject-devel gobject-introspection-devel pkgconf-pkg-config python3-devel`. Arch: `cairo gobject-introspection pkgconf`.) The installer checks for these in step 1 and stops there with this command if they are missing. Beyond them you do not need `sudo`: nothing else is installed outside your home directory.
 
 The installer also needs Rust (it builds the engine's memory extension) and stops in step 1 without it. rustup installs it in your home directory:
 
