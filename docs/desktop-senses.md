@@ -39,7 +39,7 @@ Under the alerts there is one row per check, with its main figure, the last 24 h
 | Heat | the processor's temperature and load | 90 °C for 2 minutes | 95 °C for 2 minutes |
 | Background services | the services Pronis runs on: stopped or restarting, and the errors they log | down for 1 minute, or 100 errors in an hour | down for 10 minutes |
 
-A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too. In the same way, the 10 GB line counts only when less than 20% is free, so a small partition is not critical just for being small, and a partition under 20 GB gets no estimate of when it is full.
+A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too. In the same way, the 10 GB line counts only when less than 10% is free, so a small partition is not critical just for being small, and a partition under 20 GB gets no estimate of when it is full.
 
 The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears after 14 days; until then, hovering over the line says how many days have been learned. The dashed line is where the check warns. A gap means the computer was off or asleep. A figure your computer cannot give reads "not available"; it is never guessed.
 
