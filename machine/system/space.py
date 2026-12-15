@@ -98,8 +98,10 @@ def place(name: str) -> Path:
 
 
 def children(folder: Path) -> list[Path]:
+    """What is in a folder. A name that is not UTF-8 makes `du` refuse the whole list, and one with
+    a line break splits its answer, so those are left out and count in the folder around them."""
     try:
-        return list(folder.iterdir())
+        return [p for p in folder.iterdir() if "\n" not in p.name and os.fsencode(p.name).decode(errors="ignore") == p.name]
     except OSError:  # gone, or not ours to read: `du` still says what it can of the folder itself
         return []
 
@@ -135,7 +137,8 @@ def sizes(folders: list[Path]) -> dict[Path, int]:
         argv = ["ionice", "-c", "3", *argv]
     try:
         # An unreadable file inside makes du exit 1 and still print the total.
-        out = subprocess.run(argv, capture_output=True, text=True, timeout=DU_TIMEOUT_S).stdout
+        # Its complaints can name a file that is not UTF-8.
+        out = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=DU_TIMEOUT_S).stdout
     except subprocess.TimeoutExpired as late:
         out = (late.stdout or b"").decode(errors="replace")
     found = {}
@@ -187,12 +190,14 @@ def is_saved(worktree: Path, until: float) -> bool | None:
     commits = ["HEAD"]
     if (worktree / ".git").is_dir():
         commits += ["--branches", "--glob=refs/stas[h]"]  # without a wildcard git looks below it
-    git = ["git", "--no-optional-locks", "-C", str(worktree)]
+    # A copy's own settings can name programs for git to run: no fsmonitor, and `rev-list`, which
+    # unlike `log` checks no signature.
+    git = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(worktree)]
     try:
         asked = [subprocess.run([*git, *rest], capture_output=True, text=True,
                                 timeout=max(0, until - time.monotonic()))
                  for rest in (("status", "--porcelain", "--untracked-files=normal"),
-                              ("log", "-1", "--format=%h", *commits, "--not", "--remotes"))]
+                              ("rev-list", "-n1", *commits, "--not", "--remotes"))]
     except (OSError, subprocess.TimeoutExpired):
         return None
     if any(done.returncode for done in asked):
@@ -297,7 +302,7 @@ def scan() -> dict:
         elif folder.parent == games:
             what = "A Steam game or tool; uninstall it in Steam"
         elif folder.parent == worktrees:
-            what = {True: "A working copy of code; every change in it is committed and pushed",
+            what = {True: "A working copy of code; its work is committed and pushed, files git ignores not checked",
                     False: "A working copy of code, with work that is NOT saved elsewhere",
                     None: "A working copy of code; git cannot say whether its work is saved"}[is_saved(folder, git_until)]
         rows.append({**row(cache.id if cache else name, name, size, what, usable),

@@ -60,6 +60,17 @@ def test_large_folders_are_listed_with_what_they_are_and_only_a_cache_can_be_cle
     assert "look before you delete" in shown["~/.cache/someones-bench"]["what"]
 
 
+@pytest.mark.parametrize("odd", [b"old \xff name", b"two\nlines"])
+def test_a_folder_name_du_cannot_take_or_print_counts_in_the_folder_around_it(home, odd):
+    fill(home, "Movies", 300_000)
+    (home / os.fsdecode(odd)).mkdir()
+    (home / os.fsdecode(odd) / "data").write_bytes(b"x" * 200_000)
+    scan = space.scan()
+    json.dumps(scan).encode()
+    assert [row["name"] for row in scan["folders"]] == ["~/Movies", "~"]
+    assert scan["unmeasured"] == []
+
+
 def test_games_and_unknown_folders_are_listed_and_nothing_is_counted_twice(home):
     fill(home, ".local/share/Steam/steamapps/common/A Game", 900_000)
     (home / ".steam").mkdir()
@@ -186,9 +197,31 @@ def test_a_working_copy_says_whether_its_work_is_saved(home):
     assert space.is_saved(copy, soon) is False  # and so does its stash
     assert space.is_saved(home / "side", soon) is True  # a worktree's stay in the repository
     assert "committed and pushed" in said["pushed"]
+    assert "git ignores" in said["pushed"]  # an ignored key is lost with the copy, and git never says so
     assert "NOT saved" in said["unpushed"] and "NOT saved" in said["dirty"]
     assert "cannot say" in said["no-git"]
     assert space.is_saved(home / ".cache/worktrees/pushed", time.monotonic()) is None  # out of time
+
+
+@pytest.mark.parametrize("setting", ["core.fsmonitor", "gpg.program"])
+def test_asking_git_runs_no_program_the_copy_names(home, setting):
+    (home / "bin/git").symlink_to(shutil.which("git", path="/usr/bin:/bin:/usr/local/bin"))
+    tool(home, "planted", f"/bin/touch {home}/ran; exit 1")
+    fill(home, "copy")
+    git(home / "copy", "init", "-b", "main")
+    git(home / "copy", "add", "data")
+    git(home / "copy", "commit", "-m", "x")
+    commit = subprocess.run([home / "bin/git", "-C", home / "copy", "cat-file", "commit", "HEAD"],
+                            check=True, capture_output=True, text=True).stdout
+    head, _, message = commit.partition("\n\n")
+    signed = f"{head}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\n{message}"
+    made = subprocess.run([home / "bin/git", "-C", home / "copy", "hash-object", "-t", "commit", "-w", "--stdin"],
+                          check=True, capture_output=True, text=True, input=signed).stdout.strip()
+    git(home / "copy", "update-ref", "HEAD", made)
+    git(home / "copy", "config", "log.showSignature", "true")
+    git(home / "copy", "config", setting, str(home / "bin/planted"))
+    assert space.is_saved(home / "copy", time.monotonic() + 60) is False
+    assert not (home / "ran").exists()
 
 
 def test_a_second_scan_says_what_grew_since_the_oldest_one_of_the_week(home):
