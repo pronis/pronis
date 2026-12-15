@@ -23,6 +23,7 @@ from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -82,13 +83,38 @@ def _running(info: dict[str, Any] | None) -> bool:
     return bool(info and (info.get("State") or {}).get("Running"))
 
 
-def _quality(run: Run, name: str) -> str:
-    """The quality score the node itself reports (tequilapi, inside the container)."""
-    done = run(["docker", "exec", name, "wget", "-qO-", "http://127.0.0.1:4050/node/provider/quality"], 15)
+def _ask_node(run: Run, name: str, path: str, field: str) -> Any:
+    """One field of what the node itself reports (tequilapi, inside the container), or None."""
+    done = run(["docker", "exec", name, "wget", "-qO-", f"http://127.0.0.1:4050/node/{path}"], 15)
     try:
-        score = json.loads(done.stdout)["quality"] if done.returncode == 0 else None
+        return json.loads(done.stdout)[field] if done.returncode == 0 else None
     except (ValueError, KeyError, TypeError):
-        score = None
+        return None
+
+
+def figures(run: Run) -> dict[str, Any]:
+    """The node's state as numbers, for a check of Desktop senses (`--json`, docs/desktop-senses.md).
+    What the node does not say is left out. Raises when Docker itself does not answer: that says
+    nothing about the node."""
+    name = container()
+    done = run(["docker", "inspect", "-f", "{{.State.Running}}", name], 10)
+    if done.returncode != 0 and "no such" not in done.stderr.lower():
+        raise OSError(f"Docker does not answer: {_clean(done.stderr).strip()[:200]}")
+    if done.stdout.strip() != "true":
+        return {"running": False}
+    status = _ask_node(run, name, "monitoring-status", "status")
+    found = {
+        "running": True,
+        "quality": _ask_node(run, name, "provider/quality", "quality"),
+        "online_pct": _ask_node(run, name, "provider/activity-stats", "online_percent"),
+        # "pending" is a node still waiting for its turn, not one that failed.
+        "monitoring": {"success": True, "passed": True, "failed": False}.get(status),
+    }
+    return {key: value for key, value in found.items() if value is not None}
+
+
+def _quality(run: Run, name: str) -> str:
+    score = _ask_node(run, name, "provider/quality", "quality")
     if not isinstance(score, (int, float)) or isinstance(score, bool):
         return "Quality score: could not be read"
     if score < 0.5:
@@ -385,3 +411,19 @@ class MystRestartTool(_MystTool):
 
 
 __all__ = ["MystRestartTool", "MystStatusTool"]
+
+
+def main(argv: list[str]) -> int:
+    if argv != ["--json"]:
+        print("usage: myst.py --json", file=sys.stderr)
+        return 2
+    try:
+        print(json.dumps(figures(_real_run)))
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
