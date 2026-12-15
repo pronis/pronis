@@ -45,7 +45,7 @@ The grey band behind a line is what is usual on this computer at this hour, with
 
 ## Making space
 
-**Make space** measures the folders known to grow large and lists them, largest first, with what each one holds. It can take a minute on a full disk, and it only runs when you ask. It stops after two minutes and names the folders it did not get to; a very large folder is the likeliest cause, so look at those too.
+**Make space** measures your home folder and the system places known to grow, and lists every folder over 1 GB, largest first, with what it holds. Each Steam game and each working copy of code has its own row, and a working copy says whether all its work is committed and pushed. That check does not see files git ignores, such as a key. Nothing is counted twice: a folder's size leaves out the folders inside it that have their own row. From the second day you use it, the list in a terminal also says how much each folder grew since the oldest scan of the last week. A program can also hold a deleted file open, which takes space that no folder shows; it is listed under the program's name, and the space comes back when the program closes the file. It can take two minutes on a full disk, and it only runs when you ask. It stops after two minutes and names the folders it did not get to; a very large folder is the likeliest cause, so look at those too.
 
 A **Clean** button appears only where the files are a cache that its own program can clean: Python packages (uv), Node packages (npm) and Docker images no container uses. The first press says what will be removed, the second press does it, and the button goes back to Clean after a few seconds if you do nothing. The packages are downloaded again when something needs them. A Docker image you built yourself is not: it has to be built again. The list is then measured again. Nothing is ever cleaned without those two presses. Folders that can hold work or files you chose to keep, such as working copies of code and AI models, are listed without a button. **Sort it out with Claude** opens an agent tab with the list typed in, unsent.
 
@@ -86,7 +86,7 @@ A line under the tabs says why:
 
 **What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, figures only. `~/.config/pronis/senses.json` holds your switches and limits.
 
-**Notifications** go through `machine/notify.py` with the key `health:<alert>`. **The space list** is `machine/system/space.py --json`, which also runs from a terminal.
+**Notifications** go through `machine/notify.py` with the key `health:<alert>`. **The space list** is `machine/system/space.py --json`, which also runs from a terminal. It keeps each scan's folder sizes for 30 scan days in `~/.local/state/pronis/space.json`.
 
 **The tab at fault** is found by the cockpit's gateway, not by senses: each tab runs in a systemd scope of its own, whose memory and processor time the kernel counts. With the switch on, the gateway looks at the alerts every 30 seconds, and keeps when it last messaged each tab in `~/.local/state/pronis/health-told.json`.
 
