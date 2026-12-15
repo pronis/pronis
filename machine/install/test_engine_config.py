@@ -60,7 +60,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart",
+           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart", "setup_log",
            "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",
            "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",
            "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",
@@ -344,6 +344,8 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert "bluetooth" in tools
     # The Mysterium node, managed from chat; the restart always asks (owner, 2026-11-26).
     assert {"myst_status", "myst_restart"} <= set(tools)
+    # Setup's own log, read back by the local AI as Claude reads it (owner, 2026-12-07).
+    assert "setup_log" in tools
 
 
 def test_the_chat_names_itself_after_the_system_not_the_engine(tmp_path):
