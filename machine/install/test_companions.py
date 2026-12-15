@@ -16,7 +16,7 @@ SCRIPT = Path(companions.__file__)
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("HAI_COMPANIONS_CATALOGUE", raising=False)
+    monkeypatch.delenv("PRONIS_COMPANIONS_CATALOGUE", raising=False)
     # The box's own desktop entries and icons stay out: an installed Thunderbird would give its row an icon.
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system-share"))
@@ -84,12 +84,12 @@ def test_round_trip_and_clear(home):
     out = subprocess.run([sys.executable, str(SCRIPT), "choose", "tailscale, syncthing tailscale"],
                          capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
     assert out.returncode == 0, out.stderr
-    stored = (home / ".config/hai/companions").read_text()
+    stored = (home / ".config/pronis/companions").read_text()
     assert stored == "tailscale syncthing\n"
     ticked = [c["id"] for c in json.loads(out.stdout)["companions"] if c["chosen"]]
     assert ticked == ["syncthing", "tailscale"]  # table order
     companions.choose("")
-    assert (home / ".config/hai/companions").read_text() == ""
+    assert (home / ".config/pronis/companions").read_text() == ""
     assert not any(c["chosen"] for c in companions.read())
     # Every write went under the fake HOME.
     assert sorted(p.name for p in home.rglob("*") if p.is_file()) == ["companions"]
@@ -126,7 +126,7 @@ def test_add_keeps_the_apps_already_ticked(home):
     out = subprocess.run([sys.executable, str(SCRIPT), "add", "omp"],
                          capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
     assert out.returncode == 0, out.stderr
-    assert (home / ".config/hai/companions").read_text() == "syncthing omp\n"
+    assert (home / ".config/pronis/companions").read_text() == "syncthing omp\n"
 
 
 def test_command_picks_the_package_manager_on_path(home, monkeypatch):
@@ -213,7 +213,7 @@ def test_upstream_row_is_not_offered_but_adds(home):
     out = subprocess.run([sys.executable, str(SCRIPT), "add", "openjarvis-upstream"],
                          capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
     assert out.returncode == 0, out.stderr
-    assert (home / ".config/hai/companions").read_text() == "openjarvis-upstream\n"
+    assert (home / ".config/pronis/companions").read_text() == "openjarvis-upstream\n"
     assert "openjarvis-upstream" not in out.stdout
 
 
@@ -227,18 +227,18 @@ def test_openjarvis_rows_exclude_each_other(home):
     out = subprocess.run([sys.executable, str(SCRIPT), "add", "openjarvis-upstream"],
                          capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
     assert out.returncode == 0, out.stderr
-    assert (home / ".config/hai/companions").read_text() == "openjarvis-upstream\n"
+    assert (home / ".config/pronis/companions").read_text() == "openjarvis-upstream\n"
 
 
-def test_git_base_comes_from_hai_git_base_else_the_origin_remote(monkeypatch):
-    monkeypatch.setenv("HAI_GIT_BASE", "https://forge.example/hai/")
-    assert companions.git_base() == "https://forge.example/hai"
-    monkeypatch.delenv("HAI_GIT_BASE")
+def test_git_base_comes_from_pronis_git_base_else_the_origin_remote(monkeypatch):
+    monkeypatch.setenv("PRONIS_GIT_BASE", "https://forge.example/org/")
+    assert companions.git_base() == "https://forge.example/org"
+    monkeypatch.delenv("PRONIS_GIT_BASE")
     monkeypatch.setattr(companions.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
-        a, 0, stdout="https://forge.example/hai/hai-os.git\n"))
-    assert companions.git_base() == "https://forge.example/hai"
+        a, 0, stdout="https://forge.example/org/pronis.git\n"))
+    assert companions.git_base() == "https://forge.example/org"
     monkeypatch.setattr(companions.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
-        a, 0, stdout="https://github.com/x/hai-os.git\n"))
+        a, 0, stdout="https://github.com/x/pronis.git\n"))
     assert companions.git_base() == "https://github.com/x"
 
 
@@ -255,10 +255,10 @@ def test_the_public_organisation_names_repos_without_the_prefix():
     assert companions.repo_name("context", pub) == "context"
     assert companions.repo_name("texting", pub) == "texting"
     assert companions.repo_name("memoryfield", pub) == "memoryfield"
-    assert companions.repo_name("hai-texting", "https://forge.example/hai") == "hai-texting"
+    assert companions.repo_name("texting", "https://forge.example/org") == "texting"
     # Every public copy has `main`, the engine's `evolve` included.
     assert companions.repo_branch("evolve", pub) == "main"
-    assert companions.repo_branch("evolve", "https://forge.example/hai") == "evolve"
+    assert companions.repo_branch("evolve", "https://forge.example/org") == "evolve"
 
 
 AI_ROWS = {"claude", "omp", "openjarvis", "openjarvis-upstream", "anneal", "gliner-pii-large", "gliner-pii-base", "gliner-pii"}
@@ -270,10 +270,10 @@ def test_the_ai_apps_are_a_section_and_voice_belongs_to_its_addon():
 
 
 def test_cinny_shows_the_version_the_messages_addon_installs():
-    # hai-texting's install-cinny is Cinny's only installer: the row only names its pin, so the two must agree.
-    matrix = Path(companions.__file__).resolve().parents[2] / "hai-texting" / "src" / "texting" / "matrix.py"
+    # texting's install-cinny is Cinny's only installer: the row only names its pin, so the two must agree.
+    matrix = Path(companions.__file__).resolve().parents[2] / "texting" / "src" / "texting" / "matrix.py"
     if not matrix.exists():
-        pytest.skip("no hai-texting checkout beside this one")
+        pytest.skip("no texting checkout beside this one")
     pin = re.search(r'^CINNY_VERSION = "([^"]+)"', matrix.read_text(), re.M)
     assert pin, "matrix.py lost CINNY_VERSION"
     row = next(r for r in companions.TABLE if r["id"] == "cinny")
@@ -352,3 +352,28 @@ def test_the_login_guidance_names_both_ways_in_and_a_refused_clone_is_recognised
     assert companions.auth_refused("fatal: could not read Username for 'https://github.com'")
     assert companions.auth_refused("remote: Repository not found.")
     assert not companions.auth_refused("fatal: unable to access: Could not resolve host: github.com")
+
+
+def _anneal(home, version):
+    bin_ = home / ".local/bin/anneal-memory"
+    bin_.parent.mkdir(parents=True, exist_ok=True)
+    bin_.write_text(f"#!/bin/sh\necho 'anneal-memory {version}'\n")
+    bin_.chmod(0o755)
+
+
+def test_anneal_is_pinned_to_4_0_5_and_older_copies_are_outdated(home):
+    row = next(r for r in companions.TABLE if r["id"] == "anneal")
+    assert row["version"] == "4.0.5" and "anneal_memory-4.0.5-" in row["release"][0]["url"]
+    assert row["release"][0]["sha256"] == "17903cb0fc33e2994c4024de465364152d62a8df7be7abe1ef03522e4708c33f"
+    assert companions.outdated(row) is False  # absent: nothing to update
+    for old in ("0.9.9", "1.0.1"):
+        _anneal(home, old)
+        assert companions.outdated(row) is True, old
+    _anneal(home, "4.0.5")
+    assert companions.outdated(row) is False
+
+
+def test_downloads_go_under_the_pronis_folder(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    dests = lambda: {a["dest"].split("/")[2] for r in companions.table() for a in r.get("release", []) if a["dest"].startswith(".local/share/")}
+    assert dests() == {"pronis"}

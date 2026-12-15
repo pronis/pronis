@@ -17,7 +17,7 @@ condition the harness actually needs:
 - the repo is not under `sandbox.py`'s `DENIED` list (`denied_root` answers this
   directly — never reimplemented here).
 
-`--from-commits` builds the other kind of task set: every commit of hai-os and
+`--from-commits` builds the other kind of task set: every commit of pronis and
 its sidecars (or the repos named) up to `COMMITS_UNTIL` that changed a test file,
 the parent as start and the message as prompt (`reconstruct_commit`). Its tasks
 are the same on every box, so it is the shared benchmark; the transcript one is
@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from reconstruct import Turn, is_golden_test, reconstruct_commit, reconstruct_turn, turns
+from mounts import sidecars
 from sandbox import denied_root
 
 GATE = ".conductor-check"
@@ -61,7 +62,7 @@ NO_TESTS = "no_tests"
 #: The shared task set's cut-off: every box scanning the same repos up to this
 #: date builds the same tasks, so results from different people compare.
 COMMITS_UNTIL = "2026-10-23T00:00:00+00:00"
-HAI_OS = Path(__file__).resolve().parents[2]
+PRONIS_ROOT = Path(__file__).resolve().parents[2]
 
 DOC_EXT = {".md", ".rst", ".txt"}
 CONFIG_EXT = {".toml", ".yaml", ".yml", ".json", ".ini", ".cfg"}
@@ -211,9 +212,10 @@ def build_taskset(transcripts_dir: Path, *, file_history_root: Path | None = Non
     return {"kept": [record for _, record in earliest.values()], "rejected": dict(rejected)}
 
 
-def default_repos(root: Path = HAI_OS) -> list[Path]:
-    """hai-os and every `hai-*` sidecar checked out inside it."""
-    return [root, *sorted(p for p in root.glob("hai-*") if (p / ".git").exists())]
+def default_repos(root: Path = PRONIS_ROOT) -> list[Path]:
+    """The composition root and every sidecar checked out inside it."""
+    # The engine is an upstream fork: its history is mostly not this project's work.
+    return [root, *(p for p in sidecars(root) if p.name != "engine")]
 
 
 def build_commit_taskset(repos: list[Path], *, until: str = COMMITS_UNTIL) -> dict:
@@ -269,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--file-history-root", type=Path)
     ap.add_argument(
         "--from-commits", nargs="*", type=Path, metavar="REPO",
-        help="tasks from these repos' commits instead (none named: hai-os and its sidecars)",
+        help="tasks from these repos' commits instead (none named: pronis and its sidecars)",
     )
     ap.add_argument("--until", default=COMMITS_UNTIL, help="--from-commits: the newest commit date taken")
     args = ap.parse_args(argv)

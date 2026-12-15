@@ -98,10 +98,11 @@ def test_the_repo_list_is_derived_from_the_map_not_a_second_copy():
 
 
 def test_every_catalogue_addon_repo_is_gated():
-    # An addon is not in SYSTEM.md's map, so the map alone left hai-prospects and hai-money ungated.
+    # An addon is not in SYSTEM.md's map, so the map alone left prospects and money ungated.
     dirs = {row["dir"] for row in rag.load_catalogue().values()}
-    assert {"hai-prospects", "hai-money", "hai-texting"} <= dirs
-    assert dirs <= set(rag.gate_repos())
+    assert {"prospects", "money", "texting"} <= dirs
+    gated = set(rag.gate_repos())
+    assert all(d in gated for d in dirs)
 
 
 @pytest.mark.parametrize(

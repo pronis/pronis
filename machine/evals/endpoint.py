@@ -8,13 +8,13 @@ matters more than an answer, a cloud judge later. The wire shape matches the one
 for the engine fork: `POST {base_url}/v1/chat/completions`, an OpenAI-style
 `{choices:[{message:{content}}]}` body (SPEC1-OPEN-ITEMS.md).
 
-stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+stdlib only (RULES.md: pronis python is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
 
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -34,7 +34,7 @@ class ChatEndpoint:
 def backend_key() -> str | None:
     """The key the local llama-server asks of every caller (machine/boot/llama-key.sh),
     read in-process so it is never an argument; None where none is minted."""
-    path = Path(os.environ.get("HAI_LLAMA_KEY_FILE", "~/.config/hai/credentials/llama"))
+    path = Path(pronis_env("PRONIS_LLAMA_KEY_FILE", str(pronis_home("config") / "credentials/llama")))
     try:
         return path.expanduser().read_text(encoding="utf-8").strip() or None
     except FileNotFoundError:

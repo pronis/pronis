@@ -1,9 +1,9 @@
 # The addon catalogue: one table per supported addon, read by addons.py.
 #
 #   [addons.<id>]
-#   repo    = "<name>"                                # a name on the box's git server, or a full git URL (new addons: no hai- prefix)
+#   repo    = "<name>"                                # a name on the box's git server, or a full git URL
 #   commit  = "<sha>"                                 # pinned commit, or "" to follow the default branch
-#   dir     = "<name>"                                # checkout directory under the repos root, listed in hai-os .gitignore
+#   dir     = "<name>"                                # checkout directory under the repos root, listed in the root .gitignore
 #   default = false                                   # on in a fresh install?
 #   name, description                                 # what the Marketplace and the notices say before a clone
 #   art = "<id>.webp"                                 # the card picture, a file in art/ (made by art/make_art.py)
@@ -11,7 +11,7 @@
 #   from_core = true                                  # was part of core: every box is told it moved (addons.py news)
 #   adopts = ["job-id"]                               # former core jobs: a box with one on keeps the addon
 #   adopts_apps = ["companion-id"]                    # companions: a box with one installed keeps the addon
-#   adopts_config = { file = ["word"] }               # a file under ~/.config/hai holding one of the words keeps the addon
+#   adopts_config = { file = ["word"] }               # a file under ~/.config/pronis holding one of the words keeps the addon
 #   adopts_unless_off = ["job-id"]                    # a job that ran by default: the addon stays unless the box switched every one off
 #   suggests_apps = ["companion-id"]                  # companions offered (never installed alone) when the addon is switched on
 #   includes = ["what it is, in words"]               # parts it installs that are not companions (a server, a bridge)
@@ -21,16 +21,16 @@
 #   adopts_all = true                                 # every box that has not seen the row keeps the addon
 #   path = "addons/<name>"                            # the manifest sits in this subfolder of a core repo (commit must then be "")
 #
-# The addon's own hai-addon.toml (at the root of its checkout) must carry the same id.
+# The addon's own addon.toml (at the root of its checkout) must carry the same id.
 [addons]
 
 [addons.money]
 name    = "Bank statements"
 description = "Imports bank statements into a local Actual Budget, sorts each transaction with the local model, and writes the Spending notes into the vault."
 from_core = true
-repo    = "hai-money"
-commit  = "4848364651e38bc1df280d9d84501a12b1907862"
-dir     = "hai-money"
+repo    = "money"
+commit  = "2cfefb5309e423bb5c64a2426c77f63fc4b52a29"
+dir     = "money"
 default = false
 art     = "money.webp"
 suggests_apps = ["obsidian"]
@@ -42,9 +42,9 @@ uses = ["Docker, to run the actual-ai classifier that sorts each transaction"]
 name    = "Research"
 description = "Cited web research and private vault search for the agent: the research, research_private, vault_find and vault_read tools, plus the LLM-Wiki behind them."
 from_core = true
-repo    = "hai-research"
-commit  = "ea9e82beac7d72afc843d3db588d94a3fa15c0ca"
-dir     = "hai-research"
+repo    = "research"
+commit  = "aca1e61e3d050617f83220834403cc108ad47c02"
+dir     = "research"
 default = true
 art     = "research.webp"
 suggests_apps = ["obsidian"]
@@ -55,9 +55,9 @@ uses = ["SearXNG, the box's own search engine, in Docker (searches go to DuckDuc
 name    = "Desktop control"
 description = "An MCP server that lets an agent take screenshots and drive the pointer and keyboard, with every input gated by approval and a window blocklist."
 from_core = true
-repo    = "hai-hands"
-commit  = "51a8dec1183df12fda72a46f95417d266d267640"
-dir     = "hai-hands"
+repo    = "hands"
+commit  = "5607bfb3fefbcb07077503225035d4f5b6e26fcc"
+dir     = "hands"
 default = false
 art     = "hands.webp"
 stability = "beta"
@@ -68,9 +68,9 @@ uses = ["On X11: xdotool, xprop, xwininfo and ImageMagick", "On KDE Wayland: Spe
 name    = "Morning brief, mail"
 description = "Rates your unread mail against a note of what matters to you, shows the important ones on the Morning page, and writes the morning text before you open it."
 from_core = true
-repo    = "hai-surface"
+repo    = "surface"
 commit  = ""
-dir     = "hai-surface"
+dir     = "surface"
 path    = "addons/morning"
 default = true
 art     = "morning.webp"
@@ -82,9 +82,9 @@ adopts_unless_off = ["morning-brief"]
 name    = "Desktop senses"
 description = "Watches what you do on this computer and tells your assistant: the apps you work in (ActivityWatch), files changing in the folders you choose, and the desktop notifications that pop up."
 from_core = true
-repo    = "hai-senses-sources"
-commit  = "d52d27cfa2415321ed83d14f4553c5f6c10a2981"
-dir     = "hai-senses-sources"
+repo    = "senses-sources"
+commit  = "14f5963bbc5a5179698f5632832056aa3d52a38f"
+dir     = "senses-sources"
 default = false
 art     = "senses-sources.webp"
 suggests_apps = ["activitywatch"]
@@ -95,9 +95,9 @@ adopts_all = true
 name    = "Events and news"
 description = "Finds events and reads the news for you, and leaves suggestions on the Morning page and clippings in your vault."
 from_core = true
-repo    = "hai-prospects"
-commit  = "7b1e4e7f4b5b63560547eec28494e0a8d3261683"
-dir     = "hai-prospects"
+repo    = "prospects"
+commit  = "1804d2dc393d2168bb8d223c08b7d17260c3540e"
+dir     = "prospects"
 default = false
 art     = "prospects.webp"
 suggests_apps = ["obsidian", "thunderbird"]
@@ -109,9 +109,9 @@ uses = ["Chromium or Chrome, only for sources that need a browser"]
 name    = "Voice"
 description = "Talk to the box by voice without opening a page: say \"hey jarvis\" and ask, and the answer is read aloud."
 from_core = true
-repo    = "hai-voice"
-commit  = "6f384bae3d01fb92af9734d3b2e774915ada9434"
-dir     = "hai-voice"
+repo    = "voice"
+commit  = "3ca4cd2e9aa670d0f93b73612868d634c8e9c5c1"
+dir     = "voice"
 default = false
 art     = "voice.webp"
 stability = "beta"
@@ -121,9 +121,9 @@ adopts_apps = ["voice"]
 name    = "Messages"
 description = "Your own Matrix server, the Signal, Slack, Telegram and WhatsApp bridges, the Messages dialog in the cockpit and @jarvis in your chats."
 from_core = true
-repo    = "hai-texting"
-commit  = "6f38aac1860e27b397c42e5c383cdf34b53d90d6"
-dir     = "hai-texting"
+repo    = "texting"
+commit  = "36deeb00927b93f2de9def598c6e13a4b4f7097d"
+dir     = "texting"
 default = false
 art     = "messages.webp"
 stability = "beta"

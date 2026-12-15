@@ -24,7 +24,7 @@ def _run(tmp_path: Path, status: str, config: str) -> list[str]:
     cli.chmod(0o755)
     conf = tmp_path / "config.json"
     conf.write_text(config)
-    env = {**os.environ, "HAI_TIINY_CLI": str(cli), "HAI_TIINY_CONFIG": str(conf)}
+    env = {**os.environ, "PRONIS_TIINY_CLI": str(cli), "PRONIS_TIINY_CONFIG": str(conf)}
     subprocess.run([SHELL, str(SCRIPT)], env=env, check=True, capture_output=True,
                    stdin=subprocess.DEVNULL)
     return calls.read_text().split() if calls.exists() else []
@@ -49,7 +49,7 @@ def test_timer_is_started_with_the_composition() -> None:
     target = (ROOT / "machine/boot/units/pronis.target").read_text()
     timer = (ROOT / "machine/boot/units/pronis-tiiny-login.timer").read_text()
     service = (ROOT / "machine/boot/units/pronis-tiiny-login.service").read_text()
-    assert "hai-tiiny-login.timer" in target
-    assert "WantedBy=hai.target" in timer and "PartOf=hai.target" in timer
+    assert "pronis-tiiny-login.timer" in target
+    assert "WantedBy=pronis.target" in timer and "PartOf=pronis.target" in timer
     assert "ConditionPathExists=%h/.local/tiiny/bin/tiiny" in service
     assert "machine/boot/tiiny-login.sh" in service

@@ -32,25 +32,25 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
 2. Give the worker that address in a drop-in:
 
    ```sh
-   systemctl --user edit hai-rpc-worker.service
+   systemctl --user edit pronis-rpc-worker.service
    ```
 
    and write:
 
    ```ini
    [Service]
-   Environment=HAI_RPC_HOST=100.x.y.z
+   Environment=PRONIS_RPC_HOST=100.x.y.z
    ```
 
 3. Start it now and at every login: `systemctl --user enable --now pronis-rpc-worker.service`.
-4. Check it listens: `journalctl --user -u hai-rpc-worker -n 20` shows the address and the memory it offers.
+4. Check it listens: `journalctl --user -u pronis-rpc-worker -n 20` shows the address and the memory it offers.
 
 ## On the head laptop
 
 1. Name the workers in a drop-in:
 
    ```sh
-   systemctl --user edit hai-llama-server.service
+   systemctl --user edit pronis-llama-server.service
    ```
 
    ```ini
@@ -59,14 +59,14 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
    Environment=LLAMA_RPC_ARGS=--rpc 100.x.y.z:50052,100.a.b.c:50052
    ```
 
-2. Restart it: `systemctl --user restart hai-llama-server.service`. The first load sends each worker its layers and takes minutes over gigabit.
+2. Restart it: `systemctl --user restart pronis-llama-server.service`. The first load sends each worker its layers and takes minutes over gigabit.
 3. Check the split: `~/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server --rpc 100.x.y.z:50052 --list-devices` lists each worker as `RPC0`, `RPC1`, … with its free memory. The model server's journal names the buffers placed on each.
 
 By default llama.cpp divides the layers by free memory across this laptop's GPU and every worker. To make one laptop carry less, set `--tensor-split` in the same `LLAMA_RPC_ARGS`.
 
 ## What everything else sees
 
-Nothing changes for the rest of Pronis. The pooled model is the head laptop's own model, answered under the usual `hai-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
+Nothing changes for the rest of Pronis. The pooled model is the head laptop's own model, answered under the usual `own-local` name. The head's chat, its coding lane, your phone through the door, and your other boxes through the tailnet all reach it the way they reached the single-laptop model. A worker laptop's own model server is unaffected, but it shares the same GPU memory, so a worker should not also serve a large model of its own.
 
 ## Turning it off
 

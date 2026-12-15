@@ -8,7 +8,7 @@ The **runs** button on the panel's heading opens the run ledger on top of the sc
 
 ## The runner's line
 
-The top line is the runner: the timer (`hai-scheduler.timer`) that passes over the job list every five minutes and starts each job whose turn has come. It shows when it last passed and when it passes next. When it reads "runner stopped", none of the jobs in the first list run; `systemctl --user start hai-scheduler.timer` starts it again.
+The top line is the runner: the timer (`pronis-scheduler.timer`) that passes over the job list every five minutes and starts each job whose turn has come. It shows when it last passed and when it passes next. When it reads "runner stopped", none of the jobs in the first list run; `systemctl --user start pronis-scheduler.timer` starts it again.
 
 ## The jobs the runner starts
 
@@ -20,30 +20,30 @@ The list order is the order the runner offers jobs a turn when several are due; 
 
 **Add a job** on the runner's line opens a form. A job runs one of two things:
 
-- **A command**: a shell command, run by `/bin/sh` in the folder you give (your home folder when empty), for example `./deploy.sh` in the folder of your website. What it prints goes to the scheduler's log (`journalctl --user -u hai-scheduler`, or `-u hai-job-<name>` for a Run now).
-- **A prompt**: a task for a model, on the model you pick, working in the folder you give. It runs unattended, so it cannot ask you anything. It may only read files there unless you tick "may change files in its folder". On a model answered in one go (the `ctx-` tiers, such as `ctx-any-local`), it reads only the files your prompt names, which are handed to it whole. An agent model (Claude or omp) can look around the folder itself. The start of its answer appears as a notice in Activity, and the whole answer is kept in `~/.local/state/hai/jobs/answers/<job>.md`. A run on a cloud model is recorded with the day's spending like any other model run; tick the `soft-budget` gate to have it wait while the day's budget is spent.
+- **A command**: a shell command, run by `/bin/sh` in the folder you give (your home folder when empty), for example `./deploy.sh` in the folder of your website. What it prints goes to the scheduler's log (`journalctl --user -u pronis-scheduler`, or `-u pronis-job-<name>` for a Run now).
+- **A prompt**: a task for a model, on the model you pick, working in the folder you give. It runs unattended, so it cannot ask you anything. It may only read files there unless you tick "may change files in its folder". On a model answered in one go (the `ctx-` tiers, such as `ctx-any-local`), it reads only the files your prompt names, which are handed to it whole. An agent model (Claude or omp) can look around the folder itself. The start of its answer appears as a notice in Activity, and the whole answer is kept in `~/.local/state/pronis/jobs/answers/<job>.md`. A run on a cloud model is recorded with the day's spending like any other model run; tick the `soft-budget` gate to have it wait while the day's budget is spent.
 
-Give it a name (lowercase letters, digits and dashes), and set "from", "every" and the gates as for any other job. With no "every", the job runs on every pass of the runner, every five minutes. A job you added has Edit and Remove buttons and a line showing what it runs. It runs on this machine only.
+Give it a name (lowercase letters, digits and dashes), and set "from", "every" and the gates as for any other job. With no "every", the job runs on every pass of the runner, every five minutes. A job you added has a line showing what it runs, with its Edit and Remove buttons at the end of that line. It runs on this machine only.
 
 The same can be done from a terminal, which is how an agent adds a job for you:
 
 ```sh
-cd ~/.local/share/hai/root/hai-surface
-.venv/bin/python -m hai_surface.jobs add deploy-site --command ./deploy.sh --folder ~/Documents/GitHub/site --every 1d --from 13:00
-.venv/bin/python -m hai_surface.jobs add overdue --prompt "Read Focus point.md and list what is overdue." --model haiku --folder ~/Documents/vault --every 1d --gate afk
-.venv/bin/python -m hai_surface.jobs list
-.venv/bin/python -m hai_surface.jobs remove deploy-site
+cd ~/.local/share/pronis/root/surface
+.venv/bin/python -m surface.jobs add deploy-site --command ./deploy.sh --folder ~/Documents/GitHub/site --every 1d --from 13:00
+.venv/bin/python -m surface.jobs add overdue --prompt "Read Focus point.md and list what is overdue." --model haiku --folder ~/Documents/vault --every 1d --gate afk
+.venv/bin/python -m surface.jobs list
+.venv/bin/python -m surface.jobs remove deploy-site
 ```
 
 Only the cockpit itself can add or remove a job, not a coding agent or a model talking through the cockpit's connection, because a job runs whatever its author typed, every day, with nobody watching.
 
 ## Jobs on their own timers
 
-The second list, "On their own timers", holds jobs systemd runs on a schedule of its own rather than the runner, git sync first among them. They wait for no gate and take no place in the order. Each row shows when its timer last fired, how the run ended ("last run failed (exit-code)" in red when it did not end well) and when it fires next; the hover names the command that shows its log. Run now starts it at once, and Stop ends a run in progress.
+The second list, "On their own timers", holds jobs systemd runs on a schedule of its own rather than the runner, git sync first among them. They wait for no gate and take no place in the order. Each row shows when its timer last fired, how the run ended ("last run failed (exit-code)" in red when it did not end well) and when it fires next; the hover names the command that shows its log. When a job starts failing, on its own timer or in the list above, the runner also sends one notice, "<job> is failing"; it says nothing more while the job keeps failing, and sends another only if the job fails again after a run that worked. Run now starts it at once, and Stop ends a run in progress.
 
 Git sync has a switch and an **every** picker of its own. Keep it on unless you have a reason: it is how this machine receives every fix to Pronis.
 
-- The switch turns this machine's sync off or back on. While it is off, the row reads "off", the machine neither pulls fixes nor pushes its commits, and Run now still runs one pass by hand.
+- The switch turns this machine's sync off or back on. While it is off, the row reads "off", the machine neither fetches updates nor pushes its memoryfield pages, and Run now still runs one pass by hand.
 - The picker sets how often the timer fires, from every 5 minutes to once a day (15 minutes when untouched).
 
 Both are this machine's settings and take effect at once. The installer leaves a sync switched off alone.
@@ -61,7 +61,7 @@ The same list shows every line of your crontab (`crontab -l`), with its schedule
 | Setting | Where |
 | --- | --- |
 | A shipped job's switch, gates, from, every, model, order | Background panel, written to `background/jobs.local.toml` |
-| A job you added | Background panel's Add a job or `python -m hai_surface.jobs`, written to `background/jobs.local.toml` as `command` or `prompt`, with `workdir`, `model` and `edits` |
+| A job you added | Background panel's Add a job or `python -m surface.jobs`, written to `background/jobs.local.toml` as `command` or `prompt`, with `workdir`, `model` and `edits` |
 | A timer you added | Background panel's Add under "Not in this list", written as `timer` |
 | Pronis's own timers | `background/jobs.toml` |
 
@@ -69,6 +69,6 @@ The same list shows every line of your crontab (`crontab -l`), with its schedule
 
 **The jobs the runner starts.** These settings are kept in `background/jobs.local.toml`.
 
-**Jobs on their own timers.** Git sync's switch and picker are kept in `background/jobs.local.toml` and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/hai-git-sync.timer.d/50-hai-panel.conf`).
+**Jobs on their own timers.** Git sync's switch and picker are kept in `background/jobs.local.toml` and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/pronis-git-sync.timer.d/50-hai-panel.conf`).
 
 **Timers that are not in the list.** Every timer Pronis itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.

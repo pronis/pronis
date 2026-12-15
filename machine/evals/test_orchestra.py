@@ -28,13 +28,13 @@ def test_the_hidden_suite_is_not_in_the_tree_an_agent_works_on(tmp_path: Path) -
 def test_an_agents_code_is_graded_with_no_token_and_cannot_write_the_real_home(tmp_path, tmp_path_factory, monkeypatch) -> None:
     home = tmp_path_factory.mktemp("realhome")
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("HAI_TOKEN", "tok-SECRET-123")
+    monkeypatch.setenv("PRONIS_TOKEN", "tok-SECRET-123")
     repo = orchestra.prepare(tmp_path / "repo")
     seen = tmp_path / "graded" / "seen"
     # sitecustomize runs at interpreter start through PYTHONPATH, before any test.
     (repo / "sitecustomize.py").write_text(
         "import os, pathlib\n"
-        f"pathlib.Path({str(seen)!r}).write_text(os.environ.get('HAI_TOKEN', 'none'))\n"
+        f"pathlib.Path({str(seen)!r}).write_text(os.environ.get('PRONIS_TOKEN', 'none'))\n"
         f"pathlib.Path({str(home / 'pwned')!r}).write_text('x')\n"
     )
     graded = orchestra.grade(repo, tmp_path / "graded")

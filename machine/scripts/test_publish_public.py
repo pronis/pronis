@@ -68,11 +68,21 @@ def test_added_file_with_rule_value_refused(box):
     assert SECRET not in "".join(out)
 
 
+def test_a_refusal_names_the_line_and_the_rule_line_but_not_the_value(box):
+    repo, conf = box
+    (conf / "name-rules.txt").write_text("# people\n\nliteral:Bobby\n")
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, path="docs/plan.md", body="one\ntwo\nask Bobby first\n")
+    out = check(box, base)
+    assert len(out) == 1 and out[0].endswith(": docs/plan.md line 3 matches name-rules.txt line 3 (rule 3)"), out
+    assert "Bobby" not in "".join(out)
+
+
 def test_commit_message_refused(box):
     base = git(box[0], "rev-parse", "HEAD")
     commit(box[0], msg=f"note {SECRET}")
     out = check(box, base)
-    assert any("message or author matches rule 1" in l for l in out) and SECRET not in "".join(out)
+    assert any("message or author matches base-rules.txt line 1 (rule 1)" in l for l in out) and SECRET not in "".join(out)
 
 
 def test_author_email_refused(box):
@@ -136,20 +146,20 @@ def test_the_hook_checks_a_push_to_github_and_lets_one_to_another_server_through
     base = git(repo, "rev-parse", "HEAD")
     commit(repo, body=f"{SECRET}\n")
     home = tmp_path / "home"
-    (home / ".config/hai").mkdir(parents=True)
-    (home / ".config/hai/publish").symlink_to(conf)
+    (home / ".config/pronis").mkdir(parents=True)
+    (home / ".config/pronis/publish").symlink_to(conf)
     hook = Path(__file__).with_name("pre-push-check.sh")
 
     def push(name, url):
         return subprocess.run(["sh", str(hook), name, url], cwd=repo, input="\n".join(push_lines(repo, base)) + "\n",
                               capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
 
-    assert push("mirror", "https://git.invalid/hai/myrepo.git").returncode == 0
+    assert push("mirror", "https://git.invalid/pronis/myrepo.git").returncode == 0
     refused = push("origin", "https://github.com/pronis/myrepo.git")
     assert refused.returncode == 1 and SECRET not in refused.stdout + refused.stderr
 
 
-# --check-main: hai-os's main takes only bug fixes; everything else comes by pull request (CONTRIBUTING.md).
+# --check-main: pronis's main takes only bug fixes; everything else comes by pull request (CONTRIBUTING.md).
 
 def test_main_takes_only_fix_commits(box):
     repo, _ = box
@@ -179,39 +189,45 @@ def test_a_branch_push_and_a_merge_from_the_remote_are_not_held(box):
     assert pp.check_main(push_lines(repo, head), repo) == []
 
 
-def test_the_hook_holds_main_in_hai_os_only(tmp_path):
-    """The hook is hai-os's: in its own checkout (or a worktree of it) a push onto main carrying a
+def test_the_hook_holds_main_in_pronis_only(tmp_path):
+    """The hook is pronis's: in its own checkout (or a worktree of it) a push onto main carrying a
     feature is refused; the same hook linked into a sidecar lets it through."""
     scripts = Path(__file__).parent
-    hai = tmp_path / "hai-os"
-    (hai / "machine/scripts").mkdir(parents=True)
+    root = tmp_path / "pronis"
+    (root / "machine/scripts").mkdir(parents=True)
     for name in ("pre-push-check.sh", "publish_public.py"):
-        (hai / "machine/scripts" / name).write_bytes((scripts / name).read_bytes())
-    (hai / "EvolveJarvis").symlink_to(scripts.parents[1] / "EvolveJarvis")
-    git(hai, "init", "-q", "-b", "main")
-    git(hai, "add", "-A")
-    git(hai, "commit", "-qm", "base")
-    base = git(hai, "rev-parse", "HEAD")
+        (root / "machine/scripts" / name).write_bytes((scripts / name).read_bytes())
+    (root / "engine").symlink_to(scripts.parents[1] / "engine")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "base")
+    base = git(root, "rev-parse", "HEAD")
     side = tmp_path / "surface"
     side.mkdir()
     git(side, "init", "-q", "-b", "main")
-    for repo in (hai, side):
+    for repo in (root, side):
         commit(repo, "x.txt", msg="feat: a feature")
     wt = tmp_path / "wt"
-    git(hai, "worktree", "add", "-q", "--detach", str(wt), "HEAD")
-    hook = hai / "machine/scripts/pre-push-check.sh"
+    git(root, "worktree", "add", "-q", "--detach", str(wt), "HEAD")
+    hook = root / "machine/scripts/pre-push-check.sh"
 
     def push(repo, remote):
         lines = f"refs/heads/main {git(repo, 'rev-parse', 'HEAD')} refs/heads/main {remote}\n"
         return subprocess.run(["sh", str(hook), "origin", "https://github.com/pronis/x.git"], cwd=repo, input=lines,
                               capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
 
-    for repo in (hai, wt):
+    for repo in (root, wt):
         refused = push(repo, base)
         assert refused.returncode == 1, refused.stderr
         assert "feat: a feature" in refused.stderr and "CONTRIBUTING.md" in refused.stderr
     assert push(side, ZEROS).returncode == 0
 
+
+def test_a_push_with_no_new_commits_passes(box):
+    """A new branch at a commit the remote already has sends no objects; the scan has nothing to read."""
+    repo, conf = box
+    git(repo, "update-ref", "refs/remotes/origin/main", git(repo, "rev-parse", "HEAD"))
+    assert pp.check_push(push_lines(repo), repo, conf, remote="origin") == []
 
 def test_a_rebased_branch_is_not_held_for_commits_already_on_the_destination(box):
     """A branch rebased onto main carries main's newer commits, which `^<old branch tip>` does not
@@ -230,4 +246,23 @@ def test_a_rebased_branch_is_not_held_for_commits_already_on_the_destination(box
     assert pp.check_push(lines, repo, conf, remote="origin") == []
     git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     git(repo, "update-ref", "refs/remotes/private/main", public)
-    assert pp.check_push(lines, repo, conf, remote="origin") == [f"commit {public[:10]}: message or author matches rule 3"]
+    assert pp.check_push(lines, repo, conf, remote="origin") == [f"commit {public[:10]}: message or author matches name-rules.txt line 1 (rule 3)"]
+
+
+def test_rules_written_under_the_old_repository_name_still_apply(box):
+    # The owner's rules name each repository as it was called before the rename; a refusing check keeps reading them.
+    repo, conf = box
+    name = repo.name
+    (conf / f"drop-hai-{name}.txt").write_text("private/\n")
+    (conf / "repos.toml").write_text(f'["hai-{name}"]\nnames = false\n')
+    base = git(repo, "rev-parse", "HEAD")
+    commit(repo, "private/x.txt", body="Bobby\n")
+    out = check(box, base)
+    assert any("private/x.txt" in l and "drop list" in l for l in out), out
+    assert not any("name-rules.txt" in l for l in out), out
+
+
+def test_each_repository_is_also_read_under_its_old_name():
+    assert pp.spellings("pronis") == ["pronis", "hai-os"]
+    assert pp.spellings("engine") == ["engine", "EvolveJarvis"]
+    assert pp.spellings("surface") == ["surface", "hai-surface"]

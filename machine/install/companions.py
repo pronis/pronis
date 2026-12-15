@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The companion apps (setup card), their pinned releases and the owner's ticks.
 
-HAI OS works with a few side apps. The setup card offers each one; the ticked ids
-live in `~/.config/hai/companions` (space separated) and `companions.sh` installs
+pronis works with a few side apps. The setup card offers each one; the ticked ids
+live in `~/.config/pronis/companions` (space separated) and `companions.sh` installs
 what is ticked and missing. Unticking never uninstalls anything.
 
     machine/install/companions.py                 # {"companions": [...]}, each with its card image URL or null,
@@ -18,8 +18,8 @@ reads it back through `plan`. Each row carries a `release` (what to download
 and where it unpacks under $HOME, no sudo), OR a `command` (printed for the owner to
 run, never executed; the app's sudo-free `post_<id>` step in companions.sh still runs),
 OR neither, when its `post_<id>` step is the whole install (voice syncs a uv environment).
-A release url may start with `{git_base}`, the box's git organisation (HAI_GIT_BASE as install.sh reads it, else the
-hai-os checkout's `origin` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
+A release url may start with `{git_base}`, the box's git organisation (PRONIS_GIT_BASE as install.sh reads it, else the
+composition checkout's `origin` remote's organisation); a box with neither gets an "install by hand" line instead. companions.sh
 sends the box's stored git login for that server with the download, since the repo is private.
 A row with `"offer": False` is left out of the setup card's list but installs through `add`. Rows sharing a `group`
 are alternatives, so naming one in `choose` or `add` unticks the others of its group (the last named wins); each
@@ -29,8 +29,8 @@ A row with `"section": "ai"` is an AI app: the Companions tab lists those apart 
 (addons.py). The Companions tab lists it too, tagged "Comes with <addon name>", since the app is useful alone; it stays in `read`
 because git_sync heals a ticked row from there.
 A `command` may be a {package manager: command} map; the first manager on the PATH wins.
-`HAI_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
-table, so a test can serve a fake release from a local server; `HAI_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
+`PRONIS_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
+table, so a test can serve a fake release from a local server; `PRONIS_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
 
 Stdlib only; one JSON object on stdout, exit 2 on an id it does not know.
 """
@@ -47,6 +47,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine.name import NAME  # noqa: E402
+from machine.pronis_env import env as pronis_env  # noqa: E402
+from machine.pronis_env import home as pronis_home  # noqa: E402
 
 GITHUB = "https://github.com"
 
@@ -69,7 +71,7 @@ TABLE: list[dict] = [
         "image": "activitywatch.png",
         "why": "Window and away-from-keyboard history the engine reads; its aw-sync shares it between boxes (D.93).",
         "version": "0.14.1",
-        # aw-sync is what hai-aw-sync.service runs; a box serving :5600 from a bundled awatcher has it without aw-qt.
+        # aw-sync is what pronis-aw-sync.service runs; a box serving :5600 from a bundled awatcher has it without aw-qt.
         "detect": ["activitywatch/aw-qt", "activitywatch/aw-server-rust/aw-sync"],
         # 0.13's aw-sync lacks --mode and writes the old folder layout the others never read (D.93).
         "current": {"run": ["activitywatch/aw-server-rust/aw-sync", "daemon", "--help"], "has": "--mode"},
@@ -206,7 +208,7 @@ TABLE: list[dict] = [
         "label": "oh-my-pi (omp)",
         "docs": "https://omp.sh/docs",
         "image": "omp.png",
-        "why": "The coding agent behind the cockpit's omp, omp-hai and omp-cloud tabs, and the Coder panel's runs.",
+        "why": "The coding agent behind the cockpit's omp and omp-cloud tabs, and the Coder panel's runs.",
         "version": "18.18.1",
         # Where omp lands when installed by hand (bun, mise, npm), and where the cockpit's tabs look.
         "detect": ["which:omp", ".bun/bin/omp", ".local/bin/omp", ".local/share/mise/shims/omp",
@@ -228,7 +230,7 @@ TABLE: list[dict] = [
         "label": "Claude Code",
         "docs": "https://code.claude.com/docs/en/overview",
         "image": "claude-code.png",
-        "why": "The coding agent behind the cockpit's claude and claude-hai tabs; signs in with your own Claude account.",
+        "why": "The coding agent behind the cockpit's claude and claude-shared tabs; signs in with your own Claude account.",
         "version": "2.1.311",
         # The native installer's symlink, mise's shim (both ~/.local/bin) and the old npm-local install.
         "detect": ["which:claude", ".local/bin/claude", ".claude/local/claude"],
@@ -257,7 +259,7 @@ TABLE: list[dict] = [
         "detect": [".local/bin/OpenJarvis.AppImage"],
         "release": [
             {
-                # The fork's plain build (no guest door, updater off), a release of hai/EvolveJarvis on the box's git server.
+                # The fork's plain build (no guest door, updater off), a release of engine on the box's git server.
                 "url": "{git_base}/EvolveJarvis/releases/download/desktop-hai-v1.0.5-hai.1/OpenJarvis_1.0.5-hai.1_amd64.AppImage",
                 "arch": "x86_64",
                 "sha256": "4b90d068e10cb4db8b78bf2d2e3296e53db3b2370451a658faf0aa04521bc93b",
@@ -317,16 +319,18 @@ TABLE: list[dict] = [
         "label": "anneal-memory",
         "docs": "https://github.com/phillipclapham/anneal-memory#readme",
         "image": "anneal-memory.png",
-        "why": "The episodic memory the engine files episodes and dream wraps in (hai-gateway.service), and Claude Code's MCP memory.",
-        "version": "1.0.1",
-        # The path hai-gateway.service runs; any copy already there (e.g. levain's) is left alone.
+        "why": "The episodic memory the engine files episodes and dream wraps in (pronis-gateway.service), and Claude Code's MCP memory.",
+        "version": "4.0.5",
+        # The path pronis-gateway.service, Claude Code's MCP entry and anneal_sync all run; one pin on every box,
+        # so a copy there that is older (levain's pipx 0.9.9 link, a 1.0.1) is updated over, never left alone.
         "detect": [".local/bin/anneal-memory"],
+        "current": {"run": [".local/bin/anneal-memory", "--version"], "has": "4.0.5"},
         "release": [
             {
                 # No dependencies, so the one pinned wheel is the whole install; `uv tool install` puts it on the PATH.
-                "url": "https://files.pythonhosted.org/packages/b2/59/12eba074ed20194e28f591c72e33b2fe4651f7c858f2c17bef36949cff51/anneal_memory-1.0.1-py3-none-any.whl",
-                "sha256": "a744265a4b1076b032e5beebb3270cf68475d086538436f0d6f31a978f73303b",
-                "dest": ".local/share/hai/wheels/anneal_memory-1.0.1-py3-none-any.whl",
+                "url": "https://files.pythonhosted.org/packages/9a/92/611bc08a4df6cf232a6bdf7c7904aa41a77152ef44a833de2a281b6d3eff/anneal_memory-4.0.5-py3-none-any.whl",
+                "sha256": "17903cb0fc33e2994c4024de465364152d62a8df7be7abe1ef03522e4708c33f",
+                "dest": ".local/share/pronis/wheels/anneal_memory-4.0.5-py3-none-any.whl",
                 "unpack": "file",
             },
         ],
@@ -354,10 +358,10 @@ TABLE: list[dict] = [
         "docs": "https://github.com/cinnyapp/cinny",
         # No image: see companion-images/SOURCES.md.
         "why": "The Matrix chat client the Messages panel shows, served on this box for its own Matrix server and for your own account.",
-        # hai-texting's CINNY_VERSION (test_companions reads it back): that addon's install-cinny is the only
+        # texting's CINNY_VERSION (test_companions reads it back): that addon's install-cinny is the only
         # installer, with its sha256 and its patch to the bundle, so this row has no release of its own.
         "version": "4.12.7",
-        "detect": [".local/share/hai-texting/cinny/index.html"],
+        "detect": [".local/share/pronis/texting/cinny/index.html", ".local/share/hai-texting/cinny/index.html"],
         # No release and no command: companions.sh's post_cinny runs the Messages addon's install-cinny.
     },
     {
@@ -365,11 +369,11 @@ TABLE: list[dict] = [
         "addon": "voice",
         "label": "Voice",
         "docs": "https://huggingface.co/hexgrad/Kokoro-82M",
-        "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. hai-voice's engines (Kokoro, Whisper, Silero), CPU builds.",
-        # The size, not a release: the pins are hai-voice's uv.lock (live + stt groups), measured 2026-11-20.
+        "why": "Speech in and out: the \"hey jarvis\" wake word, Talk's microphone and its spoken replies. voice's engines (Kokoro, Whisper, Silero), CPU builds.",
+        # The size, not a release: the pins are voice's uv.lock (live + stt groups), measured 2026-11-20.
         "version": "1.7 GB",
-        # The interpreter hai-wake.service's condition and hai-surface's voice commands run.
-        "detect": [".local/share/hai/root/hai-voice/.venv-live/bin/python"],
+        # The interpreter pronis-wake.service's condition and surface's voice commands run.
+        "detect": [".local/share/pronis/root/voice/.venv-live/bin/python"],
         # No release and no command: companions.sh's post_voice syncs the environment.
     },
     {
@@ -378,39 +382,39 @@ TABLE: list[dict] = [
         "label": "GLiNER PII large (texting, recommended)",
         "docs": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0",
         "image": "gliner.png",
-        "why": "The personal-data model masking will use by default: finds names, phones, addresses, IBANs and more in chat text; best of three on a French and English test (docs/PII.md in hai-texting). Weights and tokenizer, 1.77 GB; nothing calls it yet.",
+        "why": "The personal-data model masking will use by default: finds names, phones, addresses, IBANs and more in chat text; best of three on a French and English test (docs/PII.md in texting). Weights and tokenizer, 1.77 GB; nothing calls it yet.",
         # Hugging Face revision of knowledgator/gliner-pii-large-v1.0 (Apache-2.0); sha256 is the LFS oid, or the file's own for small git files.
         "version": "f847f54",
-        "detect": [".local/share/hai/models/gliner-pii-large-v1.0/pytorch_model.bin"],
+        "detect": [".local/share/pronis/models/gliner-pii-large-v1.0/pytorch_model.bin"],
         "release": [
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0/resolve/f847f54fbc97ad6e78bfa20ed9c5e5d5c43327b9/gliner_config.json",
                 "sha256": "0f85c68effd06bad4c3bd532d2094c1b83d3a765bfbaf1e702d8ee6c44083a97",
-                "dest": ".local/share/hai/models/gliner-pii-large-v1.0/gliner_config.json",
+                "dest": ".local/share/pronis/models/gliner-pii-large-v1.0/gliner_config.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0/resolve/f847f54fbc97ad6e78bfa20ed9c5e5d5c43327b9/pytorch_model.bin",
                 "sha256": "5fa17d94fe963bb09de7cd747a7a02bc2f74898a9b72ecba001f0d884ab01ab2",
-                "dest": ".local/share/hai/models/gliner-pii-large-v1.0/pytorch_model.bin",
+                "dest": ".local/share/pronis/models/gliner-pii-large-v1.0/pytorch_model.bin",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0/resolve/f847f54fbc97ad6e78bfa20ed9c5e5d5c43327b9/special_tokens_map.json",
                 "sha256": "b2f1b2f15f29a6b6d9d6ea4eca1675d2c231a71477f151d48f79cc83a625ba21",
-                "dest": ".local/share/hai/models/gliner-pii-large-v1.0/special_tokens_map.json",
+                "dest": ".local/share/pronis/models/gliner-pii-large-v1.0/special_tokens_map.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0/resolve/f847f54fbc97ad6e78bfa20ed9c5e5d5c43327b9/tokenizer.json",
                 "sha256": "8ab96e6f4643bf269d56818f7f507c8ac1173adb28402704dfe7b7c1e6124ccf",
-                "dest": ".local/share/hai/models/gliner-pii-large-v1.0/tokenizer.json",
+                "dest": ".local/share/pronis/models/gliner-pii-large-v1.0/tokenizer.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-large-v1.0/resolve/f847f54fbc97ad6e78bfa20ed9c5e5d5c43327b9/tokenizer_config.json",
                 "sha256": "884542579ae0063aaf25a0a19f66838428f3070b1740dc30c8dea20d79b51365",
-                "dest": ".local/share/hai/models/gliner-pii-large-v1.0/tokenizer_config.json",
+                "dest": ".local/share/pronis/models/gliner-pii-large-v1.0/tokenizer_config.json",
                 "unpack": "file",
             },
         ],
@@ -424,48 +428,48 @@ TABLE: list[dict] = [
         "why": "A smaller, faster personal-data model for a box short on memory: more false alarms than the large one. Weights and tokenizer, 0.68 GB; nothing calls it yet.",
         # Hugging Face revision of knowledgator/gliner-pii-base-v1.0 (Apache-2.0); sha256 is the LFS oid, or the file's own for small git files.
         "version": "61726e0",
-        "detect": [".local/share/hai/models/gliner-pii-base-v1.0/pytorch_model.bin"],
+        "detect": [".local/share/pronis/models/gliner-pii-base-v1.0/pytorch_model.bin"],
         "release": [
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0/resolve/61726e0ad791dcab3e29339bbec3ad42ded65641/added_tokens.json",
                 "sha256": "c358eb74586ab438484d8acf4534f67283b33041bc5ffee6b20a4a075cdc3cd6",
-                "dest": ".local/share/hai/models/gliner-pii-base-v1.0/added_tokens.json",
+                "dest": ".local/share/pronis/models/gliner-pii-base-v1.0/added_tokens.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0/resolve/61726e0ad791dcab3e29339bbec3ad42ded65641/gliner_config.json",
                 "sha256": "e33d3da38e0d369fa7574668d3798ca6c7d2b23cba7d628507112eeb426aaccb",
-                "dest": ".local/share/hai/models/gliner-pii-base-v1.0/gliner_config.json",
+                "dest": ".local/share/pronis/models/gliner-pii-base-v1.0/gliner_config.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0/resolve/61726e0ad791dcab3e29339bbec3ad42ded65641/pytorch_model.bin",
                 "sha256": "da21d12e61e3da22cb93d2663b8593e752c440479a68a647b061447bcd8f9e42",
-                "dest": ".local/share/hai/models/gliner-pii-base-v1.0/pytorch_model.bin",
+                "dest": ".local/share/pronis/models/gliner-pii-base-v1.0/pytorch_model.bin",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0/resolve/61726e0ad791dcab3e29339bbec3ad42ded65641/special_tokens_map.json",
                 "sha256": "b2f1b2f15f29a6b6d9d6ea4eca1675d2c231a71477f151d48f79cc83a625ba21",
-                "dest": ".local/share/hai/models/gliner-pii-base-v1.0/special_tokens_map.json",
+                "dest": ".local/share/pronis/models/gliner-pii-base-v1.0/special_tokens_map.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0/resolve/61726e0ad791dcab3e29339bbec3ad42ded65641/spm.model",
                 "sha256": "c679fbf93643d19aab7ee10c0b99e460bdbc02fedf34b92b05af343b4af586fd",
-                "dest": ".local/share/hai/models/gliner-pii-base-v1.0/spm.model",
+                "dest": ".local/share/pronis/models/gliner-pii-base-v1.0/spm.model",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0/resolve/61726e0ad791dcab3e29339bbec3ad42ded65641/tokenizer.json",
                 "sha256": "ee028763434d18611c1c36356ea1d050e90a9fa94ede57fac48b39f85f818ad1",
-                "dest": ".local/share/hai/models/gliner-pii-base-v1.0/tokenizer.json",
+                "dest": ".local/share/pronis/models/gliner-pii-base-v1.0/tokenizer.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/knowledgator/gliner-pii-base-v1.0/resolve/61726e0ad791dcab3e29339bbec3ad42ded65641/tokenizer_config.json",
                 "sha256": "3ec8a90d8758fbc56d50831990c3a3a65660f020c5b06534adf43b04091ffa9e",
-                "dest": ".local/share/hai/models/gliner-pii-base-v1.0/tokenizer_config.json",
+                "dest": ".local/share/pronis/models/gliner-pii-base-v1.0/tokenizer_config.json",
                 "unpack": "file",
             },
         ],
@@ -479,18 +483,18 @@ TABLE: list[dict] = [
         "why": "The first personal-data model offered, kept for boxes that ticked it: as many finds as the large one with more false alarms; fetches its tokenizer on first use. Weights only, 1.16 GB; nothing calls it yet.",
         # Hugging Face revision of urchade/gliner_multi_pii-v1 (Apache-2.0); the sha256 is the file's LFS oid.
         "version": "1fcf13e",
-        "detect": [".local/share/hai/models/gliner_multi_pii-v1/pytorch_model.bin"],
+        "detect": [".local/share/pronis/models/gliner_multi_pii-v1/pytorch_model.bin"],
         "release": [
             {
                 "url": "https://huggingface.co/urchade/gliner_multi_pii-v1/resolve/1fcf13e85f4eef5394e1fcd406cf2ca9ea82351d/gliner_config.json",
                 "sha256": "2088bee85f50849dea2ab4cf411ab5cf3aaaf7c8a45c23412035978b2bc02801",
-                "dest": ".local/share/hai/models/gliner_multi_pii-v1/gliner_config.json",
+                "dest": ".local/share/pronis/models/gliner_multi_pii-v1/gliner_config.json",
                 "unpack": "file",
             },
             {
                 "url": "https://huggingface.co/urchade/gliner_multi_pii-v1/resolve/1fcf13e85f4eef5394e1fcd406cf2ca9ea82351d/pytorch_model.bin",
                 "sha256": "3003753fba99e40645cf088c7367a2c6211fc174897dc64f1f9c147c29d18d2d",
-                "dest": ".local/share/hai/models/gliner_multi_pii-v1/pytorch_model.bin",
+                "dest": ".local/share/pronis/models/gliner_multi_pii-v1/pytorch_model.bin",
                 "unpack": "file",
             },
         ],
@@ -499,13 +503,14 @@ TABLE: list[dict] = [
 
 
 def table() -> list[dict]:
-    """The catalogue, or the test one `HAI_COMPANIONS_CATALOGUE` names; read when called."""
-    override = os.environ.get("HAI_COMPANIONS_CATALOGUE")
-    return json.loads(Path(override).read_text(encoding="utf-8")) if override else TABLE
+    """The catalogue, or the test one `PRONIS_COMPANIONS_CATALOGUE` names; read when called."""
+    override = pronis_env("PRONIS_COMPANIONS_CATALOGUE")
+    text = Path(override).read_text(encoding="utf-8") if override else json.dumps(TABLE)
+    return json.loads(text)
 
 
 def path() -> Path:
-    return Path.home() / ".config/hai/companions"
+    return pronis_home("config") / "companions"
 
 
 def chosen() -> list[str]:
@@ -668,9 +673,9 @@ def machine() -> str:
 
 
 def git_base(root: Path | None = None) -> str:
-    """The box's git server organisation, or "" when it has none: HAI_GIT_BASE (install.sh's variable), else
-    the organisation of the hai-os checkout's `origin` remote. One reader for release links and addon clones."""
-    base = os.environ.get("HAI_GIT_BASE")
+    """The box's git server organisation, or "" when it has none: PRONIS_GIT_BASE (install.sh's variable), else
+    the organisation of the composition checkout's `origin` remote. One reader for release links and addon clones."""
+    base = pronis_env("PRONIS_GIT_BASE")
     if base:
         return base.rstrip("/")
     try:
@@ -736,7 +741,7 @@ def plan(update: bool = False) -> list[str]:
     `app id label installed(0|1) version`, then its `asset id url sha256 dest unpack
     strip members` lines, or one `cmd id line` per command line. "-" is an empty field.
     """
-    mirror = os.environ.get("HAI_COMPANIONS_MIRROR")
+    mirror = pronis_env("PRONIS_COMPANIONS_MIRROR")
     ticked = chosen()
     out = []
     for r in table():
@@ -750,7 +755,7 @@ def plan(update: bool = False) -> list[str]:
             # An x86_64 binary on an aarch64 box (a Linux VM on an Apple-silicon Mac) extracts and then fails to run.
             out.append("\t".join(["cmd", r["id"], f"# no pinned {machine()} build: install {r['label']} by hand"]))
         if any("{git_base}" in a["url"] for a in built) and not git_base():
-            out.append("\t".join(["cmd", r["id"], f"# no git base (HAI_GIT_BASE or a hai-os remote): install {r['label']} by hand"]))
+            out.append("\t".join(["cmd", r["id"], f"# no git base (PRONIS_GIT_BASE or a remote on the composition checkout): install {r['label']} by hand"]))
             built = []
         for a in built:
             url = a["url"].replace("{git_base}", git_base())
@@ -784,6 +789,9 @@ def main(argv: list[str]) -> int:
             return 0
         elif argv == ["login-help"]:
             print(LOGIN_HELP)
+            return 0
+        elif argv[:1] == ["public-name"] and len(argv) == 2:
+            print(public_name(argv[1]))
             return 0
         elif argv[:1] == ["is-private"] and len(argv) == 2:
             print("1" if is_private(argv[1]) else "0")

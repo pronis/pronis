@@ -25,17 +25,17 @@ def test_the_list_is_populated_and_its_named_surfaces_exist():
 
 def test_a_diff_touching_a_declared_path_is_flagged():
     # The egress fence's keyword-only filter argument lives in scroll.py, and the
-    # names come back repo-relative from a diff taken inside hai-context.
+    # names come back repo-relative from a diff taken inside context.
     hits = touched(
         ["src/context/scroll.py", "README.md"],
-        prefix_for(ROOT / "hai-context"),
+        prefix_for(ROOT / "context"),
     )
-    assert hits == ["hai-context/src/context/scroll.py"]
+    assert hits == ["context/src/context/scroll.py"]
 
 
 def test_a_diff_touching_nothing_declared_is_quiet():
     assert touched(["src/context/refine.py", "tests/test_refine.py"],
-                   prefix_for(ROOT / "hai-context")) == []
+                   prefix_for(ROOT / "context")) == []
 
 
 def test_a_glob_does_not_cross_a_directory_separator():
@@ -47,17 +47,17 @@ def test_a_glob_does_not_cross_a_directory_separator():
 def test_the_standalone_invocation_conductor_would_call():
     # The seam the batch report uses: names on stdin, one line out, exit 1.
     r = subprocess.run(
-        [sys.executable, str(SCRIPT), "-C", str(ROOT / "hai-hands"), "-"],
+        [sys.executable, str(SCRIPT), "-C", str(ROOT / "hands"), "-"],
         input="src/hands/blocklist.py\ndocs/notes.md\n",
         capture_output=True, text=True,
     )
     assert r.returncode == 1, r
     assert r.stdout.strip() == (
-        "security surfaces touched: hai-hands/src/hands/blocklist.py"
+        "security surfaces touched: hands/src/hands/blocklist.py"
     )
 
     quiet = subprocess.run(
-        [sys.executable, str(SCRIPT), "-C", str(ROOT / "hai-hands"), "-"],
+        [sys.executable, str(SCRIPT), "-C", str(ROOT / "hands"), "-"],
         input="docs/notes.md\n", capture_output=True, text=True,
     )
     assert quiet.returncode == 0, quiet

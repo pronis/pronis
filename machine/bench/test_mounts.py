@@ -39,14 +39,14 @@ def _commit(repo: Path, files: dict[str, str], when: str) -> None:
 @pytest.fixture
 def world(tmp_path: Path) -> tuple[Path, Path]:
     """A composition root with a sidecar and a memoryfield, each changed after the task's start."""
-    root = tmp_path / "root"  # the deployed checkout's folder name, not hai-os
+    root = tmp_path / "root"  # the deployed checkout's folder name, not pronis
     _commit(root, {"docs/coding.md": "old page\n", "WHERE.md": "where\n", "machine/x.py": "code\n",
                    "docs/research/data/run/results.jsonl": "test_the_fix\n"}, BEFORE)
     _commit(root, {"docs/coding.md": "describes the fix\n", "docs/new.md": "new\n"}, AFTER)
-    _commit(root / "hai-x", {"CLAUDE.md": "rules\n", "src/a.py": "code\n"}, BEFORE)
-    _commit(root / "hai-x", {"README.md": "written later\n"}, AFTER)
-    _commit(root / "hai-memoryfield", {"pages/old.md": "a fact\n", "claude/skill.md": "s\n"}, BEFORE)
-    _commit(root / "hai-memoryfield", {"pages/fix.md": "the fix\n"}, AFTER)
+    _commit(root / "x", {"CLAUDE.md": "rules\n", "src/a.py": "code\n"}, BEFORE)
+    _commit(root / "x", {"README.md": "written later\n"}, AFTER)
+    _commit(root / "memoryfield", {"pages/old.md": "a fact\n", "claude/skill.md": "s\n"}, BEFORE)
+    _commit(root / "memoryfield", {"pages/fix.md": "the fix\n"}, AFTER)
     task = tmp_path / "cell" / "repo"
     _commit(task, {"src.py": "x = 1\n"}, START)
     return root, task
@@ -56,14 +56,30 @@ def _files(folder: Path) -> dict[str, str]:
     return {str(p.relative_to(folder)): p.read_text() for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
+def test_sidecars_are_listed_once_by_their_real_folder_even_with_a_link_at_the_old_name(world):
+    root, _ = world
+    _commit(root / "surface", {"CLAUDE.md": "s\n"}, BEFORE)
+    (root / "surface-old").symlink_to("surface")
+    assert [p.name for p in mounts.sidecars(root)] == ["memoryfield", "surface", "x"]
+
+
+def test_with_an_origin_only_the_projects_own_checkouts_are_sidecars(world):
+    root, _ = world
+    for repo, url in ((root, "https://git.example/pronis/pronis.git"), (root / "memoryfield", "https://git.example/pronis/memoryfield.git"),
+                      (root / "x", "https://git.example/someone/x.git")):
+        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+    _commit(root / "photos", {"a.txt": "mine\n"}, BEFORE)  # a person's own repo, no remote
+    assert [p.name for p in mounts.sidecars(root)] == ["memoryfield"]
+
+
 def test_each_mount_holds_its_pages_as_they_stood_before_the_task_started(world):
     """And never the bench's own published rows, which name each task's golden tests."""
     root, task = world
     with mounts.time_cut(("docs", "memory"), task, root) as cut:
         (docs, docs_at, _), (memory, memory_at, _) = cut
         assert (docs_at, memory_at) == ("/docs", "/memory")
-        assert _files(docs) == {"hai-os/WHERE.md": "where\n", "hai-os/docs/coding.md": "old page\n",
-                                "hai-x/CLAUDE.md": "rules\n"}
+        assert _files(docs) == {"pronis/WHERE.md": "where\n", "pronis/docs/coding.md": "old page\n",
+                                "x/CLAUDE.md": "rules\n"}
         assert _files(memory) == {"old.md": "a fact\n"}
     assert not docs.exists() and not memory.exists(), "a cell's mounts are removed with it"
 
@@ -91,7 +107,7 @@ def test_a_mounted_folder_is_readable_and_read_only_inside_bwrap(world):
 
 
 def test_a_sidecar_in_the_sandbox_finds_the_name_where_its_checkout_would(tmp_path):
-    # A sidecar's name module reads `<hai-os root>/NAME` three levels above
+    # A sidecar's name module reads `<pronis root>/NAME` three levels above
     # `src/<pkg>/name.py`; at /repo that is `/NAME`, so a lane run's imports fail without it.
     _skip_if_bwrap_unusable()
     module = tmp_path / "src" / "pkg" / "name.py"
@@ -162,8 +178,8 @@ def test_the_leak_check_finds_a_new_identifier_only_in_pages_from_before_the_cut
     import leak_check
 
     root, task = world
-    _commit(root / "hai-memoryfield", {"pages/plan.md": "add early_name\n"}, BEFORE)
-    _commit(root / "hai-memoryfield", {"pages/later.md": "it was late_name\n"}, AFTER)
+    _commit(root / "memoryfield", {"pages/plan.md": "add early_name\n"}, BEFORE)
+    _commit(root / "memoryfield", {"pages/later.md": "it was late_name\n"}, AFTER)
     start = subprocess.run(["git", "-C", str(task), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     _commit(task, {"src.py": "x = 1\nearly_name = late_name = x_existing = 2\nplain = 3\n"}, AFTER)
     golden = subprocess.run(["git", "-C", str(task), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout

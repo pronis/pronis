@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts the memoryfield embedder on the device HAI_EMBED_DEVICE picks (D.67):
+# Starts the memoryfield embedder on the device PRONIS_EMBED_DEVICE picks (D.67):
 # auto (default), integrated, discrete or cpu. Execs llama-server and nothing else.
 #
 # The choice reads /sys/class/drm and never asks a driver: nvidia-smi, a Vulkan
@@ -10,11 +10,11 @@
 # auto: an integrated and a discrete GPU both -> the integrated one; one GPU -> it;
 # none -> the CPU.
 set -eu
-sysfs="${HAI_EMBED_SYSFS:-/sys}"
-want="${HAI_EMBED_DEVICE:-auto}"
+sysfs="${PRONIS_EMBED_SYSFS:-/sys}"
+want="${PRONIS_EMBED_DEVICE:-auto}"
 case "$want" in
   auto|integrated|discrete|cpu) ;;
-  *) echo "llama-embed: HAI_EMBED_DEVICE=$want is not auto, integrated, discrete or cpu" >&2; exit 2 ;;
+  *) echo "llama-embed: PRONIS_EMBED_DEVICE=$want is not auto, integrated, discrete or cpu" >&2; exit 2 ;;
 esac
 
 # Integrated = an Intel or AMD GPU that is also the boot display. ponytail: a desktop
@@ -62,4 +62,4 @@ fi
 
 exec "${LLAMA_EMBED_BIN:?}" -m "$LLAMA_EMBED_MODEL" --host 127.0.0.1 --port "$LLAMA_EMBED_BACKEND_PORT" \
   -c "$LLAMA_EMBED_CTX_SIZE" -b "$LLAMA_EMBED_CTX_SIZE" -ub "$LLAMA_EMBED_CTX_SIZE" -np 1 "$@" \
-  --embeddings --pooling mean -t "$(nproc)" --api-key-file "${HAI_LLAMA_KEY_FILE:?}" ${LLAMA_SLEEP_ARGS:-}
+  --embeddings --pooling mean -t "$(nproc)" --api-key-file "${PRONIS_LLAMA_KEY_FILE:?}" ${LLAMA_SLEEP_ARGS:-}

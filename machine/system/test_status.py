@@ -114,18 +114,18 @@ def test_no_upstream_and_detached(box):
 
 def test_stale_units_and_never_ran(box, monkeypatch):
     monkeypatch.setattr(status, "_stale_lines", lambda: [
-        "hai-gateway: would restart — hai-os changed since it started"])
+        "pronis-gateway: would restart — pronis changed since it started"])
     monkeypatch.setattr(status, "_last_sync", lambda: "The git sync has never run.")
     out = status.summary()
-    assert "hai-gateway" in out and "Restart what changed" in out
+    assert "pronis-gateway" in out and "Restart what changed" in out
     assert "never run" in out
 
 
 def test_notices_as_sentences(box):
     (box / "notices.json").write_text(json.dumps({
-        "git_sync:hai-os:conflict": {}, "git_sync:_server:asleep": {}, "other:key": {}}))
+        "git_sync:pronis:conflict": {}, "git_sync:_server:asleep": {}, "other:key": {}}))
     out = status.summary()
-    assert "hai-os has a conflict that needs a person." in out
+    assert "pronis has a conflict that needs a person." in out
     assert "The server is not answering" in out
     assert "other:key" not in out
 
@@ -164,7 +164,7 @@ def test_an_optional_program_never_installed_is_a_note_not_down(box):
 
 
 def fake_doctor(box: Path, body: str) -> Path:
-    script = box / "hai-doctor"
+    script = box / "doctor"
     script.write_text(f"#!/bin/sh\n{body}\n")
     script.chmod(0o755)
     return script
@@ -214,11 +214,11 @@ def test_part_detail_gives_the_doctors_own_line(box):
 
 def test_part_detail_finds_a_thing_named_inside_a_parts_line(box):
     """Live 2026-11-12: Talk asked for part 'omp', read "No part is named 'omp'" and told
-    the owner omp is not part of HAI OS, while the agent launchers row named omp."""
+    the owner omp is not part of the system, while the agent launchers row named omp."""
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
     (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
         {"name": "agent launchers", "status": "up",
-         "output": "claude 2.1 (claude, claude-hai); omp omp/18.18.1 (omp, omp-hai, omp-cloud)", "note": ""},
+         "output": "claude 2.1 (claude, claude-shared); omp omp/18.18.1 (omp, omp-door, omp-cloud)", "note": ""},
         {"name": "context :18701", "status": "up", "output": "200 ok", "note": ""}]}))
     for asked in ("omp", "the omp tab", "OMP-cloud"):
         assert status.part_detail(asked).startswith("agent launchers: up."), asked
@@ -261,7 +261,7 @@ def test_everything_failing_stays_under_limit(box, monkeypatch):
         git(seed, "push", "origin", "HEAD:main")
         git(r, "fetch", "origin")
     monkeypatch.setattr(status, "_stale_lines", lambda: [
-        f"hai-unit-{i}: would restart — hai-os changed" for i in range(30)])
+        f"pronis-unit-{i}: would restart — pronis changed" for i in range(30)])
     (box / "notices.json").write_text(json.dumps(
         {f"git_sync:repo-{i}:conflict": {} for i in range(30)}))
     write_doctor(box, ["impaired"] * 40)
@@ -301,12 +301,12 @@ def now_box(box, monkeypatch, gpu, tabs=TABS, shutdown=None):
     monkeypatch.setattr(status.time, "time", lambda: 1_000_000.0)
     context = box / "context"
     context.mkdir(exist_ok=True)
-    monkeypatch.setenv("HAI_CONTEXT_DIR", str(context))
+    monkeypatch.setenv("PRONIS_CONTEXT_DIR", str(context))
     (context / "machine.json").write_text(json.dumps({
         "cpu_temp_c": 85, "cpu_pct": 99, "ram_pct": 72, "on_mains": True, "battery_pct": 89,
         "battery": "Charging", "gpu_awake": gpu["card"] == "active", "written_at": 1_000_000 - 3}))
-    answers = {"hai_surface.gpu": gpu, "hai_surface.terminals.records": tabs,
-               "hai_surface.shutdown": shutdown or {"armed": False, "at": None}}
+    answers = {"surface.gpu": gpu, "surface.terminals.records": tabs,
+               "surface.shutdown": shutdown or {"armed": False, "at": None}}
     monkeypatch.setattr(status, "_surface", lambda module, flag: answers[module])
 
 
@@ -339,7 +339,7 @@ def test_a_sleeping_card_and_no_tab_are_one_short_line_each(box, monkeypatch):
 
 def test_readings_that_cannot_be_had_say_so(box, monkeypatch):
     write_doctor(box, ["up"])
-    monkeypatch.setenv("HAI_CONTEXT_DIR", str(box / "nowhere"))
+    monkeypatch.setenv("PRONIS_CONTEXT_DIR", str(box / "nowhere"))
     out = status.summary()
     assert "The machine's readings (temperature, load) are not available." in out
     assert "The GPU could not be read." in out and "The agent tabs could not be read." in out

@@ -7,7 +7,7 @@ import type { HookEventName, HookGroup, HooksConfig, SettingsFile } from "./type
 // 配置读取
 // ============================================================================
 
-// hai-os fork: a leading `~/` is the home directory, since terminals.toml
+// pronis fork: a leading `~/` is the home directory, since terminals.toml
 // expands `~` in a launcher's argv and cwd but hands its env over as written.
 export const GLOBAL_SETTINGS_PATH =
   process.env.OMP_HOOKS_SETTINGS?.replace(/^~(?=\/)/, os.homedir()) ??

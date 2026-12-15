@@ -91,17 +91,17 @@ def token_file(tmp_path: Path) -> Path:
 def start(url: str, token_file: Path, *, wait_s: float = 5.0, prompt: dict = PROMPT,
           path: str = "/usr/bin:/bin", tmux: dict | None = None) -> subprocess.Popen:
     env = {
-        "HAI_POLICY_URL": url,
-        "HAI_CLAUDE_TOKEN_FILE": str(token_file),
-        "HAI_APPROVAL_POLL_S": "0.02",
-        "HAI_APPROVAL_WAIT_S": str(wait_s),
+        "PRONIS_POLICY_URL": url,
+        "PRONIS_CLAUDE_TOKEN_FILE": str(token_file),
+        "PRONIS_APPROVAL_POLL_S": "0.02",
+        "PRONIS_APPROVAL_WAIT_S": str(wait_s),
         "PATH": path,
         # Nothing listens here, so the notice falls back to the fake notify-send
         # rather than reaching a live surface's avatar.
-        "HAI_SURFACE_URL": "ws://127.0.0.1:9",
+        "PRONIS_SURFACE_URL": "ws://127.0.0.1:9",
         "XDG_RUNTIME_DIR": str(token_file.parent),
         # Never the owner's real approvals state or skip log.
-        "HAI_APPROVAL_STATE_DIR": str(token_file.parent / "approvals"),
+        "PRONIS_APPROVAL_STATE_DIR": str(token_file.parent / "approvals"),
         **(tmux or {}),
     }
     proc = subprocess.Popen(
@@ -143,23 +143,25 @@ def test_an_approval_on_the_orb_allows_the_call(token_file: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is read from tmux")
-def test_a_prompt_from_a_cockpit_tab_names_it(token_file: Path) -> None:
+@pytest.mark.parametrize(("socket", "tab"), [("cockpit", "claude-2"), ("hai", "hai-claude-2")])
+def test_a_prompt_from_a_cockpit_tab_names_it(token_file: Path, socket: str, tab: str) -> None:
     """The cockpit dims the approval once this tab is on screen, so the row
-    names the tab: the session on the cockpit's own `hai` tmux server."""
+    names the tab: the session on the cockpit's own tmux server, `cockpit`, or
+    `hai` with its old names before setup's switch (plan F5)."""
     folder = tempfile.mkdtemp(prefix="cph-")  # short: a socket path is capped near 108 bytes
-    server = ["tmux", "-S", f"{folder}/hai", "-f", "/dev/null"]
+    server = ["tmux", "-S", f"{folder}/{socket}", "-f", "/dev/null"]
     try:
-        subprocess.run([*server, "new-session", "-d", "-s", "hai-claude-2", "--", "sleep", "60"],
+        subprocess.run([*server, "new-session", "-d", "-s", tab, "--", "sleep", "60"],
                        check=True, timeout=5)
-        pane = subprocess.run([*server, "display-message", "-p", "-t", "hai-claude-2", "#{pane_id}"],
+        pane = subprocess.run([*server, "display-message", "-p", "-t", tab, "#{pane_id}"],
                               capture_output=True, text=True, check=True, timeout=5).stdout.strip()
-        tmux = {"TMUX": f"{folder}/hai,0,0", "TMUX_PANE": pane}
+        tmux = {"TMUX": f"{folder}/{socket},0,0", "TMUX_PANE": pane}
         _, engine = run([{"status": "pending"}, {"status": "approved"}], token_file,
                         path=os.environ["PATH"], tmux=tmux)
     finally:
         subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
         shutil.rmtree(folder, ignore_errors=True)
-    assert engine.hits[0][2]["terminal"] == "hai-claude-2"
+    assert engine.hits[0][2]["terminal"] == tab
 
 
 def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path) -> None:
@@ -167,18 +169,18 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
     note = tmp_path / "msg.txt"
     note.write_text("Hello Nelson, here is the guide.\n")
     send = {**PROMPT, "cwd": str(tmp_path), "tool_input": {
-        "command": f"python scripts/matrix_send.py '!room:hai' {note.name} guide.html"}}
+        "command": f"python scripts/matrix_send.py '!room:example' {note.name} guide.html"}}
     # HOME has no Matrix token, so the room name stays unresolved and nothing live is asked.
     _, engine = run([{"status": "approved"}], token_file, prompt=send,
                     tmux={"HOME": str(tmp_path)})
     said = engine.hits[0][2]["preview"]
     assert said.startswith("Messages\n")  # the messaging add-on's name, from the catalogue
-    assert "!room:hai" in said and "Hello Nelson, here is the guide." in said
+    assert "!room:example" in said and "Hello Nelson, here is the guide." in said
     assert "guide.html" in said
 
     # A command that only reads the script is no send, and the card says what it does instead.
     look = {**PROMPT, "cwd": str(tmp_path), "tool_input": {
-        "command": "grep -n upload hai-texting/scripts/matrix_send.py",
+        "command": "grep -n upload texting/scripts/matrix_send.py",
         "description": "Check send script for file support", "dangerouslyDisableSandbox": True}}
     _, read = run([{"status": "approved"}], token_file, prompt=look, tmux={"HOME": str(tmp_path)})
     assert read.hits[0][2]["preview"] == (
@@ -188,18 +190,18 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
 def test_a_command_an_addon_claims_shows_the_addon_name(token_file: Path, tmp_path: Path) -> None:
     catalogue = tmp_path / "catalogue.toml"
     catalogue.write_text(
-        '[addons.shots]\nrepo = "hai-shots"\ncommit = ""\ndir = "hai-shots"\ndefault = false\n'
+        '[addons.shots]\nrepo = "shots"\ncommit = ""\ndir = "shots"\ndefault = false\n'
         'name = "Screenshots"\ncommands = ["chromium.* --screenshot"]\n')
     shot = {**PROMPT, "tool_input": {
         "command": "chromium --headless --screenshot=/tmp/a.png https://example.com",
         "description": "Capture the page", "dangerouslyDisableSandbox": True}}
     _, engine = run([{"status": "approved"}], token_file, prompt=shot,
-                    tmux={"HAI_ADDONS_CATALOGUE": str(catalogue)})
+                    tmux={"PRONIS_ADDONS_CATALOGUE": str(catalogue)})
     assert engine.hits[0][2]["preview"] == "Screenshots: Capture the page. Runs outside the sandbox."
     # The same command with no add-on claiming it carries no category.
     plain = {**PROMPT, "tool_input": {"command": "git status", "description": "Show the tree"}}
     _, engine = run([{"status": "approved"}], token_file, prompt=plain,
-                    tmux={"HAI_ADDONS_CATALOGUE": str(catalogue)})
+                    tmux={"PRONIS_ADDONS_CATALOGUE": str(catalogue)})
     assert engine.hits[0][2]["preview"] == "Show the tree."
 
 
@@ -305,7 +307,7 @@ def test_an_announced_question_marks_its_session_until_the_sweep(
 
 
 class Surface:
-    """hai-surface's socket, enough of it: a snapshot on connect, then every frame kept."""
+    """surface's socket, enough of it: a snapshot on connect, then every frame kept."""
 
     def __init__(self) -> None:
         from websockets.sync.server import serve
@@ -334,7 +336,7 @@ def test_an_answered_question_marks_its_notice_read(token_file: Path, tmp_path: 
                   "session_id": "s1", "tool_use_id": "toolu_q",
                   "tool_input": {"questions": [{"question": "Which?"}]}}
         finish(start(engine.url, token_file, prompt=prompt,
-                     tmux={"HAI_SURFACE_URL": surface.url}))
+                     tmux={"PRONIS_SURFACE_URL": surface.url}))
         assert surface.kinds() == [("notify", "question-s1")]
         answered = {"hook_event_name": "PostToolUse", "session_id": "s1", "tool_use_id": "toolu_q"}
         sweep(engine.url, token_file, tmp_path / "state", answered, surface.url)
@@ -370,9 +372,9 @@ def sweep(url: str, token_file: Path, state: Path, event: dict,
     proc = subprocess.Popen(
         [sys.executable, str(HOOK), "--sweep"], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        env={"HAI_POLICY_URL": url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
-             "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin",
-             "XDG_RUNTIME_DIR": str(token_file.parent), "HAI_SURFACE_URL": surface},
+        env={"PRONIS_POLICY_URL": url, "PRONIS_CLAUDE_TOKEN_FILE": str(token_file),
+             "PRONIS_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin",
+             "XDG_RUNTIME_DIR": str(token_file.parent), "PRONIS_SURFACE_URL": surface},
     )
     proc.stdin.write(json.dumps(event))
     proc.stdin.close()
@@ -389,9 +391,9 @@ def test_a_parked_row_is_remembered_under_its_tool_call(token_file: Path, tmp_pa
         env_proc = subprocess.Popen(
             [sys.executable, str(HOOK)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True,
-            env={"HAI_POLICY_URL": engine.url, "HAI_CLAUDE_TOKEN_FILE": str(token_file),
-                 "HAI_APPROVAL_POLL_S": "0.02", "HAI_APPROVAL_WAIT_S": "30",
-                 "HAI_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin"},
+            env={"PRONIS_POLICY_URL": engine.url, "PRONIS_CLAUDE_TOKEN_FILE": str(token_file),
+                 "PRONIS_APPROVAL_POLL_S": "0.02", "PRONIS_APPROVAL_WAIT_S": "30",
+                 "PRONIS_APPROVAL_STATE_DIR": str(state), "PATH": "/usr/bin:/bin"},
         )
         env_proc.stdin.write(json.dumps(PARKED))
         env_proc.stdin.close()
@@ -446,3 +448,30 @@ def test_a_sweep_with_nothing_parked_asks_nobody(token_file: Path, tmp_path: Pat
         assert engine.hits == []
     finally:
         engine.server.shutdown()
+
+
+def test_a_new_prompt_or_a_session_end_retires_what_esc_left_behind(
+    token_file: Path, tmp_path: Path,
+) -> None:
+    """Esc on a dialog runs no Stop hook: the next prompt, or the session ending, is what says it is gone."""
+    for event_name in ("UserPromptSubmit", "SessionEnd"):
+        state = tmp_path / event_name / "s1"
+        state.mkdir(parents=True)
+        (state / "toolu_01").write_text("r1")
+        engine = Engine([{"status": "pending"}])
+        try:
+            sweep(engine.url, token_file, tmp_path / event_name,
+                  {"hook_event_name": event_name, "session_id": "s1"})
+            assert "POST /v1/approvals/r1/withdraw" in engine.paths(), event_name
+            assert list(state.iterdir()) == [], event_name
+        finally:
+            engine.server.shutdown()
+
+
+def test_the_cockpit_hooks_sweep_on_a_new_prompt_and_at_session_end() -> None:
+    hooks = json.loads((HOOK.parent / "claude_hooks.json").read_text())["hooks"]
+    for event_name in ("Stop", "UserPromptSubmit", "SessionEnd"):
+        commands = [h["command"] for entry in hooks.get(event_name, []) for h in entry["hooks"]]
+        assert any("claude_permission_hook.py" in c and "--sweep" in c for c in commands), (
+            f"{event_name} does not sweep: a question cancelled with Esc stays open on the phone"
+        )

@@ -11,7 +11,7 @@ A machine that only learns while someone watches it learns slowly, and a machine
 Dreaming is two background jobs, listed with the others in the Background panel of the cockpit.
 
 - **dream-tick** does the dreaming itself: the briefing, the reflection and the harvest described below.
-- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, whether or not the owner is present, because the engine records episodes while he works too.
+- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, one day of episodes at a time and up to seven days a run, whether or not the owner is present, because the engine records episodes while he works too.
 
 Both are driven by the same runner, which a systemd timer wakes every five minutes. Neither job has its own loop. Other background jobs, such as `inbox-drafts` (which writes reply drafts for the waiting Inbox conversations, see `docs/inbox.md`), are listed in the same panel and manifest and run on the same terms.
 
@@ -35,7 +35,7 @@ A job that has a configuration note of its own (the prospecting jobs, for instan
 
 The order of the rows is the priority: the top job runs first when several come due on one pass. The arrows swap a job with its neighbour, and with Shift held they send it to the top or the bottom.
 
-**Run now** starts that job at once. It skips the gates, the job's `enabled` switch and its interval. The run is recorded like a scheduled one and counts toward the interval, and only the cockpit itself can send it, not a coding agent. It is off while the job is already running (hover text "already running"). The run is its own user unit, `hai-job-<job>`, so restarting the cockpit does not stop it; `journalctl --user -u hai-job-<job>` shows its output.
+**Run now** starts that job at once. It skips the gates, the job's `enabled` switch and its interval. The run is recorded like a scheduled one and counts toward the interval, and only the cockpit itself can send it, not a coding agent. It is off while the job is already running (hover text "already running"). The run is its own user unit, `pronis-job-<job>`, so restarting the cockpit does not stop it; `journalctl --user -u pronis-job-<job>` shows its output.
 
 Every change made in the panel belongs to this machine alone and is not synced. When no job is defined, the panel says "No jobs in background/jobs.toml.".
 
@@ -51,10 +51,13 @@ Before any step runs, every gate must say yes. They are asked cheapest first, an
 | `afk` | has the owner been idle for at least 10 minutes (ActivityWatch)? | he is at the machine, or ActivityWatch cannot answer |
 | `soft-budget` | is today's spend under the daily cap? | the cap is reached, or the spend cannot be read |
 | (no chip) coding sessions | are no more than 2 cockpit coding sessions at work (an agent mid-turn, or its subagents still running)? | more are at work and each holds gigabytes of memory, or tmux cannot answer |
+| (no chip) model box | for a job that calls a model: is the model free of your own work? Under `background_wait` `absolute` in Sharing, that means none of your requests in flight and none started or ended in the last 2 minutes | your own work (a chat, a Red Team scan) holds it, and the job's calls would only wait behind it; it shows as `skipped (model-box)` and is asked again on the next pass. If context cannot say (it is down, or older than this check), the job runs as before |
 
 A chip that is lit green is a gate the job waits for; an unlit one is not waited for. Hovering a chip reads "Waits until ..." followed by what it asks, and "Click to stop waiting for it."; on an unlit chip the hover text offers to make the job wait. The coding-sessions check has no chip. It holds every background job that names at least one gate, not only the dream tick; a job with no gates at all (`stores`) is never held.
 
-A job can bring its own `change` check instead (`change_check` in `jobs.toml`): a short piece of plain code, with no model, that asks whether the job has work right now. Its chip's tooltip says what it looks for. When you tick `change` on such a job, the runner asks that check on every pass, about every 5 minutes, and the job's `min_interval` no longer applies: the job runs on the first pass after the check finds work and the other gates agree. A check that cannot answer counts as a no. Today only `bridges-update` has one: it looks for a bridge release old enough to update to.
+The model-box check has no chip either and holds the same jobs, when they call a model. A job that started while the model was free and is then cut at its time limit while your own work holds the model is recorded as `waited`, not as a failure, and the next pass asks again.
+
+A job can bring its own `change` check instead (`change_check` in `jobs.toml`): a short piece of plain code, with no model, that asks whether the job has work right now. Its chip's tooltip says what it looks for. When you tick `change` on such a job, the runner asks that check on every pass, about every 5 minutes, and the job's `min_interval` no longer applies: the job runs on the first pass after the check finds work and the other gates agree. A check that cannot answer counts as a no. Today `bridges-update` has one, which looks for a bridge release old enough to update to, and so does `myst-update`, which looks for a Mysterium node release 3 hours old that its review has not held back. A job that installs releases from GitHub can use `background/release_gate.py` for that check and for the model's one-time review of each version.
 
 The daily cap comes from the trust dial (the Trust panel). Each dial position carries a dollar cap per task, per day and per month, and a daily token limit. A tick that crosses the cap mid-way stops where it is.
 
@@ -85,10 +88,10 @@ What comes back is a set of candidate pages for the memoryfield, the knowledge b
 | What | Where |
 | --- | --- |
 | The briefing | the private vault, `Briefings/dream-briefing.md` |
-| Proposals from reflection | `~/.local/state/hai-os/dream-review/proposals/` |
-| Candidate pages from harvest | `~/.local/state/hai-os/dream-review/pages/`, one file per session, plus one per later part of a resumed session |
-| The listing of proposals and refusals | `~/.local/state/hai-os/dream-review/listing/SUPPRESSED.md` |
-| What carries across ticks | `~/.local/state/hai-os/dream-state.json` |
+| Proposals from reflection | `~/.local/state/pronis/dream/dream-review/proposals/` |
+| Candidate pages from harvest | `~/.local/state/pronis/dream/dream-review/pages/`, one file per session, plus one per later part of a resumed session |
+| The listing of proposals and refusals | `~/.local/state/pronis/dream/dream-review/listing/SUPPRESSED.md` |
+| What carries across ticks | `~/.local/state/pronis/dream/dream-state.json` |
 
 The review directory is a git repository with one commit per file written, so any earlier version can be restored.
 
@@ -99,13 +102,13 @@ To keep a candidate page, open a coding session and ask it to promote the dream 
 To judge dreaming before switching it on, run one tick by hand with every output sent to a scratch directory:
 
 ```
-cd ~/.local/share/hai/root/background
+cd ~/.local/share/pronis/root/background
 S=$(mktemp -d)
-HAI_RUNNER_JOB=1 ../EvolveJarvis/.venv/bin/python dream_tick.py \
+PRONIS_RUNNER_JOB=1 ../engine/.venv/bin/python dream_tick.py \
   --vault "$S/vault" --conductor-path "$S/Conductor.md" --review-dir "$S/review"
 ```
 
-`HAI_RUNNER_JOB=1` skips the presence gates, as the runner does after asking them itself; the budget still applies.
+`PRONIS_RUNNER_JOB=1` skips the presence gates, as the runner does after asking them itself; the budget still applies.
 
 ## Seeing and stopping a run
 
@@ -118,6 +121,7 @@ A job that is running now shows "running since 22:00" on its row in the Backgrou
 | On or off, per job | Background panel (written to `background/jobs.local.toml`); the shipped default is `enabled` in `background/jobs.toml` | both off |
 | Minutes away before a tick | Background panel, General block | 10 |
 | Seconds allowed for a wrap | Background panel, Dreaming block | 120 |
+| Days of memory one wrap run rewrites at most | `wrap_max_steps` in `[operator.gates]` in `background/dream.local.toml` | 7 |
 | Coding sessions at work before gated jobs wait | Background panel, General block ("coding sessions at most"), or `max_coding_sessions` in `[operator.gates]` | 2 |
 | Sessions read per tick | `[operator.harvest] max_sessions` in `background/dream.local.toml` | 3 |
 | How close a finding must be to something already written to be dropped (0 keeps every finding) | `[operator.harvest] covered_score` in `background/dream.local.toml` | 0.75 |
@@ -150,6 +154,6 @@ The owner's own values live in `background/dream.local.toml`, which is not track
 - The memory policy is `memory/memory_policy.py`.
 - On 200 of the first 1,586 staged candidates, half scored that close, and nearly all of those read restated a rule or a note; across all of them, with repeats between sessions counted, about a third were kept.
 
-**Seeing and stopping a run.** The runner writes the process's number beside the run in `~/.local/state/hai/jobs/runs.jsonl`, and the panel signals it only while that process still has the command line the runner started.
+**Seeing and stopping a run.** The runner writes the process's number beside the run in `~/.local/state/pronis/jobs/runs.jsonl`, and the panel signals it only while that process still has the command line the runner started.
 
 **Not covered yet.** Both jobs have been switched off since 2026-09-16, until the owner has seen enough of their output to trust it. Two steps exist in `dream_tick.py` but have nothing connected to them when the job runs: the spec search (suggested configuration edits, meant for every sixth tick) and parked lines for `Conductor.md` (work that would change a repository, meant to be queued rather than done).

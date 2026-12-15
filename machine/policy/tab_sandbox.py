@@ -1,17 +1,17 @@
 """Runs a cockpit tab's agent inside the bench sandbox, with the paths it has outside.
 
-    python3 tab_sandbox.py -- omp --profile hai ...
+    python3 tab_sandbox.py -- omp --profile door ...
 
 The cockpit puts this in front of a launcher marked `sandbox = true` in
-`terminals.toml` (`omp-hai`). Inside, the agent sees:
+`terminals.toml` (`omp-door`). Inside, the agent sees:
 
 - its tab's folder, writable, at the same path;
-- the composition root (its hooks, the memoryfield, hai-context's venv), read-only;
+- the composition root (its hooks, the memoryfield, context's venv), read-only;
 - `~/.bun` (omp and bun) read-only, and its omp profile (`--profile <name>`) writable;
 - the memoryfield's search index, and the local embedder through a proxy that adds its
-  key outside (`embed_proxy`), for hai-memory's read-only tools;
+  key outside (`embed_proxy`), for the memory server's read-only tools;
 - a home folder that is otherwise empty and thrown away when the tab closes, so
-  `~/.ssh`, `~/.config/hai` (the tokens and keys) and the rest of the owner's files are not there;
+  `~/.ssh`, `~/.config/pronis` (the tokens and keys) and the rest of the owner's files are not there;
 - the internet, through pasta; on loopback, only the ports its model and its gate
   answer on (`machine/bench/bridge.py`).
 
@@ -19,7 +19,7 @@ The tab's working/waiting/done dot is set through tmux, whose socket would let t
 agent type into every other tab; `pane_state.js` writes each call to a relay file
 instead, and this process, outside, runs the allowed ones (`relay`).
 
-`HAI_TAB_SANDBOX=0` runs the command as it is; the cockpit reads the same switch
+`PRONIS_TAB_SANDBOX=0` runs the command as it is; the cockpit reads the same switch
 from its own environment and then leaves this out (`terminals/tmux.py` `_argv_for`).
 Without pasta the tab still runs sandboxed, with no internet, and says so.
 """
@@ -45,25 +45,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "bench"))
 
 from bridge import loopback_ports, port_bridge
-from sandbox import bwrap_argv, pasta_problem
+from machine.pronis_env import env as pronis_env, home as pronis_home
+from sandbox import RO_BIND, bwrap_argv, pasta_problem
 
 PANE_STATE = ROOT / "machine" / "policy" / "pane_state.sh"
 #: What the agent may ask the relay to run: `pane_state.sh`'s own verbs, nothing else.
 RELAYED = {"working", "waiting", "done", "compact-start", "compact-end", "session",
            "subagent-start", "subagent-stop"}
-RELAY_INSIDE = "/run/hai-pane"
+RELAY_INSIDE = "/run/pronis-pane"
 #: Passed through to the agent, by name: a tab's environment also holds whatever the
-#: tmux server started with, keys included (`HAI_SURFACE_UPSTREAM_KEY`, measured).
-PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|HAI_(TOKEN|POLICY_URL"
+#: tmux server started with, keys included (`PRONIS_SURFACE_UPSTREAM_KEY`, measured).
+PASSED = re.compile(r"^(TERM|COLORTERM|LANG|LC_[A-Z]+|TZ|NO_COLOR|TMUX_PANE|OMP_[A-Z_]+|PRONIS_(TOKEN|POLICY_URL"
                     r"|POLICY_AGENT|POLICY_CONTEXT|CONTEXT_URL|MEMORY_TOOLS|PREFILL))$")
-#: hai-context, the gate, and the embedder the hai-memory MCP server searches with.
-DEFAULT_PORTS = {"HAI_CONTEXT_URL": 18701, "HAI_POLICY_URL": 8000, "HAI_LLAMACPP_EMBED_URL": 18706}
-EMBED_PORT = DEFAULT_PORTS["HAI_LLAMACPP_EMBED_URL"]
-#: hai-context's `config.DEFAULT_BACKEND_KEY_FILE`: the key every local llama-server asks.
-LLAMA_KEY_FILE = "~/.config/hai/credentials/llama"
+#: context, the gate, and the embedder the memory MCP server searches with.
+DEFAULT_PORTS = {"PRONIS_CONTEXT_URL": 18701, "PRONIS_POLICY_URL": 8000, "PRONIS_LLAMACPP_EMBED_URL": 18706}
+EMBED_PORT = DEFAULT_PORTS["PRONIS_LLAMACPP_EMBED_URL"]
+#: context's `config.DEFAULT_BACKEND_KEY_FILE`: the key every local llama-server asks.
+LLAMA_KEY_FILE = str(pronis_home("config") / "credentials/llama")
 
 
 def profile_dir(cmd: list[str], home: Path) -> Path:
@@ -131,7 +133,7 @@ def embed_proxy(sockets: Path, port: int = EMBED_PORT) -> Iterator[None]:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             headers = {"Content-Type": "application/json"}
             try:
-                key = Path(os.environ.get("HAI_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()
+                key = Path(pronis_env("PRONIS_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()
                 headers["Authorization"] = f"Bearer {key}"
             except FileNotFoundError:
                 pass  # a box that mints no key runs its embedder without one
@@ -172,19 +174,20 @@ def pane_name(env: dict[str, str]) -> str:
 def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]], list[tuple[Path, str]]]:
     """Read-only and writable mounts, each at the path it has outside."""
     ro = [(ROOT, str(ROOT))]
-    link = home / ".local" / "share" / "hai" / "root"
+    link = home / ".local" / "share" / "pronis" / "root"
     if link.is_symlink() and link.resolve() == ROOT:
         ro.append((ROOT, str(link)))  # the hooks are named by the link's path in terminals.toml
-    # A renamed checkout keeps a link at its old name, which its venvs' shebangs still carry.
+    # A link to the checkout under another name (a venv's shebang may carry it) is mounted at that name too.
     ro += [(ROOT, str(alias)) for alias in ROOT.parent.iterdir()
            if alias.is_symlink() and alias.resolve() == ROOT]
-    # The memoryfield's search index, read-only: the tab's hai-memory tools only search and read.
+    # The memoryfield's search index, read-only: the tab's memory tools only search and read.
     for extra in (home / ".bun", home / ".omp" / "natives", home / ".local" / "share" / "uv" / "python",
-                  home / ".local" / "state" / "hai" / "memoryfield"):
+                  home / ".local" / "state" / "pronis" / "memoryfield"):
         if extra.exists():
             ro.append((extra, str(extra)))
     program = shutil.which(cmd[0])
-    if program and not Path(program).resolve().is_relative_to(home / ".bun"):
+    # One under /usr is already in, and binding over its symlink (sh -> bash) is refused.
+    if program and not any(Path(program).resolve().is_relative_to(d) for d in (home / ".bun", *RO_BIND)):
         ro.append((Path(program).resolve(), program))
     profile = profile_dir(cmd, home)
     profile.mkdir(parents=True, exist_ok=True)
@@ -192,7 +195,7 @@ def binds(cmd: list[str], home: Path, cwd: Path) -> tuple[list[tuple[Path, str]]
     # A profile's models.yml or config.yml is often a link into a checkout, by a path
     # that exists nowhere inside: each such target goes in, read-only, at that path.
     for link in [*profile.glob("*"), *profile.glob("agent/*")]:
-        if link.is_symlink() and link.exists() and not link.resolve().is_relative_to(profile):
+        if link.is_symlink() and link.exists() and not link.resolve().is_relative_to(profile.resolve()):
             target = os.readlink(link)
             ro.append((link.resolve(), target if os.path.isabs(target) else str(link.parent / target)))
     return ro, rw
@@ -203,7 +206,7 @@ def main(argv: list[str]) -> int:
         print("usage: tab_sandbox.py -- <command> [args...]", file=sys.stderr)
         return 2
     cmd = argv[argv.index("--") + 1:]
-    if os.environ.get("HAI_TAB_SANDBOX") == "0":
+    if pronis_env("PRONIS_TAB_SANDBOX") == "0":
         os.execvp(cmd[0], cmd)
     home, cwd = Path.home(), Path.cwd().resolve()
     problem = pasta_problem()
@@ -222,12 +225,12 @@ def main(argv: list[str]) -> int:
     stop = threading.Event()
     with ExitStack() as scope:
         relay_dir = Path(scope.enter_context(tempfile.TemporaryDirectory(
-            prefix="hai-pane-", dir=os.environ.get("XDG_RUNTIME_DIR") or None)))
+            prefix="pronis-pane-", dir=os.environ.get("XDG_RUNTIME_DIR") or None)))
         relay_file = relay_dir / "relay"
         relay_file.touch()
         if env.get("TMUX_PANE"):
-            env["HAI_PANE_RELAY"] = f"{RELAY_INSIDE}/relay"
-            env["HAI_PANE_NAME"] = pane_name(dict(os.environ))
+            env["PRONIS_PANE_RELAY"] = f"{RELAY_INSIDE}/relay"
+            env["PRONIS_PANE_NAME"] = pane_name(dict(os.environ))
             threading.Thread(target=relay, args=(relay_file, dict(os.environ), stop), daemon=True).start()
         open_ports = ports(profile_dir(cmd, home), env)
         sockets = scope.enter_context(port_bridge([p for p in open_ports if p != EMBED_PORT]))

@@ -55,3 +55,11 @@ Status: done (hai-context 593bab7, c5bae2e, 927eeaf; hai-surface fd52fdd; hai-os
 
 - `DECISIONS.md` D.166, amending D.127's "a running one is never cut".
 - The Tiiny page (`machine/TIINY.md` §5) and `docs/jarvis-mentions.md` say what the owner now sees.
+
+### G. Absolute priority for the owner's whole job (2026-12-10)
+
+Status: done, verified by tests; this box's owner turns it on in his own `sharing.json`.
+
+- Every coding-lane run is background-class (`background/coder.py`, `ask_model(background=True)`), not only a scheduled one.
+- `sharing.json` `background_wait`: `turns` (default) or `absolute`, which holds a background call until no owner request has started or ended for `OWNER_HOLD_S` (120 s in `hai-context` `gate.py`); a timer wakes the waiter, and the cut of a running call is unchanged.
+- Shown in the Sharing panel under "when you use the model, background jobs"; `DECISIONS.md` D.166 (amended 2026-12-10).

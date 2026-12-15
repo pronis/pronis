@@ -1,6 +1,6 @@
 """BG3: manifest parsing and the gate-then-subprocess contract, against fakes.
 
-No real repo, venv or hai-senses adapter is touched — everything is a
+No real repo, venv or senses adapter is touched — everything is a
 tmp_path job pointed at a throwaway entrypoint script.
 """
 
@@ -56,12 +56,12 @@ def test_the_local_overlay_wins_key_by_key_and_an_orphan_job_is_ignored(tmp_path
         tmp_path,
         """
         [jobs.a]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
         gates = ["afk"]
         [jobs.b]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "b.py"
         trigger = "idle"
         """,
@@ -80,7 +80,7 @@ def test_manifest_parses(tmp_path):
         tmp_path,
         """
         [jobs.dream-tick]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "background/dream_tick.py"
         trigger = "idle"
         gates = ["afk", "change", "soft-budget"]
@@ -90,7 +90,7 @@ def test_manifest_parses(tmp_path):
     assert len(jobs) == 1
     job = jobs[0]
     assert job.id == "dream-tick"
-    assert job.repo == tmp_path / "hai-os"
+    assert job.repo == tmp_path / "pronis"
     assert job.entrypoint == "background/dream_tick.py"
     assert job.trigger == "idle"
     assert job.gates == ("afk", "change", "soft-budget")
@@ -112,10 +112,10 @@ def test_manifest_resolves_absolute_repo_paths_as_is(tmp_path):
 
 
 def test_a_repo_named_through_the_root_link_is_the_checkout(tmp_path):
-    """jobs.toml names `~/.local/share/hai/root`; a job keyed by the link would be a
+    """jobs.toml names `~/.local/share/pronis/root`; a job keyed by the link would be a
     second project beside the checkout it points at."""
-    (tmp_path / "hai-os").mkdir()
-    (tmp_path / "root").symlink_to(tmp_path / "hai-os")
+    (tmp_path / "pronis").mkdir()
+    (tmp_path / "root").symlink_to(tmp_path / "pronis")
     manifest = _write_manifest(
         tmp_path,
         f"""
@@ -125,7 +125,7 @@ def test_a_repo_named_through_the_root_link_is_the_checkout(tmp_path):
         trigger = "event"
         """,
     )
-    assert load_jobs(manifest, repos_base=tmp_path)[0].repo == tmp_path / "hai-os"
+    assert load_jobs(manifest, repos_base=tmp_path)[0].repo == tmp_path / "pronis"
 
 
 def test_unknown_trigger_is_rejected(tmp_path):
@@ -133,7 +133,7 @@ def test_unknown_trigger_is_rejected(tmp_path):
         tmp_path,
         """
         [jobs.bad]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "run.py"
         trigger = "whenever"
         """,
@@ -147,7 +147,7 @@ def test_cron_trigger_is_rejected_with_a_migration_hint(tmp_path):
         tmp_path,
         """
         [jobs.bad]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "run.py"
         trigger = "cron"
         """,
@@ -163,23 +163,23 @@ def test_jobs_load_highest_priority_first_and_ties_keep_file_order(tmp_path):
         tmp_path,
         """
         [jobs.first-in-file]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
 
         [jobs.urgent]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "b.py"
         trigger = "idle"
         priority = 10
 
         [jobs.second-in-file]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "c.py"
         trigger = "idle"
 
         [jobs.last]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "d.py"
         trigger = "idle"
         priority = -5
@@ -196,7 +196,7 @@ def test_a_priority_that_is_not_a_whole_number_is_rejected(tmp_path, value):
         tmp_path,
         f"""
         [jobs.bad]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "run.py"
         trigger = "idle"
         priority = {value}
@@ -207,7 +207,7 @@ def test_a_priority_that_is_not_a_whole_number_is_rejected(tmp_path, value):
 
 
 def test_a_pass_runs_jobs_in_priority_order(tmp_path):
-    repo = tmp_path / "hai-os"
+    repo = tmp_path / "pronis"
     repo.mkdir()
     log = tmp_path / "order.txt"
     for name in ("a", "b", "c"):
@@ -218,18 +218,18 @@ def test_a_pass_runs_jobs_in_priority_order(tmp_path):
         tmp_path,
         """
         [jobs.a]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
 
         [jobs.b]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "b.py"
         trigger = "idle"
         priority = 7
 
         [jobs.c]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "c.py"
         trigger = "idle"
         priority = -7
@@ -244,7 +244,7 @@ def test_missing_field_is_rejected(tmp_path):
         tmp_path,
         """
         [jobs.bad]
-        repo = "hai-os"
+        repo = "pronis"
         trigger = "idle"
         """,
     )
@@ -365,12 +365,12 @@ def test_enabled_defaults_on_and_parses_off(tmp_path):
         tmp_path,
         """
         [jobs.on]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
 
         [jobs.off]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "b.py"
         trigger = "idle"
         enabled = false
@@ -386,7 +386,7 @@ def test_enabled_that_is_not_a_bool_is_rejected(tmp_path):
         tmp_path,
         """
         [jobs.x]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
         enabled = "no"
@@ -431,7 +431,7 @@ def test_manifest_min_interval_is_parsed(tmp_path):
         tmp_path,
         """
         [jobs.cadenced]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "run.py"
         trigger = "idle"
         min_interval = "7d"
@@ -446,7 +446,7 @@ def test_manifest_bad_min_interval_is_rejected(tmp_path):
         tmp_path,
         """
         [jobs.cadenced]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "run.py"
         trigger = "idle"
         min_interval = "weekly"
@@ -481,7 +481,7 @@ def test_job_before_its_start_time_is_skipped_and_after_runs(tmp_path):
 def test_manifest_start_is_parsed_and_a_bad_one_rejected(tmp_path):
     body = """
         [jobs.late]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "run.py"
         trigger = "idle"
         start = "%s"
@@ -673,8 +673,8 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     to idle-triggered jobs with no cadence floor and the same gates.
 
     voice-transcribe is deliberately absent: its entrypoint hard-requires a
-    vault (--vault or HAI_TEXTING_VAULT) that no manifest entry can supply
-    today, and registering it anyway takes hai-scheduler.service down with
+    vault (--vault or PRONIS_TEXTING_VAULT) that no manifest entry can supply
+    today, and registering it anyway takes pronis-scheduler.service down with
     every other job on the same tick (measured 2026-09-07)."""
     manifest = Path(__file__).with_name("jobs.toml")
     jobs = {job.id: job for job in load_jobs(manifest)}
@@ -700,10 +700,10 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     job = {j.id: j for j in load_jobs(Path(__file__).with_name("jobs.toml"))}["work-summary"]
     # The start time is the owner's to move from the cockpit, so only its shape is pinned.
     assert re.fullmatch(r"\d\d:\d\d", job.start or "")
-    # Whichever local model is loaded, the inference box's first (hai-context's `any-local`).
+    # Whichever local model is loaded, the inference box's first (context's `any-local`).
     assert (job.min_interval, job.model) == (timedelta(hours=1), "ctx-any-local")
-    # `hai-surface` on a fresh clone, a link to `surface` once renamed.
-    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "hai-surface").resolve()
+    # `surface` on a fresh clone, a link to `surface` once renamed.
+    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "surface").resolve()
 
 
 def test_every_job_model_is_a_tier_the_catalogue_lists():
@@ -743,7 +743,7 @@ def test_bench_slice_soft_budget_gate_stops_it_before_it_spends_anything(tmp_pat
 def _write_dream_toml(tmp_path: Path, *, name: str = "dream.toml") -> Path:
     """A `dream.toml` whose `[operator.gates]` resolves to real callables --
     it never has to be *invoked* by a test that declares no gates, only
-    *resolved*, so the specs don't need a real hai-senses checkout behind
+    *resolved*, so the specs don't need a real senses checkout behind
     them."""
     path = tmp_path / name
     path.write_text(
@@ -865,7 +865,7 @@ def test_main_manifest_error_exits_with_a_different_code_than_a_job_failure(tmp_
         tmp_path,
         """
         [jobs.bad]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "run.py"
         trigger = "whenever"
         """,
@@ -885,7 +885,7 @@ def test_main_skip_output_names_which_condition_stopped_the_job(tmp_path, capsys
     other."""
     # No usable token -> read_daily_tokens_spent fails closed to inf without a
     # request, same as GatePorts()'s old always-inf stand-in. Without this the
-    # real reader hits the live hai-context port outside this sandbox: it
+    # real reader hits the live context port outside this sandbox: it
     # answers there, spend reads low, and the gate opens instead of blocking.
     monkeypatch.setattr(runner, "TOKEN_FILE", tmp_path / "no-such-token")
     monkeypatch.setattr(runner, "TOKEN_DIR", tmp_path / "no-such-store")
@@ -960,7 +960,7 @@ def _urlopen_raising(exc: BaseException):
 
 def _patch_urlopen(monkeypatch, stub):
     """Patch both names `runner.py` may call: `DEFAULT_URLOPEN` is bound at
-    import time (see hai-os 0ba82f9 for the doctor.py bug this mirrors), so
+    import time (see commit 0ba82f9 for the doctor.py bug this mirrors), so
     patching only `urllib.request.urlopen` leaves it live."""
     monkeypatch.setattr(runner, "DEFAULT_URLOPEN", stub)
     monkeypatch.setattr(runner.urllib.request, "urlopen", stub)
@@ -972,7 +972,7 @@ def _write_token(tmp_path: Path, monkeypatch, value: str = "s3cr3t") -> Path:
     token_file.chmod(0o600)
     monkeypatch.setattr(runner, "TOKEN_FILE", token_file)
     # The pre-migration shape: no per-principal store, so the one shared secret is
-    # what this runner presents. Never the owner's real ~/.config/hai/tokens.
+    # what this runner presents. Never the owner's real ~/.config/pronis/tokens.
     monkeypatch.setattr(runner, "TOKEN_DIR", tmp_path / "no-token-store")
     return token_file
 
@@ -991,7 +991,7 @@ def _write_token_store(tmp_path: Path, monkeypatch, **principals: str) -> Path:
 
 def test_the_meter_is_read_with_the_schedulers_own_token(tmp_path, monkeypatch):
     """One token per caller: this runner presents `scheduler`, never the gateway's —
-    the gateway's is the only one hai-context lets drive the cloud escalation lane."""
+    the gateway's is the only one context lets drive the cloud escalation lane."""
     _write_token_store(tmp_path, monkeypatch, gateway="gateway-secret", scheduler="sched-secret")
     seen: list = []
     _patch_urlopen(
@@ -1095,13 +1095,13 @@ def test_the_entrypoint_learns_the_runner_gated_it(tmp_path):
 
 
 def test_the_entrypoint_learns_the_tier_its_manifest_picked(tmp_path):
-    """The Background panel's model picker reaches the job only as `HAI_JOB_MODEL`."""
+    """The Background panel's model picker reaches the job only as `PRONIS_JOB_MODEL`."""
     repo = tmp_path / "repo"
     repo.mkdir()
     seen = repo / "model.txt"
     (repo / "entry.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        f"Path({str(seen)!r}).write_text(os.environ.get('HAI_JOB_MODEL', '<unset>'))\n"
+        f"Path({str(seen)!r}).write_text(os.environ.get('PRONIS_JOB_MODEL', '<unset>'))\n"
     )
     manifest = _write_manifest(tmp_path, f"""
 [jobs.picked]
@@ -1125,14 +1125,14 @@ trigger = "idle"
 
 def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     """The cockpit's run ledger reads `JOB_RUNS`: a running line, then a finished one
-    under the same id, and the child sees that id as `HAI_RUN_PARENT` so a coder or
+    under the same id, and the child sees that id as `PRONIS_RUN_PARENT` so a coder or
     research run it starts names the job that started it."""
     repo = tmp_path / "repo"
     repo.mkdir()
     seen = repo / "parent.txt"
     (repo / "entry.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        f"Path({str(seen)!r}).write_text(os.environ['HAI_RUN_PARENT'])\n"
+        f"Path({str(seen)!r}).write_text(os.environ['PRONIS_RUN_PARENT'])\n"
         "raise SystemExit(1)\n"
     )
     job = Job(id="fake", repo=repo, entrypoint="entry.py", trigger="idle")
@@ -1148,8 +1148,10 @@ def test_run_job_records_each_run_and_hands_its_id_to_the_child(tmp_path):
     assert rows[1]["job"] == "fake" and rows[1]["seconds"] >= 0
 
 
-def _panes(lines: str, code: int = 0):
-    return lambda *a, **k: subprocess.CompletedProcess(a, code, stdout=lines, stderr="")
+def _panes(lines: str, code: int = 0, socket: str = "cockpit"):
+    """A tmux whose server runs on `socket` only; the other socket has none."""
+    return lambda argv, **k: (subprocess.CompletedProcess(argv, code, stdout=lines, stderr="") if argv[2] == socket
+                              else subprocess.CompletedProcess(argv, 1, stdout="", stderr="no server running"))
 
 
 def test_coding_sessions_counts_agents_at_work_and_their_subagents(tmp_path):
@@ -1166,6 +1168,8 @@ def test_coding_sessions_counts_agents_at_work_and_their_subagents(tmp_path):
         "%6\t0\t999\t",         # a shell tab, no agent
     ])
     assert coding_sessions(now=now, run=_panes(panes), subagents=tmp_path) == 2
+    # The server an older surface started, before setup's switch (plan F5), is counted the same.
+    assert coding_sessions(now=now, run=_panes(panes, socket="hai"), subagents=tmp_path) == 2
     assert coding_sessions(now=now, run=_panes("", 1), subagents=tmp_path) == 0
 
 
@@ -1212,7 +1216,9 @@ def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_r
     assert "no job 'nope'" in capsys.readouterr().err
 
 
-def test_a_failing_job_runs_once_per_interval(tmp_path):
+def test_a_failing_job_is_retried_twice_then_waits_its_interval(tmp_path):
+    """A restart under a job's model call failed it until the next day; it is asked again after
+    RETRY_AFTER, twice at most, so a job that always fails still costs three runs a day."""
     repo = tmp_path / "bad"
     repo.mkdir()
     counter = repo / "count.txt"
@@ -1225,17 +1231,39 @@ def test_a_failing_job_runs_once_per_interval(tmp_path):
     job = Job(id="bad", repo=repo, entrypoint="entry.py", trigger="idle", min_interval=timedelta(days=1))
     store_path = tmp_path / "jobs_last_run.json"
     start = datetime(2026, 9, 6, tzinfo=UTC)
-    for hours in (0, 1, 2):
-        with pytest.raises(JobRunError) if hours == 0 else contextlib.nullcontext():
-            run_all([job], GatePorts(), store_path=store_path, clock=lambda h=hours: start + timedelta(hours=h))
-    assert counter.read_text() == "x"
+    seen = []
+    for minutes in (0, 10, 31, 62, 93, 600, 24 * 60 + 94):
+        with contextlib.suppress(JobRunError):
+            run_all([job], GatePorts(), store_path=store_path,
+                    clock=lambda m=minutes: start + timedelta(minutes=m))
+        seen.append(len(counter.read_text()))
+    assert seen == [1, 1, 2, 3, 3, 3, 4]
+
+
+def test_a_retry_that_succeeds_clears_the_count(tmp_path):
+    repo = tmp_path / "flaky"
+    repo.mkdir()
+    flag = repo / "flag"
+    (repo / "entry.py").write_text(
+        "from pathlib import Path\n"
+        f"p = Path({str(flag)!r})\n"
+        "ok = p.exists()\np.write_text('1')\n"
+        "raise SystemExit(0 if ok else 1)\n"
+    )
+    job = Job(id="flaky", repo=repo, entrypoint="entry.py", trigger="idle", min_interval=timedelta(days=1))
+    store_path = tmp_path / "jobs_last_run.json"
+    start = datetime(2026, 9, 6, tzinfo=UTC)
     with pytest.raises(JobRunError):
-        run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(days=1, minutes=1))
-    assert counter.read_text() == "xx"
+        run_all([job], GatePorts(), store_path=store_path, clock=lambda: start)
+    assert json.loads((tmp_path / "jobs_retries.json").read_text()) == {"flaky": 1}
+    run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(minutes=31))
+    assert json.loads((tmp_path / "jobs_retries.json").read_text()) == {}
+    run_all([job], GatePorts(), store_path=store_path, clock=lambda: start + timedelta(hours=2))
+    assert flag.read_text() == "1"
 
 
 def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch):
-    """A job writes what it did into `HAI_JOB_REPORT`; the runner turns that into
+    """A job writes what it did into `PRONIS_JOB_REPORT`; the runner turns that into
     one Activity row with no toast. A run that writes nothing is not announced."""
     sent = []
     monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append((a, k)))
@@ -1243,14 +1271,14 @@ def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch)
     repo.mkdir()
     (repo / "busy.py").write_text(
         "import os\nfrom pathlib import Path\n"
-        "Path(os.environ['HAI_JOB_REPORT']).write_text('drafted 10-21-26 11h30\\n')\n"
+        "Path(os.environ['PRONIS_JOB_REPORT']).write_text('drafted 10-21-26 11h30\\n')\n"
     )
     (repo / "idle.py").write_text("")
     busy = Job(id="busy", repo=repo, entrypoint="busy.py", trigger="idle")
     idle = Job(id="idle", repo=repo, entrypoint="idle.py", trigger="idle")
     assert run_job(busy, GatePorts()) is True and run_job(idle, GatePorts()) is True
     assert sent == [(("busy finished", "drafted 10-21-26 11h30", "low"), {"quiet": True})]
-    assert not list(Path(tempfile.gettempdir()).glob("hai-job-busy-*"))
+    assert not list(Path(tempfile.gettempdir()).glob("pronis-job-busy-*"))
 
 
 
@@ -1267,7 +1295,7 @@ def _pid_alive(pid: int) -> bool:
         return False
     try:
         return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
-    except FileNotFoundError:  # reaped between the signal and the read
+    except (FileNotFoundError, ProcessLookupError):  # reaped between the signal and the read, or mid-read
         return False
 
 
@@ -1361,12 +1389,11 @@ def test_a_stamp_written_between_jobs_survives_the_pass(tmp_path, monkeypatch):
 
 
 def test_every_shipped_timer_is_a_job_in_the_manifest():
-    """A systemd timer HAI OS installs runs a job; the Background panel lists only what
+    """A systemd timer pronis installs runs a job; the Background panel lists only what
     jobs.toml names, so a timer missing here runs where nobody sees it (git sync, 2026-11-15)."""
     units = Path(runner.__file__).resolve().parent.parent / "machine" / "boot" / "units"
-    # jobs.toml names the old timer names until R7
-    shipped = {p.name for p in units.glob("hai*.timer")} - {"hai-scheduler.timer"}
-    assert "hai-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
+    shipped = {p.name for p in units.glob("pronis*.timer")} - {"pronis-scheduler.timer"}
+    assert "pronis-git-sync.timer" in shipped, "no shipped timers found: wrong units folder?"
     import tomllib
     manifest = tomllib.loads(Path(runner.__file__).with_name("jobs.toml").read_text())
     named = {spec.get("timer") for spec in manifest["jobs"].values()}
@@ -1376,7 +1403,7 @@ def test_every_shipped_timer_is_a_job_in_the_manifest():
 def test_a_timer_job_is_never_started_by_the_runner(tmp_path):
     manifest = _write_manifest(tmp_path, """
         [jobs.sync]
-        timer = "hai-git-sync.timer"
+        timer = "pronis-git-sync.timer"
         trigger = "timer"
         """)
     (tmp_path / "jobs.local.toml").write_text('[jobs.site]\ntimer = "site.timer"\n')
@@ -1387,14 +1414,14 @@ def test_a_command_job_added_on_this_box_runs_in_its_folder(tmp_path):
     """Only jobs.local.toml names it: `command` is what it runs, `workdir` where."""
     manifest = _write_manifest(tmp_path, """
         [jobs.a]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
         """)
     work = tmp_path / "site"
     work.mkdir()
     (tmp_path / "jobs.local.toml").write_text(
-        f'[jobs.deploy]\ncommand = "pwd > out.txt; echo $HAI_RUNNER_JOB >> out.txt"\n'
+        f'[jobs.deploy]\ncommand = "pwd > out.txt; echo $PRONIS_RUNNER_JOB >> out.txt"\n'
         f'workdir = "{work.as_posix()}"\nmin_interval = "1d"\n')
     jobs = {j.id: j for j in load_jobs(manifest, repos_base=tmp_path)}
     deploy = jobs["deploy"]
@@ -1418,8 +1445,8 @@ def test_a_prompt_job_runs_prompt_job_with_its_prompt_in_the_environment(tmp_pat
     (job,) = load_jobs(manifest, repos_base=tmp_path)
     env = dict(job.env)
     assert job.entrypoint == "background/prompt_job.py" and job.repo == tmp_path.resolve()
-    assert env["HAI_JOB_PROMPT"] == "What changed?" and env["HAI_JOB_EDITS"] == "1"
-    assert env["HAI_JOB_WORKDIR"] == str(tmp_path) and job.model == "haiku"
+    assert env["PRONIS_JOB_PROMPT"] == "What changed?" and env["PRONIS_JOB_EDITS"] == "1"
+    assert env["PRONIS_JOB_WORKDIR"] == str(tmp_path) and job.model == "haiku"
 
 
 @pytest.mark.parametrize("body, words", [
@@ -1436,7 +1463,7 @@ def test_a_bad_job_added_on_this_box_is_refused(tmp_path, body, words):
 
 def test_a_job_with_its_own_change_check_runs_on_it_instead_of_its_cadence_floor(tmp_path):
     """bridges-update polls for a release every pass when `change` is ticked (2026-11-25):
-    its check, not the shared hai-senses mark, is the gate, and the weekly floor gives way."""
+    its check, not the shared senses mark, is the gate, and the weekly floor gives way."""
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("change",))
     job = replace(job, min_interval=timedelta(days=7), change_check=("--check",))
     an_hour_ago = datetime(2026, 11, 25, 9, tzinfo=UTC)
@@ -1483,7 +1510,7 @@ def test_the_change_check_runs_the_entrypoint_with_its_arguments_and_reads_the_e
 def test_the_manifest_carries_change_check_and_refuses_a_bad_one(tmp_path):
     manifest = _write_manifest(tmp_path, """
         [jobs.polled]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
         change_check = ["--check"]
@@ -1493,10 +1520,124 @@ def test_the_manifest_carries_change_check_and_refuses_a_bad_one(tmp_path):
     assert job.check_argv[1:] == [str(job.script), "--check"]
     bad = _write_manifest(tmp_path, """
         [jobs.polled]
-        repo = "hai-os"
+        repo = "pronis"
         entrypoint = "a.py"
         trigger = "idle"
         change_check = "--check"
         """)
     with pytest.raises(JobManifestError, match="change_check"):
         load_jobs(bad)
+
+
+def test_a_job_that_starts_failing_is_told_once_until_it_works_again(tmp_path, monkeypatch, capsys):
+    """pod-meetings, a timer job, failed every two minutes for 22 hours and nobody was told (2026-12-12):
+    the panel's row was the only place it showed. A failing job, run by the runner or by its own timer,
+    is one notice when it starts failing, none while it keeps failing, and again only after it worked."""
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    results = {"pod-meetings.service": "exit-code"}
+    monkeypatch.setattr(runner, "UNIT_RESULT", lambda service: results.get(service))
+    manifest = _cli_manifest(tmp_path, ok_exit=0, bad_exit=1)
+    manifest.write_text(manifest.read_text() + '\n[jobs.pod-meetings]\ntrigger = "timer"\ntimer = "pod-meetings.timer"\n')
+
+    main(["--manifest", str(manifest)])
+    assert sorted(title for title, *_ in sent) == ["bad is failing", "pod-meetings is failing"]
+    assert all(urgency == "normal" for *_, urgency in sent), "a failure pops, unlike a quiet finished row"
+
+    sent.clear()
+    main(["--manifest", str(manifest)])
+    assert sent == [], "still failing: already told"
+
+    results["pod-meetings.service"] = None  # running now: systemd's verdict is pending, nothing changes
+    main(["--manifest", str(manifest)])
+    results["pod-meetings.service"] = "exit-code"
+    main(["--manifest", str(manifest)])
+    assert sent == [], "a run in between that failed again is the same streak"
+
+    results["pod-meetings.service"] = "success"
+    main(["--manifest", str(manifest)])
+    results["pod-meetings.service"] = "exit-code"
+    main(["--manifest", str(manifest)])
+    assert [title for title, *_ in sent] == ["pod-meetings is failing"], "it worked in between: told again"
+
+
+def test_a_skipped_turn_between_two_failed_runs_is_the_same_streak(tmp_path, monkeypatch):
+    """prospect-news timed out, waited out its retry gap and timed out again three times a night
+    (2026-12-13): each skip in between cleared it from the failing list, so every retry sent a new
+    notice. Only a run that worked ends a streak; a skip says nothing about whether the job works."""
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text('[jobs.news]\ntrigger = "idle"\nargv = ["true"]\n')
+    now = runner._utcnow()
+
+    runner._notice_failing(manifest, {"news": "FAILED"}, now)
+    runner._notice_failing(manifest, {"news": "skipped (retry wait)"}, now)
+    runner._notice_failing(manifest, {"news": "FAILED"}, now)
+    assert [title for title, *_ in sent] == ["news is failing"], "a skip in between is the same streak"
+
+    runner._notice_failing(manifest, {"news": "ran"}, now)
+    runner._notice_failing(manifest, {"news": "FAILED"}, now)
+    assert [title for title, *_ in sent] == ["news is failing"] * 2, "it worked in between: told again"
+
+
+def test_every_store_the_runner_writes_beside_its_manifest_is_ignored_by_git():
+    """The runner writes its stores next to `jobs.toml`, inside the checkout: one missing from
+    `.gitignore` leaves the live checkout dirty and fails the root gate run there."""
+    names = {value for key, value in vars(runner).items() if key.endswith("_STORE")} | {"jobs_last_run.json"}
+    assert len(names) >= 4
+    repo = Path(runner.__file__).resolve().parent.parent
+    for name in sorted(names):
+        path = f"background/{name}"
+        ignored = subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "--no-index", path])
+        assert ignored.returncode == 0, f"{path} is not in .gitignore"
+
+
+# The owner's own work on the model box (2026-12-14: a two-hour Red Team scan held the Tiiny,
+# prospect-event and morning-brief waited for it to their kill and read FAILED).
+
+def test_the_owner_hold_is_read_from_context_as_the_scheduler(tmp_path, monkeypatch):
+    _write_token_store(tmp_path, monkeypatch, scheduler="sched-secret")
+    seen: list = []
+    held = b'{"card": {"owner_holds": false}, "boxes": {"tiiny": {"owner_holds": true}}}'
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(held, seen=seen)) is True
+    assert seen[0].full_url.endswith("/v1/guests/queue")
+    assert seen[0].get_header("Authorization") == "Bearer sched-secret"
+    free = b'{"card": {"owner_holds": true}, "boxes": {"tiiny": {"owner_holds": false}}}'
+    # A job goes to the box when one is listed: his chat on the laptop's card does not hold it.
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(free)) is False
+    no_box = b'{"card": {"owner_holds": true}, "boxes": {}}'
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(no_box)) is True
+    # A context from before the flag (403 to the scheduler), or one down: unknown.
+    refused = urllib.error.HTTPError("u", 403, "forbidden", {}, None)
+    assert runner.owner_holds_model(urlopen=_urlopen_raising(refused)) is None
+    assert runner.owner_holds_model(urlopen=_urlopen_returning(b'{"card": {}}')) is None
+
+
+def test_a_model_job_waits_while_the_owner_holds_the_model(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("battery",))
+    job = replace(job, model="ctx-any-local")
+    held = GatePorts(owner_holds_model=lambda: True)
+    with pytest.raises(TickBlocked, match="model-box"):
+        check_job_gates(job, held)
+    assert run_job(job, held) is False and not marker.exists()
+    # A job that calls no model never asks; unknown (an older context) runs as before.
+    check_job_gates(replace(job, model=""), held)
+    assert run_job(job, GatePorts(owner_holds_model=lambda: None)) is True and marker.exists()
+
+
+def test_a_model_job_cut_while_the_owner_holds_the_model_waits_and_is_not_failed(tmp_path):
+    repo = tmp_path / "slow"
+    repo.mkdir()
+    (repo / "entry.py").write_text("import time\ntime.sleep(60)\n")
+    job = Job(id="slow", repo=repo, entrypoint="entry.py", trigger="idle", gates=("battery",),
+              model="ctx-any-local", timeout=timedelta(seconds=1), min_interval=timedelta(minutes=30))
+    asks = iter([False, True])  # free when it starts, held by the time it is cut
+    reasons: dict[str, str] = {}
+    store = tmp_path / "jobs_last_run.json"
+    results = run_all([job], GatePorts(owner_holds_model=lambda: next(asks)),
+                      store_path=store, skip_reasons=reasons)
+    assert results == {"slow": False} and reasons == {"slow": "model-box"}
+    rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
+    assert [r["status"] for r in rows if r["job"] == "slow"] == ["running", "waited"]
+    assert "slow" not in json.loads(store.read_text() if store.exists() else "{}")  # next pass asks again

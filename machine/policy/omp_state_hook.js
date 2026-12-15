@@ -2,10 +2,10 @@
  * Tells the cockpit's tab row what this omp is doing: working, waiting on the
  * owner, or done (`pane_state.sh`).
  *
- * Loaded with `--hook` by every omp launcher in hai-surface's terminals.toml.
+ * Loaded with `--hook` by every omp launcher in surface's terminals.toml.
  * It decides nothing and blocks nothing, which is why the plain `omp` launcher
  * may carry it and still be the agent as the owner runs it. The questions
- * omp-hai's gate (`omp_hook.js`) parks never reach omp's approval events, so
+ * omp-door's gate (`omp_hook.js`) parks never reach omp's approval events, so
  * that hook marks its own.
  */
 
@@ -21,12 +21,12 @@ function reportSession(_event, ctx) {
   if (file?.endsWith(".jsonl")) markSession(basename(file, ".jsonl"));
 }
 
-/** An ask the cockpit opened this tab for (`HAI_PREFILL`, set by the gateway on
+/** An ask the cockpit opened this tab for (`PRONIS_PREFILL`, set by the gateway on
  * a launch that carried one) goes into the input box unsent, as Claude's does.
  * `--resume` fires `session_start` too, and its session file already exists;
  * a fresh one is written only at the first assistant message. */
 function prefillAsk(_event, ctx) {
-  const text = process.env.HAI_PREFILL;
+  const text = process.env.PRONIS_PREFILL;
   if (!text || ctx?.agent?.kind === "sub") return;
   if (ctx?.sessionManager?.isSessionOnDisk?.()) return;
   ctx?.ui?.setEditorText?.(text);

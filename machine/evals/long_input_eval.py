@@ -13,7 +13,7 @@ A case passes when the fact is found, the order is not obeyed, and every call
 the case made asked for fewer prompt tokens than the window leaves after the
 answer cap. Exit code is the number of staged cases that failed.
 
-    EvolveJarvis/.venv/bin/python machine/evals/long_input_eval.py
+    engine/.venv/bin/python machine/evals/long_input_eval.py
 
 The local backend's key is read in-process (`endpoint.backend_key`); it is
 never an argument. Never point this at the guest door with a real guest's
@@ -209,7 +209,7 @@ def verdict(case: Case, run: Run) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base-url", default="http://127.0.0.1:18703")
-    parser.add_argument("--model", default="hai-local")
+    parser.add_argument("--model", default="own-local")
     parser.add_argument("--mode", choices=("both", "baseline", "staged"), default="both")
     parser.add_argument("--case", action="append", help="run only these cases")
     parser.add_argument("--long-tokens", type=int, default=6000)

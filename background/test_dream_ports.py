@@ -1,8 +1,8 @@
 """dream_ports: the adapters behind the dream tick's seams, against fakes.
 
-Nothing here reaches hai-context, the engine's stores or the model: every
+Nothing here reaches context, the engine's stores or the model: every
 network call goes through an injected `urlopen` or `fetch`, and the token
-lookup is replaced so the real `~/.config/hai/tokens` is never read.
+lookup is replaced so the real `~/.config/pronis/tokens` is never read.
 """
 
 from __future__ import annotations
@@ -141,11 +141,11 @@ def test_an_escalated_ask_names_its_purpose_and_its_own_session(monkeypatch):
     monkeypatch.setattr(dream_ports, "token_for", lambda tokens, name: "t")
     urlopen, sent = _answer("## State\n")
     ask_model("compress", urlopen=urlopen, escalate="wrap", session="dream-wrap-x")
-    assert sent[0].get_header("X-hai-escalate") == "wrap"
-    assert sent[0].get_header("X-hai-session") == "dream-wrap-x"
+    assert sent[0].get_header("X-pronis-escalate") == "wrap"
+    assert sent[0].get_header("X-pronis-session") == "dream-wrap-x"
     urlopen, local = _answer("# Briefing\n")
     ask_model("brief", urlopen=urlopen)
-    assert local[0].get_header("X-hai-escalate") is None
+    assert local[0].get_header("X-pronis-escalate") is None
 
 
 def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch):
@@ -154,13 +154,13 @@ def test_a_local_ask_from_a_scheduler_job_names_the_job_as_its_task(monkeypatch)
     monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "work-summary")
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") == "work-summary"
-    assert sent[0].get_header("X-hai-priority") == "background"
+    assert sent[0].get_header("X-pronis-task") == "work-summary"
+    assert sent[0].get_header("X-pronis-priority") == "background"
     monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
     urlopen, sent = _answer("ok\n")
     ask_model("summarise", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-task") is None
-    assert sent[0].get_header("X-hai-priority") is None
+    assert sent[0].get_header("X-pronis-task") is None
+    assert sent[0].get_header("X-pronis-priority") is None
 
 
 def test_an_empty_answer_is_a_failure_not_an_empty_briefing(monkeypatch):
@@ -180,34 +180,70 @@ def test_no_scheduler_token_is_refused_before_any_request(monkeypatch):
     assert sent == []
 
 
-class FakeEngine:
-    """The engine's /v1/memory/wrap/* routes, recording what the adapter sent."""
+PACKAGE = """Ready: 2 episode(s) of 2026-12-07.
+Wrap token: {token}
+Step: 2026-12-07 (2 episode(s)); {more} more step(s) after this one.
+Memory limit: 26,000 characters.
 
-    def __init__(self, *, ready=True, save_refuses=False):
+The prompt is everything from the SYSTEM banner below to the end: run only that, in a FRESH context, with nothing else, and save the model's whole reply (the complete memory file) with the token above.
+
+=== SYSTEM ===
+rewrite the memory file
+=== USER ===
+the episodes"""
+PROMPT = PACKAGE[PACKAGE.index("=== SYSTEM ==="):]
+
+
+#: anneal 4.x refusing an over-limit save, as the engine's 502 reaches `context_call`.
+REFUSED_TOO_LONG = (
+    "answered 502: {\"detail\":\"anneal MCP tool 'save_continuity' failed: the memory file is"
+    " 27,000 characters, over the 26,000 limit. Nothing was saved and the step is still open."
+    " Run the same step again and append this to the user message:\\n\\n(Your previous output"
+    " was too long. Write at most 18,000 characters this time.)\"}"
+)
+RETRY_LINE = "(Your previous output was too long. Write at most 18,000 characters this time.)"
+
+
+class FakeEngine:
+    """The engine's /v1/memory/wrap/* routes over `steps` pending days, recording what the adapter sent."""
+
+    def __init__(self, *, steps=1, save_refusals=0, with_prompt=True):
         self.sent = []
-        self._ready = ready
-        self._save_refuses = save_refuses
+        self._left = steps
+        self._refusals = save_refusals
+        self._with_prompt = with_prompt
 
     def __call__(self, path, body, timeout):
         self.sent.append((path, body))
         if path.endswith("/prepare"):
-            token = "t" * 32 if self._ready else None
-            return {"ready": self._ready, "package": "compress these", "wrap_token": token}
-        if path.endswith("/save") and self._save_refuses:
-            raise RuntimeError("answered 502: Continuity must contain all sections")
+            if not self._left:
+                return {"ready": False, "package": "No episodes since last wrap. Nothing to compress.",
+                        "wrap_token": None}
+            token = "t" * 31 + str(self._left)
+            package = PACKAGE.format(token=token, more=self._left - 1)
+            wrap = {"ready": True, "package": package, "wrap_token": token}
+            if self._with_prompt:
+                wrap |= {"prompt": PROMPT, "steps_after": self._left - 1}
+            return wrap
+        if path.endswith("/save"):
+            if self._refusals:
+                self._refusals -= 1
+                raise RuntimeError(REFUSED_TOO_LONG)
+            self._left -= 1
         return {"detail": "ok"}
 
 
-def test_a_wrap_is_compressed_by_the_wrap_purpose_and_saved_with_its_token():
-    engine = FakeEngine()
+@pytest.mark.parametrize("with_prompt", [True, False])
+def test_a_wrap_is_compressed_by_the_wrap_purpose_and_saved_with_its_token(with_prompt):
+    engine = FakeEngine(with_prompt=with_prompt)
     asked = []
-    anneal = EngineAnneal(engine, ask=lambda prompt, **how: asked.append((prompt, how)) or "## State\n...")
+    anneal = EngineAnneal(engine, ask=lambda prompt, **how: asked.append((prompt, how)) or "the memory file")
     wrap = land_wrap(anneal, timeout_s=5)
     assert (wrap.landed, wrap.degraded) == (True, False)
-    [(prompt, how)] = asked
-    assert prompt.startswith("compress these")
-    assert how == {"timeout": 5, "escalate": "wrap", "session": "dream-wrap-" + "t" * 32}
-    assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "## State\n...", "wrap_token": "t" * 32})
+    token = "t" * 31 + "1"
+    # The step's prompt as anneal wrote it: nothing before the banner, nothing appended.
+    assert asked == [(PROMPT, {"timeout": 5, "escalate": "wrap", "session": "dream-wrap-" + token})]
+    assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "the memory file", "wrap_token": token})
 
 
 def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
@@ -217,18 +253,34 @@ def test_a_wrap_the_model_could_not_compress_is_cancelled_not_left_open():
     engine = FakeEngine()
     wrap = land_wrap(EngineAnneal(engine, ask=timed_out), timeout_s=5)
     assert (wrap.landed, wrap.degraded) == (True, True)
-    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 32})
+    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 31 + "1"})
+
+
+def test_a_save_refused_as_too_long_is_asked_again_with_anneals_retry_line():
+    engine = FakeEngine(save_refusals=1)
+    asked = []
+    replies = iter(["x" * 27_000, "the shorter file"])
+    anneal = EngineAnneal(engine, ask=lambda prompt, **how: asked.append((prompt, how)) or next(replies))
+    wrap = land_wrap(anneal, timeout_s=5)
+    assert (wrap.landed, wrap.degraded) == (True, False)
+    token = "t" * 31 + "1"
+    # A fresh scroll again: the retry is the step's prompt plus the line anneal named, nothing else.
+    assert asked[1] == (
+        f"{PROMPT}\n\n{RETRY_LINE}",
+        {"timeout": 5, "escalate": "wrap", "session": f"dream-wrap-{token}-retry"},
+    )
+    assert engine.sent[-1] == ("/v1/memory/wrap/save", {"text": "the shorter file", "wrap_token": token})
 
 
 def test_a_refused_save_is_cancelled_and_still_reported_as_a_failure():
-    engine = FakeEngine(save_refuses=True)
-    wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, **_: "no sections"), timeout_s=5)
-    assert wrap.landed is False and "must contain all sections" in wrap.detail
-    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 32})
+    engine = FakeEngine(save_refusals=2)
+    wrap = land_wrap(EngineAnneal(engine, ask=lambda prompt, **_: "too long"), timeout_s=5)
+    assert wrap.landed is False and "over the 26,000 limit" in wrap.detail
+    assert engine.sent[-1] == ("/v1/memory/wrap/cancel", {"wrap_token": "t" * 31 + "1"})
 
 
 def test_nothing_to_wrap_opens_nothing_and_asks_no_model():
-    engine = FakeEngine(ready=False)
+    engine = FakeEngine(steps=0)
     anneal = EngineAnneal(engine, ask=lambda *a, **k: pytest.fail("asked the model"))
     wrap = land_wrap(anneal, timeout_s=5)
     assert wrap.landed is False and "nothing to wrap" in wrap.detail
@@ -255,7 +307,7 @@ def _vault(root):
 def test_a_note_carries_generated_frontmatter_and_its_new_folder_gets_a_folder_note(tmp_path):
     written = _vault(tmp_path).put_note("Briefings/dream-briefing.md", "# Briefing\n")
     assert written.read_text() == (
-        "---\ngenerated-by: hai-os dream-tick (local model)\ngenerated-at: 2026-09-15\n"
+        "---\ngenerated-by: pronis dream-tick (local model)\ngenerated-at: 2026-09-15\n"
         "generated-confidence: 60\ntags: [llmwritten]\n---\n# Briefing\n"
     )
     folder_note = (tmp_path / "Briefings" / "Briefings.md").read_text()
@@ -287,18 +339,47 @@ def test_a_path_outside_the_vault_or_not_a_note_is_refused(tmp_path, path):
     assert [p for p in tmp_path.rglob("*") if p != vault] == []
 
 
-@pytest.mark.parametrize("engine, ask, code", [
-    (FakeEngine(), lambda prompt, **_: "## State\n...", 0),
-    (FakeEngine(ready=False), lambda prompt, **_: pytest.fail("asked the model"), 0),
-    (FakeEngine(), lambda prompt, **_: (_ for _ in ()).throw(TimeoutError("slow")), 1),
-    (FakeEngine(save_refuses=True), lambda prompt, **_: "no sections", 1),
-])
-def test_the_hourly_wrap_job_fails_only_when_a_wrap_did_not_land_compressed(tmp_path, engine, ask, code):
+def _wrap_job(tmp_path, engine, ask, max_steps=None):
     import dream_wrap
 
     toml = tmp_path / "dream.toml"
-    toml.write_text("[operator.gates]\nwrap_timeout_s = 7.0\n")
-    assert dream_wrap.main(["--dream-toml", str(toml)], anneal=EngineAnneal(engine, ask=ask)) == code
+    toml.write_text("[operator.gates]\nwrap_timeout_s = 7.0\n" + (f"wrap_max_steps = {max_steps}\n" if max_steps else ""))
+    return dream_wrap.main(["--dream-toml", str(toml)], anneal=EngineAnneal(engine, ask=ask))
+
+
+def _saves(engine):
+    return [path for path, _ in engine.sent if path.endswith(("/save", "/cancel"))]
+
+
+@pytest.mark.parametrize("engine, ask, code", [
+    (FakeEngine(), lambda prompt, **_: "the memory file", 0),
+    (FakeEngine(steps=0), lambda prompt, **_: pytest.fail("asked the model"), 0),
+    (FakeEngine(), lambda prompt, **_: (_ for _ in ()).throw(TimeoutError("slow")), 1),
+    (FakeEngine(save_refusals=2), lambda prompt, **_: "too long", 1),
+])
+def test_the_hourly_wrap_job_fails_only_when_a_wrap_did_not_land_compressed(tmp_path, engine, ask, code):
+    assert _wrap_job(tmp_path, engine, ask) == code
+
+
+def test_two_pending_days_land_in_one_run(tmp_path):
+    engine = FakeEngine(steps=2)
+    assert _wrap_job(tmp_path, engine, lambda prompt, **_: "the memory file") == 0
+    assert _saves(engine) == ["/v1/memory/wrap/save"] * 2
+    assert engine.sent[-1][0] == "/v1/memory/wrap/prepare"  # asked again, heard nothing left
+
+
+def test_the_cap_stops_a_run_and_leaves_the_rest_for_the_next(tmp_path):
+    engine = FakeEngine(steps=3)
+    assert _wrap_job(tmp_path, engine, lambda prompt, **_: "the memory file", max_steps=2) == 0
+    assert _saves(engine) == ["/v1/memory/wrap/save"] * 2
+    assert engine._left == 1
+
+
+def test_an_empty_reply_cancels_its_step_and_ends_the_run(tmp_path):
+    engine = FakeEngine(steps=2)
+    assert _wrap_job(tmp_path, engine, lambda prompt, **_: "  ") == 1
+    assert _saves(engine) == ["/v1/memory/wrap/cancel"]
+    assert engine._left == 2
 
 
 # --------------------------------------------------------------------------
@@ -441,8 +522,8 @@ def test_harvest_with_no_sessions_allowed_reads_nothing(tmp_path):
 
 
 def test_a_dream_job_asks_the_completion_tier_the_panel_picked(monkeypatch):
-    """The Background panel's pick (`HAI_JOB_MODEL`) is a tier name; hai-context routes on
-    that tier's model. No pick keeps `local`; an agent tier names an omp slug hai-context
+    """The Background panel's pick (`PRONIS_JOB_MODEL`) is a tier name; context routes on
+    that tier's model. No pick keeps `local`; an agent tier names an omp slug context
     cannot route, so it is refused before any call."""
     monkeypatch.delenv(dream_ports.JOB_MODEL_ENV, raising=False)
     assert dream_ports.job_model() == "local"
@@ -588,6 +669,79 @@ def test_a_503_that_is_not_a_cut_is_not_asked_again(monkeypatch):
     assert len(calls) == 1
 
 
+def _fails_then_answers(failures):
+    """A urlopen that raises each of `failures` in turn (an exception, or an HTTP status), then answers."""
+    import urllib.error
+
+    ok, _ = _answer("done\n")
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request)
+        if len(calls) > len(failures):
+            return ok(request, timeout)
+        failure = failures[len(calls) - 1]
+        if isinstance(failure, int):
+            raise urllib.error.HTTPError(request.full_url, failure, "x", {}, io.BytesIO(b"{}"))
+        raise failure
+
+    return urlopen, calls
+
+
+def test_a_background_call_waits_out_a_box_turn_before_its_own_timeout(monkeypatch):
+    """surface's work-summary timed out three times in context's gate behind a coding lane's
+    5 to 7 minute calls and their rests, each retry rejoining the back (2026-12-13)."""
+    _tokens(monkeypatch)
+    waited = []
+
+    def urlopen(request, timeout):
+        waited.append(timeout)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "dream-tick")
+    with pytest.raises(TimeoutError):
+        ask_model("hi", urlopen=urlopen, timeout=60.0, sleep=lambda s: None)
+    assert dream_ports.BOX_TURN_S >= 2 * (600 + 300)
+    assert waited[0] == 60.0 + dream_ports.BOX_TURN_S
+    monkeypatch.delenv(dream_ports.RUNNER_JOB_ENV)
+    waited.clear()
+    with pytest.raises(TimeoutError):
+        ask_model("hi", urlopen=urlopen, timeout=60.0, sleep=lambda s: None)
+    assert waited[0] == 60.0
+
+
+@pytest.mark.parametrize("failure", [
+    TimeoutError("timed out"), ConnectionRefusedError(111, "refused"), ConnectionResetError(),
+    __import__("urllib.error").error.URLError(ConnectionRefusedError(111, "refused")), 500, 502, 504,
+])
+def test_a_call_that_hit_a_restart_or_a_timeout_is_asked_again_after_a_wait(monkeypatch, failure):
+    """context restarted under morning-brief (500, then ConnectError) and the Tiiny's queue outran the
+    read timeout; each failed a whole job that the next call would have served (2026-12-12)."""
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([failure])
+    slept = []
+    assert ask_model("hi", urlopen=urlopen, sleep=slept.append) == "done"
+    assert len(calls) == 2 and slept == [dream_ports.TRANSIENT_WAITS_S[0]]
+
+
+def test_a_call_that_fails_every_time_raises_after_the_last_try(monkeypatch):
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([TimeoutError("timed out")] * 9)
+    slept = []
+    with pytest.raises(TimeoutError):
+        ask_model("hi", urlopen=urlopen, sleep=slept.append)
+    assert len(calls) == dream_ports.TRANSIENT_TRIES and slept == list(dream_ports.TRANSIENT_WAITS_S)
+
+
+@pytest.mark.parametrize("status", [400, 401, 422, 503])
+def test_a_refusal_that_waiting_cannot_change_is_not_asked_again(monkeypatch, status):
+    _tokens(monkeypatch)
+    urlopen, calls = _fails_then_answers([status, status])
+    with pytest.raises(RuntimeError, match=f"answered {status}"):
+        ask_model("hi", urlopen=urlopen, sleep=lambda s: pytest.fail("slept"))
+    assert len(calls) == 1
+
+
 def test_the_briefing_note_goes_to_the_vault_the_box_configures(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "mine"))
     assert VaultNotes()._root == tmp_path / "mine"

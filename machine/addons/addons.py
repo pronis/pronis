@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The addons (marketplace seam): catalogue, manifests, the owner's enabled set, contributions.
 
-An addon is a repo carrying `hai-addon.toml`; `catalogue.toml` lists the supported ones.
-The enabled ids live in `~/.config/hai/addons` (space separated). No file means a fresh
+An addon is a repo carrying `addon.toml`; `catalogue.toml` lists the supported ones.
+The enabled ids live in `~/.config/pronis/addons` (space separated). No file means a fresh
 box: the catalogue's `default = true` ids are on. A file, even an empty one, is exactly
 what it says. See README.md for the manifest schema.
 
@@ -19,9 +19,9 @@ what it says. See README.md for the manifest schema.
     machine/addons/addons.py seen             # marks the whole catalogue seen (install.sh on a fresh box: nothing is adopted)
     machine/addons/addons.py install-scripts  # the enabled addons' install hooks, one path per line (install.sh runs them)
 
-`~/.config/hai/addons-addressed` holds the ids the owner has switched or dismissed; the rest are "new".
+`~/.config/pronis/addons-addressed` holds the ids the owner has switched or dismissed; the rest are "new".
 
-`HAI_ADDONS_CATALOGUE` replaces the catalogue path and `HAI_REPOS` the repos root (tests).
+`PRONIS_ADDONS_CATALOGUE` replaces the catalogue path (and then the box-local `catalogue.local.toml`, `PRONIS_ADDONS_LOCAL_CATALOGUE`, is not read) and `PRONIS_REPOS` the repos root (tests).
 Stdlib only; one JSON object on stdout; exit 2 on a refusal, 1 on corrupt state or manifests.
 """
 
@@ -39,6 +39,9 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402
+
 ID = re.compile(r"[a-z][a-z-]*")
 MODULE = re.compile(r"[a-z_][a-z0-9_.]*")
 SLOTS = {"core", "router", "context", "memory", "knowledge", "senses", "connectors", "hands", "surface",
@@ -71,19 +74,23 @@ class Refused(ValueError):
 # --- locations, read when called -------------------------------------------------------------
 
 def catalogue_path() -> Path:
-    return Path(os.environ.get("HAI_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
+    return Path(pronis_env("PRONIS_ADDONS_CATALOGUE") or HERE / "catalogue.toml")
+
+
+def local_catalogue_path() -> Path:
+    return Path(pronis_env("PRONIS_ADDONS_LOCAL_CATALOGUE") or pronis_home("config") / "catalogue.local.toml")
 
 
 def repos_root() -> Path:
-    return Path(os.environ.get("HAI_REPOS") or HERE.parents[1])
+    return Path(pronis_env("PRONIS_REPOS") or HERE.parents[1])
 
 
 def state_path() -> Path:
-    return Path.home() / ".config/hai/addons"
+    return pronis_home("config") / "addons"
 
 
 def _companions():
-    spec = importlib.util.spec_from_file_location("hai_companions", HERE.parent / "install/companions.py")
+    spec = importlib.util.spec_from_file_location("pronis_companions", HERE.parent / "install/companions.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -97,7 +104,21 @@ def ticked_apps() -> list[str]:
 # --- catalogue and manifests -----------------------------------------------------------------
 
 def load_catalogue(path: Path | None = None) -> dict[str, dict]:
-    path = path or catalogue_path()
+    """The shared catalogue; the default one also takes the box's own `catalogue.local.toml`, so an
+    explicit path or PRONIS_ADDONS_CATALOGUE stays a full replacement."""
+    out = _read_catalogue(path or catalogue_path())
+    if path or pronis_env("PRONIS_ADDONS_CATALOGUE"):
+        return out
+    local = local_catalogue_path()
+    if local.is_file():
+        for aid, row in _read_catalogue(local).items():
+            if aid in out:
+                raise ManifestError(f"{local}: addons.{aid}: id is already in the shared catalogue")
+            out[aid] = row
+    return out
+
+
+def _read_catalogue(path: Path) -> dict[str, dict]:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -150,7 +171,7 @@ def load_catalogue(path: Path | None = None) -> dict[str, dict]:
         if not isinstance(cfg, dict) or not all(
                 isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9-]*", k) and isinstance(v, list) and v
                 and all(isinstance(x, str) and x for x in v) for k, v in cfg.items()):
-            raise ManifestError(f"{path}: addons.{aid}: adopts_config maps a file name under ~/.config/hai "
+            raise ManifestError(f"{path}: addons.{aid}: adopts_config maps a file name under ~/.config/pronis "
                                 "to the list of words that adopt the addon")
         keep = row.get("adopts_unless_off", ["-"])
         if not isinstance(keep, list) or not keep or not all(isinstance(j, str) and j for j in keep):
@@ -224,10 +245,18 @@ def _strs(value, where: str, key: str, pattern: re.Pattern | None = None) -> lis
     return value
 
 
+MANIFEST_NAMES = ("addon.toml",)
+
+
+def manifest_file(addon_dir: Path) -> Path | None:
+    """The manifest file in `addon_dir`, or None when the checkout has none."""
+    return next((f for name in MANIFEST_NAMES if (f := addon_dir / name).is_file()), None)
+
+
 def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
     """The validated manifest with every path made absolute, or None when the checkout has none."""
-    file = addon_dir / "hai-addon.toml"
-    if not file.is_file():
+    file = manifest_file(addon_dir)
+    if file is None:
         return None
     where = str(file)
     try:
@@ -313,7 +342,7 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
             raise ManifestError(f"{where}: doctor: needs a name and an http url")
         words = _strs(d.get("when_words", []), where, "doctor.when_words")
         if bool(words) != bool(d.get("when_file")) or (d.get("when_file") and "/" in d["when_file"]):
-            raise ManifestError(f"{where}: doctor: when_file (a name under ~/.config/hai) and when_words go together")
+            raise ManifestError(f"{where}: doctor: when_file (a name under ~/.config/pronis) and when_words go together")
         out["doctor"].append({"name": d["name"], "url": d["url"], "note": d.get("note", ""),
                               "when_file": d.get("when_file", ""), "when_words": words})
     out["overrides"] = []
@@ -359,7 +388,7 @@ def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) ->
     """Switch on, once per addon, each addon that took over something this box was using, so a pull
     that moves a feature out of core does not take it away. An addon is adopted when a job in its
     `adopts` is on in `background/jobs.local.toml`, any job in its `adopts_unless_off` is not switched off there (a job that ran by default), the row says `adopts_all`, a companion in its `adopts_apps` is installed
-    here, or a file in its `adopts_config` (`~/.config/hai/<name>`) holds one of the listed words, and only until this box has seen its catalogue row
+    here, or a file in its `adopts_config` (`~/.config/pronis/<name>`) holds one of the listed words, and only until this box has seen its catalogue row
     (`addons-seen`, which `news` writes after this): from then on the owner's switch stands. Returns the ids it added."""
     told = _told(seen or seen_path())[0]
     try:
@@ -385,7 +414,7 @@ def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) ->
 
 
 def seen_path() -> Path:
-    return Path.home() / ".local/state/hai/addons-seen"
+    return pronis_home("state") / "addons-seen"
 
 
 def _told(seen: Path) -> tuple[set[str], bool]:
@@ -422,7 +451,7 @@ def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
 
 
 def addressed_path(state: Path) -> Path:
-    """`~/.config/hai/addons-addressed`, beside the state file so a test's state path carries its own."""
+    """`~/.config/pronis/addons-addressed`, beside the state file so a test's state path carries its own."""
     return state.with_name("addons-addressed")
 
 
@@ -471,22 +500,27 @@ class LoginNeeded(CloneFailed):
 @functools.cache
 def _git_sync():
     """git_sync.py, the one resolver of the remote a checkout syncs with."""
-    spec = importlib.util.spec_from_file_location("hai_git_sync", HERE.parent / "sync/git_sync.py")
+    spec = importlib.util.spec_from_file_location("pronis_git_sync", HERE.parent / "sync/git_sync.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
 def repo_url(repo: str, root: Path) -> str:
-    """A catalogue `repo` holding no "/" is a name on the box's own git server: `HAI_GIT_BASE` when set
-    (install.sh's variable), else the server the hai-os checkout itself pulls from (its sync remote),
+    """A catalogue `repo` holding no "/" is a name on the box's own git server: `PRONIS_GIT_BASE` when set
+    (install.sh's variable), else the server the composition checkout itself pulls from (its sync remote),
     so a box built from one server takes its addons from the same one."""
     if "/" in repo:
         return repo
     base = _companions().git_base(root)
     if not base:
-        raise CloneFailed(f"{repo}: no HAI_GIT_BASE and no git remote on {root} to take the git server from")
+        raise CloneFailed(f"{repo}: no PRONIS_GIT_BASE and no git remote on {root} to take the git server from")
     return f"{base}/{_companions().repo_name(repo, base)}.git"
+
+
+def checkout(row: dict, root: Path) -> Path:
+    """The row's checkout, under its `dir` (where a clone goes when it does not exist yet)."""
+    return root / row["dir"]
 
 
 def clone(aid: str, catalogue: dict, root: Path) -> bool:
@@ -497,7 +531,7 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
     what this call created, so a retry starts clean."""
     row = catalogue[aid]
     dest = root / row["dir"]
-    if dest.exists():
+    if checkout(row, root).exists():
         return False
     # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}
@@ -525,7 +559,8 @@ def pin(aid: str, catalogue: dict, root: Path) -> bool:
     A checkout on a branch is someone's working clone, or one made before the addon left core,
     and git_sync keeps that one level with its remote; it is never touched here. So a pin bump in
     the catalogue reaches every box that took the addon from it."""
-    row, dest = catalogue[aid], root / catalogue[aid]["dir"]
+    row = catalogue[aid]
+    dest = checkout(row, root)
     if not row["commit"] or not (dest / ".git").exists():
         return False
     git = ["git", "-C", str(dest)]
@@ -555,13 +590,15 @@ def _checked(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[st
         return _check(aid, on, catalogue, root, apps)
     except (Refused, ManifestError):
         if fresh:
+            # Only this call's own clone, always a real folder at the plain `dir`: never `checkout()`,
+            # which could name a link into a box's older checkout.
             shutil.rmtree(root / catalogue[aid]["dir"], ignore_errors=True)
         raise
 
 
 def addon_dir(row: dict, root: Path) -> Path:
     """Where the manifest sits: the checkout, or the subfolder of a core repo a row's `path` names."""
-    return root / row["dir"] / row.get("path", "")
+    return checkout(row, root) / row.get("path", "")
 
 
 def _manifest(catalogue: dict, root: Path, aid: str) -> dict | None:
@@ -576,7 +613,7 @@ def _check(aid: str, on: list[str], catalogue: dict, root: Path, apps: list[str]
         raise Refused(f"unknown addon '{aid}'")
     new = _manifest(catalogue, root, aid)
     if new is None:
-        raise Refused(f"{aid}: no hai-addon.toml in {addon_dir(catalogue[aid], root)}")
+        raise Refused(f"{aid}: no addon.toml in {addon_dir(catalogue[aid], root)}")
     missing = [r for r in new["requires"]["addons"] if r not in on]
     if missing:
         raise Refused(f"{aid} requires addon(s) not enabled: {', '.join(missing)}")
@@ -743,7 +780,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
 
     def card(ids):
         return [{k: apps[a][k] for k in ("id", "label", "installed", "image")} for a in ids if a in apps]
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "hai" / "addon-about.json"
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "pronis" / "addon-about.json"
     base = comp.git_base(root)
 
     def unpublished(row: dict, m: dict | None, err: str | None) -> bool:
@@ -751,7 +788,7 @@ def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
         (a part dropped from the public copy, like Desktop senses)."""
         if base != comp.PUBLIC_BASE or m or err:
             return False
-        return (root / row["dir"]).exists()
+        return checkout(row, root).exists()
     out = []
     for aid, row in sorted(catalogue.items()):
         m, err = loaded[aid]
@@ -807,11 +844,16 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
            "units": [], "setup_steps": [], "install_scripts": [], "sync_scripts": [], "doctor": [], "overrides": [], "provides": {}, "jobs_owner": {},
-           "surface": [], "pages": [], "missing": []}
+           "surface": [], "pages": [], "missing": [], "broken": {}}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
-        m = _manifest(catalogue, root, aid)
+        try:
+            m = _manifest(catalogue, root, aid)
+        except ManifestError as exc:
+            # One addon's bad manifest costs only that addon; its Marketplace card shows the error (rows()).
+            out["broken"][aid] = str(exc)
+            continue
         if m is None:
             # Enabled before its checkout exists (a fresh box's defaults, an adoption, a clone that
             # failed, a pull of core that came before the addon's): it contributes nothing yet, and
@@ -841,7 +883,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
 
 #: The core's own gateway PYTHONPATH lives once, in the unit; the env file is core + addons.
 GATEWAY_UNIT = HERE.parent / "boot/units/pronis-gateway.service"
-TARGET = "hai.target"
+TARGET = "pronis.target"
 
 
 def current() -> dict:
@@ -850,11 +892,11 @@ def current() -> dict:
 
 
 def env_path() -> Path:
-    return Path.home() / ".config/hai/addons.env"
+    return pronis_home("config") / "addons.env"
 
 
 def dropin_path() -> Path:
-    return Path.home() / f".config/systemd/user/{TARGET}.d/addons.conf"
+    return Path.home() / ".config/systemd/user" / f"{TARGET}.d" / "addons.conf"
 
 
 def _write_or_remove(path: Path, text: str | None) -> bool:
@@ -900,7 +942,7 @@ def unit_names(contrib: dict) -> list[str]:
 
 
 def startable(contrib: dict) -> list[str]:
-    """The units a target `Wants=` and a start can name: a template (`hai-bridge@.service`) is linked,
+    """The units a target `Wants=` and a start can name: a template (`pronis-bridge@.service`) is linked,
     but only its instances run, and systemd refuses the bare template name."""
     return [n for n in unit_names(contrib) if "@." not in n]
 
@@ -927,13 +969,18 @@ def _checkout_heads(repo: Path) -> list[str]:
 
 def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict[str, list[str]]:
     """Per running unit, the files that, changed after it started, leave it on addon code it did not
-    load (git_sync restarts it): the enabled set, the gateway's addons.env, and for hai-surface the
+    load (git_sync restarts it): the enabled set, the gateway's addons.env, and for pronis-surface the
     checkout HEAD of each addon whose handlers it imports (a clone or a new pin).
 
     shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
-    heads = [p for e in contrib["surface"] for p in _checkout_heads(root / catalogue[e["addon"]]["dir"])]
-    out = {"hai-gateway": [str(state), str(env_path())], "hai-surface": [str(state), *heads]}
+    # An addon inside the surface checkout (morning) is left to git_sync's RUNS row for pronis-surface, which
+    # reads that repo's commits by path, tests left out: its branch file moved on every surface commit, a
+    # test-only one included, and the card asked for a restart that changed nothing (2026-12-08).
+    own = (root / "surface").resolve()
+    heads = [p for e in contrib["surface"] for repo in [checkout(catalogue[e["addon"]], root)]
+             if repo.resolve() != own for p in _checkout_heads(repo)]
+    out = {"pronis-gateway": [str(state), str(env_path())], "pronis-surface": [str(state), *heads]}
     # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
     # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.
     for unit in contrib["units"]:
@@ -941,13 +988,15 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
     return out
 
 
-def _repoint_dangling(contrib: dict) -> None:
+def _repoint_dangling(contrib: dict, pairs: dict[str, str] | None = None) -> None:
     """A unit that left core leaves more dangling links than its own name: an instance of a template
-    (`hai-bridge@signal.service`) and the `hai.target.wants/` entries `systemctl enable` made all point at
+    (`pronis-bridge@signal.service`) and the `pronis.target.wants/` entries `systemctl enable` made all point at
     the file the pull deleted, and `systemctl link` only recreates the template. Each dangling link whose
     target file name is one of the addon's units is pointed at the addon's file (made beside it, then
     renamed over it), so the instances stay enabled and nothing has to be stopped."""
     new = {Path(u).name: u for u in contrib["units"]}
+    # Both spellings: a link may still name the file by its old name.
+    new |= {old: new[n] for old, n in (pairs or {}).items() if n in new}
     base = Path.home() / ".config/systemd/user"
     for link in [*base.glob("*"), *base.glob("*.wants/*")]:
         if not link.is_symlink() or link.exists():
@@ -960,40 +1009,148 @@ def _repoint_dangling(contrib: dict) -> None:
             tmp.replace(link)
 
 
-def apply(contrib: dict, catalogue: dict, root: Path) -> None:
-    """Write both files, link the enabled addons' units, unlink those of addons no longer enabled."""
+def _alias_pairs(contrib: dict) -> dict[str, str]:
+    """Old unit name to the new one, for each of the manifest's `pronis-` units."""
+    names = [Path(u).name for u in contrib["units"]]
+    return {"hai-" + n.removeprefix("pronis-"): n for n in names if n.startswith("pronis-")}
+
+
+def _renamed(name: str, pairs: dict[str, str]) -> str | None:
+    """The new name of an old unit name or of one of its instances (`hai-bridge@signal.service`)."""
+    if name in pairs:
+        return pairs[name]
+    head, at, rest = name.partition("@")
+    new = pairs.get(f"{head}@.service") if at else None
+    return new.replace("@.", f"@{rest.removesuffix('.service')}.", 1) if new else None
+
+
+def _alias_links(pairs: dict[str, str], base: Path) -> dict[Path, str]:
+    """Every old-name link this box still has, with the target it must read: each name and instance in the user folder
+    (relative, as boot/install.sh writes it; only that makes systemd load one unit, not two) and, in each
+    `*.wants/` folder, the old entry and the new one beside it, pointing at the new file one folder up."""
+    want: dict[Path, str] = {base / old: new for old, new in pairs.items() if (base / old).is_symlink()}
+    for entry in base.glob("*@?*.service"):  # an instance linked in the folder itself, beside its template
+        new = _renamed(entry.name, pairs)
+        if new and "@." not in new and entry.is_symlink():
+            want[entry] = new.partition("@")[0] + "@.service"
+    for entry in base.glob("*.wants/*"):
+        new = _renamed(entry.name, pairs)
+        if new and entry.is_symlink():
+            file = new.partition("@")[0] + "@.service" if "@" in new else new
+            want[entry] = want[entry.with_name(new)] = f"../{file}"
+    return want
+
+
+def _set_link(link: Path, target: str) -> bool:
+    """Point `link` at `target` (made beside it, then renamed over it); False when it already does."""
+    if link.is_symlink() and os.readlink(link) == target:
+        return False
+    tmp = link.with_name(f".{link.name}.new")
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(target)
+    tmp.replace(link)
+    return True
+
+
+def _held_path() -> Path:
+    return pronis_home("state") / ".addons-units-stopped"
+
+
+def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
+    """Write both files, link the enabled addons' units, unlink those of addons no longer enabled.
+
+    A box that has not run setup since the units were renamed still runs them under the old name, which systemd
+    takes for a second unit, so one bridge or one Tuwunel could run twice on one session. Those are stopped
+    first and, once the old name is a relative link to the new file, started again under the new one: only what
+    was running (a bridge the owner turned off stays off). rename_box then removes the old links.
+    Returns what could not be done, one line each; the caller exits non-zero on any."""
     sync_files(contrib)
     # Only a switched-off addon's folder is swept: an enabled addon owns every link into its own
     # folder, declared or not (bridge instances its sync enables, links its owner made), so an apply
     # never stops a unit of an addon that is still on (the 2026-11-24 bridge outage).
-    on = set(contrib["addons"]) | set(contrib["missing"])
+    on = set(contrib["addons"]) | set(contrib["missing"]) | set(contrib["broken"])
     kept = [addon_dir(catalogue[a], root).resolve() for a in on if a in catalogue]
     homes = [h for a, row in catalogue.items() if a not in on
              for h in [addon_dir(row, root).resolve()]
              if not any(h.is_relative_to(k) or k.is_relative_to(h) for k in kept)]
-    stale = [p.name for p in sorted((Path.home() / ".config/systemd/user").glob("*"))
+    base = Path.home() / ".config/systemd/user"
+    stale = [p.name for p in sorted(base.glob("*"))
              if p.is_symlink() and any(p.resolve().is_relative_to(h) for h in homes)]
     systemctl = shutil.which("systemctl") or "systemctl"
+
+    def ctl(*args: str) -> int:
+        return subprocess.run([systemctl, "--user", *args], check=False).returncode
+
     for name in stale:
         subprocess.run([systemctl, "--user", "disable", "--now", name], check=False)
+    pairs = _alias_pairs(contrib)
+    moves = {k: v for k, v in _alias_links(pairs, base).items()
+             if not (k.is_symlink() and os.readlink(k) == v)}
+    journal = _held_path()
+    try:
+        held = json.loads(journal.read_text())
+    except FileNotFoundError:
+        held = []
+    # A unit no addon ships any more (texting dropped cinny-other) never starts again: kept, it failed every run.
+    shipped = {Path(u).name for u in contrib["units"]}
+    held = [n for n in held if (n.split("@")[0] + "@.service" if "@" in n else n) in shipped]
+    problems: list[str] = []
+    blocked: set[str] = set()
+    # Units whose old link exists: what the owner had running comes back, what was off is not started.
+    moving = {n for k in moves if (k.is_symlink() or k.exists()) and (n := _renamed(k.name, pairs))} | set(held)
+    # Asked of the manager, not read off the links: a unit keeps running after its link is gone, and one that is
+    # already an alias is listed under its new name.
+    out = subprocess.run([systemctl, "--user", "list-units", "--plain", "--no-legend", "--state=active,activating",
+                          "hai-*"], capture_output=True, text=True, check=False).stdout if pairs else ""
+    ran = sorted({n for n in (ln.split()[0] for ln in out.splitlines() if ln.split()) if _renamed(n, pairs)},
+                 key=lambda n: ("@" not in n, n))
+    if moves or held or ran:
+        held = sorted({*held, *(_renamed(o, pairs) for o in ran)}, key=lambda n: ("@" in n, n))
+        moving |= set(held)
+        if ran:
+            journal.parent.mkdir(parents=True, exist_ok=True)
+            tmp = journal.with_name(journal.name + ".tmp")
+            tmp.write_text(json.dumps(held))
+            tmp.replace(journal)
+            for o in ran:  # bridges before the Tuwunel they follow
+                ctl("stop", o)
+        stuck = [o for o in ran if ctl("is-active", "--quiet", o) == 0]
+        if stuck:
+            # Nothing moves: what was stopped runs again under the name it had, the new name starts nothing.
+            for o in reversed(ran):
+                if o not in stuck:
+                    ctl("start", o)
+            journal.unlink(missing_ok=True)
+            problems.append(f"nothing moved: {', '.join(stuck)} is still running; stop it and run setup again")
+            blocked, moves, held = moving | set(held), {}, []
     for unit in contrib["units"]:
-        # A unit that left core (hai-wake) is still linked to the file the pull deleted, and
+        # A unit that left core (pronis-wake) is still linked to the file the pull deleted, and
         # `systemctl link` refuses a name that exists. A dangling link is cleared, and so is a live one
         # to an older copy of this unit inside the composition root (Desktop senses moved from
-        # hai-senses/addons/sources to its own repo before hai-senses dropped the old files); a link
+        # senses/addons/sources to its own repo before senses dropped the old files); a link
         # to a file outside the root is the owner's and is never touched.
-        old = Path.home() / ".config/systemd/user" / Path(unit).name
+        if Path(unit).name in blocked:
+            continue
+        old = base / Path(unit).name
         if old.is_symlink() and (not old.exists() or (
                 old.resolve() != Path(unit).resolve() and old.resolve().is_relative_to(root.resolve()))):
             old.unlink()
         subprocess.run([systemctl, "--user", "link", unit], check=True)
-    _repoint_dangling(contrib)
+    for link, target in moves.items():
+        _set_link(link, target)
+    _repoint_dangling(contrib, pairs)
     subprocess.run([systemctl, "--user", "daemon-reload"], check=True)
     # A running box starts what it just linked; during install.sh the target is not up yet and
-    # starts them itself later, and starting hai.target here would also restart core units stopped on purpose.
-    names = startable(contrib)
-    if names and subprocess.run([systemctl, "--user", "is-active", "--quiet", "hai.target"]).returncode == 0:
+    # starts them itself later, and starting pronis.target here would also restart core units stopped on purpose.
+    names = [n for n in startable(contrib) if n not in moving]
+    if names and ctl("is-active", "--quiet", "pronis.target") == 0:
         subprocess.run([systemctl, "--user", "start", "--no-block", *names], check=True)
+    if held and not problems:
+        failed = [n for n in held if ctl("start", n) != 0]
+        problems += [f"{n}: failed to start, run setup again" for n in failed]
+        if not failed:
+            journal.unlink(missing_ok=True)
+    return problems
 
 
 def main(argv: list[str]) -> int:
@@ -1050,7 +1207,7 @@ def main(argv: list[str]) -> int:
             contrib = contributions(cat, root, state)
             changed = sync_files(contrib)
             if changed or cloned:
-                apply(contrib, cat, root)
+                errors += apply(contrib, cat, root)
             print(json.dumps({"adopted": adopted, "news": news(cat, state, seen_path()), "cloned": cloned,
                               "pinned": pinned, "applied": bool(changed or cloned), "errors": errors}))
         elif argv == ["warnings"]:
@@ -1065,8 +1222,11 @@ def main(argv: list[str]) -> int:
         elif argv == ["inputs"]:
             print(json.dumps(unit_inputs(contributions(cat, root, state), cat, root, state)))
         elif argv == ["apply"]:
-            apply(contributions(cat, root, state), cat, root)
-            print(json.dumps({"applied": True}))
+            problems = apply(contributions(cat, root, state), cat, root)
+            print(json.dumps({"applied": not problems, **({"problems": problems} if problems else {})}))
+            if problems:
+                print("\n".join(problems), file=sys.stderr)
+                return 1
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state)}))
         else:

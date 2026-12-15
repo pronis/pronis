@@ -2,8 +2,8 @@
 
 The bench's `agent` variant runs bare omp on one tier. This runs another harness on the
 same tier instead, so a plan can compare harnesses with the model held fixed: same model
-through hai-context, same window, same thinking switch and sampling (read from the tier's
-`omp_model` table), same bwrap sandbox with only hai-context's port bridged in, same
+through context, same window, same thinking switch and sampling (read from the tier's
+`omp_model` table), same bwrap sandbox with only context's port bridged in, same
 locked `.venv`, and the same prompt (the task alone, as the bare omp agent gets it).
 
 Each harness is installed by hand into its own npm prefix under `HARNESS_DIR`
@@ -21,7 +21,7 @@ own system prompt.
 from __future__ import annotations
 
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,8 +31,8 @@ from candidate import CandidateResult, _coder
 from sandbox import bwrap_argv, pasta_problem, run_group
 
 #: Where each harness's npm prefix lives on this box.
-HARNESS_DIR = Path(os.environ.get("HAI_HARNESS_DIR", "~/.local/share/hai/harnesses")).expanduser()
-#: hai-context, the only port a cell reaches.
+HARNESS_DIR = Path(pronis_env("PRONIS_HARNESS_DIR") or pronis_home("share") / "harnesses").expanduser()
+#: context, the only port a cell reaches.
 CONTEXT_PORT = 18701
 CONTEXT_URL = f"http://127.0.0.1:{CONTEXT_PORT}/v1"
 SANDBOX_HARNESS = "/opt/harness"
@@ -50,7 +50,7 @@ DEFAULT_MAX_TOKENS = 4096
 def _model_id(model: str) -> str:
     provider, _, model_id = model.partition("/")
     if provider != "hai" or not model_id:
-        raise ValueError(f"an outside harness reaches hai-context only, so its tier names a hai/ model, not {model!r}")
+        raise ValueError(f"an outside harness reaches context only, so its tier names a hai/ model, not {model!r}")
     return model_id
 
 
@@ -77,11 +77,11 @@ def qwen_settings(tier, *, background: bool, max_time_s: int) -> dict:
         "samplingParams": {"max_tokens": held["max_tokens"]},
     }
     if background:
-        generation["customHeaders"] = {"x-hai-priority": "background"}
+        generation["customHeaders"] = {"x-pronis-priority": "background"}
     model_id = _model_id(tier.model)
     return {
-        "modelProviders": {"openai": [{"id": model_id, "name": f"{model_id} through hai-context",
-                                       "baseUrl": CONTEXT_URL, "envKey": "HAI_TOKEN",
+        "modelProviders": {"openai": [{"id": model_id, "name": f"{model_id} through context",
+                                       "baseUrl": CONTEXT_URL, "envKey": "PRONIS_TOKEN",
                                        "generationConfig": generation}]},
         "security": {"auth": {"selectedType": "openai"}},
         "model": {"name": model_id},
@@ -97,7 +97,7 @@ def pi_models(tier, *, background: bool) -> dict:
     provider = {
         "baseUrl": CONTEXT_URL,
         "api": "openai-completions",
-        "apiKey": "$HAI_TOKEN",
+        "apiKey": "$PRONIS_TOKEN",
         "models": [{
             "id": _model_id(tier.model),
             "reasoning": held["thinking"],
@@ -109,7 +109,7 @@ def pi_models(tier, *, background: bool) -> dict:
         }],
     }
     if background:
-        provider["headers"] = {"x-hai-priority": "background"}
+        provider["headers"] = {"x-pronis-priority": "background"}
     return {"providers": {"hai": provider}}
 
 
@@ -183,7 +183,7 @@ class CliAgentCandidate:
     harness: str
     tier: str
     label: str = "cli"
-    #: The internet through pasta, hai-context still bridged (`coder.WEB_EGRESS`); off, no network at all.
+    #: The internet through pasta, context still bridged (`coder.WEB_EGRESS`); off, no network at all.
     web: bool = False
 
     @property
@@ -196,19 +196,19 @@ class CliAgentCandidate:
         prefix = HARNESS_DIR / self.harness
         if not (prefix / BINARIES[self.harness]).exists():
             raise FileNotFoundError(f"{self.harness} is not installed under {prefix} (see cli_agent.py)")
-        token = os.environ.get("HAI_TOKEN")
+        token = pronis_env("PRONIS_TOKEN")
         if not token:
             # Without it every model call is refused and the cell grades an untouched tree.
-            raise RuntimeError("HAI_TOKEN is not set; launch the plan from a unit that reads it (README)")
+            raise RuntimeError("PRONIS_TOKEN is not set; launch the plan from a unit that reads it (README)")
         max_time_s = tier.max_time_s or coder.DEFAULT_MAX_TIME_S
         if self.web and (problem := pasta_problem()):
             raise RuntimeError(f"{problem}; without it a web cell would share the host's network")
         coder.prepare_repo(repo_copy)
         home = repo_copy.parent / "harness-home"
-        background = bool(os.environ.get("HAI_RUNNER_JOB", "").strip())
+        background = bool(pronis_env("PRONIS_RUNNER_JOB", "").strip())
         write_home(self.harness, tier, home, background=background, max_time_s=max_time_s)
         venv = coder._venv_base(repo_copy)
-        env = {"HAI_TOKEN": token, "HOME": SANDBOX_HOME, **QUIET_ENV, **HARNESS_ENV.get(self.harness, {})}
+        env = {"PRONIS_TOKEN": token, "HOME": SANDBOX_HOME, **QUIET_ENV, **HARNESS_ENV.get(self.harness, {})}
         with port_bridge((CONTEXT_PORT,)) as sockets:
             argv = bwrap_argv(
                 inner_argv(self.harness, tier, prompt, max_time_s=max_time_s, background=background), repo_copy,

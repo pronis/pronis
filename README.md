@@ -131,7 +131,7 @@ Every AI assistant is made of the same kinds of part: something that routes requ
 
 It opens on what your box runs, and you can compare it with Pronis's defaults, OpenJarvis as shipped or a minimal local build. Click a part to see the alternatives weighed for that slot and the decision behind the default. Pick others, and **Ask an AI** hands the build you chose to any AI chat as a Markdown file, asking what it would take to build. **Share** saves the whole page as one file that opens offline in any browser.
 
-You start from a working system and change any part of it. The Blueprint lives in the cockpit's Marketplace ([how it works](docs/marketplace.md)); its data, every slot with its options and reasons, is [`docs/hai-os-blueprint.json`](docs/hai-os-blueprint.json).
+You start from a working system and change any part of it. The Blueprint lives in the cockpit's Marketplace ([how it works](docs/marketplace.md)); its data, every slot with its options and reasons, is [`docs/blueprint.json`](docs/blueprint.json).
 
 ## A cockpit you shape
 
@@ -166,7 +166,7 @@ The engine, the surface, the context proxy, the background runner and the memory
 
 ## Install
 
-Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-hai-os-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional.
+Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional.
 
 ```sh
 git clone https://github.com/pronis/pronis.git && cd pronis
@@ -176,7 +176,7 @@ machine/install/model-backend.sh       # build llama.cpp and fetch the local mod
 systemctl --user enable --now pronis.target
 ```
 
-Nothing is written outside your home directory. The installer ends with `hai-doctor`, which says what every part reports about itself; red lines before the first start are expected.
+Nothing is written outside your home directory. The installer ends with `doctor`, which says what every part reports about itself; red lines before the first start are expected.
 
 The full walk-through, from a fresh account to a box answering a question you typed, is [`docs/tutorials/first-box.md`](docs/tutorials/first-box.md). The task-shaped guides (find out what is broken, back up and restore, run it in a virtual machine) are in [`docs/how-to/`](docs/how-to/README.md).
 
@@ -189,25 +189,25 @@ Set up Pronis on this computer, from nothing to a working box, and fix whatever 
 
 Source: https://github.com/pronis/pronis (the entry point; its installer clones the other repos from https://github.com/pronis).
 
-First check which operating system this computer runs. Pronis runs on Linux only. On Windows or macOS, install nothing on this computer itself: read the paragraph on Windows and Mac at the top of https://github.com/pronis/pronis/blob/main/docs/tutorials/first-box.md and the page it links for my system (docs/windows.md for WSL2 or a virtual machine on Windows, the "On a Mac" section of docs/how-to/run-hai-os-in-a-vm.md for a Mac). Tell me the options in a few lines and let me choose, then walk me through setting up that Linux system; anything that needs administrator rights, I do myself. From then on every step below runs inside that Linux system, either with you started there or with each command sent into it (wsl, ssh). Where those pages say a step differs there, their version replaces the tutorial's.
+First check which operating system this computer runs. Pronis runs on Linux only. On Windows or macOS, install nothing on this computer itself: read the paragraph on Windows and Mac at the top of https://github.com/pronis/pronis/blob/main/docs/tutorials/first-box.md and the page it links for my system (docs/windows.md for WSL2 or a virtual machine on Windows, the "On a Mac" section of docs/how-to/run-in-a-vm.md for a Mac). Tell me the options in a few lines and let me choose, then walk me through setting up that Linux system; anything that needs administrator rights, I do myself. From then on every step below runs inside that Linux system, either with you started there or with each command sent into it (wsl, ssh). Where those pages say a step differs there, their version replaces the tutorial's.
 
 1. Clone it into the Linux home (under WSL2 or in a virtual machine, never into a folder shared with Windows or macOS): git clone https://github.com/pronis/pronis.git && cd pronis
 2. Read README.md, then docs/tutorials/first-box.md end to end. That tutorial is the procedure; follow it step by step. SYSTEM.md names every process, port and contract; docs/how-to/find-out-what-is-broken.md is the troubleshooting guide.
 3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
 4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
 5. Ask me before machine/install/model-backend.sh: it builds llama.cpp and downloads a ~3.1 GB local model.
-6. Start it: systemctl --user enable --now pronis.target. Then run machine/doctor/hai-doctor.
-7. Every line that is not "up": read the doctor's verbatim error, the unit's journal (journalctl --user -u <unit> -n 100) and the code it points to, find the root cause, and fix it. Re-run hai-doctor after each fix. A yellow "missing" line is an optional program and is fine.
+6. Start it: systemctl --user enable --now pronis.target. Then run machine/doctor/doctor.
+7. Every line that is not "up": read the doctor's verbatim error, the unit's journal (journalctl --user -u <unit> -n 100) and the code it points to, find the root cause, and fix it. Re-run doctor after each fix. A yellow "missing" line is an optional program and is fine.
 8. When everything is up, open the cockpit at the address the tutorial gives and send one chat message to confirm it answers.
 
 Rules while you work:
-- Never paste, print or move a secret (API keys, tokens under ~/.config/hai/tokens). If a step needs a key, tell me where to put it and let me do it.
+- Never paste, print or move a secret (API keys, tokens under ~/.config/pronis/tokens). If a step needs a key, tell me where to put it and let me do it.
 - Never add a cloud model key unless I ask; the local model is the default.
 - Fix bugs in the repo checkout as small, focused changes with a test where the repo has tests (run them with that repo's .venv). Keep a list of every change you made and why.
 - If the bug is in Pronis itself rather than my machine, write it up for me as an issue for the matching repo at https://github.com/pronis (what you ran, what happened, the error, your fix), and I will file it.
 - Stop and ask me when something is a choice (which addons, which model, sharing with friends), not a bug.
 
-At the end, give me: what is installed, what hai-doctor says, every change you made, and anything left for me to do.
+At the end, give me: what is installed, what doctor says, every change you made, and anything left for me to do.
 ```
 
 ## Learn more

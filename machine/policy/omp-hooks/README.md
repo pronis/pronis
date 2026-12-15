@@ -4,7 +4,7 @@ An omp extension that runs Claude Code-format command hooks (`settings.json` `ho
 
 ## What the fork changes
 
-Each change is marked `hai-os fork` in the source, and `../test_omp_hooks_fork.py` fails on the upstream copy for each one.
+Each change is marked `pronis fork` in the source, and `../test_omp_hooks_fork.py` fails on the upstream copy for each one.
 
 - A hook's `session_id` is omp's session id. Upstream passed the session file's path, and a hook that names a file after the id, as `context-rules.sh` names its once-per-context marker, failed to write it and injected its rule on every call.
 - A `PostToolUse` or `PostToolUseFailure` context is appended to that tool's result, where Claude Code puts it. Upstream queued it as a hidden `nextTurn` message, which omp delivers only with the next user prompt.
@@ -20,4 +20,4 @@ Each change is marked `hai-os fork` in the source, and `../test_omp_hooks_fork.p
 
 ## Updating it
 
-Unpack a newer tarball (`npm pack omp-hooks@<version>`) over `src/`, re-apply the three changes, update the version and integrity above, and run `EvolveJarvis/.venv/bin/python -m pytest machine/policy/test_omp_hooks_fork.py`.
+Unpack a newer tarball (`npm pack omp-hooks@<version>`) over `src/`, re-apply the three changes, update the version and integrity above, and run `engine/.venv/bin/python -m pytest machine/policy/test_omp_hooks_fork.py`.

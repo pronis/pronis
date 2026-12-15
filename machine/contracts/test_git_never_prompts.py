@@ -7,7 +7,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SOURCES = ["machine", "background", "memory", "hai-context/src", "hai-surface/src"]
+SOURCES = ["machine", "background", "memory", "context/src", "surface/src"]
 
 
 def _lines():

@@ -1,4 +1,4 @@
-"""Claude Code's permission prompts, answerable from the HAI OS orb and cockpit.
+"""Claude Code's permission prompts, answerable from the orb and cockpit.
 
 A `PermissionRequest` hook (Claude Code's own event; wired only into the
 cockpit's `claude` terminal by `claude_hooks.json`). Claude Code runs it at the
@@ -9,8 +9,9 @@ the hook waits, so the question can be answered from two places:
   which withdraws the parked row so the orb's card goes away with it. It does
   not always kill it (2.1.274 leaves the hook polling an answered dialog), so
   the row is also keyed on disk and swept by `--sweep`, wired into
-  `PostToolUse` and `Stop`: the call that ran, or the turn that ended, is what
-  says the question is closed;
+  `PostToolUse`, `Stop`, `UserPromptSubmit` and `SessionEnd`: the call that ran,
+  the turn that ended, a new prompt or the session's end (Esc runs no Stop hook)
+  is what says the question is closed;
 * the orb or the cockpit — this process sees the row resolved and answers the
   dialog on the owner's behalf: approved allows, denied denies with the owner's
   message (or a plain one) as what Claude is told.
@@ -36,8 +37,8 @@ Verified on Claude Code 2.1.272 (2026-09-15): the dialog shows while the hook
 runs, a hook decision closes it, and a terminal answer kills the hook.
 
 Environment:
-  HAI_POLICY_URL         the engine (default http://127.0.0.1:8000)
-  HAI_CLAUDE_TOKEN_FILE  this caller's token (default ~/.config/hai/tokens/claude-code);
+  PRONIS_POLICY_URL         the engine (default http://127.0.0.1:8000)
+  PRONIS_CLAUDE_TOKEN_FILE  this caller's token (default ~/.config/pronis/tokens/claude-code);
                          read here rather than handed over in the environment,
                          so Claude Code's own tool calls never inherit it
 """
@@ -47,6 +48,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import signal
 import subprocess
@@ -57,20 +59,20 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from machine import notify  # noqa: E402 — needs the hai-os root on sys.path first
+from machine import notify  # noqa: E402 — needs the composition root on sys.path first
 from machine.name import NAME  # noqa: E402
 
-POLICY_URL = os.environ.get("HAI_POLICY_URL", "http://127.0.0.1:8000").rstrip("/")
+POLICY_URL = pronis_env("PRONIS_POLICY_URL", "http://127.0.0.1:8000").rstrip("/")
 TOKEN_FILE = Path(
-    os.environ.get("HAI_CLAUDE_TOKEN_FILE", "~/.config/hai/tokens/claude-code")
+    pronis_env("PRONIS_CLAUDE_TOKEN_FILE", str(pronis_home("config") / "tokens/claude-code"))
 ).expanduser()
 #: One HTTP call. Past this the engine counts as unreachable for that call.
 CALL_TIMEOUT_S = 5.0
 #: How often the parked row is re-read.
-POLL_S = float(os.environ.get("HAI_APPROVAL_POLL_S", "1"))
+POLL_S = float(pronis_env("PRONIS_APPROVAL_POLL_S", "1"))
 #: How long to wait before giving the card up: inside the engine's one-hour row
 #: TTL and inside the hook timeout `claude_hooks.json` gives Claude Code.
-WAIT_S = float(os.environ.get("HAI_APPROVAL_WAIT_S", str(55 * 60)))
+WAIT_S = float(pronis_env("PRONIS_APPROVAL_WAIT_S", str(55 * 60)))
 #: What Claude is told when the owner denied without writing anything.
 PLAIN_DENIAL = f"The owner denied this from {NAME}."
 #: Dialogs whose answer is more than yes or no: announced, never parked.
@@ -80,18 +82,18 @@ PANE_STATE = Path(__file__).resolve().parent / "pane_state.sh"
 #: retire it when the dialog closes without this process being killed. Per box,
 #: never synced: a row is only live on the machine whose engine holds it.
 STATE_DIR = Path(
-    os.environ.get("HAI_APPROVAL_STATE_DIR")
+    pronis_env("PRONIS_APPROVAL_STATE_DIR")
     or (Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser()
-        / "hai" / "claude-approvals")
+        / "pronis" / "claude-approvals")
 ).expanduser()
 #: A file per session whose question this hook has announced. The desktop's own
 #: Notification hook (`~/.claude/hooks/notify.sh`) reads it to drop Claude Code's
 #: generic "Claude needs your permission" popup for that same dialog.
 ANNOUNCED_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "claude-notified"
-#: The owner's chat-send gate (a PreToolUse hook in hai-memoryfield): its `describe`
+#: The owner's chat-send gate (a PreToolUse hook in memoryfield): its `describe`
 #: turns a send command into who gets what, which the card shows instead of a file path.
-SEND_GATE = Path(os.environ.get("HAI_SEND_GATE") or (
-    Path(__file__).resolve().parents[2] / "hai-memoryfield/claude/hooks/matrix-send-gate.py"))
+SEND_GATE = Path(pronis_env("PRONIS_SEND_GATE") or (
+    Path(__file__).resolve().parents[2] / "memoryfield/claude/hooks/matrix-send-gate.py"))
 
 
 def _safe(value: object) -> str:
@@ -171,7 +173,7 @@ def point_at_terminal(event: dict) -> None:
 def addons_module():
     """machine/addons/addons.py, loaded by path: the category comes from its catalogue."""
     spec = importlib.util.spec_from_file_location(
-        "hai_addons", Path(__file__).resolve().parents[1] / "addons" / "addons.py")
+        "pronis_addons", Path(__file__).resolve().parents[1] / "addons" / "addons.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -236,7 +238,7 @@ def cockpit_tab() -> dict:
 
 
 def sweep() -> int:
-    """`PostToolUse` / `Stop`: retire rows whose dialog is gone.
+    """`PostToolUse` / `Stop` / `UserPromptSubmit` / `SessionEnd`: retire rows whose dialog is gone.
 
     Claude Code does not reliably kill the waiting hook when the owner answers
     in the terminal, and an orphan left polling keeps a card on the orb for the
@@ -262,7 +264,9 @@ def sweep() -> int:
         except Exception:  # noqa: BLE001 - no token, no surface, no websockets: the row stays unread
             pass
     folder = STATE_DIR / session
-    ends_turn = str(event.get("hook_event_name") or "").startswith("Stop")
+    # Esc on a dialog runs no Stop hook: the next prompt or the session's end says it is gone too.
+    name = str(event.get("hook_event_name") or "")
+    ends_turn = name.startswith("Stop") or name in ("UserPromptSubmit", "SessionEnd")
     one = _safe(event.get("tool_use_id"))
     if not one and not ends_turn:
         return 0  # a tool call that does not name itself retires nothing

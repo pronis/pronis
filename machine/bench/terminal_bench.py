@@ -4,12 +4,12 @@ Terminal-Bench is a public agent benchmark (89 tasks, each in its own Docker con
 Harbor) on which Qwen published Qwen3.6-35B-A3B at 51.5 with the Terminus-2 agent. Before a
 multi-day run counts, two things must hold: every task grades on this machine (the `oracle`
 agent replays each task's reference solution, so it should pass all of them, with no model), and
-Terminus-2 reaches the box's model through hai-context with Qwen's published settings. Verbs:
+Terminus-2 reaches the box's model through context with Qwen's published settings. Verbs:
 
     terminal_bench.py queue --at HH:MM [--until HH:MM] [--smoke 5] [--tasks NAME ...] [--model ID]
     terminal_bench.py run DIR          (what the queued unit executes)
 
-`queue` writes `<state>/hai/bench/tb-<stamp>/meta.json` and schedules the transient user unit
+`queue` writes `<state>/pronis/bench/tb-<stamp>/meta.json` and schedules the transient user unit
 `tiiny-tb-<stamp>` (`git_sync.bench_running` holds service restarts while it runs). `run`:
 
 1. `oracle` on every task, two at a time, no model; stopped if the disk runs low.
@@ -20,7 +20,7 @@ Terminus-2 reaches the box's model through hai-context with Qwen's published set
 4. In a `finally`, clears the declaration and puts the box's models back.
 
 With `--tasks`, step 1 is skipped and step 3 runs on exactly those tasks. `--model` runs another
-box model (default Qwen3.6-35B-A3B) with the same settings, so two models meet the same tasks.
+box model (default Qwen4-35B-A3B-Uncensored) with the same settings, so two models meet the same tasks.
 Any Harbor job stops when the disk or the free memory runs low.
 
 Everything lands in the run directory: `status.json`, Harbor's `jobs/`, `harbor-*.log`.
@@ -47,7 +47,7 @@ import clearance_bench as cb  # noqa: E402
 import tiiny_bench  # noqa: E402
 
 DATASET = "terminal-bench/terminal-bench-2"
-BOX_MODEL = "Qwen/Qwen3.6-35B-A3B"
+BOX_MODEL = "orcarouter/Qwen4-35B-A3B-Uncensored"
 UNIT_PREFIX = "tiiny-tb-"
 SEED = 20261126
 MIN_FREE_GB = 12.0

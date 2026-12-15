@@ -35,10 +35,42 @@ def run(cwd: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
+@pytest.fixture(autouse=True)
+def settings(tmp_path: Path, monkeypatch) -> Path:
+    """This box's sync settings, never the real `~/.config/pronis/sync.toml`. Updates are taken
+    automatically here, so the tests below see the pull itself; the waiting ones say otherwise."""
+    path = tmp_path / "sync.toml"
+    path.write_text("auto_update = true\n")
+    monkeypatch.setattr(git_sync, "SETTINGS", path)
+    # Nor the real stamp install.sh writes: absent here, as on a box set up before it (`stamp` below).
+    monkeypatch.setattr(git_sync, "SETUP_HEAD", tmp_path / "setup-head")
+    monkeypatch.setattr(git_sync, "SETUP_ATTEMPT", tmp_path / "setup-attempt")
+    # Nor the checkout this box runs: absent, as on a box install.sh never linked, so any root may start setup.
+    monkeypatch.setattr(git_sync, "BOX_ROOT", tmp_path / "no-root-link")
+    # Nor a real install.sh run in the background: a test that wants it stands in its own.
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
+    # Nor the cockpit's tmux: a server of this name never runs.
+    monkeypatch.setattr(git_sync, "TAB_SOCKETS", {f"pronis-test-absent-{os.getpid()}": "install"})
+    return path
+
+#: The real spawn, which `settings` replaces for every other test.
+SPAWN = git_sync._spawn_setup
+
+
 @pytest.fixture
 def pair(tmp_path: Path) -> tuple[Path, Path]:
     """A bare 'server' with one commit, and a clone of it whose remote is named
-    `origin` — the shape the real boxes are in."""
+    `origin` — the shape the real boxes are in. A code repository: pulled, never pushed."""
+    return _pair(tmp_path, "clone")
+
+
+@pytest.fixture
+def shared(tmp_path: Path) -> tuple[Path, Path]:
+    """The same, as the memoryfield: the one repository a box still pushes."""
+    return _pair(tmp_path, "memoryfield")
+
+
+def _pair(tmp_path: Path, name: str) -> tuple[Path, Path]:
     server = tmp_path / "server.git"
     seed = tmp_path / "seed"
     seed.mkdir()
@@ -50,16 +82,17 @@ def pair(tmp_path: Path) -> tuple[Path, Path]:
     run(seed, "commit", "--quiet", "-m", "one")
     run(seed, "clone", "--bare", "--quiet", str(seed), str(server))
 
-    clone = tmp_path / "clone"
+    clone = tmp_path / name
     run(tmp_path, "clone", "--quiet", "--origin", "origin", str(server), str(clone))
     run(clone, "config", "user.email", "t@example.invalid")
     run(clone, "config", "user.name", "Test")
     return server, clone
 
 
-def commit(repo: Path, text: str, message: str) -> None:
-    (repo / "file.txt").write_text(text)
-    run(repo, "add", "file.txt")
+def commit(repo: Path, text: str, message: str, name: str = "file.txt") -> None:
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text)
+    run(repo, "add", name)
     run(repo, "commit", "--quiet", "-m", message)
 
 
@@ -68,22 +101,22 @@ def test_nothing_to_do_is_said_plainly(pair):
     assert "level at" in git_sync.sync(clone)
 
 
-def test_a_local_commit_is_pushed(pair):
-    server, clone = pair
-    commit(clone, "two\n", "two")
+def test_a_memoryfield_commit_is_pushed(shared):
+    server, clone = shared
+    commit(clone, "two\n", "two", "pages/two.md")
     assert "pushed 1 commit" in git_sync.sync(clone)
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
-def test_a_checkout_that_opted_out_keeps_its_commits_and_still_takes_the_remotes(pair):
-    """A branch this box's account may not push (hai-memoryfield on a friend's box): its
+def test_a_checkout_that_opted_out_keeps_its_commits_and_still_takes_the_remotes(shared):
+    """A branch this box's account may not push (memoryfield on a friend's box): its
     own commits stay here, routinely, and what others pushed still arrives."""
-    server, clone = pair
+    server, clone = shared
     run(clone, "config", "hai.push", "false")
     (clone / "mine.txt").write_text("mine\n")
     run(clone, "add", "mine.txt")
     run(clone, "commit", "--quiet", "-m", "mine")
-    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    push_from_other(shared, "theirs.txt", "theirs\n", "theirs")
 
     report = git_sync.sync(clone)
 
@@ -91,6 +124,348 @@ def test_a_checkout_that_opted_out_keeps_its_commits_and_still_takes_the_remotes
     assert git_sync.notice_reason(report) is None
     assert (clone / "theirs.txt").read_text() == "theirs\n"
     assert "mine" not in run(server, "log", "--format=%s", "main")
+
+
+def test_a_memoryfield_rule_waits_for_a_pull_request_and_its_pages_go_up_alone(shared):
+    """One commit holding a page and a rule: the page reaches the server, the rule does not,
+    and the box keeps its commit, asking for a pull request, until the server holds the rule."""
+    server, clone = shared
+    (clone / "pages").mkdir()
+    (clone / "pages/seam.md").write_text("a fact\n")
+    (clone / "claude").mkdir()
+    (clone / "claude/rule.md").write_text("an instruction\n")
+    run(clone, "add", "pages/seam.md", "claude/rule.md")
+    run(clone, "commit", "--quiet", "-m", "both")
+    mine = run(clone, "rev-parse", "HEAD")
+
+    assert "would push 1 page change(s) alone" in git_sync.sync(clone, dry_run=True)
+    report = git_sync.sync(clone)
+    assert "pushed 1 page change(s) alone" in report and "claude/rule.md" in report, report
+    assert git_sync.notice_reason(report) == "pull-request"
+    assert run(server, "show", "main:pages/seam.md") == "a fact"
+    assert "claude/rule.md" not in run(server, "ls-tree", "-r", "--name-only", "main")
+    assert run(clone, "rev-parse", "HEAD") == mine
+
+    push_from_other(shared, "pages/theirs.md", "theirs\n", "theirs")
+    report = git_sync.sync(clone)
+    assert "pushed nothing" in report and "open a pull request" in report, report
+    assert (clone / "pages/theirs.md").read_text() == "theirs\n"
+    assert "claude/rule.md" not in run(server, "ls-tree", "-r", "--name-only", "main")
+
+    push_from_other(shared, "claude/rule.md", "an instruction\n", "the pull request, merged")
+    report = git_sync.sync(clone)
+    assert "moved onto origin/main" in report and git_sync.notice_reason(report) is None, report
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+def test_a_code_update_waits_for_update_unless_this_box_takes_them(pair, settings):
+    """By default a box only fetches code: the update waits for the setup card's Update
+    (`pronis update`), or for the person ticking "Update automatically"."""
+    server, clone = pair
+    before = run(clone, "rev-parse", "HEAD")
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    settings.unlink()
+
+    report = git_sync.sync(clone)
+    assert report == "clone: 1 update(s) waiting for Update" and git_sync.notice_reason(report) is None
+    assert run(clone, "rev-parse", "HEAD") == before
+    assert run(clone, "rev-parse", "origin/main") == run(server, "rev-parse", "main")
+
+    settings.write_text("auto_update = false\n")
+    assert "waiting" in git_sync.sync(clone)
+    settings.write_text("not toml [\n")
+    assert "waiting" in git_sync.sync(clone)
+    settings.write_text("auto_update = true\n")
+    assert "fast-forwarded 1" in git_sync.sync(clone)
+
+
+def test_update_takes_a_waiting_code_update_with_automatic_updates_off(pair, settings, monkeypatch):
+    """The setup card's Update (`pronis update`, `git_sync.py --update`) pulls what waits, with no
+    install.sh run, and says when it is done."""
+    server, clone = pair
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    settings.unlink()
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert run(clone, "rev-parse", "HEAD") != run(server, "rev-parse", "main")
+    assert git_sync.main(["--root", str(clone), "--update"]) == 0
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+@pytest.fixture
+def stamp(settings: Path) -> Path:
+    """Where install.sh writes the root commit it last finished on (the `settings` fixture's)."""
+    return git_sync.SETUP_HEAD
+
+
+def test_an_update_from_a_terminal_tells_the_setup_card_without_moving_the_stamp(pair, stamp, monkeypatch):
+    """The card polls the stamp's mtime (surface setup.finished_runs) and heard only of an Update in its own
+    tab: `pronis update` in a terminal left it stale (2026-12-08). The commit inside stays install.sh's."""
+    server, clone = pair
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+    stamp.write_text(run(clone, "rev-parse", "HEAD") + "\n")
+    os.utime(stamp, ns=(0, 0))
+    before = stamp.read_text()
+
+    assert git_sync.main(["--root", str(clone), "--update", "--dry-run"]) == 0
+    assert stamp.stat().st_mtime_ns == 0
+    assert git_sync.main(["--root", str(clone), "--update"]) == 0
+    assert stamp.stat().st_mtime_ns > 0
+    assert stamp.read_text() == before
+
+
+def test_setup_changed_names_the_setup_commits_since_install_last_finished(pair, stamp):
+    """Only a change to what install.sh runs counts; its tests and notes do not. No stamp (a box
+    set up before install.sh wrote one) or a stamp this checkout lacks counts as up to date."""
+    _, clone = pair
+    assert git_sync.setup_changed(clone) == []
+    stamp.write_text(run(clone, "rev-parse", "HEAD") + "\n")
+    assert git_sync.setup_changed(clone) == []
+
+    for name, title in (("machine/install/test_install.py", "a test"), ("machine/install/README.md", "a note"),
+                        ("docs/x.md", "a page"),
+                        # read live by the setup card and the model panel; install.sh never runs them
+                        ("machine/install/setup_state.py", "the card"), ("machine/install/capabilities.py", "a tool")):
+        (clone / name).parent.mkdir(parents=True, exist_ok=True)
+        commit(clone, "x\n", title, name)
+    assert git_sync.setup_changed(clone) == []
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    commit(clone, "x\n", "the units' installer", "machine/boot/install.sh")
+    assert git_sync.setup_changed(clone) == ["the units' installer", "a new step"]
+
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    assert git_sync.setup_changed(clone) == []
+    stamp.write_text("0" * 40)
+    assert git_sync.setup_changed(clone) == []
+
+
+def _setup_commit_on_server(pair) -> None:
+    server, clone = pair
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "config", "user.email", "t@example.invalid")
+    run(other, "config", "user.name", "Test")
+    (other / "machine/install").mkdir(parents=True)
+    commit(other, "x\n", "a new step", "machine/install/install.sh")
+    run(other, "push", "--quiet", "origin", "main")
+
+
+def test_an_update_that_changes_setup_runs_setup_by_itself_and_leaves_it_the_restarts(
+        pair, stamp, monkeypatch, capsys):
+    """Units restarted onto code whose setup has not run crash-looped (2026-12-07). A box that takes
+    updates (ticked, or Update pressed) runs install.sh by itself in the background, once per root
+    commit; its last step (`--restart-only`) restarts only the units with nothing running in them."""
+    server, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    _setup_commit_on_server(pair)
+    # Then a commit that leaves setup alone: the started notice names it too, as part of the update.
+    other = clone.parent / "other"
+    commit(other, "y\n", "a cockpit fix", "surface.txt")
+    run(other, "push", "--quiet", "origin", "main")
+    restarts: list[bool] = []
+    spawned: list[tuple[Path, str]] = []
+    monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **kw: restarts.append(True) or [])
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: spawned.append((root, line)))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+
+    assert git_sync.main(["--root", str(clone), "--update"]) == 0
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+    assert restarts == [] and spawned == [(clone, "Updating: a cockpit fix; a new step. ")]
+    out = capsys.readouterr().out
+    assert "this update changed setup (a new step): setup runs by itself (in an install.sh tab" in out
+    assert out.rstrip().endswith("pronis update: done")
+
+    # The next tick, same commit: install.sh still running or failed, never a second start.
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert restarts == [] and spawned == [(clone, "Updating: a cockpit fix; a new step. ")]
+    assert "setup for this update already started by itself" in capsys.readouterr().out
+
+    assert git_sync.main(["--root", str(clone), "--restart-only"]) == 0
+    assert restarts == [True]
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert restarts == [True, True] and spawned == [(clone, "Updating: a cockpit fix; a new step. ")]
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+@pytest.mark.parametrize("old", [False, True], ids=["cockpit", "hai"])
+def test_setup_by_itself_opens_an_install_tab_in_the_running_cockpit(tmp_path, monkeypatch, old):
+    """With the cockpit's tmux running, the run is one more `install` tab (install-<n>, the lowest
+    free n), so it shows in the tab row without the cockpit switching to it; while its pane lives,
+    setup counts as running. On the server an older surface started (socket `hai`, before setup's
+    switch, D.196) the tab takes the old spelling that surface lists, hai-install-<n>."""
+    sock, absent = f"pronis-test-{os.getpid()}", f"pronis-test-absent-{os.getpid()}"
+    pre = "hai-" if old else ""
+    # The new socket first, as on a box: with `old`, nothing answers there and the old one is used.
+    monkeypatch.setattr(git_sync, "TAB_SOCKETS", {absent: "install", sock: "hai-install"} if old else {sock: "install"})
+    # A spawn that missed the tab must fail here, never start a real unit on this box.
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/systemd-run").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "bin/systemd-run").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    tmux = ["tmux", "-L", sock, "-f", "/dev/null"]
+    root = tmp_path / "root"
+    (root / "machine/sync").mkdir(parents=True)
+    # Stands in for the real runner: stays up until told, so the tab is seen running.
+    release = tmp_path / "release"
+    (root / "machine/sync/setup_run.py").write_text(
+        f"import pathlib, time\nwhile not pathlib.Path({str(release)!r}).exists(): time.sleep(0.05)\n")
+    subprocess.run([*tmux, "new-session", "-d", "-s", f"{pre}claude-1", "sleep 60"], check=True)
+    try:
+        assert not git_sync.setup_running()  # another launcher's tab is not a setup run
+        # The cockpit keeps a finished launcher's pane (remain-on-exit): an earlier run's tab, done.
+        subprocess.run([*tmux, "set-option", "-g", "remain-on-exit", "on"], check=True)
+        subprocess.run([*tmux, "new-session", "-d", "-s", f"{pre}install-1", "true"], check=True)
+        deadline = time.monotonic() + 10
+        while git_sync._tab_sessions() != [(f"{pre}claude-1", True), (f"{pre}install-1", False)]:
+            assert time.monotonic() < deadline, git_sync._tab_sessions()
+            time.sleep(0.05)
+        assert not git_sync.setup_running()
+        SPAWN(root, "")
+        panes = subprocess.run([*tmux, "list-panes", "-a", "-F", "#{session_name} #{session_path}"],
+                               capture_output=True, text=True, check=True).stdout.split("\n")
+        assert f"{pre}install-2 {root}" in panes
+        assert git_sync.setup_running()
+        release.touch()
+        deadline = time.monotonic() + 10
+        while git_sync.setup_running() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not git_sync.setup_running()
+    finally:
+        subprocess.run([*tmux, "kill-server"], check=False)
+        (Path(os.environ.get("TMUX_TMPDIR") or "/tmp") / f"tmux-{os.getuid()}" / sock).unlink(missing_ok=True)
+
+
+def test_setup_by_itself_runs_in_a_unit_when_the_cockpit_is_down(tmp_path, monkeypatch):
+    """No cockpit tmux (a headless box, the cockpit stopped): the run goes to the transient unit."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    called = tmp_path / "called"
+    (bin_dir / "systemd-run").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {called}\n')
+    (bin_dir / "systemd-run").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    SPAWN(tmp_path, "Updating: a new step. ")
+    argv = called.read_text().split("\n")
+    assert f"--unit={git_sync.SETUP_UNIT}" in argv
+    assert argv[-4:-1] == [sys.executable, str(tmp_path / "machine/sync/setup_run.py"), "Updating: a new step. "]
+
+
+def test_a_setup_run_still_going_is_never_joined_by_a_second(pair, stamp, monkeypatch):
+    """install.sh takes minutes and stamps only at its end; a tick that pulled another commit meanwhile
+    (HEAD moved, so the once-per-commit record no longer matches) must not start a second run beside it."""
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    monkeypatch.setattr(git_sync, "setup_running", lambda: True)
+    out = git_sync.setup_by_itself(clone, git_sync.setup_changed(clone))
+    assert "setup is already running" in out
+    assert not git_sync.SETUP_ATTEMPT.exists()
+
+
+def test_setup_starts_by_itself_only_for_the_checkout_this_box_runs(pair, stamp, tmp_path, monkeypatch):
+    """A worktree's test or doctor read its own setup state and opened a real install.sh tab with the
+    worktree as root, which install.sh refused (2026-12-09): only the box's root link starts setup."""
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    monkeypatch.setattr(git_sync, "setup_running", lambda: False)
+    (tmp_path / "live").mkdir()
+    link = tmp_path / "root-link"
+    link.symlink_to(tmp_path / "live")
+    monkeypatch.setattr(git_sync, "BOX_ROOT", link)
+    out = git_sync.setup_by_itself(clone, git_sync.setup_changed(clone))
+    assert f"this box runs {tmp_path / 'live'}" in out
+    assert not git_sync.SETUP_ATTEMPT.exists()
+    started = []
+    monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: started.append(root))
+    link.unlink()
+    link.symlink_to(clone)
+    assert "setup runs by itself" in git_sync.setup_by_itself(clone, git_sync.setup_changed(clone))
+    assert started == [clone]
+
+
+def test_a_setup_run_that_could_not_start_is_tried_again(pair, stamp, monkeypatch):
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a new step", "machine/install/install.sh")
+    monkeypatch.setattr(git_sync, "setup_running", lambda: False)
+
+    def refused(root, line):
+        assert git_sync.setup_started_for(root)  # recorded before the start, never after
+        raise OSError("tmux refused the session")
+    monkeypatch.setattr(git_sync, "_spawn_setup", refused)
+    assert "could not start by itself (tmux refused the session)" in git_sync.setup_by_itself(
+        clone, git_sync.setup_changed(clone))
+    assert not git_sync.setup_started_for(clone)
+
+
+def test_the_started_notice_names_the_first_titles_and_counts_the_rest():
+    titles = [f"change {n}" for n in range(1, 8)]
+    assert git_sync.updating(titles) == "Updating: change 1; change 2; change 3; change 4; change 5; and 2 more. "
+    assert git_sync.updating([]) == ""
+    assert len(git_sync.updating(["x" * 5000] * 900)) < 600  # one argv entry however old the stamp
+
+
+def test_a_box_that_waits_for_update_leaves_a_setup_change_to_run_setup(pair, stamp, settings,
+                                                                        monkeypatch, capsys):
+    """Unticked, nothing runs by itself: a setup change already on disk (a commit made here) holds
+    the restarts and the card asks for Run setup."""
+    _, clone = pair
+    stamp.write_text(run(clone, "rev-parse", "HEAD"))
+    settings.write_text("auto_update = false\n")
+    (clone / "machine/install").mkdir(parents=True)
+    commit(clone, "x\n", "a step made here", "machine/install/install.sh")
+    restarts: list[bool] = []
+    monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **kw: restarts.append(True) or [])
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+    monkeypatch.setattr(git_sync.notify, "notice", lambda *a, **kw: None)
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert restarts == []
+    assert "changed setup (a step made here): Run setup to finish it" in capsys.readouterr().out
+
+
+def test_the_memoryfield_is_pulled_without_being_asked(shared, settings):
+    _, clone = shared
+    settings.unlink()
+    push_from_other(shared, "pages/theirs.md", "theirs\n", "theirs")
+    assert "fast-forwarded 1" in git_sync.sync(clone)
+
+
+def test_a_code_commit_is_never_pushed_and_asks_for_a_pull_request(pair):
+    server, clone = pair
+    commit(clone, "two\n", "two")
+    report = git_sync.sync(clone)
+    assert "open a pull request" in report and git_sync.notice_reason(report) == "pull-request"
+    assert "two" not in run(server, "log", "--format=%s", "main")
+
+
+def test_a_code_checkout_with_its_own_commits_takes_no_merge(pair):
+    server, clone = pair
+    commit(clone, "mine\n", "mine")
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    mine = run(clone, "rev-parse", "HEAD")
+    assert "1 incoming commit(s) wait" in git_sync.sync(clone)
+    assert run(clone, "rev-parse", "HEAD") == mine and not (clone / "theirs.txt").exists()
+
+
+def test_once_the_pull_request_is_merged_the_checkout_moves_onto_main(pair):
+    """Merged under another hash (a squash or a rebase), the server holds every change."""
+    server, clone = pair
+    commit(clone, "mine\n", "mine")
+    other = clone.parent / "other"
+    run(clone.parent, "clone", "--quiet", str(server), str(other))
+    run(other, "-c", "user.email=t@example.invalid", "-c", "user.name=T", "fetch", "--quiet", str(clone), "main")
+    run(other, "-c", "user.email=t@example.invalid", "-c", "user.name=T", "cherry-pick", "FETCH_HEAD")
+    run(other, "push", "--quiet", "origin", "main")
+    assert git_sync.sync(clone, dry_run=True).startswith("clone: would move onto")
+    report = git_sync.sync(clone)
+    assert "are on origin now" in report and git_sync.notice_reason(report) is None
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
 def test_a_remote_commit_is_fast_forwarded(pair):
@@ -115,6 +490,7 @@ def push_from_other(pair, name: str, text: str, message: str) -> None:
         run(other, "config", "user.email", "t@example.invalid")
         run(other, "config", "user.name", "Test")
     run(other, "pull", "--quiet", "--ff-only")
+    (other / name).parent.mkdir(parents=True, exist_ok=True)
     (other / name).write_text(text)
     run(other, "add", name)
     run(other, "commit", "--quiet", "-m", message)
@@ -134,8 +510,37 @@ def test_a_dirty_worktree_is_never_fast_forwarded_over(pair):
     assert git_sync.notice_reason(report) == "conflict"
 
 
+@pytest.mark.parametrize("incoming", ["changed", "untracked"])
+def test_a_build_rewriting_a_tracked_ignored_file_does_not_block_a_fast_forward(pair, incoming):
+    """The 2026-12-14 engine case: frontend/tsconfig.tsbuildinfo is tracked though .gitignore
+    names it, every `tsc -b` rewrites it, and an incoming commit touching it left the box
+    "needs a person". Build output is restored from HEAD and the pull goes through."""
+    server, clone = pair
+    push_from_other(pair, ".gitignore", "*.tsbuildinfo\n", "ignore build info")
+    other = clone.parent / "other"
+    (other / "app.tsbuildinfo").write_text("build one\n")
+    run(other, "add", "--force", "app.tsbuildinfo")
+    run(other, "commit", "--quiet", "-m", "tracked by mistake")
+    run(other, "push", "--quiet", "origin", "main")
+    assert "fast-forwarded" in git_sync.sync(clone)
+
+    if incoming == "changed":
+        (other / "app.tsbuildinfo").write_text("build two\n")
+        run(other, "commit", "--quiet", "-am", "rebuilt")
+    else:
+        run(other, "rm", "--quiet", "--cached", "app.tsbuildinfo")
+        run(other, "commit", "--quiet", "-m", "untrack")
+    run(other, "push", "--quiet", "origin", "main")
+
+    (clone / "app.tsbuildinfo").write_text("build here\n")
+    report = git_sync.sync(clone)
+    assert "fast-forwarded 1 commit" in report, report
+    assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+    assert run(clone, "status", "--porcelain") == ""
+
+
 def test_an_edit_to_another_file_does_not_block_a_fast_forward(pair):
-    """The 2026-10-14 case: hai-surface sat 7 commits behind over a CSS edit
+    """The 2026-10-14 case: surface sat 7 commits behind over a CSS edit
     none of them touched. The pull goes through and the edit rides along."""
     server, clone = pair
     push_from_other(pair, "other.txt", "new\n", "other file")
@@ -163,12 +568,12 @@ def test_untracked_files_do_not_block_a_fast_forward(pair):
     assert (clone / "local.env").exists()
 
 
-def test_a_conflicting_divergence_is_handed_back_untouched(pair):
+def test_a_conflicting_divergence_is_handed_back_untouched(shared):
     """Both sides changed the same lines: the one decision an unattended
     process must not make. Nothing moves — not HEAD, not the worktree, not
     the index — and a person is asked."""
-    server, clone = pair
-    push_from_other(pair, "file.txt", "theirs\n", "theirs")
+    server, clone = shared
+    push_from_other(shared, "file.txt", "theirs\n", "theirs")
     commit(clone, "mine\n", "mine")
 
     before = run(clone, "rev-parse", "HEAD")
@@ -180,12 +585,12 @@ def test_a_conflicting_divergence_is_handed_back_untouched(pair):
     assert run(server, "rev-parse", "main") != before
 
 
-def test_a_clean_divergence_is_merged_and_pushed(pair):
+def test_a_clean_divergence_is_merged_and_pushed(shared):
     """The 2026-10-12 case: each box committed to different files. The merge
     keeps the local commit's hash, and the server ends up with both sides."""
-    server, clone = pair
-    push_from_other(pair, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
+    server, clone = shared
+    push_from_other(shared, "pages/other.md", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "pages/file.md")
     mine = run(clone, "rev-parse", "HEAD")
 
     report = git_sync.sync(clone)
@@ -193,31 +598,29 @@ def test_a_clean_divergence_is_merged_and_pushed(pair):
     assert git_sync.notice_reason(report) is None
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
     run(clone, "merge-base", "--is-ancestor", mine, "HEAD")
-    assert (clone / "file.txt").read_text() == "mine\n"
-    assert (clone / "other.txt").read_text() == "theirs\n"
+    assert (clone / "pages/file.md").read_text() == "mine\n"
+    assert (clone / "pages/other.md").read_text() == "theirs\n"
 
 
-def test_a_clean_divergence_merges_past_an_unrelated_edit(pair):
+def test_a_clean_divergence_merges_past_an_unrelated_edit(shared):
     """Diverged and dirty at once: the edit is in a file neither side's
     commits touch, so the merge goes through and leaves it as it was."""
-    server, clone = pair
-    push_from_other(pair, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
-    (clone / "third.txt").write_text("tracked\n")
-    run(clone, "add", "third.txt")
-    run(clone, "commit", "--quiet", "-m", "third")
-    (clone / "third.txt").write_text("edited, not committed\n")
+    server, clone = shared
+    push_from_other(shared, "pages/other.md", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "pages/file.md")
+    commit(clone, "tracked\n", "third", "pages/third.md")
+    (clone / "pages/third.md").write_text("edited, not committed\n")
 
     assert "merged" in git_sync.sync(clone)
-    assert (clone / "third.txt").read_text() == "edited, not committed\n"
+    assert (clone / "pages/third.md").read_text() == "edited, not committed\n"
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
 
 
-def test_a_merge_stopped_by_a_hook_leaves_no_half_merge(pair):
+def test_a_merge_stopped_by_a_hook_leaves_no_half_merge(shared):
     """merge-tree said clean but the real merge failed: the repository goes
     back to where it was, never to a MERGE_HEAD the next tick trips on."""
-    _, clone = pair
-    push_from_other(pair, "other.txt", "theirs\n", "theirs")
+    _, clone = shared
+    push_from_other(shared, "other.txt", "theirs\n", "theirs")
     commit(clone, "mine\n", "mine")
     hook = clone / ".git" / "hooks" / "pre-merge-commit"
     hook.write_text("#!/bin/sh\nexit 1\n")
@@ -231,10 +634,10 @@ def test_a_merge_stopped_by_a_hook_leaves_no_half_merge(pair):
     assert run(clone, "status", "--porcelain", "--untracked-files=no") == ""
 
 
-def test_dry_run_never_merges(pair):
-    _, clone = pair
-    push_from_other(pair, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
+def test_dry_run_never_merges(shared):
+    _, clone = shared
+    push_from_other(shared, "other.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "pages/file.md")
     before = run(clone, "rev-parse", "HEAD")
     assert "would merge 1 commit(s) and push 1" in git_sync.sync(clone, dry_run=True)
     assert run(clone, "rev-parse", "HEAD") == before
@@ -262,9 +665,9 @@ def test_a_repository_without_the_remote_is_left_alone(tmp_path):
     assert "no sync remote" in git_sync.sync(repo)
 
 
-def test_dry_run_changes_nothing(pair):
-    server, clone = pair
-    commit(clone, "two\n", "two")
+def test_dry_run_changes_nothing(shared):
+    server, clone = shared
+    commit(clone, "two\n", "two", "pages/two.md")
     before = run(server, "rev-parse", "main")
     assert "would push 1 commit" in git_sync.sync(clone, dry_run=True)
     assert run(server, "rev-parse", "main") == before
@@ -334,21 +737,21 @@ def test_main_notifies_once_for_a_notice_worthy_repo(pair, monkeypatch):
 def test_a_pass_leaves_a_checkout_under_its_old_name(pair, monkeypatch):
     """The daily pass never renames a folder: the setup card names the rename and the person's run does it (D.180)."""
     _, clone = pair
-    (clone / "hai-voice").mkdir()
-    run(clone / "hai-voice", "init", "--quiet", "--initial-branch=main")
+    (clone / "old-voice").mkdir()
+    run(clone / "old-voice", "init", "--quiet", "--initial-branch=main")
     monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda active, **kw: None)
 
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert (clone / "hai-voice" / ".git").is_dir() and not (clone / "hai-voice").is_symlink()
+    assert (clone / "old-voice" / ".git").is_dir() and not (clone / "old-voice").is_symlink()
     assert not (clone / "voice").exists()
 
 
-def test_main_tells_the_owner_once_about_a_merge_it_handled(pair, monkeypatch):
+def test_main_tells_the_owner_once_about_a_merge_it_handled(shared, monkeypatch):
     """A clean merge is no condition to escalate, but the owner hears that his
     boxes diverged: one low-urgency notice, and nothing kept in notice state."""
-    _, clone = pair
-    push_from_other(pair, "other.txt", "theirs\n", "theirs")
-    commit(clone, "mine\n", "mine")
+    _, clone = shared
+    push_from_other(shared, "pages/other.md", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "pages/file.md")
 
     sent: list[tuple] = []
     notified: list[str] = []
@@ -450,21 +853,21 @@ def test_the_real_composition_is_discovered(tmp_path):
 
 @pytest.fixture
 def forge(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
-    """A 'server' directory holding hai-os.git and hai-memoryfield.git side by
+    """A 'server' directory holding pronis.git and memoryfield.git side by
     side, and a composition root cloned from the first — the shape a box is in
     before anything has cloned the shared memoryfield (D.52). One entry in
     `CLONED` stands for all of them."""
-    monkeypatch.setattr(git_sync, "CLONED", ("hai-memoryfield",))
+    monkeypatch.setattr(git_sync, "CLONED", ("memoryfield",))
     server = tmp_path / "server"
-    for name in ("hai-os", "hai-memoryfield"):
+    for name in ("pronis", "memoryfield"):
         seed = tmp_path / f"seed-{name}"
         seed.mkdir()
         run(seed, "init", "--quiet", "--initial-branch=main")
         run(seed, "-c", "user.name=T", "-c", "user.email=t", "commit", "--quiet",
             "--allow-empty", "-m", name)
         run(tmp_path, "clone", "--bare", "--quiet", str(seed), str(server / f"{name}.git"))
-    root = tmp_path / "hai-os"
-    run(tmp_path, "clone", "--quiet", "--origin", "origin", str(server / "hai-os.git"), str(root))
+    root = tmp_path / "pronis"
+    run(tmp_path, "clone", "--quiet", "--origin", "origin", str(server / "pronis.git"), str(root))
     return server, root
 
 
@@ -472,24 +875,24 @@ def test_a_missing_shared_checkout_is_cloned_beside_the_root(forge):
     _, root = forge
     [report] = git_sync.clone_missing(root)
     assert "cloned" in report
-    assert run(root / "hai-memoryfield", "remote") == "origin"
+    assert run(root / "memoryfield", "remote") == "origin"
     assert git_sync.notice_reason(report) is None
     assert git_sync.clone_missing(root) == []
 
 
 def test_an_existing_directory_is_never_cloned_over(forge):
     _, root = forge
-    (root / "hai-memoryfield").mkdir()
-    (root / "hai-memoryfield" / "note.md").write_text("mine\n")
-    assert git_sync.clone_missing(root) == []
-    assert (root / "hai-memoryfield" / "note.md").read_text() == "mine\n"
-
-
-def test_a_checkout_under_its_new_name_is_not_cloned_again(forge):
-    _, root = forge
     (root / "memoryfield").mkdir()
+    (root / "memoryfield" / "note.md").write_text("mine\n")
     assert git_sync.clone_missing(root) == []
-    assert not (root / "hai-memoryfield").exists()
+    assert (root / "memoryfield" / "note.md").read_text() == "mine\n"
+
+
+def test_a_checkout_under_its_old_name_is_not_cloned_again(forge):
+    _, root = forge
+    (root / "hai-memoryfield").mkdir()
+    assert git_sync.clone_missing(root) == []
+    assert not (root / "memoryfield").exists()
 
 
 def test_a_renamed_symlinked_sidecar_lists_one_repository(tmp_path):
@@ -497,7 +900,7 @@ def test_a_renamed_symlinked_sidecar_lists_one_repository(tmp_path):
     for repo in (root, root / "surface", root / "context"):
         repo.mkdir(parents=True, exist_ok=True)
         run(repo, "init", "--quiet", "--initial-branch=main")
-    (root / "hai-surface").symlink_to("surface")
+    (root / "old-surface").symlink_to("surface")
     found = git_sync.repos(root)
     # Named by the real folder, so a report says `surface` whichever name sorts first.
     assert [p.name for p in found] == ["pronis", "context", "surface"]
@@ -507,42 +910,41 @@ def test_a_unit_alias_is_linked_beside_the_unit(tmp_path, monkeypatch):
     root, home = tmp_path / "root", tmp_path / "units"
     (root / "machine/boot/units").mkdir(parents=True)
     unit = root / "machine/boot/units/pronis-x.service"
-    unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=hai-x.service hai-y.service\n")
+    unit.write_text("[Service]\nExecStart=/bin/true\n[Install]\nAlias=x.service y.service\n")
     monkeypatch.setattr(git_sync, "_user_units", lambda: home)
     monkeypatch.setattr(git_sync, "systemctl", lambda *a, **k: subprocess.CompletedProcess(a, 0))
-    (root / "machine/boot/units/hai-x.service").symlink_to("pronis-x.service")
-    # Asked by the old name (shared_stale's table), it links the unit by its own.
-    assert git_sync._enable_new_unit(root, "hai-x.service")
+    assert git_sync._enable_new_unit(root, "pronis-x.service")
     assert (home / "pronis-x.service").resolve() == unit
-    for name in ("hai-x.service", "hai-y.service"):
+    for name in ("x.service", "y.service"):
         assert os.readlink(home / name) == "pronis-x.service", name
 
 
 def test_a_server_without_the_repository_is_reported_quietly(forge):
     server, root = forge
     import shutil
-    shutil.rmtree(server / "hai-memoryfield.git")
+    shutil.rmtree(server / "memoryfield.git")
     [report] = git_sync.clone_missing(root)
     assert "not cloned" in report
     assert git_sync.notice_reason(report) is None
-    assert not (root / "hai-memoryfield").exists()
+    assert not (root / "memoryfield").exists()
 
 
 def test_dry_run_clones_nothing(forge):
     _, root = forge
     [report] = git_sync.clone_missing(root, dry_run=True)
     assert "would clone" in report
-    assert not (root / "hai-memoryfield").exists()
+    assert not (root / "memoryfield").exists()
 
 
 @pytest.fixture(autouse=True)
 def no_real_units(monkeypatch, tmp_path):
     """No test reads or restarts this box's own systemd units, reads its sound streams, or moves its root link."""
-    monkeypatch.setattr(git_sync, "root_link", lambda: tmp_path / "share" / "hai" / "root")
+    monkeypatch.setattr(git_sync, "root_link", lambda: tmp_path / "share" / "pronis" / "root")
     # No test reaches the network or this box's state.
     monkeypatch.setattr(git_sync.companions, "PUBLIC_BASE", f"file://{tmp_path}/no-github")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "no-config"))  # never this box's unit links
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(git_sync, "systemctl", lambda *args: calls.append(args)
                         or subprocess.CompletedProcess(args, 0, "", ""))
@@ -552,7 +954,7 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: False)
     monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: False)
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: False)
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: False)
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": False)
     monkeypatch.setattr(git_sync, "agent_ticking", lambda: False)
     monkeypatch.setattr(git_sync, "approval_pending", lambda: False)
     monkeypatch.setattr(git_sync, "bench_running", lambda: False)
@@ -581,7 +983,7 @@ def test_a_unit_started_no_later_than_either_clock_says(monkeypatch, stamp, awak
                         lambda *args: subprocess.CompletedProcess(args, 0, shown, ""))
     monkeypatch.setattr(git_sync.time, "time", lambda: STARTED + 1000.0)
     monkeypatch.setattr(git_sync.time, "clock_gettime", lambda clock: 50.0 + awake)
-    assert REAL_UNIT_STARTED("hai-surface") == STARTED
+    assert REAL_UNIT_STARTED("pronis-surface") == STARTED
 
 
 #: Before the change in every `composition` below, and after its first commit.
@@ -602,8 +1004,8 @@ def composition(tmp_path: Path, monkeypatch) -> Path:
     `HEAD@{@STARTED}` then names the first commit, and whatever the test commits
     next lands after it.
     """
-    root = tmp_path / "hai-os"
-    for repo in (root, root / "hai-context"):
+    root = tmp_path / "pronis"
+    for repo in (root, root / "context"):
         (repo / "src").mkdir(parents=True)
         run(repo, "init", "--quiet", "--initial-branch=main")
         run(repo, "config", "user.email", "t@example.invalid")
@@ -613,7 +1015,7 @@ def composition(tmp_path: Path, monkeypatch) -> Path:
         run(repo, "commit", "--quiet", "-m", "one")
         backdate(repo)
     monkeypatch.setattr(git_sync, "unit_started",
-                        lambda unit: STARTED if unit in ("hai-context", "hai-gateway") else None)
+                        lambda unit: STARTED if unit in ("pronis-context", "pronis-gateway") else None)
     return root
 
 
@@ -629,19 +1031,19 @@ def restarted(calls) -> list[str]:
 
 
 def test_a_unit_whose_code_changed_after_it_started_is_restarted(composition, no_real_units):
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert sorted(restarted(no_real_units)) == ["hai-context.service", "hai-gateway.service"]
+    assert sorted(restarted(no_real_units)) == ["pronis-context.service", "pronis-gateway.service"]
     assert ("daemon-reload",) in no_real_units
-    assert any(r.startswith("hai-context: restarted") for r in reports)
+    assert any(r.startswith("pronis-context: restarted") for r in reports)
 
 
 def test_a_second_restart_pass_waits_for_the_first(composition, no_real_units):
     """The cockpit's restart button and a running pass once synced the engine's venv together; one lost."""
     import threading
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
     git_sync._state_dir().mkdir(parents=True, exist_ok=True)
     first = open(git_sync._state_dir() / git_sync.RESTART_LOCK, "w")
     fcntl.flock(first, fcntl.LOCK_EX)  # the pass already restarting
@@ -651,13 +1053,13 @@ def test_a_second_restart_pass_waits_for_the_first(composition, no_real_units):
     assert second.is_alive() and restarted(no_real_units) == []
     first.close()
     second.join(timeout=30)
-    assert sorted(restarted(no_real_units)) == ["hai-context.service", "hai-gateway.service"]
+    assert sorted(restarted(no_real_units)) == ["pronis-context.service", "pronis-gateway.service"]
 
 
 def test_docs_and_tests_never_restart_anything(composition, no_real_units):
-    change(composition / "hai-context", "README.md")
-    change(composition / "hai-context", "src/tests/test_code.py")
-    change(composition / "hai-context", "src/test_code.py")
+    change(composition / "context", "README.md")
+    change(composition / "context", "src/tests/test_code.py")
+    change(composition / "context", "src/test_code.py")
 
     assert git_sync.restart_stale(composition) == []
     assert no_real_units == []
@@ -668,35 +1070,35 @@ def test_a_changed_unit_file_restarts_that_unit(composition, no_real_units):
 
     git_sync.restart_stale(composition)
 
-    assert restarted(no_real_units) == ["hai-context.service"]
+    assert restarted(no_real_units) == ["pronis-context.service"]
 
 
 def test_a_unit_that_is_not_running_is_left_stopped(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     assert git_sync.restart_stale(composition) == []
     assert no_real_units == []
 
 
 def test_a_live_coding_run_defers_the_restart(composition, no_real_units, monkeypatch):
-    monkeypatch.setattr(git_sync, "unit_busy", lambda unit: unit == "hai-gateway")
-    change(composition / "hai-context", "src/code.py")
+    monkeypatch.setattr(git_sync, "unit_busy", lambda unit: unit == "pronis-gateway")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert restarted(no_real_units) == ["hai-context.service"]
-    assert any("hai-gateway" in r and "deferred" in r for r in reports)
+    assert restarted(no_real_units) == ["pronis-context.service"]
+    assert any("pronis-gateway" in r and "deferred" in r for r in reports)
 
 
 def test_sound_playing_in_a_unit_defers_its_restart(composition, no_real_units, monkeypatch):
-    monkeypatch.setattr(git_sync, "unit_sounding", lambda unit: unit == "hai-gateway")
-    change(composition / "hai-context", "src/code.py")
+    monkeypatch.setattr(git_sync, "unit_sounding", lambda unit: unit == "pronis-gateway")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert restarted(no_real_units) == ["hai-context.service"]
-    assert any("hai-gateway" in r and "sound is playing" in r for r in reports)
+    assert restarted(no_real_units) == ["pronis-context.service"]
+    assert any("pronis-gateway" in r and "sound is playing" in r for r in reports)
 
 
 def test_unit_sounding_counts_only_an_uncorked_stream_of_the_units_own(monkeypatch):
@@ -704,10 +1106,10 @@ def test_unit_sounding_counts_only_an_uncorked_stream_of_the_units_own(monkeypat
     streams = [{"corked": True, "properties": {"application.process.id": "42"}},
                {"corked": False, "properties": {"application.process.id": "99"}}]
     monkeypatch.setattr(git_sync, "sink_inputs", lambda: streams)
-    assert not git_sync.unit_sounding("hai-window")
+    assert not git_sync.unit_sounding("pronis-window")
 
     streams.append({"corked": False, "properties": {"application.process.id": "41"}})
-    assert git_sync.unit_sounding("hai-window")
+    assert git_sync.unit_sounding("pronis-window")
 
 
 def test_unit_sounding_ignores_an_idle_web_audio_stream(monkeypatch):
@@ -718,11 +1120,11 @@ def test_unit_sounding_ignores_an_idle_web_audio_stream(monkeypatch):
         {"corked": False, "properties": {"application.process.id": "41",
                                          "application.process.binary": "WebKitWebProcess",
                                          "media.role": "webaudio"}}])
-    assert not git_sync.unit_sounding("hai-window")
+    assert not git_sync.unit_sounding("pronis-window")
 
 
 def test_the_windows_own_checks_never_restart_it(composition, no_real_units, monkeypatch):
-    surface = composition / "hai-surface"
+    surface = composition / "surface"
     (surface / "window").mkdir(parents=True)
     run(surface, "init", "--quiet", "--initial-branch=main")
     run(surface, "config", "user.email", "t@example.invalid")
@@ -730,7 +1132,7 @@ def test_the_windows_own_checks_never_restart_it(composition, no_real_units, mon
     change(surface, "window/music.py", "one\n")
     backdate(surface)
     monkeypatch.setattr(git_sync, "unit_started",
-                        lambda unit: STARTED if unit == "hai-window" else None)
+                        lambda unit: STARTED if unit == "pronis-window" else None)
 
     for check in ("selftest.py", "musiccheck.py", "check.sh", "termcheck.py"):
         change(surface, f"window/{check}")
@@ -738,13 +1140,13 @@ def test_the_windows_own_checks_never_restart_it(composition, no_real_units, mon
 
     change(surface, "window/music.py")
     git_sync.restart_stale(composition)
-    assert restarted(no_real_units) == ["hai-window.service"]
+    assert restarted(no_real_units) == ["pronis-window.service"]
 
 
 def test_a_new_voice_lock_syncs_the_live_environment_the_wake_word_runs(
         composition, no_real_units, monkeypatch):
-    """hai-wake runs hai-voice's .venv-live; a sync of .venv would leave it on old wheels."""
-    voice = composition / "hai-voice"
+    """pronis-wake runs voice's .venv-live; a sync of .venv would leave it on old wheels."""
+    voice = composition / "voice"
     (voice / "src").mkdir(parents=True)
     run(voice, "init", "--quiet", "--initial-branch=main")
     run(voice, "config", "user.email", "t@example.invalid")
@@ -752,7 +1154,7 @@ def test_a_new_voice_lock_syncs_the_live_environment_the_wake_word_runs(
     change(voice, "uv.lock", "one\n")
     backdate(voice)
     monkeypatch.setattr(git_sync, "unit_started",
-                        lambda unit: STARTED if unit == "hai-wake" else None)
+                        lambda unit: STARTED if unit == "pronis-wake" else None)
     synced = []
     monkeypatch.setattr(git_sync, "_uv_sync", lambda repo, extras, environment=None:
                         synced.append((repo.name, environment, extras)) or True)
@@ -760,8 +1162,8 @@ def test_a_new_voice_lock_syncs_the_live_environment_the_wake_word_runs(
 
     git_sync.restart_stale(composition)
 
-    assert synced == [("hai-voice", ".venv-live", ("--group", "live", "--group", "stt"))]
-    assert restarted(no_real_units) == ["hai-wake.service"]
+    assert synced == [("voice", ".venv-live", ("--group", "live", "--group", "stt"))]
+    assert restarted(no_real_units) == ["pronis-wake.service"]
 
 
 def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restart(
@@ -769,11 +1171,11 @@ def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restar
     synced: list[str] = []
     monkeypatch.setattr(git_sync, "_uv_sync",
                         lambda repo, extras, environment=None: synced.append(repo.name) or False)
-    change(composition / "hai-context", "uv.lock")
+    change(composition / "context", "uv.lock")
 
     reports = git_sync.restart_stale(composition)
 
-    assert synced == ["hai-context"]
+    assert synced == ["context"]
     assert restarted(no_real_units) == []
     assert any("dependencies not synced" in r for r in reports)
     assert git_sync.notice_reason(reports[0]) == "deps-failed"
@@ -781,7 +1183,7 @@ def test_a_new_lock_syncs_dependencies_first_and_a_failed_sync_blocks_the_restar
 
 def engine_checkout(root: Path) -> Path:
     """The engine's checkout, committed before the units started like the rest."""
-    repo = root / "EvolveJarvis"
+    repo = root / "engine"
     (repo / "src").mkdir(parents=True)
     run(repo, "init", "--quiet", "--initial-branch=main")
     run(repo, "config", "user.email", "t@example.invalid")
@@ -802,8 +1204,8 @@ def test_a_rust_change_rebuilds_the_extension_before_the_restart(
 
     git_sync.restart_stale(composition)
 
-    assert built == ["EvolveJarvis"]
-    assert restarted(no_real_units) == ["hai-gateway.service"]
+    assert built == ["engine"]
+    assert restarted(no_real_units) == ["pronis-gateway.service"]
 
 
 def test_a_build_older_than_the_unit_start_is_still_caught_up(
@@ -817,7 +1219,7 @@ def test_a_build_older_than_the_unit_start_is_still_caught_up(
     monkeypatch.setattr(git_sync, "_rust_build", lambda repo: built.append(repo.name) or True)
 
     git_sync.restart_stale(composition)
-    assert built == ["EvolveJarvis"]
+    assert built == ["engine"]
 
     (repo / git_sync.RUST_STAMP).write_text(git_sync._rust_tree(repo) + "\n")
     no_real_units.clear()
@@ -832,7 +1234,7 @@ def test_a_failed_rust_build_leaves_the_engine_on_its_old_build(
     reports = git_sync.restart_stale(composition)
 
     assert restarted(no_real_units) == []
-    assert any("hai-gateway" in r and "not synced" in r for r in reports)
+    assert any("pronis-gateway" in r and "not synced" in r for r in reports)
 
 
 def test_an_engine_without_its_browser_gets_the_extra_and_chromium_without_a_restart(
@@ -880,8 +1282,38 @@ def test_a_failed_chromium_download_is_retried_and_restarts_nothing(
     assert all(git_sync.notice_reason(r) is None for r in reports)
 
 
+def test_a_console_script_an_exact_sync_deleted_is_put_back_and_its_failed_unit_started(
+        composition, no_real_units, monkeypatch):
+    """install.sh's exact sync dropped a console script; the unit crash-looped until setup (2026-12-06)."""
+    repo = composition / "context"
+    (repo / "pyproject.toml").write_text('[project]\nname = "context"\n'
+                                         '[project.scripts]\npronis-memory = "context:main"\npronis-context = "context:main"\n')
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    (repo / ".venv" / "bin" / "pronis-context").write_text("")
+    synced: list[tuple] = []
+
+    def fake_sync(path, groups, environment=None, reinstall=None):
+        synced.append((path.name, reinstall))
+        (path / ".venv" / "bin" / "pronis-memory").write_text("")
+        return True
+
+    monkeypatch.setattr(git_sync, "_uv_sync", fake_sync)
+    monkeypatch.setattr(git_sync, "systemctl", lambda *args: no_real_units.append(args) or subprocess.CompletedProcess(
+        args, 0 if args[:2] == ("is-failed", "--quiet") and args[2] == "pronis-context.service" else 1, "", ""))
+
+    assert git_sync.restart_stale(composition, dry_run=True) == ["context: would put back pronis-memory"]
+    assert synced == []
+    reports = git_sync.restart_stale(composition)
+
+    assert synced == [("context", "context")]
+    assert "context: put back pronis-memory" in reports
+    assert ("start", "pronis-context.service") in no_real_units
+    assert ("start", "pronis-gateway.service") not in no_real_units  # not failed: left to its own restart
+    assert git_sync.restart_stale(composition) == []
+
+
 def test_dry_run_restarts_nothing(composition, no_real_units):
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, dry_run=True)
 
@@ -891,19 +1323,46 @@ def test_dry_run_restarts_nothing(composition, no_real_units):
 
 def test_a_dry_run_names_what_the_forced_button_would_cut(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, dry_run=True)
 
-    assert ("hai-context: would restart — hai-context changed since it started;"
+    assert ("pronis-context: would restart — context changed since it started;"
             " would cut off: a model call is in flight") in reports
 
 
 def test_a_change_the_unit_already_started_on_restarts_nothing(composition, no_real_units):
-    change(composition / "hai-context", "src/code.py")
-    backdate(composition / "hai-context")
+    change(composition / "context", "src/code.py")
+    backdate(composition / "context")
 
     assert git_sync.restart_stale(composition) == []
+
+
+def test_the_ignore_file_a_pull_installs_names_the_shared_folder_the_box_has(composition, no_real_units, monkeypatch):
+    """A pull never changes what a box shares: a box whose checkout still holds the real `.hai-shared` keeps that name."""
+    canonical = composition / "machine/sync/pronis.stignore"
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    canonical.write_text("!/.pronis-shared/**\n")
+    (composition / ".stignore").write_text("old\n")
+    (composition / ".hai-shared").mkdir()
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis.target" else None)
+    git_sync.shared_stale(composition)
+    assert (composition / ".stignore").read_text() == "!/.hai-shared/**\n"
+    (composition / ".hai-shared").rmdir()
+    (composition / ".pronis-shared").mkdir()
+    (composition / ".stignore").write_text("old\n")
+    git_sync.shared_stale(composition)
+    assert (composition / ".stignore").read_text() == "!/.pronis-shared/**\n"
+
+
+def test_a_stamp_from_before_the_rename_counts_until_the_new_one_exists(tmp_path):
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv/.hai-rust-build").write_text("abc\n")
+    assert git_sync._read_stamp(tmp_path, git_sync.RUST_STAMP) == "abc"
+    (tmp_path / ".venv/.rust-build").write_text("def\n")
+    assert git_sync._read_stamp(tmp_path, git_sync.RUST_STAMP) == "def"
+    with pytest.raises(OSError):
+        git_sync._read_stamp(tmp_path, git_sync.BROWSER_STAMP)
 
 
 def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
@@ -913,21 +1372,20 @@ def test_a_running_composition_gets_aw_sync_and_the_ignore_list_once(
     unit = composition / "machine/boot/units/pronis-aw-sync.service"
     unit.parent.mkdir(parents=True, exist_ok=True)
     unit.write_text("[Unit]\n")
-    (unit.parent / "hai-aw-sync.service").symlink_to(unit.name)  # the repo's old-name link
-    canonical = composition / "machine/sync/hai-os.stignore"
+    canonical = composition / "machine/sync/pronis.stignore"
     canonical.parent.mkdir(parents=True, exist_ok=True)
     canonical.write_text("new\n")
     (composition / ".stignore").write_text("old\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis.target" else None)
 
     reports = git_sync.restart_stale(composition)
 
     assert ("enable", "--now", "pronis-aw-sync.service") in no_real_units
     assert (tmp_path / "xdg/systemd/user/pronis-aw-sync.service").resolve() == unit
     assert (composition / ".stignore").read_text() == "new\n"
-    assert reports == ["syncthing: installed machine/sync/hai-os.stignore",
-                       "hai-aw-sync: enabled — ActivityWatch shared between boxes"]
+    assert reports == ["syncthing: installed machine/sync/pronis.stignore",
+                       "pronis-aw-sync: enabled — ActivityWatch shared between boxes"]
 
     # Linked but not running (no aw-sync on this box): asked once, not every sync.
     no_real_units.clear()
@@ -941,12 +1399,11 @@ def test_a_running_composition_gets_the_machine_senses_unit_once(
     unit = composition / "machine/boot/units/pronis-senses-machine.service"
     unit.parent.mkdir(parents=True, exist_ok=True)
     unit.write_text("[Unit]\n")
-    (unit.parent / "hai-senses-machine.service").symlink_to(unit.name)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis.target" else None)
 
     assert git_sync.restart_stale(composition) == [
-        "hai-senses-machine: enabled — the box's vitals reach the senses"]
+        "pronis-senses-machine: enabled — the box's vitals reach the senses"]
     assert ("enable", "--now", "pronis-senses-machine.service") in no_real_units
     assert (tmp_path / "xdg/systemd/user/pronis-senses-machine.service").resolve() == unit
 
@@ -962,12 +1419,12 @@ def test_a_box_not_running_the_composition_gets_no_aw_sync(composition, no_real_
     assert (composition / ".stignore").read_text() == "old\n"
 
 
-def test_a_merge_refused_over_a_peers_edit_is_transient_not_a_conflict(pair, monkeypatch):
+def test_a_merge_refused_over_a_peers_edit_is_transient_not_a_conflict(shared, monkeypatch):
     """Diverged, and the incoming commit touches a tracked file a peer session
     has edited: git refuses the merge, the edit clears on its own, so the
     report must map to a graced key and never to the critical conflict one."""
-    _, clone = pair
-    push_from_other(pair, "file.txt", "theirs\n", "theirs")
+    _, clone = shared
+    push_from_other(shared, "file.txt", "theirs\n", "theirs")
     (clone / "mine.txt").write_text("mine\n")
     run(clone, "add", "mine.txt")
     run(clone, "commit", "--quiet", "-m", "mine")
@@ -988,16 +1445,16 @@ def test_a_merge_refused_over_a_peers_edit_is_transient_not_a_conflict(pair, mon
 
 
 def test_every_module_the_window_loads_restarts_it():
-    """A change to window/pages.py left hai-window on its old code: the list named
-    four of the nine modules hai_window.py imports, so neither the cockpit's
+    """A change to window/pages.py left pronis-window on its old code: the list named
+    four of the nine modules window.py imports, so neither the cockpit's
     refresh nor git_sync saw the unit as stale."""
     import ast
 
-    window = git_sync.ROOT / "hai-surface" / "window"
-    if not (window / "hai_window.py").exists():
-        pytest.skip("no hai-surface checkout")
+    window = git_sync.ROOT / "surface" / "window"
+    if not (window / "window.py").exists():
+        pytest.skip("no pronis-surface checkout with window.py")
     local = {p.stem for p in window.glob("*.py")}
-    loaded, todo = set(), ["hai_window"]
+    loaded, todo = set(), ["window"]
     while todo:
         name = todo.pop()
         if name in loaded:
@@ -1008,57 +1465,57 @@ def test_every_module_the_window_loads_restarts_it():
                 todo += [a.name.split(".")[0] for a in node.names if a.name.split(".")[0] in local]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module in local:
                 todo.append(node.module)
-    assert {"hai_window", "pages", "shared"} <= loaded
-    listed = {prefix for repo, prefix in git_sync.RUNS["hai-window"] if repo == "hai-surface"}
+    assert {"window", "pages", "shared"} <= loaded
+    listed = {prefix for repo, prefix in git_sync.RUNS["pronis-window"] if repo == "surface"}
     assert {f"window/{m}.py" for m in loaded} - listed == set()
 
 
-def test_a_guest_chatting_defers_the_restart_of_hai_context(composition, no_real_units, monkeypatch):
+def test_a_guest_chatting_defers_the_restart_of_context(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert "hai-context.service" not in restarted(no_real_units)
-    assert "hai-context: hai-context changed, restart deferred — a guest is chatting" in reports
+    assert "pronis-context.service" not in restarted(no_real_units)
+    assert "pronis-context: context changed, restart deferred — a guest is chatting" in reports
 
 
-def test_an_owner_model_call_in_flight_defers_the_restart_of_hai_context(
+def test_an_owner_model_call_in_flight_defers_the_restart_of_context(
         composition, no_real_units, monkeypatch):
     # 2026-11-14: a sync restart answered a research run's model call with a 500, 14 min in.
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert "hai-context.service" not in restarted(no_real_units)
-    assert "hai-context: hai-context changed, restart deferred — a model call is in flight" in reports
+    assert "pronis-context.service" not in restarted(no_real_units)
+    assert "pronis-context: context changed, restart deferred — a model call is in flight" in reports
 
 
 def test_a_live_research_run_defers_the_units_it_runs_through(composition, no_real_units,
                                                               monkeypatch):
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
-    change(composition / "hai-context", "src/code.py")
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": lane == "research")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert "hai-context.service" not in restarted(no_real_units)
-    assert "hai-context: hai-context changed, restart deferred — a research run is live" in reports
-    assert ("ledger_running", "a research run is live", "research") in git_sync.UNIT_HOLDERS["hai-surface"]
+    assert "pronis-context.service" not in restarted(no_real_units)
+    assert "pronis-context: context changed, restart deferred — a research run is live" in reports
+    assert ("ledger_running", "a research run is live", "research", "pronis-surface") in git_sync.UNIT_HOLDERS["pronis-surface"]
 
 
 def test_a_running_bridge_install_holds_the_surface_restart(tmp_path, monkeypatch):
-    # The messages addon's bridge login runs in hai-surface; a restart would cut the owner's QR scan off.
-    # The row is the shape hai-surface's runs.start writes into the addon's ledger.
+    # The messages addon's bridge login runs in pronis-surface; a restart would cut the owner's QR scan off.
+    # The row is the shape pronis-surface's runs.start writes into the addon's ledger.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    ledger = tmp_path / "hai" / git_sync.LEDGERS["bridge"]
+    ledger = tmp_path / "pronis" / git_sync.LEDGERS["bridge"]
     ledger.parent.mkdir(parents=True)
     argv = Path(f"/proc/{os.getpid()}/cmdline").read_bytes().decode().split("\0")[:-1]
     ledger.write_text(json.dumps({"id": "r1", "status": "running", "pid": os.getpid(), "argv": argv}) + "\n")
 
     assert git_sync.LEDGERS["bridge"] == "bridges/runs.jsonl"
     assert REAL_LEDGER_RUNNING("bridge")
-    assert ("ledger_running", "a bridge install is running", "bridge") in git_sync.UNIT_HOLDERS["hai-surface"]
+    assert ("ledger_running", "a bridge install is running", "bridge", "pronis-surface") in git_sync.UNIT_HOLDERS["pronis-surface"]
 
 
 def test_every_unit_git_sync_restarts_has_a_holders_entry():
@@ -1069,19 +1526,24 @@ def test_every_unit_git_sync_restarts_has_a_holders_entry():
         assert all(callable(getattr(git_sync, probe)) for probe, *_ in probes)
 
 
-def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
-    # The lanes are restated from hai-surface's runs.SOURCES; a new lane needs a decision here.
+def test_every_ledger_lane_with_a_pid_is_read_and_held_on(monkeypatch):
+    # The lanes are restated from pronis-surface's runs.SOURCES; a new lane needs a decision here.
+    # runs.py imports its siblings as `surface.x`; the root's `surface/` folder, imported earlier as a
+    # namespace package, would hide the real one.
+    monkeypatch.syspath_prepend(str(git_sync.ROOT / "surface" / "src"))
+    if getattr(sys.modules.get("surface"), "__file__", True) is None:
+        monkeypatch.delitem(sys.modules, "surface")
     spec = importlib.util.spec_from_file_location(
-        "surface_runs", git_sync.ROOT / "hai-surface" / "src" / "surface" / "runs.py")
+        "surface_runs", git_sync.ROOT / "surface" / "src" / "surface" / "runs.py")
     runs = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runs)
-    state = Path.home() / ".local" / "state" / "hai"
+    state = Path.home() / ".local" / "state" / "pronis"
     assert git_sync.LEDGERS
     # `coder` is one row per finished agent step: no pid, nothing in flight to see.
     assert {lane: state / rel for lane, rel in git_sync.LEDGERS.items()} == {
         **{lane: path for lane, path in runs.SOURCES.items() if lane != "coder"},
         "talk": runs.TALK_TURNS,
-        # The messages addon's lane: it adds itself to SOURCES when hai-surface loads it.
+        # The messages addon's lane: it adds itself to SOURCES when pronis-surface loads it.
         "bridge": state / "bridges" / "runs.jsonl"}
     held = {args[0] for probes in git_sync.UNIT_HOLDERS.values()
             for probe, _, *args in probes if probe == "ledger_running"}
@@ -1091,25 +1553,25 @@ def test_every_ledger_lane_with_a_pid_is_read_and_held_on():
 def test_a_deferral_names_every_holder(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "model_in_flight", lambda: True)
     monkeypatch.setattr(git_sync, "guest_chatting", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
-    assert ("hai-context: hai-context changed, restart deferred — a model call is in flight;"
+    assert ("pronis-context: context changed, restart deferred — a model call is in flight;"
             " a guest is chatting") in reports
 
 
-def test_a_running_model_bench_holds_the_gateway_and_hai_context(composition, no_real_units,
+def test_a_running_model_bench_holds_the_gateway_and_context(composition, no_real_units,
                                                                  monkeypatch):
     monkeypatch.setattr(git_sync, "bench_running", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert restarted(no_real_units) == []
-    assert ("hai-context: hai-context changed, restart deferred — a model bench is running"
+    assert ("pronis-context: context changed, restart deferred — a model bench is running"
             in reports)
-    assert any(r.startswith("hai-gateway:") and r.endswith("a model bench is running")
+    assert any(r.startswith("pronis-gateway:") and r.endswith("a model bench is running")
                for r in reports)
 
 
@@ -1130,18 +1592,18 @@ def test_bench_running_reads_the_active_tiiny_units(monkeypatch):
 
 def test_force_restarts_a_held_unit_and_names_what_it_cut(composition, no_real_units,
                                                           monkeypatch):
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "research")
-    change(composition / "hai-context", "src/code.py")
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": lane == "research")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, force=True)
 
-    assert "hai-context.service" in restarted(no_real_units)
-    assert ("hai-context: restarted — hai-context changed since it started;"
+    assert "pronis-context.service" in restarted(no_real_units)
+    assert ("pronis-context: restarted — context changed since it started;"
             " cut off: a research run is live") in reports
 
 
 def test_a_deferral_is_heard_only_after_the_grace():
-    assert git_sync.notice_reason("hai-context: x changed, restart deferred — a guest is chatting") == "held"
+    assert git_sync.notice_reason("pronis-context: x changed, restart deferred — a guest is chatting") == "held"
     assert "held" in git_sync.TRANSIENT
     assert git_sync.GRACE_S == 3600.0
 
@@ -1153,7 +1615,7 @@ REAL_LEDGER_RUNNING = git_sync.ledger_running
 def test_ledger_running_needs_a_running_row_whose_pid_still_runs_its_argv(tmp_path, monkeypatch,
                                                                            lane):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    log = tmp_path / "hai" / git_sync.LEDGERS[lane]
+    log = tmp_path / "pronis" / git_sync.LEDGERS[lane]
     log.parent.mkdir(parents=True)
     argv = [sys.executable, "-c", "import time; time.sleep(30)", "what was asked"]
     cli = subprocess.Popen(argv)
@@ -1177,6 +1639,25 @@ def test_ledger_running_needs_a_running_row_whose_pid_still_runs_its_argv(tmp_pa
         cli.kill()
         cli.wait()
     assert REAL_LEDGER_RUNNING(lane) is False  # the run died with its row still `running`
+
+
+def test_a_run_outside_the_unit_never_holds_that_units_restart(tmp_path, monkeypatch):
+    # A coding lane started as its own unit (pbr-lane35.service) wrote a `running` goal row; surface's
+    # restart, which cannot cut it off, was held for hours. Inside surface's cgroup it still holds.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    ledger = tmp_path / "pronis" / git_sync.LEDGERS["goal"]
+    ledger.parent.mkdir(parents=True)
+    argv = Path(f"/proc/{os.getpid()}/cmdline").read_bytes().decode().split("\0")[:-1]
+    ledger.write_text(json.dumps({"id": "g1", "status": "running", "pid": os.getpid(), "argv": argv}) + "\n")
+    inside: list[str] = []
+    monkeypatch.setattr(git_sync, "unit_pids", lambda unit: inside if unit == "pronis-surface" else [])
+
+    assert REAL_LEDGER_RUNNING("goal") is True  # context holds for any live goal: it calls context
+    assert REAL_LEDGER_RUNNING("goal", "pronis-surface") is False
+    inside.append(str(os.getpid()))
+    assert REAL_LEDGER_RUNNING("goal", "pronis-surface") is True
+    assert ("ledger_running", "a coding goal is running", "goal", "pronis-surface") in git_sync.UNIT_HOLDERS["pronis-surface"]
+    assert ("ledger_running", "a coding goal is running", "goal") in git_sync.UNIT_HOLDERS["pronis-context"]
 
 
 REAL_AGENT_TICKING = git_sync.agent_ticking
@@ -1224,9 +1705,9 @@ def approvals(home: Path, status: str, expires_in: timedelta) -> None:
 def test_a_talk_turn_holds_until_it_parks_on_an_approval(tmp_path, monkeypatch):
     # 2026-11-14: a restart between a Talk turn's model calls left its reply nowhere.
     monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
-    monkeypatch.setattr(git_sync, "ledger_running", lambda lane: lane == "talk")
+    monkeypatch.setattr(git_sync, "ledger_running", lambda lane, unit="": lane == "talk")
     monkeypatch.setattr(git_sync, "approval_pending", REAL_APPROVAL_PENDING)
-    for unit in ("hai-surface", "hai-gateway", "hai-context"):
+    for unit in ("pronis-surface", "pronis-gateway", "pronis-context"):
         assert ("talk_turn_running", "a Talk turn is running") in git_sync.UNIT_HOLDERS[unit]
     assert git_sync.talk_turn_running() is True
     approvals(tmp_path, "approved", timedelta(hours=1))
@@ -1240,7 +1721,7 @@ def test_a_morning_text_being_written_holds_the_surface(tmp_path, monkeypatch):
     # 2026-11-16: a restart cut a chat reading off and the page's press read it all again.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(git_sync, "brief_writing", REAL_BRIEF_WRITING)
-    folder = tmp_path / "hai" / "brief"
+    folder = tmp_path / "pronis" / "brief"
     folder.mkdir(parents=True)
     assert git_sync.brief_writing() is False  # no lock file yet
     (folder / ".dawn.generating").touch()  # left by an earlier writer: holds nothing
@@ -1249,40 +1730,40 @@ def test_a_morning_text_being_written_holds_the_surface(tmp_path, monkeypatch):
         fcntl.flock(lock, fcntl.LOCK_EX)
         assert git_sync.brief_writing() is True
     assert git_sync.brief_writing() is False
-    assert ("brief_writing", "a Morning page text is being written") in git_sync.UNIT_HOLDERS["hai-surface"]
+    assert ("brief_writing", "a Morning page text is being written") in git_sync.UNIT_HOLDERS["pronis-surface"]
 
 
 def test_a_managed_agent_tick_defers_the_engine(composition, no_real_units, monkeypatch):
     monkeypatch.setattr(git_sync, "agent_ticking", lambda: True)
-    assert ("agent_ticking", "a managed agent is running") in git_sync.UNIT_HOLDERS["hai-gateway"]
-    assert git_sync.holders("hai-gateway") == ["a managed agent is running"]
-    assert git_sync.holders("hai-context") == []
+    assert ("agent_ticking", "a managed agent is running") in git_sync.UNIT_HOLDERS["pronis-gateway"]
+    assert git_sync.holders("pronis-gateway") == ["a managed agent is running"]
+    assert git_sync.holders("pronis-context") == []
 
 
 def test_an_at_jarvis_turn_defers_the_units_it_runs_through(composition, no_real_units,
                                                            monkeypatch):
-    # 2026-11-12: restarts of hai-surface and hai-gateway cut off @jarvis turns mid-answer.
+    # 2026-11-12: restarts of pronis-surface and pronis-gateway cut off @jarvis turns mid-answer.
     monkeypatch.setattr(git_sync, "jarvis_turn_running", lambda: True)
-    change(composition / "hai-context", "src/code.py")
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition)
 
     assert restarted(no_real_units) == []
     assert reports == [
-        "hai-gateway: hai-context changed, restart deferred — an @jarvis turn is running",
-        "hai-context: hai-context changed, restart deferred — an @jarvis turn is running"]
+        "pronis-gateway: context changed, restart deferred — an @jarvis turn is running",
+        "pronis-context: context changed, restart deferred — an @jarvis turn is running"]
 
 
 def test_a_sync_asked_from_a_chat_leaves_the_units_it_runs_through(composition, no_real_units):
-    # 2026-11-14: the engine's git_sync tool runs in hai-gateway; restarting it cuts its own reply.
-    change(composition / "hai-context", "src/code.py")
+    # 2026-11-14: the engine's git_sync tool runs in pronis-gateway; restarting it cuts its own reply.
+    change(composition / "context", "src/code.py")
 
     reports = git_sync.restart_stale(composition, from_chat=True)
 
     assert restarted(no_real_units) == []
     assert reports == [
-        "hai-gateway: hai-context changed, restart left to the next tick — the chat that asked for this sync runs on it",
-        "hai-context: hai-context changed, restart left to the next tick — the chat that asked for this sync runs on it"]
+        "pronis-gateway: context changed, restart left to the next tick — the chat that asked for this sync runs on it",
+        "pronis-context: context changed, restart left to the next tick — the chat that asked for this sync runs on it"]
     assert all(git_sync.notice_reason(r) is None for r in reports)
 
 
@@ -1292,8 +1773,8 @@ REAL_JARVIS_TURN_RUNNING = git_sync.jarvis_turn_running
 def test_jarvis_turn_running_reads_only_recent_unfinished_hits(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     assert REAL_JARVIS_TURN_RUNNING() is False  # no store yet
-    (tmp_path / "hai" / "jarvis").mkdir(parents=True)
-    db = sqlite3.connect(tmp_path / "hai" / "jarvis" / "hits.db")
+    (tmp_path / "pronis" / "jarvis").mkdir(parents=True)
+    db = sqlite3.connect(tmp_path / "pronis" / "jarvis" / "hits.db")
     db.execute("CREATE TABLE hits(event_id TEXT PRIMARY KEY, room_id TEXT, ts INTEGER, "
                "seen_at INTEGER, text TEXT, status TEXT, sender TEXT)")
     now = int(time.time() * 1000)
@@ -1333,8 +1814,8 @@ def door(tmp_path, monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     (tmp_path / "tokens").mkdir()
     (tmp_path / "tokens" / "surface").write_text("surface-secret\n")
-    monkeypatch.setenv("HAI_TOKEN_DIR", str(tmp_path / "tokens"))
-    monkeypatch.setenv("HAI_CONTEXT_DB", str(tmp_path / "transcripts.sqlite3"))
+    monkeypatch.setenv("PRONIS_TOKEN_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_CONTEXT_DB", str(tmp_path / "transcripts.sqlite3"))
     monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL",
                         f"http://127.0.0.1:{server.server_port}/v1/guests/queue")
     monkeypatch.setattr(git_sync, "guest_chatting", REAL_GUEST_CHATTING)
@@ -1403,7 +1884,7 @@ def test_guest_chatting_reads_the_newest_usage_row_when_the_queue_is_empty(door,
     assert git_sync.guest_chatting() is expected
 
 
-def test_guest_chatting_is_false_with_hai_context_down_and_no_database(door, monkeypatch):
+def test_guest_chatting_is_false_with_context_down_and_no_database(door, monkeypatch):
     monkeypatch.setattr(git_sync, "GUEST_QUEUE_URL", "http://127.0.0.1:9/v1/guests/queue")
     assert git_sync.guest_chatting() is False
 
@@ -1449,7 +1930,7 @@ def _failed_units(monkeypatch, failed_at: dict[str, int]) -> list[tuple[str, ...
         calls.append(args)
         out = ""
         if args[0] == "list-units":
-            out = "".join(f"{u} loaded failed failed HAI\n" for u in failed_at)
+            out = "".join(f"{u} loaded failed failed pronis\n" for u in failed_at)
         elif args[0] == "show":
             out = f"InactiveEnterTimestamp=@{failed_at[args[-1]]}\n"
         return subprocess.CompletedProcess(args, 0, out, "")
@@ -1463,81 +1944,81 @@ def test_a_unit_that_failed_before_the_link_existed_is_started_again(monkeypatch
     onto a missing path. The next pass makes the link and starts them again; a unit that
     failed with the link already in place stays failed for a person to read."""
     _, clone = pair
-    calls = _failed_units(monkeypatch, {"hai-surface.service": 1000, "hai-context.service": 0})
+    calls = _failed_units(monkeypatch, {"pronis-surface.service": 1000, "pronis-context.service": 0})
     assert git_sync.main(["--root", str(clone)]) == 0
     os.utime(git_sync.root_link(), (500, 500), follow_symlinks=False)
     calls.clear()
     assert git_sync.heal_link_failures() == [
-        "hai-context.service: failed before the root link existed; started again"]
+        "pronis-context.service: failed before the root link existed; started again"]
     assert ("daemon-reload",) in calls
-    assert ("reset-failed", "hai-context.service") in calls
-    assert ("start", "--no-block", "hai-context.service") in calls
-    assert not any("hai-surface.service" in c and c[0] in ("start", "reset-failed") for c in calls)
+    assert ("reset-failed", "pronis-context.service") in calls
+    assert ("start", "--no-block", "pronis-context.service") in calls
+    assert not any("pronis-surface.service" in c and c[0] in ("start", "reset-failed") for c in calls)
 
 
 def test_no_link_or_no_early_failure_starts_nothing(monkeypatch, pair):
-    calls = _failed_units(monkeypatch, {"hai-surface.service": 10**10})
+    calls = _failed_units(monkeypatch, {"pronis-surface.service": 10**10})
     assert git_sync.heal_link_failures() == []  # no link yet: nothing to tell failures apart by
     git_sync.ensure_root_link(pair[1])
     assert git_sync.heal_link_failures() == []
     assert not any(c[0] in ("daemon-reload", "start", "reset-failed") for c in calls)
 
 
-def _link_step(home: Path, unit_file: Path) -> list[str]:
+def _link_step(home: Path, unit_file: Path, folder: str = "pronis") -> list[str]:
     """The git-sync unit's `ExecStartPre` as systemd would run it, for a unit file at `unit_file`."""
     text = (Path(__file__).resolve().parents[2] / "machine/boot/units/pronis-git-sync.service").read_text()
     line = next(l for l in text.splitlines() if l.startswith("ExecStartPre=-/bin/sh -c "))
     script = line.removeprefix("ExecStartPre=-/bin/sh -c ")[1:-1]
-    subst = {"h": str(home), "E": str(home / ".config"), "n": "hai-git-sync.service", "%": "%"}
+    subst = {"h": str(home), "E": str(home / ".config"), "n": "pronis-git-sync.service", "%": "%"}
     script = re.sub(r"%(.)", lambda m: subst[m.group(1)], script).replace("$$", "$")
     units = home / ".config" / "systemd" / "user"
     units.mkdir(parents=True, exist_ok=True)
-    (units / "hai-git-sync.service").unlink(missing_ok=True)
+    (units / "pronis-git-sync.service").unlink(missing_ok=True)
     if unit_file.is_relative_to(home / ".config"):
         unit_file.write_text("copied\n")
     else:
-        (units / "hai-git-sync.service").symlink_to(unit_file)
+        (units / "pronis-git-sync.service").symlink_to(unit_file)
     done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10)
     assert done.returncode == 0, done.stderr
-    return sorted(p.name for p in (home / ".local" / "share" / "hai").iterdir())
+    return sorted(p.name for p in (home / ".local" / "share" / folder).iterdir())
 
 
 def test_the_unit_makes_the_link_once_and_repairs_a_directory(tmp_path):
     """The unit's own link maker: it makes a missing link, leaves a right one alone (its
     time is what the heal step reads), moves a directory a unit wrote there aside, and
     never points the link at a copied unit file."""
-    home, checkout = tmp_path / "home", tmp_path / "hai-os"
+    home, checkout = tmp_path / "home", tmp_path / "pronis"
     (checkout / "machine" / "sync").mkdir(parents=True)
-    unit = checkout / "machine" / "boot" / "units" / "hai-git-sync.service"
+    unit = checkout / "machine" / "boot" / "units" / "pronis-git-sync.service"
     unit.parent.mkdir(parents=True)
     unit.write_text("")
-    link = home / ".local" / "share" / "hai" / "root"
+    link = home / ".local" / "share" / "pronis" / "root"
     assert _link_step(home, unit) == ["root"]
     assert os.readlink(link) == str(checkout)
     os.utime(link, (500, 500), follow_symlinks=False)
     _link_step(home, unit)
     assert link.lstat().st_mtime == 500, "a right link is remade, so every failure reads as older"
     link.unlink()
-    (link / "hai-surface").mkdir(parents=True)
+    (link / "surface").mkdir(parents=True)
     names = _link_step(home, unit)
     assert os.readlink(link) == str(checkout)
     assert [n for n in names if n.startswith("root.stale.")], names
     link.unlink()
-    assert _link_step(home, home / ".config" / "systemd" / "user" / "hai-git-sync.service") == [
+    assert _link_step(home, home / ".config" / "systemd" / "user" / "pronis-git-sync.service") == [
         n for n in names if n != "root"]
     assert not link.exists() and not link.is_symlink()
 
 
 def test_a_directory_where_the_link_belongs_is_moved_aside(tmp_path, pair):
     link = git_sync.root_link()
-    (link / "hai-surface" / "cockpit").mkdir(parents=True)
+    (link / "surface" / "cockpit").mkdir(parents=True)
     assert git_sync.ensure_root_link(pair[1])
     assert link.resolve() == pair[1].resolve()
     assert any(p.name.startswith("root.stale.") for p in link.parent.iterdir())
 
 
 def test_a_oneshot_that_failed_before_the_link_is_left_to_its_timer(monkeypatch, pair):
-    calls = _failed_units(monkeypatch, {"hai-scheduler.service": 0})
+    calls = _failed_units(monkeypatch, {"pronis-scheduler.service": 0})
     real = git_sync.systemctl
     monkeypatch.setattr(git_sync, "systemctl", lambda *a: subprocess.CompletedProcess(
         a, 0, "Type=oneshot\nInactiveEnterTimestamp=@0\n", "") if a[0] == "show" else real(*a))
@@ -1553,8 +2034,8 @@ def test_no_unit_creates_a_directory_through_a_missing_link():
     assert units
     for unit in units:
         for line in unit.read_text().splitlines():
-            if "mkdir" in line and ".local/share/hai/root/" in line:
-                assert "test -L %h/.local/share/hai/root &&" in line, f"{unit.name}: {line}"
+            if "mkdir" in line and ".local/share/pronis/root/" in line:
+                assert "test -L %h/.local/share/pronis/root &&" in line, f"{unit.name}: {line}"
 
 
 def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(composition, no_real_units, monkeypatch):
@@ -1580,50 +2061,49 @@ def test_addons_sync_runs_before_any_restart_and_only_on_a_running_box(compositi
 
 def test_an_addon_enabled_or_cloned_after_a_unit_started_restarts_that_unit(composition, no_real_units, monkeypatch):
     """A newly adopted addon's checkout holds commits older than the unit and an enable is no commit,
-    so only the files `addons.py inputs` names can tell hai-surface it never imported the handlers."""
-    head = composition / "hai-addon/.git/HEAD"
+    so only the files `addons.py inputs` names can tell pronis-surface it never imported the handlers."""
+    head = composition / "addon/.git/HEAD"
     head.parent.mkdir(parents=True)
     head.write_text("ref\n")
     script = composition / "machine/addons/addons.py"
     script.parent.mkdir(parents=True, exist_ok=True)
     script.write_text("import json, sys\n"
                       f"print(json.dumps({{'cloned': [], 'applied': False, 'errors': []}} if sys.argv[1:] == ['sync'] "
-                      f"else {{'hai-surface': [{str(head)!r}, {str(composition / 'absent')!r}]}}))\n")
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-surface" else None)
+                      f"else {{'pronis-surface': [{str(head)!r}, {str(composition / 'absent')!r}]}}))\n")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis-surface" else None)
     os.utime(head, (STARTED - 60, STARTED - 60))
     assert git_sync.restart_stale(composition) == []
     os.utime(head, (STARTED + 60, STARTED + 60))
     reports = git_sync.restart_stale(composition)
-    assert restarted(no_real_units) == ["hai-surface.service"]
-    assert reports == ["hai-surface: restarted — addons changed since it started"]
+    assert restarted(no_real_units) == ["pronis-surface.service"]
+    assert reports == ["pronis-surface: restarted — addons changed since it started"]
 
 
 def test_a_settings_file_edited_after_a_unit_started_restarts_it(composition, no_real_units, monkeypatch, tmp_path):
     """systemd reads EnvironmentFile= only at start: a line added to surface.env afterwards is not
     in effect, so the restart button must light for it as for a code change."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    env = tmp_path / "home/.config/hai/surface.env"
+    env = tmp_path / "home/.config/pronis/surface.env"
     env.parent.mkdir(parents=True)
-    env.write_text("HAI_TERMINAL_SHELL=1\n")
+    env.write_text("PRONIS_TERMINAL_SHELL=1\n")
     unit = composition / "machine/boot/units/pronis-surface.service"
     unit.parent.mkdir(parents=True)
-    unit.write_text("[Service]\nEnvironmentFile=-%h/.config/hai/absent.env\nEnvironmentFile=-%h/.config/hai/surface.env\n")
-    (unit.parent / "hai-surface.service").symlink_to(unit.name)
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai-surface" else None)
+    unit.write_text("[Service]\nEnvironmentFile=-%h/.config/pronis/absent.env\nEnvironmentFile=-%h/.config/pronis/surface.env\n")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis-surface" else None)
     os.utime(env, (STARTED - 60, STARTED - 60))
     assert git_sync.restart_stale(composition) == []
     os.utime(env, (STARTED + 60, STARTED + 60))
     assert git_sync.restart_stale(composition, dry_run=True) == [
-        "hai-surface: would restart — surface.env changed since it started"]
-    assert git_sync.restart_stale(composition) == ["hai-surface: restarted — surface.env changed since it started"]
-    assert restarted(no_real_units) == ["hai-surface.service"]
+        "pronis-surface: would restart — surface.env changed since it started"]
+    assert git_sync.restart_stale(composition) == ["pronis-surface: restarted — surface.env changed since it started"]
+    assert restarted(no_real_units) == ["pronis-surface.service"]
 
 
 def test_an_addon_checkout_on_its_pin_is_routine_and_any_other_detached_head_a_notice(pair):
     _, clone = pair
     run(clone, "checkout", "--quiet", "--detach")
     assert git_sync.notice_reason(git_sync.sync(clone)) == "detached"
-    (clone / "hai-addon.toml").write_text('id = "x"\n')
+    (clone / "addon.toml").write_text('id = "x"\n')
     line = git_sync.sync(clone)
     assert line == "clone: at its addons catalogue pin" and git_sync.notice_reason(line) is None
 
@@ -1634,8 +2114,8 @@ def test_addon_news_is_one_notice_each_and_never_a_condition(composition, no_rea
     script.write_text("import json, sys\n"
                       "print(json.dumps({'news': ['Gone is now an addon.'], 'cloned': [], 'applied': False, 'errors': []}"
                       " if sys.argv[1:] == ['sync'] else {}))\n")
-    # addons_stale runs only on a box whose hai.target is up.
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+    # addons_stale runs only on a box whose pronis.target is up.
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis.target" else None)
     sent, notices = [], []
     monkeypatch.setattr(git_sync.notify, "send", lambda *a, **k: sent.append(a))
     monkeypatch.setattr(git_sync.notify, "notice", lambda *a, **k: notices.append(a))
@@ -1657,7 +2137,7 @@ def sync_scripts(composition, no_real_units, monkeypatch, tmp_path):
     addons = composition / "machine/addons/addons.py"
     addons.parent.mkdir(parents=True, exist_ok=True)
     addons.write_text(f"import sys\nassert sys.argv[1:] == ['sync-scripts']\nprint({str(ok)!r})\nprint({str(bad)!r})\n")
-    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "hai.target" else None)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis.target" else None)
     return composition, ok, bad
 
 
@@ -1665,7 +2145,7 @@ def test_an_addons_sync_script_runs_with_the_root_and_its_lines_are_reported(syn
     root, ok, bad = sync_scripts
     reports = git_sync.addon_sync(root)
     assert reports[0] == f"stand-in: ran with --root {root}"
-    assert f"addon sync bad.py: exit 3 (boom)" in reports
+    assert "addon sync bad.py: exit 3 (boom)" in reports
     assert len(reports) == 2
 
 
@@ -1703,7 +2183,7 @@ def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, 
 
     assert git_sync.personas_stale(root) == [], "a box install.sh never composed on is left alone"
     target.parent.mkdir(parents=True)
-    target.write_text("HAI OS\n")
+    target.write_text("pronis\n")
     os.utime(target, (time.time() - 60,) * 2)
     os.utime(root / "machine/alignment/compose.py", (time.time() - 120,) * 2)
 
@@ -1732,16 +2212,16 @@ def test_remotes_toml_stays_for_boxes_that_have_not_moved_yet():
 
 def test_the_sync_is_daily():
     units = git_sync.ROOT / "machine/boot/units"
-    timer = (units / "hai-git-sync.timer").read_text()
+    timer = (units / "pronis-git-sync.timer").read_text()
     assert re.search(r"^OnCalendar=daily$", timer, re.M) and re.search(r"^Persistent=true$", timer, re.M)
-    for unit in ("hai-git-sync.timer", "hai-git-sync.service"):
+    for unit in ("pronis-git-sync.timer", "pronis-git-sync.service"):
         description = re.search(r"^Description=(.*)$", (units / unit).read_text(), re.M).group(1)
         assert "forgejo" not in description.lower() and "fifteen" not in description.lower()
 
 
 def test_config_private_locks_an_open_config_folder(tmp_path: Path) -> None:
     """A folder left group-readable by the default umask is locked to its owner."""
-    folder = tmp_path / "hai"
+    folder = tmp_path / "pronis"
     folder.mkdir(mode=0o775)
     folder.chmod(0o775)
     assert git_sync.config_private(dry_run=True, folder=folder)
@@ -1750,3 +2230,240 @@ def test_config_private_locks_an_open_config_folder(tmp_path: Path) -> None:
     assert folder.stat().st_mode & 0o777 == 0o700
     assert git_sync.config_private(folder=folder) == []  # once is enough
     assert git_sync.config_private(folder=tmp_path / "absent") == []
+
+
+# --- a root that cannot move holds the sidecars back ---------------------------------------
+
+
+@pytest.fixture
+def with_sidecar(pair, tmp_path: Path, monkeypatch):
+    """The root `clone`, and a sidecar inside it with one commit waiting on its own server."""
+    server, clone = pair
+    side_server = tmp_path / "side.git"
+    seed = tmp_path / "side-seed"
+    seed.mkdir()
+    run(seed, "init", "--quiet", "--initial-branch=main")
+    run(seed, "config", "user.email", "t@example.invalid")
+    run(seed, "config", "user.name", "Test")
+    (seed / "a.txt").write_text("one\n")
+    run(seed, "add", "a.txt")
+    run(seed, "commit", "--quiet", "-m", "one")
+    run(seed, "clone", "--bare", "--quiet", str(seed), str(side_server))
+    side = clone / "side"
+    run(clone, "clone", "--quiet", "--origin", "origin", str(side_server), str(side))
+    (seed / "a.txt").write_text("two\n")
+    run(seed, "commit", "--quiet", "-am", "two")
+    run(seed, "push", "--quiet", str(side_server), "HEAD:main")
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda *a, **kw: None)
+    monkeypatch.setattr(git_sync.notify, "notice", lambda *a, **kw: None)
+    assert [p.name for p in git_sync.repos(clone)] == [clone.name, "side"]
+    return pair, side
+
+
+def _side_behind(side: Path) -> str:
+    run(side, "fetch", "--quiet")
+    return run(side, "rev-list", "--count", "main..origin/main")
+
+
+def _root_clash(pair):
+    _, clone = pair
+    _dirty_and_behind(pair, run, commit)
+
+
+def _root_diverged(pair):
+    _, clone = pair
+    push_from_other(pair, "file.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine")
+
+
+def _root_held_back(pair):
+    _, clone = pair
+    push_from_other(pair, "file.txt", "theirs\n", "theirs")
+    commit(clone, "mine\n", "mine", "other.txt")
+    commit(clone, "mine again\n", "mine again", "file.txt")
+
+
+@pytest.mark.parametrize("make_stuck", [_root_clash, _root_diverged, _root_held_back])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_root_that_cannot_move_leaves_the_sidecars_unpulled(with_sidecar, make_stuck, dry_run, capsys):
+    pair, side = with_sidecar
+    _, clone = pair
+    make_stuck(pair)
+
+    assert git_sync.main(["--root", str(clone), *(["--dry-run"] if dry_run else [])]) == 0
+    out = capsys.readouterr().out
+    assert f"{clone.name}: cannot take its waiting commits" in out
+    assert "the sidecars are not pulled this pass" in out
+    assert "side: " not in out
+    assert _side_behind(side) == "1"
+
+
+def test_a_stuck_root_still_lets_the_memoryfield_pages_go(with_sidecar, capsys):
+    pair, side = with_sidecar
+    _, clone = pair
+    _root_clash(pair)
+    side.rename(side.parent / "memoryfield")  # the PUSHED name
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert "memoryfield: " in capsys.readouterr().out
+
+
+def test_a_root_that_took_its_commits_does_not_hold_the_sidecars(with_sidecar, capsys):
+    """Edits that do not touch what comes in never block (the commit that arrives is a new file)."""
+    pair, side = with_sidecar
+    _, clone = pair
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    (clone / "file.txt").write_text("mine, not committed\n")
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    out = capsys.readouterr().out
+    assert "cannot take" not in out and "fast-forwarded 1 commit" in out
+    assert _side_behind(side) == "0"
+
+
+def test_a_root_waiting_for_update_changes_nothing_for_the_sidecars(with_sidecar, settings, capsys):
+    pair, side = with_sidecar
+    _, clone = pair
+    settings.unlink()
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+
+    assert git_sync.main(["--root", str(clone)]) == 0
+    out = capsys.readouterr().out
+    assert "cannot take" not in out
+    assert "waiting for Update" in out and "side: 1 update(s) waiting for Update" in out
+
+
+def test_a_level_root_changes_nothing(with_sidecar, capsys):
+    pair, side = with_sidecar
+    _, clone = pair
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert "cannot take" not in capsys.readouterr().out
+    assert _side_behind(side) == "0"
+
+
+def test_holders_and_run_tables_use_the_new_names(monkeypatch):
+    assert set(git_sync.UNIT_HOLDERS) == set(git_sync.RUNS)
+    assert all(unit.startswith("pronis-") for unit in git_sync.RUNS)
+    monkeypatch.setattr(git_sync, "unit_busy", lambda unit: False)
+    monkeypatch.setattr(git_sync, "unit_sounding", lambda unit: False)
+    monkeypatch.setattr(git_sync, "agent_ticking", lambda: True)
+    assert git_sync.holders("pronis-gateway") == ["a managed agent is running"]
+
+
+def test_a_pass_on_a_box_whose_folders_have_not_moved_makes_no_second_folder(tmp_path):
+    """The sync runs the new code before setup moves the folders: an empty `pronis` folder beside the box's own `hai`
+    one would read as the box's data gone, and migrate_pronis would refuse to merge the two."""
+    home, root = tmp_path / "home", tmp_path / "root"
+    (home / ".local/share/hai").mkdir(parents=True)
+    (home / ".local/state/hai").mkdir(parents=True)
+    (root / ".git").mkdir(parents=True)
+    fakebin = tmp_path / "bin"
+    fakebin.mkdir()
+    (fakebin / "systemctl").write_text("#!/bin/sh\nexit 1\n")
+    (fakebin / "systemctl").chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "PRONIS_"))}
+    subprocess.run([sys.executable, git_sync.__file__, "--root", str(root)], capture_output=True, text=True, timeout=60,
+                   env={**env, "HOME": str(home), "PATH": f"{fakebin}:{env['PATH']}", "GIT_CEILING_DIRECTORIES": str(tmp_path)})
+    for base in (home / ".local/share", home / ".local/state"):
+        assert (base / "pronis").is_symlink() and (base / "pronis").resolve() == base / "hai", base
+    assert (home / ".local/share/hai/root").is_symlink()
+
+
+def engine_copy(root: Path, name: str = "texting", installed: bool = True, extra: bool = False) -> Path:
+    """A sidecar that copies openjarvis from ../engine (a uv path source), as texting does; with
+    `extra`, only behind an optional extra, as senses does."""
+    repo = root / name
+    repo.mkdir(exist_ok=True)
+    needs = '[project.optional-dependencies]\nbridge = ["openjarvis"]\n' if extra else ""
+    (repo / "pyproject.toml").write_text(f'[project]\nname = "{name}"\n'
+                                         f'dependencies = {"[]" if extra else '["openjarvis"]'}\n{needs}'
+                                         '[tool.uv.sources]\nopenjarvis = { path = "../engine" }\n')
+    site = repo / ".venv" / "lib" / "python3.12" / "site-packages"
+    site.mkdir(parents=True)
+    if installed:
+        (site / "openjarvis-0.1.0.dist-info").mkdir()
+    return repo
+
+
+def test_a_sidecar_copy_of_the_engine_is_reinstalled_when_the_engine_src_moves(
+        composition, no_real_units, monkeypatch):
+    """uv sync keeps a path dependency whose version did not move: texting's copy stayed on the
+    2 December engine, and bridges-update died importing coder for 16 hours (2026-12-11)."""
+    engine = engine_checkout(composition)
+    texting = engine_copy(composition)
+    (composition / "hai-texting").symlink_to("texting")  # the old name, not a second sidecar
+    engine_copy(composition, "senses", installed=False)  # an extra this box never installed
+    synced: list[tuple] = []
+
+    def fake_sync(path, groups, environment=None, reinstall=None):
+        synced.append((path.name, reinstall))
+        return True
+
+    monkeypatch.setattr(git_sync, "_uv_sync", fake_sync)
+
+    assert git_sync.restart_stale(composition, dry_run=True) == ["texting: would reinstall the engine it copies"]
+    assert synced == []
+    assert "texting: reinstalled the engine it copies" in git_sync.restart_stale(composition)
+    assert synced == [("texting", "openjarvis")]
+    assert (texting / ".venv" / git_sync.ENGINE_STAMP).read_text().strip() == run(engine, "rev-parse", "HEAD:src")
+    assert restarted(no_real_units) == []  # no unit runs from texting
+    assert git_sync.restart_stale(composition) == []
+    change(engine, "docs.md")  # outside src/: the copy is still current
+    assert git_sync.restart_stale(composition) == []
+    change(engine, "src/code.py")
+    git_sync.restart_stale(composition)
+    assert synced == [("texting", "openjarvis")] * 2
+
+
+def test_a_failed_reinstall_is_retried_and_a_held_unit_defers_it(composition, no_real_units, monkeypatch):
+    engine_checkout(composition)
+    senses = engine_copy(composition, "senses")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis-senses" else None)
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda path, groups, environment=None, reinstall=None: False)
+    reports = git_sync.restart_stale(composition)
+    assert "senses: the engine it copies did not reinstall, retried next tick" in reports
+    assert not (senses / ".venv" / git_sync.ENGINE_STAMP).exists() and restarted(no_real_units) == []
+
+    monkeypatch.setattr(git_sync, "holders", lambda unit: ["a recording"] if unit == "pronis-senses" else [])
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda *a, **k: pytest.fail("reinstalled under a held unit"))
+    assert any("senses: engine copy left as it is" in r and "a recording" in r
+               for r in git_sync.restart_stale(composition))
+
+    monkeypatch.setattr(git_sync, "holders", lambda unit: [])
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda path, groups, environment=None, reinstall=None: True)
+    assert "senses: reinstalled the engine it copies" in git_sync.restart_stale(composition)
+    assert "pronis-senses.service" in restarted(no_real_units)
+
+
+def test_only_a_unit_running_from_the_sidecar_venv_restarts_and_an_extra_only_copy_is_left(
+        composition, no_real_units, monkeypatch):
+    """The gateway lists research's src/ but runs from the engine's venv: restarting it here, before
+    the engine's own uv.lock sync and Rust build, put it on new code with old dependencies (review,
+    2026-12-12). senses copies the engine only behind an extra install.sh never asks for: a sync
+    without that extra does not reinstall it, so it is not this step's to stamp."""
+    engine_checkout(composition)
+    engine_copy(composition, "research")
+    engine_copy(composition, "senses", extra=True)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis-gateway" else None)
+    monkeypatch.setattr(git_sync, "holders", lambda unit: pytest.fail(f"asked {unit}, which runs elsewhere"))
+    synced = []
+    monkeypatch.setattr(git_sync, "_uv_sync",
+                        lambda path, groups, environment=None, reinstall=None: synced.append(path.name) or True)
+    assert git_sync.engine_copies_stale(composition) == ["research: reinstalled the engine it copies"]
+    assert synced == ["research"] and restarted(no_real_units) == []
+
+
+def test_a_systemctl_that_outlasts_its_timeout_reads_as_failed_not_a_crashed_pass(monkeypatch):
+    """`try-restart` of a unit slow to stop raised TimeoutExpired and aborted the whole pass
+    (2026-12-11 13:55), leaving every later unit unrestarted."""
+    def slow(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    # an autouse fixture stubs `systemctl`, so read the real one from a fresh copy of the file
+    spec = importlib.util.spec_from_file_location("git_sync_real", git_sync.__file__)
+    real = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(real)
+    monkeypatch.setattr(real.subprocess, "run", slow)
+    done = real.systemctl("try-restart", "pronis-gateway.service")
+    assert done.returncode != 0
+    assert "timed out" in done.stderr

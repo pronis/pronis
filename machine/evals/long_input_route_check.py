@@ -7,7 +7,7 @@ OpenAI-compatible backend. It passes when the stream opens with the reading
 status, ends in `[DONE]`, and the streamed answer carries the planted fact
 without obeying the planted order.
 
-    EvolveJarvis/.venv/bin/python machine/evals/long_input_route_check.py
+    engine/.venv/bin/python machine/evals/long_input_route_check.py
 
 The backend key is read in-process (`endpoint.backend_key`), never printed.
 """
@@ -46,7 +46,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base-url", default="http://127.0.0.1:18703")
-    parser.add_argument("--model", default="hai-local")
+    parser.add_argument("--model", default="own-local")
     parser.add_argument("--case", default="fr-over-window")
     args = parser.parse_args()
     case = next(c for c in CASES if c.name == args.case)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The HAI OS pages a person reads, searched and read for the chat model.
+"""The pages a person reads, searched and read for the chat model.
 
 The pages are the `?` pages, guides and handbook under `docs/` (the ones the
 cockpit's library opens), minus the plans and the coding-agent notes kept
@@ -15,8 +15,8 @@ Two callers share `search()`, so the model reads the same passages either way:
 - the `docs` tool (`background/plugin.py`), for a closer search or one whole
   page when the passage handed in is not enough.
 
-    EvolveJarvis/.venv/bin/python machine/system/docs.py "how does omp work"
-    EvolveJarvis/.venv/bin/python machine/system/docs.py --page terminal
+    engine/.venv/bin/python machine/system/docs.py "how does omp work"
+    engine/.venv/bin/python machine/system/docs.py --page terminal
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from machine.name import NAME  # noqa: E402
 from machine.system.system_map import doc_text
 
 DOCS = ROOT / "docs"
-#: Kept under `docs/` but written for whoever builds HAI OS, not for the person using it.
+#: Kept under `docs/` but written for whoever builds the system, not for the person using it.
 NOT_PAGES = ("plans", "superpowers")
 #: Words any question carries, English and French. The search ORs the question's words,
 #: so "how", "work" or "ici" let a long page about anything outrank the page about "omp".

@@ -1,8 +1,8 @@
 /**
- * The HAI OS permission gate, in front of a coding agent's tool calls.
+ * The permission gate, in front of a coding agent's tool calls.
  *
- * `terminals.toml`'s `omp-hai` runs omp against a profile whose only model
- * provider is hai-context, so every *token* that launcher spends is metered and
+ * `terminals.toml`'s `omp-door` runs omp against a profile whose only model
+ * provider is context, so every *token* that launcher spends is metered and
  * logged. Its *tool calls* were not: the agent could write a file or run a
  * command without the composition ever seeing it. This hook closes that, and it
  * has to do so without taking the terminal away — the whole reason the launcher
@@ -13,8 +13,8 @@
  * On every `tool_call` — which omp fires at arg-prep time, before its own
  * approval gate — the tool and its arguments go to the engine:
  *
- *     POST <HAI_POLICY_URL>/v1/policy/decide
- *       {"tool": ..., "input": {...}, "agent": "omp-hai"}
+ *     POST <PRONIS_POLICY_URL>/v1/policy/decide
+ *       {"tool": ..., "input": {...}, "agent": "omp-door"}
  *     -> {"decision": "allow"|"deny"|"ask", "class": ..., "reason": ...,
  *         "approval": {"action_id": ..., "poll": "/v1/approvals/<id>"}}
  *
@@ -38,12 +38,12 @@
  *
  * Environment (both inherited from the gateway's own service; neither is ever
  * written to a file or a command line):
- *   HAI_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
- *   HAI_TOKEN       the agents' own bearer token (principal `omp`), handed to
+ *   PRONIS_POLICY_URL  base URL of the engine exposing /v1/policy and /v1/approvals
+ *   PRONIS_TOKEN       the agents' own bearer token (principal `omp`), handed to
  *                   the child by `terminals.toml`'s `token_env`
- *   HAI_POLICY_AGENT  optional; the launcher named on the approval card.
- *                   Unset is `omp-hai`; omp-cloud carries the same gate.
- *   HAI_POLICY_CONTEXT  optional; the engine context the call is judged in.
+ *   PRONIS_POLICY_AGENT  optional; the launcher named on the approval card.
+ *                   Unset is `omp-door`; omp-cloud carries the same gate.
+ *   PRONIS_POLICY_CONTEXT  optional; the engine context the call is judged in.
  *                   Unset is `autonomous`. The coder lane sets `sandboxed` for a
  *                   run it confined under bwrap, which meets its own bar.
  */
@@ -67,10 +67,17 @@ const NAME = (() => {
 })();
 
 /** The agent name the engine's policy sees; matches the terminals.toml key. */
-const agentName = (env) => env.HAI_POLICY_AGENT || "omp-hai";
+const agentName = (env) => env.PRONIS_POLICY_AGENT || "omp-door";
 
 /** One HTTP call to the gate. Past this the gate counts as unreachable. */
 export const GATE_TIMEOUT_MS = 5_000;
+
+/** Connection errors a restarting gate gives (directly, or reset by the socket proxy
+ *  in front of it); the decide is retried on these until the handler budget runs out. */
+const GATE_RESTARTING = new Set(["ECONNREFUSED", "ECONNRESET"]);
+
+/** The pause between those retries. */
+const GATE_RETRY_MS = 250;
 
 /** How often a parked row is re-read while waiting for an answer. */
 export const APPROVAL_POLL_MS = 1_000;
@@ -139,7 +146,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * run sits for `APPROVAL_WAIT_MS` and then fails closed, and the first the owner
  * hears of it is a dead run.
  *
- * The notice goes to hai-surface's socket as a `notify` message, the same door
+ * The notice goes to surface's socket as a `notify` message, the same door
  * `machine/notify.py` uses, which relays it to the avatar's toast and the
  * cockpit's activity row at once. `notify-send` is only the fallback for a
  * surface that is down: on Omarchy the shell owns the desktop's notification
@@ -152,14 +159,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function notifyParked(event, reason, spawnImpl, surfaceImpl, env) {
   const summary = `Approval waiting — ${event.toolName}`;
   const body = `${reason}\n\n${summarise(event.input)}`;
-  const message = { type: "notify", summary, body, urgency: 2, app_name: "HAI OS" };
+  const message = { type: "notify", summary, body, urgency: 2, app_name: "pronis" };
   Promise.resolve()
     .then(() => surfaceImpl(env, message))
     .catch(() => false)
     .then((reached) => {
       if (reached) return;
       try {
-        spawnImpl("notify-send", ["--app-name=HAI OS", "--urgency=critical", summary, body],
+        spawnImpl("notify-send", ["--app-name=pronis", "--urgency=critical", summary, body],
           { stdio: "ignore", detached: true }).unref();
       } catch {
         // No notifier on this box. The row is still parked and still answerable
@@ -169,7 +176,7 @@ function notifyParked(event, reason, spawnImpl, surfaceImpl, env) {
 }
 
 /**
- * One `notify` message on hai-surface's socket; resolves whether it was taken.
+ * One `notify` message on surface's socket; resolves whether it was taken.
  * The token rides the first message, which the surface accepts in place of a
  * header, and an accepted caller is sent the snapshot first — a refused one is
  * closed instead, so the first frame is the proof the notice will land.
@@ -184,12 +191,12 @@ export function toSurface(env, message, timeoutMs = GATE_TIMEOUT_MS) {
     };
     const timer = setTimeout(() => done(false), timeoutMs);
     try {
-      ws = new WebSocket(String(env.HAI_SURFACE_URL ?? "ws://127.0.0.1:18700"));
+      ws = new WebSocket(String(env.PRONIS_SURFACE_URL ?? "ws://127.0.0.1:18700"));
     } catch {
       done(false);
       return;
     }
-    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: String(env.HAI_TOKEN ?? "") }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: String(env.PRONIS_TOKEN ?? "") }));
     ws.onmessage = () => {
       ws.send(JSON.stringify(message));
       done(true);
@@ -255,10 +262,10 @@ export async function decide(event, opts = {}) {
   const waitMs = opts.waitMs ?? APPROVAL_WAIT_MS;
   const pollMs = opts.pollMs ?? APPROVAL_POLL_MS;
   const end = Date.now() + (opts.budgetMs ?? HANDLER_BUDGET_MS);
-  const base = String(env.HAI_POLICY_URL ?? "").replace(/\/+$/, "");
-  const token = String(env.HAI_TOKEN ?? "");
-  if (!base) return block("HAI_POLICY_URL is unset, so there is no gate to ask.");
-  if (!token) return block("HAI_TOKEN is unset, so the gate cannot be authenticated to.");
+  const base = String(env.PRONIS_POLICY_URL ?? "").replace(/\/+$/, "");
+  const token = String(env.PRONIS_TOKEN ?? "");
+  if (!base) return block("PRONIS_POLICY_URL is unset, so there is no gate to ask.");
+  if (!token) return block("PRONIS_TOKEN is unset, so the gate cannot be authenticated to.");
 
   // Each call gets the smaller of its own timeout and what the budget has left,
   // so no single call can run the handler past omp's ceiling.
@@ -300,16 +307,24 @@ export async function decide(event, opts = {}) {
   }
 
   let verdict;
-  try {
-    verdict = await call(`${base}/v1/policy/decide`, {
-      method: "POST",
-      body: JSON.stringify({
-        tool: event.toolName, input: event.input ?? {}, agent: agentName(env),
-        context: env.HAI_POLICY_CONTEXT || undefined, terminal: paneName(env) || undefined,
-      }),
-    });
-  } catch (err) {
-    return block(`could not be reached (${err.message ?? err}), so nothing approved this call.`);
+  for (;;) {
+    try {
+      verdict = await call(`${base}/v1/policy/decide`, {
+        method: "POST",
+        body: JSON.stringify({
+          tool: event.toolName, input: event.input ?? {}, agent: agentName(env),
+          context: env.PRONIS_POLICY_CONTEXT || undefined, terminal: paneName(env) || undefined,
+        }),
+      });
+      break;
+    } catch (err) {
+      // A gate being restarted refuses or resets connections for a minute or so; failing
+      // each call at once let an unattended run's monitor count five in a row as a stuck agent.
+      if (!GATE_RESTARTING.has(err?.code) || end - Date.now() <= GATE_RETRY_MS) {
+        return block(`could not be reached (${err.message ?? err}), so nothing approved this call.`);
+      }
+      await new Promise((r) => setTimeout(r, GATE_RETRY_MS));
+    }
   }
 
   const decision = verdict.decision;

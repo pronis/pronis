@@ -7,7 +7,7 @@ through it, and prints the time, the number of calls, the words per section and
 whether every outline heading appears in the text in order. Exit code is the
 number of failed checks.
 
-    EvolveJarvis/.venv/bin/python machine/evals/long_output_eval.py
+    engine/.venv/bin/python machine/evals/long_output_eval.py
 
 The local backend's key is read in-process (`endpoint.backend_key`); it is
 never an argument and never printed. Never point this at the guest door with a
@@ -36,7 +36,7 @@ REQUEST = (
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base-url", default="http://127.0.0.1:18703")
-    parser.add_argument("--model", default="hai-local")
+    parser.add_argument("--model", default="own-local")
     parser.add_argument("--section-tokens", type=int, default=1200)
     parser.add_argument("--max-sections", type=int, default=8)
     args = parser.parse_args(argv)

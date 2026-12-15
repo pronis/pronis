@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import io
 import json
 import sys
@@ -54,9 +55,9 @@ def _token(monkeypatch):
 def test_ask_model_sends_a_kind_only_when_given_one():
     urlopen, sent = _answer()
     dream_ports.ask_model("x", urlopen=urlopen)
-    assert sent[0].get_header("X-hai-kind") is None
+    assert sent[0].get_header("X-pronis-kind") is None
     dream_ports.ask_model("x", urlopen=urlopen, kind="code")
-    assert sent[1].get_header("X-hai-kind") == "code"
+    assert sent[1].get_header("X-pronis-kind") == "code"
 
 
 def test_a_scheduler_jobs_kind_is_sent_unless_the_caller_names_one(monkeypatch):
@@ -64,11 +65,11 @@ def test_a_scheduler_jobs_kind_is_sent_unless_the_caller_names_one(monkeypatch):
     urlopen, sent = _answer()
     dream_ports.ask_model("x", urlopen=urlopen)
     dream_ports.ask_model("x", urlopen=urlopen, kind="code")
-    assert [r.get_header("X-hai-kind") for r in sent] == ["memory", "code"]
+    assert [r.get_header("X-pronis-kind") for r in sent] == ["memory", "code"]
 
 
 def test_ask_model_reports_who_answered():
-    urlopen, _ = _answer(headers={"x-hai-answered-by": "qwen-35b"})
+    urlopen, _ = _answer(headers={"x-pronis-answered-by": "qwen-35b"})
     meta: dict = {}
     dream_ports.ask_model("x", urlopen=urlopen, meta=meta)
     assert meta == {"answered_by": "qwen-35b"}
@@ -122,16 +123,46 @@ def _headers(root: Path) -> dict:
 
 
 def test_an_omp_run_profile_sends_code_through_its_provider_headers(tmp_path: Path):
-    assert "x-hai-kind" not in _headers(coder.sandbox_profile(tmp_path / "plain"))
-    assert _headers(coder.sandbox_profile(tmp_path / "lane", kind="code"))["x-hai-kind"] == "code"
-    shipped = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text()
-    assert "x-hai-kind" not in shipped
+    assert "x-pronis-kind" not in _headers(coder.sandbox_profile(tmp_path / "plain"))
+    assert _headers(coder.sandbox_profile(tmp_path / "lane", kind="code"))["x-pronis-kind"] == "code"
+    shipped = (coder.REPO / "surface" / "omp-door-models.yml").read_text()
+    assert "x-pronis-kind" not in shipped
+
+
+def test_only_the_owners_own_omp_profile_says_owner(tmp_path: Path):
+    """context counts a request as the owner only when it says so (2026-12-12): the shipped
+    profile, which his own omp terminal links, carries the mark; a lane run's copy never does."""
+    shipped = yaml.safe_load((coder.REPO / "surface" / "omp-door-models.yml").read_text())
+    assert shipped["providers"]["hai"]["headers"] == {coder.PRIORITY_HEADER: "owner"}
+    for root in (coder.sandbox_profile(tmp_path / "plain"), coder.sandbox_profile(tmp_path / "lane", kind="code")):
+        assert _headers(root)[coder.PRIORITY_HEADER] == "background"
+
+
+def test_a_lane_profile_drops_any_headers_the_shipped_profile_carries(tmp_path: Path, monkeypatch):
+    """The surface repo reaches a box apart from this one: whatever `headers` its profile
+    carries (an owner mark, another key, another order), a lane run's copy has one block, its own."""
+    shipped = (coder.REPO / "surface" / "omp-door-models.yml").read_text()
+    anchor = "    authHeader: true\n"
+    plain = re.sub(r"    headers:\n(?:      .*\n)+", "", shipped)
+    assert plain.count(anchor) == 1
+    other = plain.replace(anchor, anchor + "    headers:\n      x-other: y\n"
+                          f"      {coder.PRIORITY_HEADER}: owner\n")
+    copy = tmp_path / "repo" / "surface"
+    copy.mkdir(parents=True)
+    for f in (coder.REPO / "surface").glob("omp-*"):
+        (copy / f.name).write_bytes(f.read_bytes())
+    (copy / "omp-door-models.yml").write_text(other)
+    monkeypatch.setattr(coder, "REPO", tmp_path / "repo")
+    root = coder.sandbox_profile(tmp_path / "lane", kind="code")
+    text = (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
+    assert text.count("headers:") == 1
+    assert _headers(root) == {coder.PRIORITY_HEADER: "background", "x-pronis-kind": "code"}
 
 
 def test_an_omp_run_profile_keeps_the_background_priority_beside_the_kind(tmp_path: Path, monkeypatch):
     monkeypatch.setenv(dream_ports.RUNNER_JOB_ENV, "job")
     assert _headers(coder.sandbox_profile(tmp_path / "x", kind="code")) == {
-        coder.PRIORITY_HEADER: "background", "x-hai-kind": "code"}
+        coder.PRIORITY_HEADER: "background", "x-pronis-kind": "code"}
 
 
 def test_the_ledger_row_names_the_model_that_answered():

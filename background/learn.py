@@ -2,8 +2,8 @@
 
 Two runs, each its own process with an empty context, that share only files:
 
-1. **Skill run.** ``hai-research ask --critic`` researches the need from primary
-   sources, then ``hai-research skill-draft --from-page`` drafts a skill from what
+1. **Skill run.** ``pronis-research ask --critic`` researches the need from primary
+   sources, then ``research skill-draft --from-page`` drafts a skill from what
    that page quoted. The draft is staged, never installed: it waits as a *pending*
    proposal in ``.hai-shared/proposals/`` (its files held in the record), and the
    owner's Approve in the evening review writes it to the agents' library
@@ -16,7 +16,7 @@ Two runs, each its own process with an empty context, that share only files:
    *pending* proposal: nothing about it reaches the memoryfield until approved.
 
 Before either run, the chain looks: the memoryfield is searched for a skill that
-already covers the need (every installed skill, the ``hai-kit`` packages among them,
+already covers the need (every installed skill, the ``kit`` packages among them,
 has a page there). One that comes close enough ends the chain with what it found,
 and nothing is drafted; ``--draft-anyway`` skips the look.
 
@@ -24,7 +24,7 @@ When no repository passes, the chain ends with what the coding lane needs to bui
 it: a goal and the tier ``coder.choose_tier`` sets as the floor for new code.
 
 ``learn.py --need "<capability>"`` prints one JSON object and saves it as
-``result.json`` under ``~/.local/state/hai/learn/<run>/``. ``HAI_TOKEN`` must hold
+``result.json`` under ``~/.local/state/pronis/learn/<run>/``. ``PRONIS_TOKEN`` must hold
 the gateway principal's token for the repository run's model calls.
 """
 
@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import shutil
 import subprocess
 import sys
@@ -53,25 +53,25 @@ DRAFTED_MARK = ".hai-drafted"
 SKILL_TIMEOUT_S = 1800
 REPO_TIMEOUT_S = 3600
 #: How close a skill's page must come to "skill for: <need>" to count as already covering
-#: it; ``HAI_LEARN_EXISTS_SCORE`` overrides. Measured 2026-11-11 on one box's memoryfield
+#: it; ``PRONIS_LEARN_EXISTS_SCORE`` overrides. Measured 2026-11-11 on one box's memoryfield
 #: over 13 needs: the covered ones scored 0.739 to 0.91, the uncovered 0.593 to 0.703.
 EXISTS_SCORE = 0.72
 
 
 def state_root() -> Path:
-    return Path(os.environ.get("HAI_LEARN_STATE") or Path.home() / ".local/state/hai/learn")
+    return Path(pronis_env("PRONIS_LEARN_STATE") or pronis_home("state") / "learn")
 
 
 def research_cli() -> str:
-    return os.environ.get("HAI_RESEARCH_CLI") or str(REPO / "hai-research" / ".venv" / "bin" / "hai-research")
+    return pronis_env("PRONIS_RESEARCH_CLI") or str(REPO / "research" / ".venv" / "bin" / "pronis-research")
 
 
 def agent_skills() -> Path:
-    return Path(os.environ.get("HAI_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
+    return Path(pronis_env("PRONIS_AGENT_SKILLS") or Path.home() / ".agents" / "skills")
 
 
 def exists_score() -> float:
-    return float(os.environ.get("HAI_LEARN_EXISTS_SCORE") or EXISTS_SCORE)
+    return float(pronis_env("PRONIS_LEARN_EXISTS_SCORE") or EXISTS_SCORE)
 
 
 def look_first(need: str) -> dict:

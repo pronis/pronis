@@ -1,5 +1,5 @@
 """The one writer of capabilities.json, run against a file in tmp_path through
-HAI_CAPABILITIES_FILE; the real ~/.config is never touched."""
+PRONIS_CAPABILITIES_FILE; the real ~/.config is never touched."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import capabilities  # noqa: E402
 @pytest.fixture
 def cap(tmp_path, monkeypatch):
     path = tmp_path / "conf" / "capabilities.json"
-    monkeypatch.setenv("HAI_CAPABILITIES_FILE", str(path))
+    monkeypatch.setenv("PRONIS_CAPABILITIES_FILE", str(path))
     return path
 
 
@@ -97,7 +97,7 @@ def test_a_failing_write_leaves_the_old_file_and_no_temp(cap, capsys, monkeypatc
 
 
 def test_reset_and_set_replace_an_entry_written_in_another_spelling(cap, capsys):
-    """The owner may have typed `Org/Ornith-1.0-35B`; hai-context matches it, so must we."""
+    """The owner may have typed `Org/Ornith-1.0-35B`; context matches it, so must we."""
     cap.parent.mkdir(exist_ok=True)
     cap.write_text(json.dumps({"models": {"Org/Ornith-1.0-35B": ["human"]}}))
     assert run(capsys, "set", "ornith-1.0-35b", "code")[0] == 0

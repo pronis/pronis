@@ -1,6 +1,6 @@
 # Signed commits on the public Pronis repos
 
-Status: open question, not built (2026-12-01). Its premise ends at the cutover in `2026-12-01-github-cutover.md`: from then on nothing is rewritten, commits land on the public history as made, so a commit signed on the owner's box stays signed and `main` can require signed commits without option 2. What remains to decide then is the key type, and whether every box that commits gets a key GitHub knows. The aim: every commit on github.com/pronis shows GitHub's "Verified" badge, proving the owner made it, and `main` could then require signed commits.
+Status: decided 2026-12-12, option 1: releases are signed `v*` tags, and `main` does not require signed commits (`2026-12-01-github-hardening.md`, steps 3 and 8).
 
 ## How the public repos are made today
 
@@ -26,4 +26,4 @@ Suggested by Claude: option 1 now, and option 2 only if the Verified badge on ev
 
 ## To decide
 
-Which option, and with which key type (SSH signing with a key GitHub knows, or GPG).
+The key type for signing tags (SSH signing with a key GitHub knows, or GPG).

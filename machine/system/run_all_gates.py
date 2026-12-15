@@ -12,7 +12,7 @@ than written out here, so a component added to the map is picked up with no edit
 this file. A hardcoded list would rot silently into coverage that is not there.
 
 Gates run sequentially on purpose. Several share one interpreter
-(`EvolveJarvis/.venv`), so running them together would have two suites importing
+(`engine/.venv`), so running them together would have two suites importing
 into the same environment at once.
 
 Exit code is the number of failing gates.
@@ -67,7 +67,7 @@ def last_line(text: str) -> str:
 
 def run_gate(repo: str, timeout: int, github: Path | None = None) -> tuple[str, float, str]:
     """Run one repo's gate. Returns (status, seconds, the line worth reading)."""
-    # `repo_path` is what knows hai-os is the tree the others sit inside, not a
+    # `repo_path` is what knows pronis is the tree the others sit inside, not a
     # sibling of them. `github` stays overridable so the tests can point the whole
     # runner at a tmp dir of fake repos.
     path = (github / repo) if github is not None else repo_path(repo)

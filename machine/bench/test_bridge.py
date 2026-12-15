@@ -70,11 +70,11 @@ def test_a_bridged_sandbox_reaches_only_its_ports(tmp_path, servers):
 def test_a_bridged_env_reaches_the_child_but_never_the_argv(tmp_path):
     # Every user on the box reads argv in /proc; the token must not be in it.
     secret = "not-on-the-command-line"
-    probe = "import os, sys; sys.exit(0 if os.environ.get('HAI_TOKEN') == sys.argv[1][::-1] else 9)"
+    probe = "import os, sys; sys.exit(0 if os.environ.get('PRONIS_TOKEN') == sys.argv[1][::-1] else 9)"
     with port_bridge([]) as sockets:
         argv = bwrap_argv(
             [BRIDGE_PYTHON, "-I", "-c", probe, secret[::-1]], tmp_path,
-            env={"HAI_TOKEN": secret}, bridge=(sockets, []),
+            env={"PRONIS_TOKEN": secret}, bridge=(sockets, []),
         )
         assert not any(secret in arg for arg in argv), argv
         done = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
@@ -195,7 +195,7 @@ def test_closing_the_bridge_ends_its_threads(servers):
 
 @needs_pasta
 def test_a_bridged_allowlisted_sandbox_reaches_its_ports_and_not_the_rest_of_the_loopback(tmp_path, servers):
-    # An agent given the web still reaches hai-context through the bridge, and still not ActivityWatch.
+    # An agent given the web still reaches context through the bridge, and still not ActivityWatch.
     bridged, unbridged = servers
     probe = (
         "import socket, sys, urllib.request\n"

@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from openjarvis.core.pronis import env as pronis_env
 import statistics
 import subprocess
 import sys
@@ -400,7 +401,7 @@ TIERS = Path(__file__).resolve().parents[2] / "background" / "tiers.toml"
 CELL_GUESS_S = 1800.0
 
 #: Set by a runner that declares the box busy over several plans: each plan then leaves it alone.
-BUSY_OWNED = "HAI_BUSY_DECLARED"
+BUSY_OWNED = "PRONIS_BUSY_DECLARED"
 
 
 def boxes_used(plan: Plan, tiers: Path = TIERS) -> set[str]:
@@ -410,7 +411,7 @@ def boxes_used(plan: Plan, tiers: Path = TIERS) -> set[str]:
 
 def box_models(plan: Plan, tiers: Path = TIERS) -> dict[str, set[str]]:
     """Per model box this plan's variants call, the box's model ids its tiers name."""
-    table = tomllib.loads(Path(os.environ.get("HAI_TIERS_FILE") or tiers).read_text(encoding="utf-8")).get("tiers", {})
+    table = tomllib.loads(Path(pronis_env("PRONIS_TIERS_FILE") or tiers).read_text(encoding="utf-8")).get("tiers", {})
     named = set()
     for v in plan.variants:
         named |= {v.agent, v.test_by}
@@ -438,11 +439,11 @@ def seconds_left(plan: Plan, tasks: Sequence[Task], rows: Iterable[Mapping]) -> 
 
 
 def declare_busy(plan: Plan, seconds: float | None) -> None:
-    """Tell hai-context when each box this plan uses frees (None clears it), so the owner's
+    """Tell context when each box this plan uses frees (None clears it), so the owner's
     other boxes and his friends see `busy until HH:MM` on its models. A refusal is printed,
     never fatal: the bench runs the same without it. A runner that declared a longer end
-    around this plan (`clearance_bench.run`, a chain of plans) sets `HAI_BUSY_DECLARED` to keep it."""
-    if os.environ.get(BUSY_OWNED):
+    around this plan (`clearance_bench.run`, a chain of plans) sets `PRONIS_BUSY_DECLARED` to keep it."""
+    if pronis_env(BUSY_OWNED):
         return
     import clearance_bench  # here: it imports this module
 
@@ -494,7 +495,7 @@ def harness_candidate(variant: Variant) -> Candidate:
 
 #: The services every model call of a cell goes through: one that restarts mid-cell cuts a call, and
 #: the row would grade the cut, not the model (the owner's forced restarts, 2026-11-23, 08:22 and 10:03).
-CUT_BY = ("hai-context",)
+CUT_BY = ("pronis-context",)
 
 #: How many times a cut cell runs again in the same run; after that it is left for the next resume.
 CUT_RETRIES = 2
@@ -971,17 +972,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"bad plan: {exc}", file=sys.stderr)
         return 2
     # It authenticates as the owner: unmarked, its model calls are his and go ahead of a
-    # guest's. As a job, hai-context holds them while the owner or a guest is using the model
+    # guest's. As a job, context holds them while the owner or a guest is using the model
     # (`dream_ports.ask_model`, `coder.sandbox_profile`); the wait counts in `wall_clock_s`.
-    os.environ.setdefault("HAI_RUNNER_JOB", f"bench-{plan.name}")
+    os.environ.setdefault("PRONIS_RUNNER_JOB", f"bench-{plan.name}")
     if args.report_only:
         rows = plan_rows(plan, read_rows(plan.results))
     elif args.checks_only:
         rows = run_plan(plan, checks_only=True)
     else:
-        if not os.environ.get("HAI_TOKEN"):
-            # Without it hai-context answers 401 in seconds and every cell lands as a fail (2026-11-24).
-            print("HAI_TOKEN is not set; launch the plan from a unit that reads it (README)", file=sys.stderr)
+        if not pronis_env("PRONIS_TOKEN"):
+            # Without it context answers 401 in seconds and every cell lands as a fail (2026-11-24).
+            print("PRONIS_TOKEN is not set; launch the plan from a unit that reads it (README)", file=sys.stderr)
             return 2
         tasks = load_tasks(plan.taskset, limit=plan.max_tasks)
         declare_busy(plan, seconds_left(plan, tasks, read_rows(plan.results)))

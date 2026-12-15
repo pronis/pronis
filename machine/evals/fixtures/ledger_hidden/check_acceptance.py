@@ -2,7 +2,7 @@
 
 Never shown to an agent: the harness copies this file into the work tree's `tests/`
 only after the run has ended, so a run cannot read, edit or overfit the grader.
-Named `check_*` so the hai-os gate, which collects `test_*`, never runs it against the
+Named `check_*` so the pronis gate, which collects `test_*`, never runs it against the
 unmodified fixture.
 """
 

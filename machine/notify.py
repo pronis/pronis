@@ -1,18 +1,18 @@
 """One shared seam for a background job to surface a condition to the user.
 
-HAI OS's notices go to hai-surface's own socket (a ``notify`` message), which
+The composition's notices go to surface's own socket (a ``notify`` message), which
 relays each one to every attached surface — the avatar's toast and the
 cockpit's activity row together. ``notify-send`` is only the fallback for a box
 whose surface is down. Going through the desktop's notification bus first was
 the original path, and on Omarchy it showed every notice twice: the Omarchy
-shell owns ``org.freedesktop.Notifications`` and popped it, and hai-surface,
-watching the bus, copied it onto the avatar (2026-09-25). Every HAI OS sender
+shell owns ``org.freedesktop.Notifications`` and popped it, and surface,
+watching the bus, copied it onto the avatar (2026-09-25). Every sender
 uses `send` below — ``background/plugin.py``'s ``notify`` tool, the Claude
 Code permission hook, and this module's `notice` for a systemd timer with no
 model in the loop to decide whether to speak; ``machine/policy/omp_hook.js``
 restates it in JavaScript.
 
-T12 (2026-09-21): ``machine/sync/git_sync.py`` printed "hai-surface: 25
+T12 (2026-09-21): ``machine/sync/git_sync.py`` printed "surface: 25
 behind but the worktree has changes, skipped" on every one of its 15-minute
 ticks for six days. A skip is the correct behaviour there — an unattended
 process must not decide what to do about a dirty worktree — but "correct to
@@ -45,18 +45,22 @@ import time
 from pathlib import Path
 from typing import Callable
 
-APP_NAME = "HAI OS"
-SURFACE_URL = os.environ.get("HAI_SURFACE_URL") or "ws://127.0.0.1:18700"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: git_sync imports this before the engine is pulled
+from machine.name import NAME  # noqa: E402
+
+APP_NAME = NAME
+SURFACE_URL = pronis_env("PRONIS_SURFACE_URL") or "ws://127.0.0.1:18700"
 #: This composition's own principal, with the pre-migration shared file behind it.
 TOKEN_FILES = (
-    Path.home() / ".config" / "hai" / "tokens" / "gateway",
-    Path.home() / ".config" / "hai" / "token",
+    pronis_home("config") / "tokens" / "gateway",
+    pronis_home("config") / "token",
 )
 #: freedesktop's urgency names, as the surface's `notification` frame numbers them.
 URGENCY = {"low": 0, "normal": 1, "critical": 2}
 #: Per-box, not synced — the same shape as every other per-box state file
-#: under this prefix (background/plugin.py's SESSION_DIR, hai-senses' queue).
-STATE_FILE = Path(os.environ.get("HAI_NOTICE_STATE") or "~/.local/state/hai/notices.json").expanduser()
+#: under this prefix (background/plugin.py's SESSION_DIR, senses' queue).
+STATE_FILE = Path(pronis_env("PRONIS_NOTICE_STATE") or "~/.local/state/pronis/notices.json").expanduser()
 #: A stuck condition repeats at most this often: often enough that six days of
 #: silence (T12) cannot happen again, rare enough that a laptop asleep
 #: overnight does not toast on every tick.
@@ -65,7 +69,7 @@ ESCALATE_S = 6 * 3600.0
 
 @contextlib.contextmanager
 def surface_socket(*, token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL):
-    """An open socket to hai-surface, authenticated as this composition's own
+    """An open socket to surface, authenticated as this composition's own
     principal, with the snapshot every accepted caller is sent first already
     read. Raises when there is no token or no surface to take it: a refused
     token gets a close instead of a snapshot, which raises here."""
@@ -77,7 +81,7 @@ def surface_socket(*, token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SU
     # max_queue=None: the snapshot is followed by the whole Activity feed (80-odd frames).
     # Past the default 16 unread, the client stops reading the socket, never sees the
     # surface's close reply, and every sender waited out the 10 s close timeout.
-    with connect(url, additional_headers={"x-hai-token": token}, open_timeout=3,
+    with connect(url, additional_headers={"x-pronis-token": token}, open_timeout=3,
                  max_queue=None) as ws:
         ws.recv(timeout=3)
         yield ws
@@ -88,7 +92,7 @@ def to_surface(
     token_files: tuple[Path, ...] = TOKEN_FILES, url: str = SURFACE_URL, quiet: bool = False,
     key: str = "", ref: str = "",
 ) -> None:
-    """One ``notify`` message on hai-surface's socket. Raises when there is no
+    """One ``notify`` message on surface's socket. Raises when there is no
     token or no surface to take it, which `send` answers with the fallback.
     ``key`` is `notice`'s: it names the job to the Claude the cockpit opens on
     a double-click of a notice that leads nowhere else. ``ref`` is the sender's
@@ -139,10 +143,10 @@ def send(
 def report(line: str) -> None:
     """One line a background job writes about the work it finished, which
     ``background/runner.py`` sends as a quiet Activity row once the job exits
-    cleanly (``HAI_JOB_REPORT``). Nothing when the job runs by hand. Only jobs
+    cleanly (``PRONIS_JOB_REPORT``). Nothing when the job runs by hand. Only jobs
     whose work the owner reads (a model wrote something) call this; routine
     housekeeping stays silent."""
-    path = os.environ.get("HAI_JOB_REPORT")
+    path = pronis_env("PRONIS_JOB_REPORT")
     if path:
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")

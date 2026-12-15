@@ -15,12 +15,12 @@ Arms:
 `--selfcheck` proves the grader before any arm is believed: the untouched fixture must
 fail some acceptance tests, and the reference solution must pass every one.
 
-A `local` tier step needs `HAI_TOKEN` in the environment: the omp profile's key and the
+A `local` tier step needs `PRONIS_TOKEN` in the environment: the omp profile's key and the
 policy hook's credential. Launch from a unit that reads the token itself, so it never
 appears on a command line:
 
     systemd-run --user --wait --pipe --quiet /bin/sh -c \\
-      'HAI_TOKEN="$(cat ~/.config/hai/tokens/gateway)" exec <python> machine/evals/orchestra.py --arm solo:local'
+      'PRONIS_TOKEN="$(cat ~/.config/pronis/tokens/gateway)" exec <python> machine/evals/orchestra.py --arm solo:local'
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -46,7 +47,7 @@ from background import coder  # noqa: E402
 # this directory has a `run.py` too, and bench's modules import each other by bare name.
 BENCH = ROOT / "machine" / "bench"
 sys.path.append(str(BENCH))
-_spec = importlib.util.spec_from_file_location("hai_bench_run", BENCH / "run.py")
+_spec = importlib.util.spec_from_file_location("pronis_bench_run", BENCH / "run.py")
 bench_run = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bench_run)
 
@@ -60,9 +61,9 @@ EXPECTED = 21
 
 #: An interpreter that has pytest. The box's system python has none, so this venv's bin
 #: is also put first on PATH for the agents, whose own `python -m pytest` must work.
-PYTHON = ROOT / "EvolveJarvis" / ".venv" / "bin" / "python"
+PYTHON = ROOT / "engine" / ".venv" / "bin" / "python"
 CHECK = [str(PYTHON), "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-OUT = Path.home() / ".local" / "state" / "hai" / "orchestra"
+OUT = pronis_home("state") / "orchestra"
 SKIP = shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache")
 
 SOLO_PROMPT = """Do the task below in this repository, completely. Run the tests with

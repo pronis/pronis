@@ -6,7 +6,7 @@ the code-shaped identifiers (an underscore or an inner capital) the golden diff 
 its start commit does not contain anywhere (a new function, flag or constant), each searched as a whole
 word in every mounted page.
 
-    EvolveJarvis/.venv/bin/python machine/bench/leak_check.py <taskset.json> [--kinds docs memory]
+    engine/.venv/bin/python machine/bench/leak_check.py <taskset.json> [--kinds docs memory]
 
 Prints one tab-separated row per task and mount: golden commit, mount, how many new identifiers
 the fix adds, and `page:identifier` for each hit (empty when none). A hit is not proof of a leak,
@@ -68,7 +68,7 @@ def check(tasks: list[dict], kinds: tuple[str, ...], root: Path) -> list[tuple[s
         repo = Path(task["repo"])
         words = new_identifiers(repo, task["start_sha"], task["golden_commit"])
         date = _git(repo, "log", "-1", "--format=%cI", task["start_sha"]).decode().strip()
-        with tempfile.TemporaryDirectory(prefix="hai-bench-leak-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="pronis-bench-leak-") as tmp:
             for kind in kinds:
                 folder = mounts.build(kind, date, Path(tmp) / kind, root)
                 rows.append((task["golden_commit"][:7], kind, len(words), hits(folder, words)))
