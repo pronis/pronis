@@ -991,8 +991,11 @@ def take_up(contrib: dict) -> bool:
     before = held()
     changed = sync_files(contrib)
     if held() != before and (systemctl := shutil.which("systemctl")):
-        subprocess.run([systemctl, "--user", "try-restart", "pronis-senses-machine.service"],
-                       check=False, capture_output=True, timeout=60)
+        try:
+            subprocess.run([systemctl, "--user", "try-restart", "pronis-senses-machine.service"],
+                           check=False, capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:  # systemd goes on with it; the switch itself is made
+            print("pronis-senses-machine is slow to restart: its checks follow once it has", file=sys.stderr)
     return changed
 
 

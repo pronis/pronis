@@ -213,6 +213,21 @@ def test_the_running_checks_take_up_an_addon_the_moment_it_is_switched(box):
     assert [restarts("apply"), restarts("apply")] == [1, 0]
 
 
+def test_a_slow_restart_of_the_checks_does_not_undo_the_switch(box, monkeypatch, capsys):
+    d = add_addon(box)
+    with open(d / "addon.toml", "a") as f:
+        f.write('[senses]\nchecks = ["demo.checks"]\npythonpath = ["src"]\n')
+    enable(box, "demo")
+
+    def slow(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(addons.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(addons.subprocess, "run", slow)
+    assert addons.take_up(addons.current()) is True
+    assert "slow to restart" in capsys.readouterr().err
+
+
 def test_sync_files_reports_a_change_only_once(box):
     """git_sync runs `addons.py sync` every pass; it applies only when a file actually changed."""
     add_addon(box)
