@@ -199,8 +199,13 @@ def _login_target(units: Path) -> bool:
 
 def _ordinary(unit: str) -> bool:
     props = _show(unit)
+    # Fedora's package-wide stop timeout policy does not change what runs or when.
+    # Match the entire property: any additional drop-in still blocks adoption.
+    allowed = ("",)
+    if unit in ("pronis-scheduler.service", SERVICE):
+        allowed = ("", "/usr/lib/systemd/user/service.d/10-timeout-abort.conf")
     # The shipped scheduler is linked and wanted by pronis.target, not separately enabled.
-    if (props.get("LoadState") != "loaded" or props.get("DropInPaths") != ""
+    if (props.get("LoadState") != "loaded" or props.get("DropInPaths") not in allowed
             or props.get("UnitFileState") not in ("linked", "enabled", "static")
             or Path(props.get("FragmentPath", "")).resolve() != UNITS / unit):
         return False

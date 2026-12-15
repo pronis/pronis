@@ -5,6 +5,8 @@ ConditionPathExists=%h/.local/state/pronis/observe-timer
 
 [Service]
 Type=oneshot
+# Stop sends SIGTERM. Unlike long-running services, oneshots count it as failure by default.
+SuccessExitStatus=SIGTERM
 TimeoutStartSec=1h
 WorkingDirectory=%h/.local/share/pronis/root
 # Keep the observer's inputs identical to a launch by pronis-scheduler.service.

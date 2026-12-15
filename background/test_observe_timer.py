@@ -17,6 +17,7 @@ MANIFEST = ROOT / "background/jobs.toml"
 UNITS = ROOT / "machine/boot/units"
 TIMER = "pronis-observe.timer"
 SERVICE = "pronis-observe.service"
+FEDORA_TIMEOUT = "/usr/lib/systemd/user/service.d/10-timeout-abort.conf"
 
 
 @pytest.fixture
@@ -125,6 +126,13 @@ def test_one_oneshot_has_the_shared_environment_and_stops_with_the_target():
     assert TIMER not in (UNITS / "pronis.target").read_text()  # no unconditional Wants
 
 
+def test_observer_stop_accepts_only_sigterm_as_an_extra_success_status():
+    # A oneshot stopped by the panel dies by signal, not by normal exit code 15.
+    service = (UNITS / SERVICE).read_text().split("[Service]\n")[1].splitlines()
+    assert [s for s in service if s.startswith("SuccessExitStatus=")] == ["SuccessExitStatus=SIGTERM"]
+    assert not any(s.startswith("ExecStart=-") for s in service)
+
+
 def test_disabled_timer_ignores_stale_service_and_runner_failures(box, monkeypatch):
     observe_timer._record("verified")
     box.with_name("jobs.local.toml").write_text("[jobs.observe]\nenabled = false\n")
@@ -193,6 +201,31 @@ def installed(box, monkeypatch):
     boot.write_text("11111111-2222-3333-4444-555555555555")
     monkeypatch.setattr(observe_timer, "BOOT", boot)
     return units / "pronis.target.wants" / TIMER, props
+
+
+def test_fedora_global_service_policy_allows_opt_in_but_still_waits_for_reboot(box, installed):
+    wanted, props = installed
+    for service in ("pronis-scheduler.service", SERVICE):
+        props[service]["DropInPaths"] = FEDORA_TIMEOUT
+    assert observe_timer.adopt(box) == 0
+    assert wanted.resolve(strict=True) == UNITS / TIMER
+    assert observe_timer.phase() == "waiting" and not observe_timer.owns()
+    observe_timer.BOOT.write_text("22222222-2222-3333-4444-555555555555")
+    assert observe_timer.phase() == "trial" and observe_timer.owns()
+
+
+@pytest.mark.parametrize("unit,paths", [
+    ("pronis-scheduler.timer", FEDORA_TIMEOUT), (TIMER, FEDORA_TIMEOUT),
+    (SERVICE, "/etc/systemd/user/service.d/10-timeout-abort.conf"),
+    (SERVICE, "/usr/lib/systemd/user/service.d/other.conf"),
+    (SERVICE, f"{FEDORA_TIMEOUT} /etc/systemd/user/pronis-observe.service.d/override.conf"),
+    ("pronis-scheduler.service", f"/etc/systemd/user/service.d/override.conf {FEDORA_TIMEOUT}"),
+])
+def test_vendor_exception_never_accepts_timer_custom_or_mixed_dropins(box, installed, unit, paths):
+    wanted, props = installed
+    props[unit]["DropInPaths"] = paths
+    assert observe_timer.adopt(box) != 0
+    assert not wanted.is_symlink() and not observe_timer.state().exists()
 
 
 def test_opt_in_is_durable_and_an_interrupted_preparation_has_no_writer_gap(box, installed, monkeypatch):
