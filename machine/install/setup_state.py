@@ -150,7 +150,7 @@ def _updates(root: Path) -> dict:
                               timeout=10, check=False)
         return done.stdout.strip() if done.returncode == 0 else ""
 
-    waiting, titles, count, seen, blocked = [], [], 0, set(), []
+    waiting, titles, count, seen, blocked, overdue = [], [], 0, set(), [], False
     for repo in (root, *(root / name for name in REPOS)):
         if not (repo / ".git").exists() or repo.resolve() in seen:
             continue
@@ -167,7 +167,10 @@ def _updates(root: Path) -> dict:
         except (git_sync.GitError, subprocess.TimeoutExpired):
             clash = []
         if clash:
-            blocked.append(f"{name} until its uncommitted edits to {', '.join(clash)} are committed or put away")
+            edited = git_sync.last_edited(repo, clash)
+            # The time first: the card cuts a long list of files short.
+            blocked.append(f"{name} until its uncommitted edits{edited} to {', '.join(clash)} are committed or put away")
+            overdue = overdue or git_sync.edits_overdue(repo.name)
     # A box that takes updates pulls on its next tick: asking for the button there read as broken.
     taker = "the next sync takes them by itself" if git_sync.auto_update() else "Update takes them"
     # Unless the tick itself fails: the card promised it for two hours while every run died (2026-12-09).
@@ -181,8 +184,9 @@ def _updates(root: Path) -> dict:
               if waiting else "every checkout has what was last fetched")
     step = _step("updates", "updates", waiting, detail, blocking=False)
     step["titles"] = titles
-    # Quiet: listed, never a reason to open the card. Update automatically means no card for updates (owner, 2026-12-09).
-    step["quiet"] = git_sync.auto_update() and not failed and not blocked
+    # Quiet: listed, never a reason to open the card. Update automatically means no card for updates (owner, 2026-12-09),
+    # except an edit left in their way: one an agent is still making clears by itself (owner, 2026-12-15).
+    step["quiet"] = git_sync.auto_update() and not failed and not overdue
     return step
 
 

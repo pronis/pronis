@@ -30,7 +30,8 @@ work disappears: resolve a conflict, rebase, reset (save `held_back`'s
 of a tracked file .gitignore names, which a build rewrites), checkout a
 different branch, stash, or force a push. A conflict — an incoming change to a file
 edited here, or a merge that would not apply cleanly — is the one case that
-needs a person: it is left untouched and notified at once. Every other skip is
+needs a person: it is left untouched and notified, a merge at once and an edit after
+two hours, since an agent at work commits its own. Every other skip is
 routine or clears by itself, and is heard about only if it keeps repeating
 (T12, see `machine/notify.py`): a server asleep, a rejected push, a fetch that
 failed or an operation in progress goes through `notify.notice()` with an hour
@@ -217,6 +218,7 @@ def held_back(repo: Path, rname: str, branch: str, behind: str, ahead: str, dry_
 #: matched here (level, fast-forwarded, pushed, no remote, a dry-run
 #: "would ...") is routine and never notifies.
 NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
+    ("behind and uncommitted edits to", "edits"),
     ("needs a person", "conflict"),
     # git refusing a pull over an untracked file the incoming commits add.
     ("would be overwritten", "conflict"),
@@ -242,6 +244,9 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
 #: heard only when they outlast this; a conflict is heard at once.
 TRANSIENT = {"busy", "fetch-failed", "push-failed", "held"}
 GRACE_S = 3600.0
+#: An uncommitted edit in the way of an update is mostly an agent at work, and gone once it commits:
+#: the notice and the setup card wait this long (owner, 2026-12-15).
+EDITS_GRACE_S = 2 * 3600.0
 
 
 def notice_reason(report: str) -> str | None:
@@ -1470,6 +1475,22 @@ def clashing_edits(repo: Path, branch: str, upstream: str) -> list[str]:
     return sorted(edits - build_output(repo, edits))
 
 
+def last_edited(repo: Path, paths: list[str]) -> str:
+    """" (last edited 15 Dec 18:43)" for the newest of `paths`, which tells an edit being made from one
+    left behind; "" when every one was deleted."""
+    times = []
+    for path in paths:
+        with contextlib.suppress(OSError):
+            times.append((repo / path).lstat().st_mtime)
+    return f" (last edited {datetime.fromtimestamp(max(times)):%-d %b %H:%M})" if times else ""
+
+
+def edits_overdue(name: str) -> bool:
+    """Whether the sync has met uncommitted edits in `name`'s way for EDITS_GRACE_S: the clock its notice runs on."""
+    since = notify.first_seen(f"git_sync:{name}:edits")
+    return since is not None and time.time() - since >= EDITS_GRACE_S
+
+
 def track(repo: Path, remote: str, branch: str) -> None:
     """Give the branch its upstream when it has none: a plain `git push` refuses without one and
     `git status` shows no ahead/behind."""
@@ -1647,7 +1668,7 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
 
 
 #: The report kinds (`notice_reason`) that mean a checkout could not take the commits waiting for it.
-STUCK = {"conflict", "busy", "pull-request"}
+STUCK = {"conflict", "edits", "busy", "pull-request"}
 
 
 def stuck_behind(repo: Path, report: str) -> str:
@@ -1714,7 +1735,7 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
         clash = sorted(edits - build)
         if clash:
             return (f"{name}: {behind} behind and uncommitted edits to "
-                    f"{', '.join(clash)} conflict with them — needs a person, skipped")
+                    f"{', '.join(clash)}{last_edited(repo, clash)} conflict with them — needs a person, skipped")
         if build and not dry_run:
             # The next build writes it again; only HEAD's copy lets the pull land.
             git(repo, "checkout", "--", *sorted(build))
@@ -1945,6 +1966,8 @@ def main(argv: list[str] | None = None) -> int:
         active_keys.add(key)
         if reason == "conflict":
             notify.notice(key, f"git sync: {name} needs you", report, urgency="critical")
+        elif reason == "edits":
+            notify.notice(key, f"git sync: {name} needs you", report, urgency="critical", grace_s=EDITS_GRACE_S)
         else:
             notify.notice(key, f"git sync: {name} needs a look", report,
                           grace_s=GRACE_S if reason in TRANSIENT else 0.0)

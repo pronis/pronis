@@ -507,7 +507,8 @@ def test_a_dirty_worktree_is_never_fast_forwarded_over(pair):
     report = git_sync.sync(clone)
     assert "needs a person" in report and "file.txt" in report
     assert (clone / "file.txt").read_text() == "mine, not committed\n"
-    assert git_sync.notice_reason(report) == "conflict"
+    assert git_sync.notice_reason(report) == "edits"
+    assert re.search(r"file\.txt \(last edited \d{1,2} \w+ \d\d:\d\d\)", report), report
 
 
 @pytest.mark.parametrize("incoming", ["changed", "untracked"])
@@ -679,7 +680,7 @@ def test_notice_reason_classifies_report_lines():
     conflict, busy (rebase/merge/cherry-pick/index lock), a failed fetch or
     push, and a detached HEAD."""
     cases = {
-        "x: 5 behind and uncommitted edits to a.py conflict with them — needs a person, skipped": "conflict",
+        "x: 5 behind and uncommitted edits to a.py conflict with them — needs a person, skipped": "edits",
         "x: 5 behind but a rebase is in progress, skipped": "busy",
         "x: 5 behind but a merge is in progress, skipped": "busy",
         "x: 5 behind but a cherry-pick is in progress, skipped": "busy",
@@ -728,10 +729,10 @@ def test_main_notifies_once_for_a_notice_worthy_repo(pair, monkeypatch):
     )
 
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert notified == [f"git_sync:{clone.name}:conflict"]
+    assert notified == [f"git_sync:{clone.name}:edits"]
     # The still-active key is passed through to housekeeping so a later,
     # genuinely resolved tick is what prunes it — not this one.
-    assert cleared == [{f"git_sync:{clone.name}:conflict"}]
+    assert cleared == [{f"git_sync:{clone.name}:edits"}]
 
 
 def test_a_pass_leaves_a_checkout_under_its_old_name(pair, monkeypatch):
@@ -764,9 +765,9 @@ def test_main_tells_the_owner_once_about_a_merge_it_handled(shared, monkeypatch)
     assert notified == []
 
 
-def test_main_gives_a_transient_condition_its_grace_and_a_conflict_none(pair, monkeypatch):
-    """An index lock is someone mid-commit and clears by itself; a conflict
-    does not. The first waits out GRACE_S, the second is critical at once."""
+def test_main_gives_a_transient_condition_and_an_edit_in_progress_their_grace(pair, monkeypatch):
+    """An index lock is someone mid-commit and clears by itself. An uncommitted edit usually does too,
+    once an agent at work commits it: "surface needs you" came two minutes after the edit (2026-12-15)."""
     _, clone = pair
     push_from_other(pair, "file.txt", "theirs\n", "theirs")
     (clone / ".git" / "index.lock").write_text("")
@@ -781,7 +782,8 @@ def test_main_gives_a_transient_condition_its_grace_and_a_conflict_none(pair, mo
     (clone / "file.txt").write_text("mine, not committed\n")
     calls.clear()
     assert git_sync.main(["--root", str(clone)]) == 0
-    assert calls == [(f"git_sync:{clone.name}:conflict", {"urgency": "critical"})]
+    assert calls == [(f"git_sync:{clone.name}:edits",
+                      {"urgency": "critical", "grace_s": git_sync.EDITS_GRACE_S})]
 
 
 def test_main_does_not_notify_for_a_routine_sync(pair, monkeypatch):

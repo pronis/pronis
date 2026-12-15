@@ -242,6 +242,11 @@ def notice(
     return due
 
 
+def first_seen(key: str) -> float | None:
+    """When the condition `key` names was first reported, None while it is not standing."""
+    return _load(STATE_FILE).get(key, {}).get("first_seen")
+
+
 def clear_resolved(active_keys: set[str], *, prefix: str, state_file: Path = STATE_FILE) -> None:
     """Drop this job's own keys that were not reported this run: the
     condition resolved, so its next occurrence is treated as new rather than

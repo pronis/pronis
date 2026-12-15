@@ -9,10 +9,12 @@ list is read back out of the script it came from.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -409,9 +411,24 @@ def test_an_update_blocked_by_an_uncommitted_edit_names_it_instead_of_promising_
 
     (box / "surface/health.js").write_text("mine\n")
     step = {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]
+    edited = setup_state.git_sync.last_edited(box / "surface", ["health.js"])
+    assert edited.startswith(" (last edited ")
     assert step["detail"] == ("1 update(s) waiting in surface; the sync skips surface until its uncommitted "
-                              "edits to health.js are committed or put away")
-    assert step["quiet"] is False
+                              f"edits{edited} to health.js are committed or put away")
+    # An agent at work commits within the hour: the card opens only for an edit left lying (owner, 2026-12-15).
+    notices = tmp_path / "notices.json"
+    monkeypatch.setattr(setup_state.git_sync.notify, "STATE_FILE", notices)
+
+    def quiet(first_seen, key="git_sync:surface:edits"):
+        notices.write_text(json.dumps({key: {"first_seen": first_seen}}))
+        return {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["quiet"]
+
+    late = setup_state.git_sync.EDITS_GRACE_S + 60
+    assert quiet(time.time()) is True
+    assert quiet(time.time() - late) is False
+    assert quiet(time.time() - late, "git_sync:context:edits") is True
+    notices.unlink()  # no sync has met the edit yet
+    assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["updates"]["quiet"] is True
 
 
 def test_a_restart_waiting_on_work_says_which_and_why(box, monkeypatch):
