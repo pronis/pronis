@@ -3169,8 +3169,8 @@ it stands before you stop. End with one line per test you changed or added, and 
 
 {context}"""
 
-#: Code asks for a review when the tests fail on finished work the repository's own check passes.
-REVISE_FAILED = """Your tests for this task failed on the agent's finished work, while the repository's own check
+#: Code asks for a review when the tests fail on work the repository's own check passes.
+REVISE_FAILED = """Your tests for this task failed on the agent's work, while the repository's own check
 passed:
 {tail}
 
@@ -3206,6 +3206,15 @@ def earlier_defects(goal: str, *, max_chars: int = 6000) -> str:
             break
         kept.insert(0, reason)
     return "".join(f"- {r}\n" for r in kept)
+
+
+def failure_lines(tail: str) -> set[str]:
+    """The lines of a written-tests run that name a task: each a failure its writer is asked about once.
+
+    The writer is told only that a failure line names its task's number; output naming none counts as one
+    failure, so it is still reviewed once."""
+    return ({line.strip() for line in tail.splitlines() if re.search(r"\btask \d+\b", line, re.IGNORECASE)}
+            or {"(no line names a task)"})
 
 
 def commit_written(cwd: Path, result: OrchestraResult) -> str:
@@ -4188,8 +4197,8 @@ def _run_task(
     catalogue = catalogue.sized(task.size)
     written = result.written.get("commit", "")
     own_check = check
-    # The writer reviews a failing test of this task once: a test it kept is right, and asking again costs a session.
-    reviewed: list[int] = []
+    # The writer reviews each failure of the written tests once: a test it kept is right, and asking again costs a session.
+    reviewed: set[str] = set()
     check_text = ""
     outline = "\n".join(
         f"{n}. {t.title}" + (" (done)" if t.status == "done" else "") for n, t in enumerate(result.tasks, 1)
@@ -4229,10 +4238,13 @@ def _run_task(
             put_back(cwd, result.written["commit"], WRITTEN_TESTS)
         checked = run_check(check, cwd)
         review = ""
-        if (written and not checked.ok and step.ok and not step.trigger and not reviewed
+        failing = failure_lines(checked.tail)
+        if (written and not checked.ok and not step.not_cleared and not failing <= reviewed
                 and (own_check is None or run_check(own_check, cwd).ok)):
             # Lane run 23: a locked test that could not pass sank four attempts; its writer looks first.
-            reviewed.append(index)
+            # Lane run 36: such a test kept every attempt looping until the monitor stopped it, so a stopped
+            # attempt is reviewed too, and so is a new failure after the writer kept the test at an earlier one.
+            reviewed.update(failing)
             changed, review = revise_tests(
                 result, index, REVISE_FAILED.format(tail=checked.tail), cwd=cwd, catalogue=catalogue, run=run,
                 prepared=prepared, max_time_s=max_time_s, web=web)

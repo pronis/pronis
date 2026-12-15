@@ -1666,6 +1666,56 @@ def test_a_written_test_that_cannot_pass_is_corrected_by_its_writer_not_the_agen
     assert result.written["revisions"][0]["task"] == 1
 
 
+def test_a_monitor_stopped_agent_s_failure_is_reviewed_by_the_writer_once_per_new_failure(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Lane run 36 (2026-12-15): task 2's do-not-edit guard diffed against the working tree, so it failed on
+    # task 3's required edit. Every attempt looped on it until the monitor stopped it, and a stopped attempt
+    # never reached the writer: the task failed on a test the judge's diagnosis twice called wrong.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
+    guard = 'grep -q never app.txt || { echo "task 1: guard"; exit 1; }\n'
+    done = 'grep -q done app.txt || { echo "task 1: not done"; exit 1; }\n'
+    revisions: list[str] = []
+    attempts: list[str] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            (cwd / coder.WRITTEN_TESTS).mkdir(parents=True)
+            (cwd / coder.WRITTEN_RUN).write_text(done + guard)
+            return "wrote the tests"
+        if prompt.startswith("You wrote the tests"):
+            revisions.append(prompt)
+            if "task 1: guard" in prompt:
+                (cwd / coder.WRITTEN_RUN).write_text(done)
+                return "the guard read the working tree"
+            return "the work is unfinished; the tests are right"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        attempts.append(prompt)
+        (cwd / "app.txt").write_text("half\n" if len(attempts) == 1 else "done\n")
+        return "worked on app.txt"
+
+    run_tier = coder.run_tier
+
+    def stopped(tier, prompt, **kw):
+        step = run_tier(tier, prompt, **kw)
+        if "Your task, number 1" in prompt and not kw.get("read_only"):
+            step = dataclasses.replace(step, ok=False, trigger={"kind": "repeated_call", "detail": "bash x"})
+        return step
+
+    monkeypatch.setattr(coder, "run_tier", stopped)
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=runner, check=[sys.executable, "-c", "pass"],
+        catalogue=dataclasses.replace(catalogue(same_tier_retries=2), test_writer="opus"))
+    task = result.tasks[0]
+    assert len(attempts) == 2, result.as_dict()
+    assert len(revisions) == 2, "a stopped attempt's new failure never reached the writer"
+    assert "task 1: not done" in revisions[0] and "task 1: guard" in revisions[1]
+    assert task.status == "done", result.as_dict()
+    assert coder.git(root, "show", f"{task.commit}:{coder.WRITTEN_RUN}") == guarded(done)
+
+
 def test_a_written_test_the_work_fails_is_reviewed_once_and_kept_when_right(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "build", "tier": "haiku", "instruction": "write app.txt"}]}
