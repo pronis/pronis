@@ -99,6 +99,8 @@ def test_a_small_folder_whose_parent_was_not_measured_counts_further_up():
     ({"~": 4, "~/c": 400}, {"~": 4, "~/c": 10}, {"~": -390}),
     # gone today; and new today, which has no earlier size of its own
     ({"~": 4, "~/c": 400}, {"~": 4, "~/d": 300}, {"~": -400}),
+    # a scan cut short before "~/c": what was inside it is not taken from the folder around it
+    ({"~": 150, "~/c/z": 99}, {"~": 150, "~/c": 120, "~/c/z": 99}, {"~": 0}),
 ])
 def test_growth_compares_the_same_folders_on_both_days(home, monkeypatch, before, now, grew):
     monkeypatch.setattr(space, "LEAST_BYTES", 100)
