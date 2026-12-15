@@ -1,10 +1,10 @@
-"""Load each Tiiny chat model in turn and measure it for coding work, through hai-context.
-Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_bench.py MODEL [MODEL ...]
+"""Load each Tiiny chat model in turn and measure it for coding work, through context.
+Usage: engine/.venv/bin/python machine/scripts/tiiny_bench.py MODEL [MODEL ...]
        [--box tiiny] [--samples 3] [--out FILE]   (unsandboxed, on the Tiiny's box)
 
-For each model: start it (`load`, which times it until it answers through hai-context), then send
-three requests through hai-context's box lane (`box/<box>/<model>` on :18701, as the `evals`
-principal, so no long-term memory is written) the way HAI OS uses the box: a fixed prose prompt
+For each model: start it (`load`, which times it until it answers through context), then send
+three requests through context's box lane (`box/<box>/<model>` on :18701, as the `evals`
+principal, so no long-term memory is written) the way the system uses the box: a fixed prose prompt
 for tokens per second (llama.cpp's own `timings`), a small coding task (`--samples` answers, each graded by its own tests
 and by the spec's fixed cases), and one tool call. The model is stopped afterwards. At the end every model
 that ran before is launched again (a model near 94% of the NPU evicts the small ones), and the
@@ -15,7 +15,7 @@ printed (tiiny_probe.Box scrubs it).
 
 import argparse
 import json
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import subprocess
 import sys
@@ -29,8 +29,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tiiny_probe
 
-CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
-TOKEN_FILE = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
+CONTEXT = pronis_env("PRONIS_CONTEXT_URL", "http://127.0.0.1:18701")
+TOKEN_FILE = Path(pronis_env("PRONIS_TOKENS_DIR", str(pronis_home("config") / "tokens"))).expanduser() / "evals"
 LOAD_SECONDS = 900.0
 RELAUNCH_S = 120.0  # how long a model may stay off before put_back launches it again
 PROSE = "Explain in about 300 words how TCP congestion control works."
@@ -223,9 +223,9 @@ def put_back(box: tiiny_probe.Box, found: list[dict], box_name: str = "tiiny") -
 
 
 def load(box: tiiny_probe.Box, box_name: str, model: str) -> dict:
-    """Start `model` on the box, then time it until it answers through hai-context. The start
-    is the box's own API (hai-context's load is the cockpit's alone); every answer, the probes
-    included, waits its turn in hai-context's queue for the box and the rest after each one
+    """Start `model` on the box, then time it until it answers through context. The start
+    is the box's own API (context's load is the cockpit's alone); every answer, the probes
+    included, waits its turn in context's queue for the box and the rest after each one
     (D.127), so `seconds_to_answer` includes that waiting."""
     quoted = urllib.parse.quote(model, safe="")
     tried = {}

@@ -1,6 +1,6 @@
 """The cockpit tab row's state dot, as both agents' hooks write it.
 
-`pane_state.sh` sets the tmux pane option `@hai_state` that hai-surface's
+`pane_state.sh` sets the tmux pane option `@hai_state` that surface's
 terminal.py reads back. Every case here writes into a tmux server of its own,
 on a socket in a fresh temporary directory, so nothing can mark a real cockpit
 terminal — including the one this suite may be running inside.
@@ -50,7 +50,7 @@ class Pane:
             capture_output=True, text=True, check=True, timeout=5,
         ).stdout.strip()
         self.env = {**os.environ, "TMUX": f"{self.dir}/{socket},0,0", "TMUX_PANE": self.id,
-                    "HAI_PANE_STATE_LOG": f"{self.dir}/pane_state.log"}
+                    "PRONIS_PANE_STATE_LOG": f"{self.dir}/pane_state.log"}
 
     def state(self) -> str:
         return subprocess.run(
@@ -124,7 +124,7 @@ def test_a_subagents_answered_approval_gives_the_tab_back(pane: Pane, tmp_path: 
     next call ends its own wait; another subagent's does not, and a question
     the main agent asks is still left alone."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
-    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+    env = {**pane.env, "PRONIS_SUBAGENT_DIR": str(tmp_path)}
 
     def run(event: str, payload: str = "{}") -> None:
         [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
@@ -157,7 +157,7 @@ def test_a_subagents_answered_approval_gives_the_tab_back(pane: Pane, tmp_path: 
 def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> None:
     """Claude Code owns its conversation id and a resume can come back under a
     new one, so the id the tab was launched with is not the one to resume next
-    time. hai-surface reads `@hai_session` back into its record of what to bring
+    time. surface reads `@hai_session` back into its record of what to bring
     back after a reboot (`terminal.SESSION_ID_OPTION`)."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
     [command] = [h["command"] for g in hooks["SessionStart"] for h in g["hooks"]]
@@ -175,10 +175,10 @@ def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> No
 
 
 def test_subagent_hooks_keep_one_file_per_running_agent(pane: Pane, tmp_path: Path) -> None:
-    """hai-surface's shutdown reads these files (`terminal.has_subagents`): a
+    """surface's shutdown reads these files (`terminal.has_subagents`): a
     file between an agent's start and stop, none after, none after a new session."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
-    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+    env = {**pane.env, "PRONIS_SUBAGENT_DIR": str(tmp_path)}
 
     def run(event: str, payload: str) -> None:
         command = hooks[event][0]["hooks"][0]["command"]
@@ -200,7 +200,7 @@ def test_a_turn_that_ends_under_a_background_subagent_stays_working(pane: Pane, 
     stays violet until the last one stops, then turns done. A file past
     `SUBAGENT_MAX_S` (a stop that never came) holds nothing."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
-    env = {**pane.env, "HAI_SUBAGENT_DIR": str(tmp_path)}
+    env = {**pane.env, "PRONIS_SUBAGENT_DIR": str(tmp_path)}
 
     def run(event: str, payload: str = "{}") -> None:
         [command] = [h["command"] for g in hooks[event] for h in g["hooks"] if "pane_state.sh" in h["command"]]
@@ -384,7 +384,7 @@ def test_the_omp_state_hook_records_the_tab_s_own_session(pane: Pane, tmp_path: 
 
 @pytest.mark.skipif(not HAVE_BUN, reason="bun is the runtime omp runs its hooks on")
 def test_the_omp_state_hook_prefills_a_fresh_main_session_only(pane: Pane, tmp_path: Path) -> None:
-    """A cockpit ask opens an omp tab with `HAI_PREFILL`: the text lands in the
+    """A cockpit ask opens an omp tab with `PRONIS_PREFILL`: the text lands in the
     input box once, for a fresh main session, never a resumed one (its file is
     already on disk), a subagent's, or with no ui or no text to place."""
     driver = tmp_path / "drive.mjs"
@@ -401,9 +401,9 @@ def test_the_omp_state_hook_prefills_a_fresh_main_session_only(pane: Pane, tmp_p
     )
 
     def placed(kind: str, disk: str, ui: str, text: str | None) -> list[str]:
-        env = bun_runtime.env({k: v for k, v in pane.env.items() if k != "HAI_PREFILL"})
+        env = bun_runtime.env({k: v for k, v in pane.env.items() if k != "PRONIS_PREFILL"})
         if text is not None:
-            env["HAI_PREFILL"] = text
+            env["PRONIS_PREFILL"] = text
         out = subprocess.run(bun_runtime.argv(str(driver), kind, disk, ui), env=env,
                              check=True, capture_output=True, text=True, timeout=30)
         return json.loads(out.stdout.splitlines()[-1])
@@ -432,7 +432,7 @@ def test_the_omp_hai_gate_shows_a_parked_ask_as_waiting(pane: Pane) -> None:
     marks it: waiting while nobody has answered, working again after."""
     proc = subprocess.Popen(
         bun_runtime.argv(str(HERE / "omp_hook_cases.mjs"), "ask_nobody_answers"),
-        env={**bun_runtime.env(), "HAI_TEST_TMUX": pane.env["TMUX"], "HAI_TEST_TMUX_PANE": pane.id},
+        env={**bun_runtime.env(), "PRONIS_TEST_TMUX": pane.env["TMUX"], "PRONIS_TEST_TMUX_PANE": pane.id},
         cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
     )
     seen = set()
@@ -447,15 +447,17 @@ def test_the_omp_hai_gate_shows_a_parked_ask_as_waiting(pane: Pane) -> None:
 
 def test_name_is_the_cockpit_tab_only_on_the_cockpits_own_server(pane: Pane) -> None:
     """An approval names the tab it was asked from: the session on the
-    cockpit's `hai` socket, and nothing from any other tmux server."""
+    cockpit's `cockpit` socket, or `hai`, the one an older surface used until
+    setup's switch (plan F5), and nothing from any other tmux server."""
     def name(env: dict) -> str:
         return subprocess.run(["sh", str(SCRIPT), "name"], env=env, capture_output=True,
                               text=True, timeout=5).stdout.strip()
 
-    cockpit = Pane(socket="hai")
-    try:
-        assert name(cockpit.env) == "t"
-    finally:
-        cockpit.close()
+    for socket in ("cockpit", "hai"):
+        cockpit = Pane(socket=socket)
+        try:
+            assert name(cockpit.env) == "t", socket
+        finally:
+            cockpit.close()
     assert name(pane.env) == ""
     assert name({k: v for k, v in pane.env.items() if k != "TMUX_PANE"}) == ""

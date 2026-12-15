@@ -19,7 +19,7 @@ and `busy_timeout` waits out the engine's write lock. A target db that does
 not exist yet is skipped, since the engine creates its stores on first use.
 Facts append under the engine's `memory_facts.jsonl.lock` flock, matched on
 `(text, created_at)`. The other box's `<host>-facts-decisions.json` is merged
-first (hai-surface's `facts.merge`: its reviewed marks, and each archive or
+first (surface's `facts.merge`: its reviewed marks, and each archive or
 restore later than this box's own call on that fact), and a fact in this box's
 archive is never appended back: only a later restore returns it. A hard
 deletion does not cross: the other box's dump brings the row back. A knowledge

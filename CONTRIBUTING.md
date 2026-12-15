@@ -6,17 +6,17 @@ The idea under all of it: Pronis is meant to work for as many people as possible
 
 ## Read before you propose
 
-Before proposing a change, read the handbook in full: the page that opens when you click **hai** at the top left of the cockpit (the same page is [`docs/pronis.html`](docs/pronis.html)). It says what Pronis is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
+Before proposing a change, read the handbook in full: the page that opens when you click **Pronis** at the top left of the cockpit (the same page is [`docs/pronis.html`](docs/pronis.html)). It says what Pronis is for, what is core and what is an addon, and how the parts fit. Then read how the part you want to change works today: its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), the `?` page of the panel it concerns, and that part's slot in the blueprint (the Marketplace's Blueprint tab), which lists the alternatives already weighed for it.
 
 Finally, search [`DECISIONS.md`](DECISIONS.md) for the subject. Many questions were settled already, with the options that were turned down and why, so you know whether your change settles an open question or overrules an answer. For example, someone who wants every box to run its own chat server would find D.76: that was the first plan, and it was turned down because a person who never wanted to chat would run and expose a server anyway.
 
 ## Look before you build
 
-The code is meant to stay clean and general: one copy of each mechanism, extended for a new case rather than copied beside the old one. So before writing anything that is not small, look for what already does part of the job, in this order: the memoryfield (the `hai-memory` search holds a page per skill, repository, tool and script), this codebase (the code graph, `codegraph_explore`, finds a symbol with its callers in one query), then other git repositories and existing projects on the web. What exists is used or forked, never rebuilt. The rules are in the Build section of [`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), and the claude-hai setup below runs these lookups for you.
+The code is meant to stay clean and general: one copy of each mechanism, extended for a new case rather than copied beside the old one. So before writing anything that is not small, look for what already does part of the job, in this order: the memoryfield (the `hai-memory` search holds a page per skill, repository, tool and script), this codebase (the code graph, `codegraph_explore`, finds a symbol with its callers in one query), then other git repositories and existing projects on the web. What exists is used or forked, never rebuilt. The rules are in the Build section of [`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), and the claude-shared setup below runs these lookups for you.
 
 Two places in particular are where their kind of work goes:
 
-- **Every model call goes through hai-context**, the local proxy (`:18701`), never around it. That is where the spending caps, the ledger of every call and the redaction of what leaves the box are enforced; a call that skips it skips all three.
+- **Every model call goes through context**, the local proxy (`:18701`), never around it. That is where the spending caps, the ledger of every call and the redaction of what leaves the box are enforced; a call that skips it skips all three.
 - **Local models get their work shaped for them.** A small model does well on small, checked steps and badly on one big prompt. [Small questions, then one answer](docs/local-model.md) explains the approach: code cuts the work into steps, each step gets its instructions and only the context it needs, the model picks from a fixed list where it can, and code checks the answer and computes every number. A behaviour that must hold is enforced by code on the model's answer, never by a line in the prompt alone. [Talk and models](docs/talk-and-models.md) shows how a request is routed to a local model, a friend's or the cloud.
 
 ## Start from a problem you have
@@ -62,7 +62,7 @@ They also stay interchangeable, and we do not maintain them. We pin a version an
 
 ## How a change lands
 
-Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit. GitHub runs this repository's gate on every pull request too, without the tests that need a private repository (`.github/ci/skipped-tests.txt`), so a box that has those repositories still runs the whole gate.
+Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit. GitHub runs this repository's gate on every pull request too, without the tests that need a private repository (`.github/ci/skipped-tests.txt`), so a box that has those repositories still runs the whole gate. On a box, the gate skips the full-install tests and the bench tests while `machine/install` and `machine/bench` are unchanged since they last passed there; `GATE_ALL=1 ./.conductor-check` runs them anyway, and the pull request's run always does.
 
 Never work around a gate: not the trust dial, not an approval card, not a failing check. If one blocks you, report that it blocked you and why; a gate that is wrong gets fixed in the open, never bypassed.
 
@@ -128,20 +128,20 @@ When the owner merges, the message box shows this commit before it is made. It i
 What goes where:
 
 - **An idea or a problem you cannot fix yourself** goes in an issue on GitHub (`github.com/pronis/pronis/issues`). An issue is also the light way to say you have started on something before there is a branch worth showing. Open a pull request when you know how to implement the change; until then the discussion on the issue decides its shape.
-- **A new feature** may land before it is fully polished, as long as someone owns it and keeps improving it. Nobody depends on it yet, so it takes nothing away from anyone. The Inbox drafts a reply to each waiting message, but its prompts and its setup on the AI side are not tuned yet, so the shipped layout leaves the panel out until you add it; hai-money runs, but its categories still need checking by hand. Both were added features with an owner, so both could land early. Say on its `?` page what does not work yet, and make it an addon that is off by default if it acts on anything by itself.
+- **A new feature** may land before it is fully polished, as long as someone owns it and keeps improving it. Nobody depends on it yet, so it takes nothing away from anyone. The Inbox drafts a reply to each waiting message, but its prompts and its setup on the AI side are not tuned yet, so the shipped layout leaves the panel out until you add it; money runs, but its categories still need checking by hand. Both were added features with an owner, so both could land early. Say on its `?` page what does not work yet, and make it an addon that is off by default if it acts on anything by itself.
 - **A change to how something already works** needs the most care, all the more as it gets bigger: other people use the current behaviour and may rely on it. Say what problem it solves, and if it overrules an entry in `DECISIONS.md`, say which one and why. The reasoning behind a behaviour change goes into `DECISIONS.md` in the same pull request.
 
 Getting your own box running is [Your first Pronis box](docs/tutorials/first-box.md).
 
 ## Keep the docs with the code
 
-A change is not done until what a person sees is explained. Every panel has a `?` page in `docs/`, and a change to what a panel shows updates that page in the same change; a new system also gets its place in the handbook, and a new page is linked from its subject's hub (a test in hai-surface fails if either half is missing). A step a person must run by hand is documented in the same change, and the reason behind a behaviour goes in the commit message or in `DECISIONS.md`, so the intent outlives the code. Where each kind of knowledge goes (docs, decisions, plans, memory pages) is in [`WHERE.md`](WHERE.md).
+A change is not done until what a person sees is explained. Every panel has a `?` page in `docs/`, and a change to what a panel shows updates that page in the same change; a new system also gets its place in the handbook, and a new page is linked from its subject's hub (a test in surface fails if either half is missing). A step a person must run by hand is documented in the same change, and the reason behind a behaviour goes in the commit message or in `DECISIONS.md`, so the intent outlives the code. Where each kind of knowledge goes (docs, decisions, plans, memory pages) is in [`WHERE.md`](WHERE.md).
 
 You do not have to remember all of this. The rules live in the project's [`CLAUDE.md`](CLAUDE.md) and in [`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), which it imports: the "Plan and verify" section holds the documentation rules above, and the `CLAUDE.md` "Memory" section says where a fact learned during the work goes. An AI coding agent started in this repository reads both, so it updates the docs as part of the change.
 
-## Work with the same setup: claude-hai
+## Work with the same setup: claude-shared
 
-We advise running Claude Code through the **claude-hai** launcher in the cockpit's Terminal panel, so that you work with the same setup the owner uses. It starts your own Claude Code, on your own login, with the shared setup kept in `hai-memoryfield/claude` (its instructions, rules, hooks and plugins) in place of your personal settings, which stay untouched for the plain **claude** launcher ([The terminal](docs/terminal.md)). The same setup also exists as a separate profile for a desktop terminal, built by `hai-memoryfield/claude/install-profile.sh` (see the [`hai-memoryfield` README](hai-memoryfield/README.md)). The setup is meant to:
+We advise running Claude Code through the **claude-shared** launcher in the cockpit's Terminal panel, so that you work with the same setup the owner uses. It starts your own Claude Code, on your own login, with the shared setup kept in `memoryfield/claude` (its instructions, rules, hooks and plugins) in place of your personal settings, which stay untouched for the plain **claude** launcher ([The terminal](docs/terminal.md)). The same setup also exists as a separate profile for a desktop terminal, built by `memoryfield/claude/install-profile.sh` (see the [`memoryfield` README](memoryfield/README.md)). The setup is meant to:
 
 - **Do what you asked, test first.** The `writing-code` skill runs each change as test-driven, intentional development: the smallest change that does the job, a test written before the code, and evidence before calling it done. It does what you asked and nothing beside it.
 - **Be checked by using it.** The agent's tests are half the check. The other half is you testing what it made, the way a person would use it.
@@ -155,9 +155,9 @@ Pronis is meant to survive being restarted, at any moment, without anyone tidyin
 
 ## Made for different ways of working
 
-People use Pronis differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `HAI_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
+People use Pronis differently, and it should suit each of them. You can do everything from the Terminal panel alone. It is just as easy to read and edit in your own editor: Ctrl+click a file path in a terminal tab opens it in your editor at that line (Zed by default, or any editor you name in `PRONIS_EDITOR`), and Zed can open or join a cockpit tab from inside the project ([How to read and edit code with an editor](docs/how-to/read-and-edit-code-with-an-editor.md)).
 
-Feel free to add panels just for yourself. An addon is the way to do it: it can stay on your box only, and a manifest tried with `HAI_ADDONS_CATALOGUE` needs no row in the shared catalogue ([Writing an addon](docs/addons.md)). If it turns out useful to others, it can become a supported addon later.
+Feel free to add panels just for yourself. An addon is the way to do it: it can stay on your box only, and a manifest tried with `PRONIS_ADDONS_CATALOGUE` needs no row in the shared catalogue ([Writing an addon](docs/addons.md)). If it turns out useful to others, it can become a supported addon later.
 
 ## Tell us what you hit
 
@@ -170,5 +170,5 @@ Pronis is meant to be worked on by more people than the one who started it, in t
 ## Current state: platforms
 
 - **Linux is the only platform the full system runs on.** The installer, the systemd units, the cockpit window, the coding lane's sandbox and the desktop sidecars all assume it.
-- **On a Mac, run the VM guide:** there is no native port (D.146). An Apple-silicon Mac runs an arm64 Linux guest; [On a Mac](docs/how-to/run-hai-os-in-a-vm.md#on-a-mac) lists what differs.
+- **On a Mac, run the VM guide:** there is no native port (D.146). An Apple-silicon Mac runs an arm64 Linux guest; [On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac) lists what differs.
 - **On Windows, only the guest app runs:** it borrows the owner's model over the tailnet. **Windows users who want to run or contribute to the full system should use WSL2**, which runs the Linux stack unchanged with the cockpit in the Windows browser; the steps are in [On Windows, use WSL2](docs/windows.md#on-windows-use-wsl2). A native Windows port of the full system was inventoried on 2026-11-15 and not started: no one has asked for it, there is no Windows machine to verify on, and it was estimated at two to four months. Detail: [`docs/windows.md`](docs/windows.md); decision: D.137 in [`DECISIONS.md`](DECISIONS.md).

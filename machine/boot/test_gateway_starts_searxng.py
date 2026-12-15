@@ -32,10 +32,9 @@ def _boot(tmp_path: Path, containers: set[str]) -> list[str]:
 
 @pytest.mark.parametrize("held, asked", [
     ({"searxng"}, ["start searxng"]),
-    ({"hai-searxng"}, ["start searxng", "start hai-searxng"]),
-    (set(), ["start searxng", "start hai-searxng"]),
+    (set(), ["start searxng"]),
 ])
-def test_the_boot_touch_starts_whichever_name_the_box_has(tmp_path, held, asked):
+def test_the_boot_touch_starts_the_searxng_container(tmp_path, held, asked):
     assert _boot(tmp_path, held) == asked
 
 

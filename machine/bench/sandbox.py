@@ -37,15 +37,15 @@ import vault_paths
 # the argv does not vary with the host it is built on.
 RO_BIND = ("/usr", "/etc")
 # The system's display name, at `/NAME`: a sidecar at /repo reads it three levels above
-# `src/<pkg>/name.py`, where its checkout inside hai-os keeps it (docs/plans/2026-11-27-product-name-variable.md).
+# `src/<pkg>/name.py`, where its checkout inside pronis keeps it (docs/plans/2026-11-27-product-name-variable.md).
 NAME_FILE = Path(__file__).resolve().parents[2] / "NAME"
 # Commands every sandboxed agent gets beside the system's (`tools/micromamba`), last on PATH.
 TOOLS = Path(__file__).resolve().parent / "tools"
-SANDBOX_TOOLS = "/opt/hai-tools"
+SANDBOX_TOOLS = "/opt/pronis-tools"
 # Preloaded into every program inside, so a crash there never reaches the desktop's crash
 # handler (nodump/nodump.c says how); built on first use, like micromamba is fetched.
 NODUMP = Path(__file__).resolve().parent / "nodump"
-SANDBOX_NODUMP = "/opt/hai-nodump.so"
+SANDBOX_NODUMP = "/opt/pronis-nodump.so"
 SYMLINK = (("usr/bin", "/bin"), ("usr/sbin", "/sbin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64"))
 # The sandbox's /dev has no GPU nodes, but glvnd still picks NVIDIA's EGL vendor
 # where the host has one, and Xvfb segfaults in it: point glvnd at Mesa instead.
@@ -67,7 +67,7 @@ DENIED = (
 SANDBOX_ROOT = "/repo"
 # The port bridge (bridge.py): its sockets, and its own code, run by the system python.
 SANDBOX_BRIDGE = "/bridge"
-SANDBOX_BRIDGE_CODE = "/opt/hai-bridge.py"
+SANDBOX_BRIDGE_CODE = "/opt/pronis-bridge.py"
 BRIDGE = Path(__file__).with_name("bridge.py")
 BRIDGE_PYTHON = "/usr/bin/python3"
 # An allowlisted sandbox runs in pasta's network namespace: internet through pasta,
@@ -245,9 +245,9 @@ def bwrap_argv(
         argv += ["--setenv", "__EGL_VENDOR_LIBRARY_FILENAMES", str(MESA_EGL)]
     if allowlist:
         # Read by the egress proxy the child is pointed at, not by bwrap.
-        argv += ["--setenv", "HAI_BENCH_EGRESS_ALLOWLIST", ",".join(allowlist)]
+        argv += ["--setenv", "PRONIS_BENCH_EGRESS_ALLOWLIST", ",".join(allowlist)]
     if bridge is not None and env:
-        # argv is world-readable in /proc, and env carries HAI_TOKEN: the bridge's
+        # argv is world-readable in /proc, and env carries PRONIS_TOKEN: the bridge's
         # private directory hands it to the child instead (bridge.ENV_FILE).
         # A bridge with no ports is how `bwrap_run` hands over env alone.
         (Path(bridge[0]) / ENV_FILE).write_text(json.dumps(dict(env)), encoding="utf-8")

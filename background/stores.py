@@ -12,8 +12,8 @@ Writes `.hai-shared/stores/<hostname>-{knowledge,documents,sessions}.sql`,
 `<hostname>-facts.jsonl` (a copy of `memory_facts.jsonl`, read under the
 engine's own flock so a half-written line never crosses) and
 `<hostname>-facts-decisions.json` (the owner's review calls on those facts:
-which were reviewed, archived or restored and when, from hai-surface's
-`facts.decisions`, which owns that state). `HAI_STORES_DIR`
+which were reviewed, archived or restored and when, from surface's
+`facts.decisions`, which owns that state). `PRONIS_STORES_DIR`
 overrides the directory. One file per box, named by that box's own hostname
 -- the same single-writer invariant `observe.py` documents for
 `.hai-shared/boxes/`: two boxes never touch the same file, so there is nothing
@@ -30,7 +30,7 @@ hold the content rather than `iterdump()`'s full output, which also carries
 the FTS5 shadow tables -- rebuildable by the engine's own trigger, and the
 bulk of the file.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 
 Run it: `background/stores.py`. Delete a knowledge document on both boxes:
 `background/stores.py forget <doc_id>` (a tombstone, which the import carries).
@@ -51,9 +51,11 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-HOME = Path(pronis_env("HAI_HOME_OVERRIDE") or Path.home())
+sys.path.append(str(REPO))
+from machine import box_paths  # noqa: E402  (OUT below names the shared folder through it)
+HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
-OUT = Path(pronis_env("HAI_STORES_DIR") or REPO / ".hai-shared" / "stores")
+OUT = Path(pronis_env("PRONIS_STORES_DIR") or box_paths.shared(REPO, "stores"))
 
 #: (db path, [(table, columns left out)]) for each store this job crosses.
 #: Adding a store is adding a row here, not a second copy of the plumbing below.
@@ -65,12 +67,12 @@ STORES = {
         [("sessions", ()), ("session_messages", ("id",))],
     ),
 }
-FACTS = Path(pronis_env("HAI_FACTS_PATH") or OPENJARVIS_HOME / "memory_facts.jsonl")
-# hai-surface's facts module keeps the review state beside the store: point it at the
+FACTS = Path(pronis_env("PRONIS_FACTS_PATH") or OPENJARVIS_HOME / "memory_facts.jsonl")
+# surface's facts module keeps the review state beside the store: point it at the
 # same file, and import it from the composition rather than restate its rules here.
-os.environ["HAI_FACTS_PATH"] = str(FACTS)
-sys.path.append(str(REPO / "hai-surface" / "src"))  # an explicit PYTHONPATH wins
-from hai_surface import facts as review  # noqa: E402
+os.environ["PRONIS_FACTS_PATH"] = str(FACTS)
+sys.path.append(str(REPO / "surface" / "src"))  # an explicit PYTHONPATH wins
+from surface import facts as review  # noqa: E402
 #: Rows every box derives for itself from files git already carries
 #: (`machine/system/system_map.py index`): they never cross, since each ingest
 #: mints fresh chunk ids and the other box's copy would land as a duplicate.

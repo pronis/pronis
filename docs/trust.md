@@ -16,14 +16,25 @@ Separate sliders for spending, daily usage, which commands run unasked and how o
 | Dreaming may surface an item unprompted | never | one per run | one per run | one per run |
 | Dreaming's own changes approved for it | none | informational ones | informational and reviewed ones | same as partner |
 | Your Claude Code terminal asks permission | yes | yes | yes | **no** |
+| Claude Code run from Talk or `@claude` | reads only | reads only | reads only | reads only, unless you turned on `claude-acts` |
 
-In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. The unsafe position starts locked on every box: the dial refuses it, in the cockpit and on the server, and its position is struck through, until someone runs `pronis trust unlock-unsafe` in a terminal on that computer (it writes `~/.config/hai/unsafe-unlocked`; `pronis trust lock-unsafe` removes it again). A click on it while locked shows that command instead. A box whose dial is already set to experimental without the unlock runs as partner everywhere, and says so on the panel. Experimental is partner plus two things: the Claude Code terminal in the cockpit runs without its permission prompts, and the cockpit's terminal offers the **shell** and **nvim** launchers (`terminal.md`), which run commands with nobody asking first. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
+In the Trust panel's heading the dial shows these four as **watch**, **assist**, **partner** and **unsafe**; hovering a position shows its full name and what it allows. A fresh machine starts on **assistant**. The unsafe position starts locked on every box: the dial refuses it, in the cockpit and on the server, and its position is struck through, until someone runs `pronis trust unlock-unsafe` in a terminal on that computer (it writes `~/.config/pronis/unsafe-unlocked`; `pronis trust lock-unsafe` removes it again). A click on it while locked shows that command instead. A box whose dial is already set to experimental without the unlock runs as partner everywhere, and says so on the panel. Experimental is partner plus two things: the Claude Code terminal in the cockpit runs without its permission prompts, and the cockpit's terminal offers the **shell** and **nvim** launchers (`terminal.md`), which run commands with nobody asking first. It never opens the cloud any further: only the main conversation lane may ask for a cloud model, whatever the dial says.
+
+## Letting Claude Code change things
+
+Claude Code run from Talk, or from a chat with `@claude`, only reads files. To let it run commands, edit files and reach the web, run this in a terminal on that computer:
+
+```sh
+pronis trust claude-acts
+```
+
+It takes effect only while the dial is on unsafe, and turning the dial down or locking unsafe makes it read-only again at once. Each run still waits for your approval, on a card that names the runner `act` and shows the whole task, quoted messages included; once approved, nothing asks again and no sandbox holds it, so read the task. A request from someone else you allowed to use `@claude` always stays read-only. `pronis trust claude-reads` turns it off. The setting is a file on that computer, `~/.config/pronis/claude-acts`, so it never travels to another one.
 
 ## Turning the dial
 
 Open the **Trust** panel in the cockpit and click a position in its heading, between the panel's name and its **?**. The click takes effect at once, with no restart.
 
-- the money caps for that position are published to `hai-context`, which checks them before the next cloud call;
+- the money caps for that position are published to `context`, which checks them before the next cloud call;
 - the engine's approval bars (below) are set to that position's values;
 - dreaming reads the new position on its next run.
 
@@ -32,9 +43,9 @@ Under the heading are that position's three money caps. Type over one to hold yo
 The panel's lines, top to bottom:
 
 - **The headline**, such as `$0.40/$2.00`, is the day's money spent against the daily cap, with a mode word beside it: the usage mode (normal, `terse` once the soft line is crossed, `blocked` at the cap), or `dial:` and a note when the dial could not be read. A dial with no cap reads "no cap for this dial". The bar under the caps fills with the same ratio. It turns amber at `terse` and red at `blocked`. A thin marker on it is the soft line, the fraction of the cap where dreaming starts giving short answers; it is hidden when there is no cap.
-- **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local and cloud together. It reads "no daily limit" on Experimental and "no allowance for this dial" when the dial is not one this build knows. It is a count, not money.
-- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `hai-context`, and the only figure the caps refuse on.
-- **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without passing through `hai-context`, with the number of runs today. Together with the cloud line it makes up the headline. It is empty when the gateway does not send it.
+- **The token line** is `12,000 / 150,000 tokens`, with the mode, counting local and cloud together. On Experimental it shows the count alone, since the dial already says there is no limit; it reads "no allowance for this dial" when the dial is not one this build knows. It is a count, not money.
+- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `context`, and the only figure the caps refuse on.
+- **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without passing through `context`, with the number of runs today. Together with the cloud line it makes up the headline. It is empty when the gateway does not send it.
 - **The agents line**, `agents $3.10 · $40.00 month · uncapped`, values your own Claude Code sessions at list API prices. It is subscription work the box did not decide to do, so no cap refuses it and the headline leaves it out. In place of "uncapped" it says "N unpriced" when some models have no known price.
 - **The subscription line**, `subscription chat 4 turns today · 5h 12% · 7d 30%`, counts cockpit chat turns answered by a Claude tier, with the share of Claude's five-hour and seven-day usage windows as Claude last reported it ("usage unknown" until a call). It is a flat subscription, so it spends no money.
 - **The subscription limit** box under it takes a percent. Once a usage window reaches it, further subscription chat turns are refused; empty is off.
@@ -51,7 +62,7 @@ Every shell command an agent wants to run is sorted into a class, from least to 
 Each situation an agent can be in has a **bar**: the highest class it may run without asking. Anything above the bar becomes a question for you.
 
 - **interactive**: you are at a terminal typing to the engine yourself. Write, on every position.
-- **autonomous**: an agent working on its own while you may be around: the avatar's conversation lane, the gated coding terminals (`omp-hai`, `omp-cloud`) and coding agents connected over ACP. This is the bar the dial mostly moves.
+- **autonomous**: an agent working on its own while you may be around: the avatar's conversation lane, the gated coding terminals (`omp-door`, `omp-cloud`) and coding agents connected over ACP. This is the bar the dial mostly moves.
 - **sandboxed**: a coding-lane run already locked inside a sandbox that can only write its own copy of the repository. Everything is allowed there, except on observer.
 - **headless**: defined for runs with nobody to ask; nothing uses it yet.
 
@@ -63,7 +74,7 @@ Each situation an agent can be in has a **bar**: the highest class it may run wi
 
 **Starting coding work always asks.** Each time the Talk agent starts coding work with its `code` tool, whichever runner it picks (the coding lane or a terminal launcher), an approval card in the cockpit shows the runner, the folder and the whole task, and nothing starts until you approve it. Neither the dial nor an earlier "always allow" answers that card. Only the cockpit can approve it, and it offers no "always". The card does not limit what the started work may do, which is what a click on the same launcher would allow, including the dial's flags. It lets you see that the box is starting something that makes sense. The task text comes from a model that reads web pages and mail, so an injected instruction could ride in it, and reading the card is the check.
 
-**Touching a secret folder always asks**, in every context, sandboxed runs included. A tool call whose command or file path names something under `~/.config/hai` asks you first. That folder holds the tokens agents use to reach the engine, and the cockpit's token can approve cards. The places every computer keeps its keys and logins ask the same way: `~/.ssh`, `~/.gnupg`, `~/.password-store`, the desktop keyring, `~/.netrc`, `~/.git-credentials`, the GitHub CLI's login (`~/.config/gh`), Docker's `config.json`, the AWS, Azure, Google Cloud and Kubernetes credentials, and the Firefox, Chrome and Chromium profiles (their saved passwords and cookies). The engine's `security.secret_paths` setting adds your own folders, such as a private notes vault; it is empty by default. Neither the dial nor an earlier "always allow" answers the card, though an "always refuse" still refuses the call. Only the cockpit can approve it, and only once: it offers no "always". The check reads the path as written, so an agent that reaches the file another way (a wildcard, a script) is not caught. It stops mistakes and injected instructions, not an agent determined to get round the dial.
+**Touching a secret folder always asks**, in every context, sandboxed runs included. A tool call whose command or file path names something under `~/.config/pronis` asks you first. That folder holds the tokens agents use to reach the engine, and the cockpit's token can approve cards. The places every computer keeps its keys and logins ask the same way: `~/.ssh`, `~/.gnupg`, `~/.password-store`, the desktop keyring, `~/.netrc`, `~/.git-credentials`, the GitHub CLI's login (`~/.config/gh`), Docker's `config.json`, the AWS, Azure, Google Cloud and Kubernetes credentials, and the Firefox, Chrome and Chromium profiles (their saved passwords and cookies). The engine's `security.secret_paths` setting adds your own folders, such as a private notes vault; it is empty by default. Neither the dial nor an earlier "always allow" answers the card, though an "always refuse" still refuses the call. Only the cockpit can approve it, and only once: it offers no "always". The check reads the path as written, so an agent that reaches the file another way (a wildcard, a script) is not caught. It stops mistakes and injected instructions, not an agent determined to get round the dial.
 
 ### Exceptions for one tool: the Agent gate panel
 
@@ -74,6 +85,8 @@ Clicking the dial resets the bars to that position's values, including a bar you
 ## Answering a question
 
 A command above the bar parks as a card with **Approve** and **Deny**. A card the engine raises waits 10 minutes for your answer, or as long as `approval_timeout_seconds` under `[security]` in `~/.openjarvis/config.toml` says (restart the engine after changing it); left unanswered, it counts as Deny and the model is told you did not approve it. It appears as a floating card under the cockpit's header on every page that does not show the **Approvals** panel, and beside the orb. The shipped layout places that panel on no page, so the floating cards are where you answer. A question from the coding terminal also raises a desktop notification.
+
+A refusal ends the asking. When you deny a card the engine raised for Talk or an `@jarvis` turn, or let it expire, no other card is raised for the rest of that turn: every later call that would need one is turned away at once. The model then stops calling tools and writes its answer: what it wanted to do, and a question to you about why you refused and what to change. It is told not to retry, reworded or not. Your next message starts a fresh turn, so telling it to go ahead works. A call that needs no card is not affected.
 
 A card has four parts: the action in bold (for example the tool and what it does), a line `agent · risk: write` naming who asks and how dangerous the class is, a preview of the arguments, and the two buttons. When the command sends a chat message to a person (WhatsApp, Signal or Slack through the box's bridges), a framed block above the preview shows who receives it, the whole text, and any attached file with its size: the command itself only names the file the text sits in, so the block is what you are approving. A coding agent's shell command that sends nothing reads "<Category>: <the agent's one-line description>.", with "Runs outside the sandbox." added when it does; the category is the name of the add-on whose `commands` patterns the command matches, and a command no add-on claims shows the description alone. A send shows the same category, "Messages", above its block. A command that only reads or searches the send script, or quotes its name, counts as no send. In the cockpit the block shows the whole message; beside the orb it shows the first fourteen lines. Once you click one, both go grey until the answer is recorded; the number on the panel's heading counts the cards waiting, and the panel reads "Nothing waiting." when there are none. The answer then joins the question's line in Activity, which turns green.
 
@@ -97,17 +110,29 @@ Local models cost nothing per call. The daily token limit above exists so backgr
 
 Only the cloud costs money, and a cloud call happens only when a lane explicitly asks for one for a named purpose (reasoning, code, long context, cheap, memory wrap). Each purpose maps to one fixed model, so where a request goes is known before it leaves. Every attempt is written to the cloud ledger, whether it was sent, refused or failed, with the model, the reason, the tokens and the cost.
 
-The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `hai-context`; no agent ever sees it.
+The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `context`; no agent ever sees it.
 
-The Trust panel shows three spends on three lines: hai-context's fenced ledger, the coder lane's own runs, and the owner's interactive Claude Code priced from its transcripts.
+The Trust panel shows three spends on three lines: context's fenced ledger, the coder lane's own runs, and the owner's interactive Claude Code priced from its transcripts.
 
 Under the token count, a dim line splits the day's tokens by where they ran, read from the system snapshot: for example "local 900 tokens in 12 calls · cloud 1,200 tokens in 3 calls today", followed by "both machines N tokens" when both of your machines report. The line is left out until a snapshot has been written.
+
+## Privacy mode
+
+Privacy mode keeps your requests on machines you chose. It has three positions, switched on the Trust panel:
+
+- **Off**: the cloud lanes above work as described.
+- **Cloud only**: every model call that goes through `context` is refused a cloud model, whatever a lane asks. The coding lane's agents (`background/coder.py`) and its subscription tiers (`coder.py --ask <tier>`) do not go through it and are not covered. A friend's box still answers when you pick a model they lend you, since that is a person you chose. A new box starts here.
+- **Strict**: friends' boxes are refused too.
+
+In every position, your own computers and the box plugged into this one count as this machine and keep working. With a cloud key saved and privacy mode on, the key is kept but not used: the local model answers as usual, and a cloud request is refused with a message saying privacy mode is on. Switching restarts `pronis-context`, which takes a few seconds and ends any guest chat in flight.
+
+A box installed before this setting existed keeps privacy mode off until you switch it. The setting lives in `~/.config/pronis/privacy.env`, one line: `PRONIS_CONTEXT_LOCAL_ONLY=cloud` (cloud only) or `PRONIS_CONTEXT_LOCAL_ONLY=1` (strict); no file means off.
 
 ## Lending your model, and calls to a friend's box
 
 The Trust panel has one line saying how many friends you lend to, what happens when you need the model yourself, and which model, such as "Sharing with 2 people; finish policy; NVIDIA-Nemotron-3-Nano-4B", or "Not sharing". The line ends in "..." when the column is narrow; hovering it shows the whole line. Who may use it and how much each person used is on the Sharing panel (see "Sharing your model with friends"). The dial does not limit what your friends use; their daily token limit does.
 
-When you pick a model a friend lends you, the request goes to their box through `hai-context` and is written to the egress record like any other call that leaves your machine, so the redaction and the record apply to it as they do to a cloud call. It costs you no money.
+When you pick a model a friend lends you, the request goes to their box through `context` and is written to the egress record like any other call that leaves your machine, so the redaction and the record apply to it as they do to a cloud call. It costs you no money.
 
 ## Settings
 
@@ -116,7 +141,8 @@ When you pick a model a friend lends you, the request goes to their box through 
 | Dial position | Trust panel, saved to `background/dream.local.toml` | assistant |
 | Money caps per position | Trust panel, same file | the table above |
 | Autonomous bar and per-tool rules | Agent gate panel, held by the engine | the dial's bar, no rules |
-| Which model each cloud purpose uses | `HAI_CLOUD_MODEL_<PURPOSE>` on `hai-context` | `hai-context/README.md` |
+| Privacy mode | Trust panel, saved to `~/.config/pronis/privacy.env` | cloud only on a new box, off on an older one |
+| Which model each cloud purpose uses | `PRONIS_CLOUD_MODEL_<PURPOSE>` on `context` | `context/README.md` |
 
 ## Not covered yet
 
@@ -126,7 +152,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 ## Technical details
 
-**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `hai-surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`EvolveJarvis/src/openjarvis/security/approval_policy.py`), and `hai-context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
+**Introduction.** The code lives in `background/trust.py` (the table every number comes from), `surface/src/surface/dial.py` and `caps.py` (what a click in the cockpit writes), the engine's approval policy (`engine/src/openjarvis/security/approval_policy.py`), and `context` (where cloud spend is checked and recorded). The decisions behind it are D.21, D.32, D.40 and D.59 in `DECISIONS.md`.
 
 **Settings.** The positions' presets themselves are `TRUST_TABLE` in `background/trust.py`, and their default is the table above.
 
@@ -134,6 +160,6 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 **What costs money.**
 
-- The coder lane's own runs are in `~/.local/state/hai/coder/runs.jsonl`.
-- Interactive Claude Code is priced from its transcripts by `hai-surface/src/surface/agent_spend.py`.
+- The coder lane's own runs are in `~/.local/state/pronis/coder/runs.jsonl`.
+- Interactive Claude Code is priced from its transcripts by `surface/src/surface/agent_spend.py`.
 - The split of the day's tokens is left out until `background/observe.py` has written a snapshot.

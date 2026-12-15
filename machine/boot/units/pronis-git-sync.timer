@@ -3,15 +3,14 @@ Description=Sync the checkouts with the git server once a day
 
 [Timer]
 # OnCalendar rather than the OnUnitActiveSec= this repo's other timers use:
-# those are started with hai.target at boot, so their first elapse is anchored
+# those are started with pronis.target at boot, so their first elapse is anchored
 # to something. This timer is standalone and may be enabled at any moment, and
 # an OnStartupSec= anchor that has already passed leaves it with no next elapse
 # at all — `systemctl list-timers` shows NEXT empty and it never fires.
 OnCalendar=daily
 Persistent=true
 RandomizedDelaySec=30min
-Unit=hai-git-sync.service
+Unit=pronis-git-sync.service
 
 [Install]
-Alias=hai-git-sync.timer
 WantedBy=timers.target

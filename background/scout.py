@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import shutil
 import subprocess
@@ -42,7 +42,7 @@ TEST_TIMEOUT_S = 600
 CLONE_TIMEOUT_S = 300
 TAIL_CHARS = 4000
 CONTEXT = "http://127.0.0.1:18701"
-STATE = Path.home() / ".local" / "state" / "hai" / "scout"
+STATE = pronis_home("state") / "scout"
 # Advisory: bwrap shares the network or cuts it and nothing proxies it, so the install
 # phase reaches the whole internet (D.83 "What it costs"). The mount set is the real fence.
 EGRESS = ("github.com", "pypi.org", "files.pythonhosted.org", "registry.npmjs.org",
@@ -73,7 +73,7 @@ def _now() -> datetime:
 def github_search(query: str, token: str | None) -> list[dict]:
     url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode(
         {"q": query, "sort": "stars", "per_page": 30})
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "hai-os-scout"}
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "pronis-scout"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as answer:
@@ -89,17 +89,17 @@ def keep(rows: list[dict], now: datetime, *, min_stars: int, max_age_days: int) 
 
 
 def ask_critic(prompt: str, run_id: str) -> str:
-    """One completion through hai-context, escalated to the pinned reasoning model."""
-    token = pronis_env("HAI_TOKEN")
+    """One completion through context, escalated to the pinned reasoning model."""
+    token = pronis_env("PRONIS_TOKEN")
     if token is None:
-        raise KeyError("HAI_TOKEN")
+        raise KeyError("PRONIS_TOKEN")
     body = json.dumps({"model": "local", "stream": False,
                        "messages": [{"role": "user", "content": prompt}],
                        "chat_template_kwargs": {"enable_thinking": False}}).encode()
     request = urllib.request.Request(f"{CONTEXT}/v1/chat/completions", data=body, headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json",
-        "x-hai-escalate": "reason", "x-hai-escalate-reason": "repo scout critic",
-        "x-hai-task": f"scout-{run_id}"})
+        "x-pronis-escalate": "reason", "x-pronis-escalate-reason": "repo scout critic",
+        "x-pronis-task": f"scout-{run_id}"})
     with urllib.request.urlopen(request, timeout=300) as answer:
         text = json.loads(answer.read())["choices"][0]["message"].get("content") or ""
     if not text.strip():

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Marks the tmux pane this agent runs in as working, waiting or done, for the
-# cockpit's tab row: hai-surface's terminal.py reads the pane option
+# cockpit's tab row: surface's terminal.py reads the pane option
 # `@hai_state` back alongside the pane's title and draws it as a dot.
 #
 # The one writer of that option. Claude Code's hooks call it directly
@@ -9,19 +9,22 @@
 # so every path exits 0.
 [ -n "$TMUX_PANE" ] || exit 0
 # Prints the cockpit tab this pane is, for an approval to name: the session,
-# and only on the cockpit's own server (`tmux -L hai`), so a personal tmux
+# and only on the cockpit's own server (`tmux -L cockpit`, or `hai`, the socket an
+# older surface used until setup's switch, read until R7), so a personal tmux
 # session never passes for a tab of the same name. A read, so not logged.
 if [ "$1" = name ]; then
   socket=${TMUX%%,*}
-  [ "${socket##*/}" = hai ] && tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null
+  case "${socket##*/}" in
+    cockpit|hai) tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null ;;
+  esac
   exit 0
 fi
 # Subagents running under this pane's agent: one file per `agent_id`, so two
-# hooks firing at once cannot lose a count. hai-surface's shutdown.py counts the
+# hooks firing at once cannot lose a count. surface's shutdown.py counts the
 # fresh files; SessionStart empties the directory (a new process has none).
-bg="${PRONIS_SUBAGENT_DIR:-${HAI_SUBAGENT_DIR:-$HOME/.local/state/hai/subagents}}/$TMUX_PANE"
-printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${PRONIS_PANE_STATE_LOG:-${HAI_PANE_STATE_LOG:-$HOME/.local/state/hai/pane_state.log}}" 2>/dev/null
-# A subagent started and not stopped, within hai-surface's SUBAGENT_MAX_S (4 h),
+bg="${PRONIS_SUBAGENT_DIR:-$HOME/.local/state/pronis/subagents}/$TMUX_PANE"
+printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${PRONIS_PANE_STATE_LOG:-$HOME/.local/state/pronis/pane_state.log}" 2>/dev/null
+# A subagent started and not stopped, within surface's SUBAGENT_MAX_S (4 h),
 # so one whose stop never came cannot hold the tab for good.
 running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }
 # A subagent's tool call fires this session's PostToolUse too, with its

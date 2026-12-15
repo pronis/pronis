@@ -1,6 +1,6 @@
 """Run one bench plan on one Tiiny model, then put the box back as it was.
 
-Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_cell.py MODEL PLAN_TOML
+Usage: engine/.venv/bin/python machine/scripts/tiiny_cell.py MODEL PLAN_TOML
 
 The plan's lane tiers are `any-local`, which answers on whichever chat model the box runs,
 so MODEL must be the only chat model loaded: a model that fits beside the owner's
@@ -15,13 +15,14 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from openjarvis.core.pronis import home as pronis_home
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tiiny_bench  # noqa: E402
 import tiiny_probe  # noqa: E402
 
-#: What a running row's `capabilities` says when it chats (hai-context `boxes.CHAT_TYPES`).
+#: What a running row's `capabilities` says when it chats (context `boxes.CHAT_TYPES`).
 CHAT = {"main", "chat", "llm", "text"}
 
 
@@ -66,8 +67,8 @@ def main(argv: list[str]) -> int:
             say(error=f"any-local answered on {answered_on}, not {model}")
             return 5
         say(speed=tiiny_bench.speed("any-local"))
-        env = dict(os.environ, HAI_TOKEN=(Path.home() / ".config/hai/tokens/gateway").read_text().strip())
-        rc = subprocess.call([str(ROOT / "EvolveJarvis/.venv/bin/python"),
+        env = dict(os.environ, PRONIS_TOKEN=(pronis_home("config") / "tokens/gateway").read_text().strip())
+        rc = subprocess.call([str(ROOT / "engine/.venv/bin/python"),
                               str(ROOT / "machine/bench/plan.py"), str(plan)], cwd=ROOT, env=env)
         say(plan_exit=rc)
         return rc

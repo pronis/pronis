@@ -1,5 +1,5 @@
 #!/bin/sh
-# Re-proves docs/how-to/run-hai-os-in-a-vm.md from a blank Ubuntu cloud image:
+# Re-proves docs/how-to/run-in-a-vm.md from a blank Ubuntu cloud image:
 # boots a throwaway QEMU guest, follows the guide and the first-box tutorial
 # literally, and logs every step's exit code and every place the script had to
 # step outside the guide. Nothing is installed on the host, and nothing opens a
@@ -179,7 +179,7 @@ probe() {
     -o BatchMode=yes -o ExitOnForwardFailure=yes -o ControlMaster=yes -o ControlPath="$RUN/tunnel.sock" \
     -f -N -L 28704:127.0.0.1:18704 -L 28700:127.0.0.1:18700 "$GUSER@127.0.0.1" || return 1
   rc=0
-  PRONIS_VM_TOKEN=$(g 'cat ~/.config/hai/tokens/cockpit') PRONIS_VM_CHAT=$MODEL \
+  PRONIS_VM_TOKEN=$(g 'cat ~/.config/pronis/tokens/cockpit') PRONIS_VM_CHAT=$MODEL \
     "$py" -I "$SELF_DIR/vm_probe.py" http://127.0.0.1:28704 ws://127.0.0.1:28700 || rc=$?
   ssh -o ControlPath="$RUN/tunnel.sock" -O exit "$GUSER@127.0.0.1" >/dev/null 2>&1 || true
   return $rc
@@ -198,7 +198,7 @@ if [ "$DRY" = 1 ]; then
   step "guest: machine/install/install.sh (tutorial step 3)" true
   [ "$MODEL" = 1 ] && step "guest: machine/install/model-backend.sh (tutorial step 4)" true
   step "guest: systemctl --user enable --now pronis.target, wait for :18704 (step 5)" true
-  step "guest: machine/boot/haictl.py status and machine/doctor/hai-doctor (step 6)" true
+  step "guest: machine/boot/pronis_cli.py status and machine/doctor/doctor (step 6)" true
   [ "$PROBE" = 1 ] && step "host: SSH tunnel 28704/28700, headless cockpit probe (vm_probe.py)" true
   [ "$KEEP" = 1 ] || step "power off by pidfile, remove the overlay (the cached image stays)" true
   log "dry run: nothing was downloaded or booted"
@@ -233,9 +233,9 @@ gstep "clone (tutorial step 1)" 600 "git clone $REPO $CLONE"
 gstep "install.sh (tutorial step 3)" 3000 ". \"\$HOME/.cargo/env\" && cd $CLONE && machine/install/install.sh"
 [ "$MODEL" = 1 ] && gstep "model-backend.sh (tutorial step 4)" 3000 "cd $CLONE && machine/install/model-backend.sh"
 gstep "start (tutorial step 5)" 300 "systemctl --user enable --now pronis.target && i=0; until curl -sf -o /dev/null http://127.0.0.1:18704/ || [ \$i -ge 60 ]; do sleep 3; i=\$((i+1)); done; curl -sf -o /dev/null http://127.0.0.1:18704/"
-gstep "haictl status (tutorial step 6)" 120 "cd $CLONE && machine/boot/haictl.py status"
+gstep "pronis status (tutorial step 6)" 120 "cd $CLONE && machine/boot/pronis_cli.py status"
 note "the doctor exits non-zero on a guest with no desktop (window inactive, no vault, launchers missing): read its rows, the guide lists the expected ones"
-gstep "hai-doctor (tutorial step 6)" 300 "cd $CLONE && machine/doctor/hai-doctor"
+gstep "doctor (tutorial step 6)" 300 "cd $CLONE && machine/doctor/doctor"
 [ "$PROBE" = 1 ] && step "cockpit probe through the tunnel" probe
 
 log "---- summary$SUMMARY"

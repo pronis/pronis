@@ -105,7 +105,7 @@ def test_a_bad_test_first_variant_is_refused_at_load(tmp_path, variant, message)
 
 def _repo(path: Path) -> Path:
     path.mkdir(parents=True)
-    for args in (["init", "-q"], ["config", "user.email", "t@hai.invalid"], ["config", "user.name", "t"]):
+    for args in (["init", "-q"], ["config", "user.email", "t@pronis.invalid"], ["config", "user.name", "t"]):
         coder.git(path, *args)
     (path / "src.py").write_text("def f():\n    return 1\n")
     (path / "tests").mkdir()

@@ -1,6 +1,6 @@
 """Count what an omp session did around its context rollovers, never reading message text.
 
-omp-hai keeps a notebook (`context_notes`) and rolls the context window over when it fills
+The omp Talk tab keeps a notebook (`context_notes`) and rolls the context window over when it fills
 (`compaction.experimentalContextManagement`, docs/plans/2026-11-22-omp-tabs.md chunk 4). This reads
 one session file (`.hai-shared/terminals/omp/<tab>/<stamp>_<id>.jsonl`) and prints, in order, the
 events that answer whether the model kept the notebook and carried on: the notebook reminder, each

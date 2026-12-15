@@ -1,7 +1,7 @@
 // Stub-server cases for omp_window_hook.js, one per argv[0].
 //
 // Driven by test_omp_window_hook.py, which owns the assertions; this file
-// stands a fake hai-context up on 127.0.0.1:0, fires the hook's events at a
+// stands a fake context up on 127.0.0.1:0, fires the hook's events at a
 // fake `pi`, and prints {"calls": [...], "hits": [...], "threw": bool} as JSON.
 
 import hook from "./omp_window_hook.js";
@@ -32,10 +32,13 @@ const entry = (id, extra = {}) => ({
   contextWindow: 32768, maxTokens: 8192, compat: { thinkingFormat: "qwen-chat-template" }, ...extra,
 });
 const models = [entry("hai-local"), entry("any-local"), entry("any-shared", { contextWindow: 65536 })];
-if (name === "non_hai") models.forEach((m) => { m.provider = "openai"; });
+if (name === "other_provider") models.forEach((m) => { m.provider = "openai"; });
 
 const registry = {
   getAll: () => models,
+  // The provider's own `headers` (omp-door-models.yml), kept on the provider, never on a model.
+  getProviderHeaders: async (provider) => (provider === "hai"
+    ? { "x-pronis-priority": "background", "x-pronis-kind": "code" } : undefined),
   find: (provider, id) => {
     const m = models.find((x) => x.provider === provider && x.id === id);
     return m && { ...m, fresh: true };
@@ -47,7 +50,7 @@ const pi = {
   registerProvider: (provider, config) => calls.push({ fn: "registerProvider", provider, config }),
   setModel: async (model) => { calls.push({ fn: "setModel", model }); return true; },
 };
-if (name === "no_token") delete process.env.HAI_TOKEN; else process.env.HAI_TOKEN = "tok";
+if (name === "no_token") delete process.env.PRONIS_TOKEN; else process.env.PRONIS_TOKEN = "tok";
 
 hook(pi);
 const ctx = { model: models[1], modelRegistry: registry };

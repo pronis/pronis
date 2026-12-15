@@ -1,12 +1,11 @@
 [Unit]
-Description=HAI OS job runner, on an interval (drives hai-scheduler.service)
-PartOf=hai.target
+Description=Pronis job runner, on an interval (drives pronis-scheduler.service)
+PartOf=pronis.target
 
 [Timer]
 OnStartupSec=60
 OnUnitActiveSec=300
-Unit=hai-scheduler.service
+Unit=pronis-scheduler.service
 
 [Install]
-Alias=hai-scheduler.timer
-WantedBy=hai.target
+WantedBy=pronis.target

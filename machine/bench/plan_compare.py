@@ -3,7 +3,7 @@
 Reads the `plans` files a `write_plans` lane variant wrote (goal to planner reply) and the task
 set they were planned from, and prints one TSV row per task and planner:
 
-    EvolveJarvis/.venv/bin/python machine/bench/plan_compare.py TASKSET opus=plansN-opus.json tiiny=plansN-tiiny.json
+    engine/.venv/bin/python machine/bench/plan_compare.py TASKSET opus=plansN-opus.json tiiny=plansN-tiiny.json
 
 Columns: the plan's task count, its instructions' total length, the repository files it names
 (a path in the task's start commit), how many of the golden commit's
@@ -75,7 +75,7 @@ def _selfcheck() -> None:
     text = json.dumps({"tasks": [{"title": "t", "instruction": "In `serve.py` change `set_name` and add a "
                                   "failing test in tests/test_serve.py first; also read README.md."}]})
     row = plan_row(text, {"serve.py", "tests/test_serve.py", "README.md", "other.py"},
-                   {"serve.py", "tests/test_serve.py"}, "+    set_name('hai-whisper')")
+                   {"serve.py", "tests/test_serve.py"}, "+    set_name('pronis-whisper')")
     assert row["files_named"] == 3 and row["golden_named"] == 2 and row["test_files_named"] == 1, row
     assert row["names"] == 1 and row["names_in_golden_diff"] == 1 and row["test_first"], row
 

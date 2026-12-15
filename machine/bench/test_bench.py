@@ -294,7 +294,7 @@ def test_an_exact_overlay_recovers_uncommitted_state(tmp_path):
 
 def test_a_backup_older_than_the_start_commit_is_not_laid_on_it(tmp_path):
     """The backup is the file before an edit; once a commit holds that edit, laying the
-    backup on the start state reverts committed work (seen live on hai-texting)."""
+    backup on the start state reverts committed work (seen live on texting)."""
     history_root = tmp_path / "file-history"
     session_dir = history_root / "sess-hist"
     session_dir.mkdir(parents=True)
@@ -329,9 +329,9 @@ def test_no_file_history_records_is_sha_only_and_unchanged(tmp_path):
 
 
 def test_a_session_started_above_the_repo_overlays_only_its_files_relative_to_it(tmp_path):
-    """A session launched in hai-os that later cds into a sidecar tracks
-    `hai-texting/src/x.py`, relative to where it started, not to the turn's cwd;
-    laid on the sidecar's copy unmapped it lands at `hai-texting/hai-texting/…`."""
+    """A session launched in pronis that later cds into a sidecar tracks
+    `texting/src/x.py`, relative to where it started, not to the turn's cwd;
+    laid on the sidecar's copy unmapped it lands at `texting/texting/…`."""
     history_root = tmp_path / "file-history"
     session_dir = history_root / "sess-hist"
     session_dir.mkdir(parents=True)
@@ -364,13 +364,13 @@ def test_checkout_refuses_to_write_a_traversal_overlay_outside_the_copy(fixture,
 def test_no_network_unless_a_host_is_allowlisted(tmp_path):
     argv = sandbox.bwrap_argv(["true"], tmp_path)
     assert "--unshare-net" in argv
-    assert not any(a.startswith("HAI_BENCH_EGRESS") for a in argv)
+    assert not any(a.startswith("PRONIS_BENCH_EGRESS") for a in argv)
 
 
 def test_an_allowlist_opens_the_namespace_and_is_handed_to_the_child(tmp_path):
     argv = sandbox.bwrap_argv(["aider"], tmp_path, ["openrouter.ai", "pypi.org"])
     assert "--unshare-net" not in argv
-    i = argv.index("HAI_BENCH_EGRESS_ALLOWLIST")
+    i = argv.index("PRONIS_BENCH_EGRESS_ALLOWLIST")
     assert argv[i - 1] == "--setenv" and argv[i + 1] == "openrouter.ai,pypi.org"
 
 
@@ -396,15 +396,15 @@ def test_nothing_of_his_is_ever_mounted(tmp_path, denied):
 
 def test_the_configured_vaults_are_never_mounted(tmp_path, monkeypatch):
     """The vaults are the box's config (`vault_paths.denied`), read on every check: the private
-    one from HAI_VAULT, the others from vaults.toml's `[vaults]` and `denied`."""
+    one from PRONIS_VAULT, the others from vaults.toml's `[vaults]` and `denied`."""
     vaults_file = tmp_path / "vaults.toml"
     vaults_file.write_text(f'denied = ["{tmp_path}/company"]\n[vaults]\nteam = "{tmp_path}/team"\n')
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(vaults_file))
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "mine"))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(vaults_file))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "mine"))
     for name in ("mine", "company", "team"):
         with pytest.raises(sandbox.SandboxRefused, match=name):
             sandbox.bwrap_argv(["true"], tmp_path / name / "copy")
-    monkeypatch.setenv("HAI_VAULT", str(tmp_path / "moved"))
+    monkeypatch.setenv("PRONIS_VAULT", str(tmp_path / "moved"))
     with pytest.raises(sandbox.SandboxRefused, match="moved"):
         sandbox.bwrap_argv(["true"], tmp_path / "moved")
     sandbox.bwrap_argv(["true"], tmp_path / "mine")  # no longer the vault: read at call time
@@ -417,7 +417,7 @@ def test_an_ancestor_of_a_denied_root_is_refused_too(tmp_path, monkeypatch):
     fake_home = tmp_path / "home"
     (fake_home / "Elsewhere" / "notes").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(fake_home))
-    monkeypatch.setenv("HAI_VAULT", str(fake_home / "Elsewhere" / "notes"))
+    monkeypatch.setenv("PRONIS_VAULT", str(fake_home / "Elsewhere" / "notes"))
     with pytest.raises(sandbox.SandboxRefused, match="notes"):
         sandbox.bwrap_argv(["true"], fake_home / "Elsewhere")
 
@@ -754,7 +754,7 @@ def test_a_gate_failing_on_no_named_test_fails_even_the_golden_patch(tmp_path):
 
 
 def _legs_gate(python_fails: bool) -> str:
-    """hai-surface's shape: legs run at once, the closing line names every failed
+    """surface's shape: legs run at once, the closing line names every failed
     one. Its cockpit leg always fails under that load and passes alone unless
     BROKEN_UI; its python leg fails `test_box`, which reads the live box."""
     python = "echo 'FAILED t.py::test_box - reads the live box'; echo 'FAIL: python (rc=1)'\n"
@@ -802,7 +802,7 @@ def _readable(path: Path) -> bytes:
 
 
 def test_a_gate_that_hangs_is_killed_with_what_it_started_and_fails_the_grade(tmp_path, monkeypatch):
-    """hai-surface's music check once deadlocked under the gate's load and held
+    """surface's music check once deadlocked under the gate's load and held
     its gate for hours. The sleeper is a grandchild holding the gate's pipes."""
     monkeypatch.setattr(bench_run, "CHECK_TIMEOUT", 2)
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nsleep 601.37 &\nwait\n")
@@ -819,7 +819,7 @@ def test_a_gate_that_hangs_is_killed_with_what_it_started_and_fails_the_grade(tm
 
 
 def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):
-    """hai-os's gate reads sidecars nested in it and a local SOUL.md, all gitignored."""
+    """pronis's gate reads sidecars nested in it and a local SOUL.md, all gitignored."""
     repo, start, golden = _mini_repo(
         tmp_path, gate="#!/bin/sh\ntest -f nested/local.md && ! test -e .venv\n"
     )
@@ -832,11 +832,11 @@ def test_the_gate_sees_the_sources_ignored_state_but_not_its_venv(tmp_path):
 
 
 def test_the_copy_is_named_as_its_source(fixture, tmp_path):
-    """hai-os's tests find the composition root by its directory name."""
-    source = tmp_path / "src" / "hai-os"
+    """pronis's tests find the composition root by its directory name."""
+    source = tmp_path / "src" / "pronis"
     subprocess.run(["git", "clone", "-q", str(fixture["repo"]), str(source)], check=True, capture_output=True)
     bench_run.bench(fixture["transcript"], source, StubCandidate(), results=tmp_path / "r.jsonl", workdir=tmp_path / "w")
-    assert (tmp_path / "w" / "hai-os").is_dir()
+    assert (tmp_path / "w" / "pronis").is_dir()
 
 
 def test_removing_the_copy_leaves_the_linked_source_state_alone(fixture, tmp_path, monkeypatch):
@@ -855,7 +855,7 @@ def test_removing_the_copy_leaves_the_linked_source_state_alone(fixture, tmp_pat
 
 def test_a_path_only_the_sources_own_exclude_ignores_leaves_the_copy_clean(tmp_path):
     """`.claude` ignored by the source's `.git/info/exclude` turned up untracked in the
-    copy, and hai-texting's dirty-tree check failed its golden patch on it."""
+    copy, and texting's dirty-tree check failed its golden patch on it."""
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\ntest -z \"$(git status --porcelain)\"\n")
     (repo / ".git" / "info").mkdir(exist_ok=True)
     (repo / ".git" / "info" / "exclude").write_text(".claude\n")

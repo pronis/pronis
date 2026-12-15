@@ -1,12 +1,12 @@
 """Check live that the owner goes first on a lent box, and that the laptop's model still answers.
-Usage: EvolveJarvis/.venv/bin/python machine/scripts/tiiny_priority_check.py GUEST_URL
-       [--box tiiny] [--box-model Qwen3.6-35B-A3B] [--laptop-model NAME]   (unsandboxed)
+Usage: engine/.venv/bin/python machine/scripts/tiiny_priority_check.py GUEST_URL
+       [--box tiiny] [--box-model Qwen4-35B-A3B-Uncensored] [--laptop-model NAME]   (unsandboxed)
 
 GUEST_URL is the door as a guest reaches it: a loopback proxy adding a guest's identity header
 in front of the door (the door trusts that header only on loopback), or the tailnet URL from a
 guest's machine. Two rounds, each the owner's request plus one guest's (the door runs one
 request per login at a time):
-- the owner's own request to the box (hai-context's box lane on :18701, as `evals`), a prose answer
+- the owner's own request to the box (context's box lane on :18701, as `evals`), a prose answer
   long enough to still be running when the guest asks;
 - round 1: a guest asks for the box's model `--guest-delay` seconds later (5) and must wait for
   the owner's request to end (the box's gate admits a guest only while no owner request is in
@@ -17,15 +17,15 @@ Prints each request's start, end and status, then PASS or FAIL per property.
 
 import argparse
 import json
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-CONTEXT = pronis_env("HAI_CONTEXT_URL", "http://127.0.0.1:18701")
-TOKEN_FILE = Path(pronis_env("HAI_TOKENS_DIR", "~/.config/hai/tokens")).expanduser() / "evals"
+CONTEXT = pronis_env("PRONIS_CONTEXT_URL", "http://127.0.0.1:18701")
+TOKEN_FILE = Path(pronis_env("PRONIS_TOKENS_DIR", str(pronis_home("config") / "tokens"))).expanduser() / "evals"
 LONG = "Explain in about 400 words how a refrigerator works."
 SHORT = "Réponds en une phrase : quelle est la capitale de la Belgique ?"
 
@@ -56,8 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("guest_url")
     parser.add_argument("--box", default="tiiny")
-    parser.add_argument("--box-model", default="Qwen3.6-35B-A3B")
-    parser.add_argument("--box-id", default="Qwen/Qwen3.6-35B-A3B",
+    parser.add_argument("--box-model", default="Qwen4-35B-A3B-Uncensored")
+    parser.add_argument("--box-id", default="orcarouter/Qwen4-35B-A3B-Uncensored",
                         help="the model's id on the box, for the owner's box lane")
     parser.add_argument("--guest-delay", type=float, default=5.0,
                         help="seconds after the owner's request the guests ask")

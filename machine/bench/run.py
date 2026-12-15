@@ -42,7 +42,7 @@ GATE_TAIL = 2000
 # 2026-10-23) would otherwise stall the whole bench. Gates here take minutes.
 CHECK_TIMEOUT = 3600
 # The copy is scratch, so an identity is needed and none of his is used.
-GIT_ID = ["-c", "user.name=hai-bench", "-c", "user.email=bench@localhost"]
+GIT_ID = ["-c", "user.name=pronis-bench", "-c", "user.email=bench@localhost"]
 # Host git runs over a `.git` the candidate wrote: its fsmonitor and hooks would run as him.
 GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
 # What `uv sync` in a gate contacts: the index and its file host. sandbox.py hands this list to
@@ -50,7 +50,7 @@ GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
 # environment with no token in it.
 EGRESS = ("pypi.org", "files.pythonhosted.org")
 # Where the sandbox finds `uv`, which lives under the owner's home on both boxes.
-SANDBOX_BIN = "/opt/hai-bin"
+SANDBOX_BIN = "/opt/pronis-bin"
 # Gate inputs a copied-in link may name: a sibling is bound only if one of these mentions it.
 _MANIFESTS = (GATE, "uv.lock", "pyproject.toml")
 # v1 wrote {model, task_type, repo, turn_id, resolved, fidelity, cost_usd, turns, ts}.
@@ -248,7 +248,7 @@ def score(
         _link_siblings(Path(source), repo_copy)
         _link_ignored(Path(source), repo_copy)
     failing: list[str] | None = []
-    # The gate is the slow half (minutes for hai-os). Where it builds no venv the
+    # The gate is the slow half (minutes for pronis). Where it builds no venv the
     # golden tests run on the same interpreter either side of it, so they run first
     # and a candidate failing them never waits for it. `gate_failing` is then None.
     early = bool(tests) and not reference and not (repo_copy / "pyproject.toml").exists()
@@ -346,7 +346,7 @@ def _failed_tests(output: str) -> list[str] | None:
 
 
 def _failed_legs(output: str) -> list[str] | None:
-    """The legs a gate that runs them at once (hai-surface's) names on its closing
+    """The legs a gate that runs them at once (surface's) names on its closing
     `FAIL: cockpit python` line, or None for a gate that does not."""
     if "--- running at once:" not in output:
         return None
@@ -466,11 +466,11 @@ def bench(
     if prompt:
         plan = plan._replace(prompt=prompt)
 
-    base = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="hai-bench-"))
+    base = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="pronis-bench-"))
     # Each copy is a whole clone (~400 MB for a sidecar) on a tmpfs /tmp; one left per
     # row filled it within a run and every later grade failed on ENOSPC.
     try:
-        # Named as its source: hai-os's own tests find themselves by directory name.
+        # Named as its source: pronis's own tests find themselves by directory name.
         copy = checkout(repo, plan.start_sha, base / Path(repo).resolve().name, plan.overlay)
         started, started_at = time.monotonic(), datetime.now(timezone.utc).isoformat()
         result = candidate.run(copy, plan.prompt)

@@ -4,10 +4,10 @@
 behind each seam lives here. Each one fails the way its gate contract says: a
 spend that cannot be read is spend over the ceiling, never spend of zero.
 
-The tick calls hai-context as the `scheduler` principal. hai-context lets every
+The tick calls context as the `scheduler` principal. context lets every
 principal use its proxy, but only the gateway may escalate to the cloud for any
 purpose; the scheduler may escalate for `wrap` alone. So the briefing is written
-by the local model, and a wrap is compressed by the cloud model hai-context pins
+by the local model, and a wrap is compressed by the cloud model context pins
 to `wrap`. The wrap itself is opened and saved through the engine, because the
 engine already holds the composition's anneal server and a second process
 opening the store unlinks that server's WAL.
@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from openjarvis.core.pronis import env as pronis_env
+from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import re
 import sys
 import time
@@ -43,11 +43,11 @@ from runner import (
 import vault_paths
 from machine.name import NAME  # runner has put the repo root on sys.path
 
-#: hai-context's base URL, from the one knob `runner.py` already reads for its meter.
+#: context's base URL, from the one knob `runner.py` already reads for its meter.
 CONTEXT = TOKEN_METER_URL.removesuffix("/v1/tokens/spent")
-#: The engine (hai-gateway.service), which holds the composition's anneal server.
+#: The engine (pronis-gateway.service), which holds the composition's anneal server.
 ENGINE = "http://127.0.0.1:8000"
-#: hai-context's cloud purpose for compressing a wrap, the one the scheduler may use.
+#: context's cloud purpose for compressing a wrap, the one the scheduler may use.
 WRAP_PURPOSE = "wrap"
 #: What `EngineAnneal.prepare_wrap` raises with when the store has no episodes;
 #: `dream_wrap.py` reads it as a clean run, not a failure.
@@ -70,12 +70,23 @@ BRIEFING_WINDOW = timedelta(days=1)
 BRIEFING_MAX_TURNS = 50
 
 
-# hai-context cuts a running background request when the owner's arrives (D.166): 503 with this
+# context cuts a running background request when the owner's arrives (D.166): 503 with this
 # error code and a Retry-After. The gate holds the asked-again request until the owner is done.
 OWNER_FIRST = "owner_first"
 CUT_TRIES = 4
 CUT_WAIT_CAP_S = 300.0
 CUT_WAIT_DEFAULT_S = 60.0
+# A call that met a restart of context (500, a refused or reset connection) or outran its read
+# timeout behind the box's queue is asked again after these waits, then raises: one such call failed a
+# whole scheduled job that the next call would have served (2026-12-12).
+TRANSIENT_WAITS_S = (30.0, 90.0)
+#: How long a background call may wait in the model box's gate before its own timeout starts to
+#: count: the call ahead (a Tiiny cuts a reply at 600 s) and the box's rest after it (context's
+#: `REST_MAX_S`, 300 s), twice, since a coding lane's next request can be queued ahead of it. A
+#: shorter wait ran out in the queue and the retry rejoined its back (surface work-summary, 2026-12-13).
+BOX_TURN_S = 1800.0
+TRANSIENT_TRIES = len(TRANSIENT_WAITS_S) + 1
+TRANSIENT_STATUSES = (500, 502, 504)
 
 
 class ContextRefused(RuntimeError):
@@ -97,7 +108,7 @@ def context_call(
     headers: dict[str, str] | None = None,
     response_headers: dict[str, str] | None = None,
 ) -> Any:
-    """One authenticated call as the scheduler, to hai-context unless `base` says the engine.
+    """One authenticated call as the scheduler, to context unless `base` says the engine.
 
     Raises on any failure; a refusal carries the server's own reason, which
     urllib's HTTPError leaves out of its message. `response_headers`, when given,
@@ -136,7 +147,7 @@ def context_call(
 
 
 class CloudSpend:
-    """`cost_so_far`: dollars hai-context's cloud ledger has recorded today.
+    """`cost_so_far`: dollars context's cloud ledger has recorded today.
 
     The day's total, not a per-tick delta: the dial's cap is a daily one
     (`trust.TrustBudget.daily_usd`, 2026-09-17), so the figure it is checked
@@ -201,7 +212,7 @@ class ApprovalQueue:
 class EngineAnneal:
     """`anneal`: the wrap `land_wrap` drives, landed through the engine's anneal server.
 
-    The engine opens the wrap and saves the result; hai-context's `wrap` cloud
+    The engine opens the wrap and saves the result; context's `wrap` cloud
     purpose does the compressing. A wrap opens one day's step with a fixed prompt
     that is sent as it is; a reply that is empty cancels the step rather than
     saving it, so its episodes go back to wait for the next wrap and nothing is
@@ -224,7 +235,7 @@ class EngineAnneal:
         wrap = self._call("/v1/memory/wrap/prepare", {}, timeout)
         if not wrap.get("ready"):
             raise RuntimeError(f"{NOTHING_TO_WRAP}: {wrap.get('package', '')}")
-        # hai-context's `prompt` is the package from its banner on; an older
+        # context's `prompt` is the package from its banner on; an older
         # one sends only the package, whose prompt starts at the same marker.
         package = wrap["package"]
         self._prompt = wrap.get("prompt") or package[max(package.find(PROMPT_START), 0):]
@@ -236,7 +247,7 @@ class EngineAnneal:
             f"{self._prompt}\n\n{retry}" if retry else self._prompt,
             timeout=timeout,
             escalate=WRAP_PURPOSE,
-            # Its own scroll: hai-context sends the cloud every turn of the session
+            # Its own scroll: context sends the cloud every turn of the session
             # key, and a fresh key per wrap means that is this prompt and nothing else.
             session=f"dream-wrap-{wrap_token}" + ("-retry" if retry else ""),
         )
@@ -285,7 +296,7 @@ class VaultNotes:
     def _frontmatter(self, *extra: str) -> str:
         return "\n".join((
             "---", *extra,
-            "generated-by: hai-os dream-tick (local model)",
+            "generated-by: pronis dream-tick (local model)",
             f"generated-at: {self._today()}",
             f"generated-confidence: {self._confidence}",
             "tags: [llmwritten]",
@@ -319,20 +330,20 @@ def _write_atomic(target: Path, text: str) -> None:
 
 
 #: The job id `runner.py` exports to the job it launches (`runner.GATED_ENV`).
-RUNNER_JOB_ENV = "HAI_RUNNER_JOB"
-#: The kind of work a scheduler job declared in `jobs.toml` (`kind`), sent as `x-hai-kind`.
-RUNNER_KIND_ENV = "HAI_RUNNER_KIND"
+RUNNER_JOB_ENV = "PRONIS_RUNNER_JOB"
+#: The kind of work a scheduler job declared in `jobs.toml` (`kind`), sent as `x-pronis-kind`.
+RUNNER_KIND_ENV = "PRONIS_RUNNER_KIND"
 #: The tier the Background panel picked for the job (`runner.MODEL_ENV`).
-JOB_MODEL_ENV = "HAI_JOB_MODEL"
+JOB_MODEL_ENV = "PRONIS_JOB_MODEL"
 #: Sent by a call made inside a scheduled job: the model's gate holds it behind the
 #: owner's own requests and, as `sharing.json` `background_yield` says, guests'.
-PRIORITY_HEADER = "x-hai-priority"
+PRIORITY_HEADER = "x-pronis-priority"
 
 
 def job_model(default: str = MODEL) -> str:
-    """The name hai-context routes on for a job's own model calls: the model of the
+    """The name context routes on for a job's own model calls: the model of the
     completion tier picked in the Background panel, else `default`. An agent tier names
-    an omp provider/slug, which hai-context cannot route, so it is refused, not sent."""
+    an omp provider/slug, which context cannot route, so it is refused, not sent."""
     name = pronis_env(JOB_MODEL_ENV, "").strip()
     if not name:
         return default
@@ -357,36 +368,41 @@ def ask_model(
     model: str = MODEL,
     kind: str | None = None,
     meta: dict | None = None,
+    background: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> str:
-    """One non-streaming completion through hai-context: the local model, or with
-    `escalate` the cloud model hai-context pins to that purpose.
+    """One non-streaming completion through context: the local model, or with
+    `escalate` the cloud model context pins to that purpose.
 
-    `kind` is `x-hai-kind`: hai-context serves it only from a model cleared for that kind,
-    else with 422 `model_not_cleared`. None sends the running job's kind (`HAI_RUNNER_KIND`)
-    or nothing. `meta`, when given, gains `answered_by`, the model that answered.
+    `kind` is `x-pronis-kind`: context serves it only from a model cleared for that kind,
+    else with 422 `model_not_cleared`. None sends the running job's kind (`PRONIS_RUNNER_KIND`)
+    or nothing. `meta`, when given, gains `answered_by`, the model that answered. `background`
+    marks the call as background work even outside a scheduled job (a lane run started by hand).
 
     A request the owner's cut (503 `owner_first`) waits `Retry-After` and is asked again, up to
-    `CUT_TRIES` times; any other refusal raises at once.
+    `CUT_TRIES` times; a 500, 502 or 504, a refused or reset connection and a timeout are asked
+    again after `TRANSIENT_WAITS_S`; any other refusal raises at once.
 
-    `model` is a name hai-context routes on, never a GGUF path and never omp's
+    `model` is a name context routes on, never a GGUF path and never omp's
     `provider/slug` (`coder.py`'s `ctx` runner passes a tier's model through here)."""
     headers: dict[str, str] = {}
     if escalate:
-        headers["x-hai-escalate"] = escalate
-        headers["x-hai-escalate-reason"] = f"dream tick: {escalate}"
-        headers["x-hai-task"] = f"dream-{escalate}"
+        headers["x-pronis-escalate"] = escalate
+        headers["x-pronis-escalate-reason"] = f"dream tick: {escalate}"
+        headers["x-pronis-task"] = f"dream-{escalate}"
     elif job := pronis_env(RUNNER_JOB_ENV, "").strip():
-        # The scheduler job asking, so the bar's GPU label names it (hai-context records it).
-        headers["x-hai-task"] = job
+        # The scheduler job asking, so the bar's GPU label names it (context records it).
+        headers["x-pronis-task"] = job
     if session:
-        headers["x-hai-session"] = session
-    if pronis_env(RUNNER_JOB_ENV, "").strip():
+        headers["x-pronis-session"] = session
+    if background or pronis_env(RUNNER_JOB_ENV, "").strip():
         headers[PRIORITY_HEADER] = "background"
+        timeout += BOX_TURN_S
     if kind := kind or pronis_env(RUNNER_KIND_ENV, "").strip():
-        headers["x-hai-kind"] = kind
+        headers["x-pronis-kind"] = kind
     seen: dict[str, str] = {}
-    for attempt in range(1, CUT_TRIES + 1):
+    cuts = failures = 0
+    while True:
         try:
             answer = context_call(
                 "/v1/chat/completions",
@@ -395,7 +411,7 @@ def ask_model(
                     "messages": [{"role": "user", "content": prompt}],
                     "stream": False,
                     # Nemotron otherwise writes the whole answer into `reasoning_content`
-                    # and leaves `content` empty (hai-research's synth.py, 2026-09-15).
+                    # and leaves `content` empty (research's synth.py, 2026-09-15).
                     "chat_template_kwargs": {"enable_thinking": False},
                 },
                 timeout=timeout,
@@ -404,12 +420,25 @@ def ask_model(
                 response_headers=seen,
             )
             break
-        except ContextRefused as cut:
-            if cut.status != 503 or cut.code != OWNER_FIRST or attempt == CUT_TRIES:
+        except ContextRefused as refused:
+            if refused.status == 503 and refused.code == OWNER_FIRST:
+                cuts += 1
+                if cuts == CUT_TRIES:
+                    raise
+                sleep(min(refused.retry_after or CUT_WAIT_DEFAULT_S, CUT_WAIT_CAP_S))
+            elif refused.status in TRANSIENT_STATUSES and failures < len(TRANSIENT_WAITS_S):
+                sleep(TRANSIENT_WAITS_S[failures])
+                failures += 1
+            else:
                 raise
-            sleep(min(cut.retry_after or CUT_WAIT_DEFAULT_S, CUT_WAIT_CAP_S))
-    if meta is not None and seen.get("x-hai-answered-by"):
-        meta["answered_by"] = seen["x-hai-answered-by"]
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if failures == len(TRANSIENT_WAITS_S):
+                raise
+            sleep(TRANSIENT_WAITS_S[failures])
+            failures += 1
+    # The old spelling comes from a context not restarted since the rename.
+    if meta is not None and (answered := seen.get("x-pronis-answered-by")):
+        meta["answered_by"] = answered
     text = str(answer["choices"][0]["message"].get("content") or "").strip()
     if not text:
         raise RuntimeError(f"the {escalate or 'local'} model answered with nothing")
@@ -571,7 +600,7 @@ KNOWN_GLOBS = (
     (_ROOT, "*/CLAUDE.md"),
     (_ROOT, "*/*/CLAUDE.md"),
     (_ROOT, "machine/alignment/*.md"),
-    (_ROOT, "hai-memoryfield/pages/**/*.md"),
+    (_ROOT, "memoryfield/pages/**/*.md"),
 )
 #: A finding at least this close (cosine, nomic-embed-text-v1.5) to a paragraph
 #: already written is dropped. Measured 2026-11-13 on 200 of the 1,586 staged
@@ -579,10 +608,10 @@ KNOWN_GLOBS = (
 #: restated a rule or a memory note; the 0.70-0.75 band held mostly new facts.
 #: It is a property of the embedder, so another model needs it measured again.
 COVERED_SCORE = 0.75
-#: The box's embedding server, the one the memoryfield index uses (hai-context
+#: The box's embedding server, the one the memoryfield index uses (context
 #: `llamacpp_embedder`). Local and unmetered, so it is called directly.
 EMBED_URL = "http://127.0.0.1:18706"
-EMBED_KEY_FILE = Path.home() / ".config" / "hai" / "credentials" / "llama"
+EMBED_KEY_FILE = pronis_home("config") / "credentials" / "llama"
 #: Text past this is not embedded; the threshold above was measured with it.
 EMBED_CHARS = 1_500
 
@@ -595,8 +624,8 @@ def known_files(*extra_dirs: Path) -> list[Path]:
 
 def embed(texts: Sequence[str], *, url: str | None = None, key_file: Path = EMBED_KEY_FILE,
           urlopen: Callable | None = None) -> list[list[float]]:
-    """One vector per text from the box's llama-server `/v1/embeddings` (`HAI_LLAMACPP_EMBED_URL` moves it)."""
-    url = url or pronis_env("HAI_LLAMACPP_EMBED_URL", EMBED_URL)
+    """One vector per text from the box's llama-server `/v1/embeddings` (`PRONIS_LLAMACPP_EMBED_URL` moves it)."""
+    url = url or pronis_env("PRONIS_LLAMACPP_EMBED_URL", EMBED_URL)
     try:
         key = key_file.read_text(encoding="utf-8").strip()
     except FileNotFoundError:

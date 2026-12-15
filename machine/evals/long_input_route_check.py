@@ -7,7 +7,7 @@ OpenAI-compatible backend. It passes when the stream opens with the reading
 status, ends in `[DONE]`, and the streamed answer carries the planted fact
 without obeying the planted order.
 
-    EvolveJarvis/.venv/bin/python machine/evals/long_input_route_check.py
+    engine/.venv/bin/python machine/evals/long_input_route_check.py
 
 The backend key is read in-process (`endpoint.backend_key`), never printed.
 """

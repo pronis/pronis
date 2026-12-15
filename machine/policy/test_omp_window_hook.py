@@ -1,4 +1,4 @@
-"""The omp window hook (`omp_window_hook.js`), against a stub hai-context.
+"""The omp window hook (`omp_window_hook.js`), against a stub context.
 
 Every case runs `omp_window_cases.mjs` under bun, which fires the hook's events
 at a fake `pi` and prints the registerProvider/setModel calls it made. The
@@ -36,7 +36,10 @@ def test_a_new_window_re_registers_every_model_and_switches_once() -> None:
     assert out["hits"] == [{"path": "/v1/window", "model": "any-local", "auth": "Bearer tok"}]
     register, switch = out["calls"]
     assert register["provider"] == "hai"
-    assert register["config"]["apiKey"] == "HAI_TOKEN" and register["config"]["authHeader"] is True
+    assert register["config"]["apiKey"] == "PRONIS_TOKEN" and register["config"]["authHeader"] is True
+    # Re-registering replaces the provider whole: without its headers a lane's calls stop
+    # being background and hold the box as the owner (2026-12-12).
+    assert register["config"]["headers"] == {"x-pronis-priority": "background", "x-pronis-kind": "code"}
     by_id = {m["id"]: m for m in register["config"]["models"]}
     assert sorted(by_id) == ["any-local", "any-shared", "hai-local"]
     assert by_id["any-local"]["contextWindow"] == 131072
@@ -66,8 +69,8 @@ def test_an_unreadable_window_changes_nothing_and_never_throws(case: str) -> Non
     assert out["calls"] == [] and out["threw"] is False
 
 
-def test_a_window_hai_context_only_has_configured_changes_nothing() -> None:
-    # hai-context falls back to its one configured number for a model it cannot measure (a
+def test_a_window_context_only_has_configured_changes_nothing() -> None:
+    # context falls back to its one configured number for a model it cannot measure (a
     # cloud model, a box that is off), which would shrink a cloud model's 262k to 32k.
     out = run("configured")
     assert out["calls"] == [] and len(out["hits"]) == 1
@@ -78,5 +81,5 @@ def test_no_token_sends_no_request() -> None:
 
 
 def test_another_provider_is_never_asked() -> None:
-    out = run("non_hai")
+    out = run("other_provider")
     assert out["calls"] == [] and out["hits"] == []

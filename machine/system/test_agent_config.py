@@ -59,7 +59,7 @@ def test_no_default_nests_another_variable():
 
 
 def test_the_memoryfield_server_is_pointed_at_a_field():
-    root = _expand(_servers()["hai-memory"]["env"]["HAI_MEMORYFIELD_ROOT"])
+    root = _expand(_servers()["hai-memory"]["env"]["PRONIS_MEMORYFIELD_ROOT"])
     assert "${" not in root, f"{root} has no default to fall back on"
     assert Path(root).is_absolute(), f"{root} is relative"
 
@@ -69,7 +69,7 @@ def test_every_area_with_its_own_rules_still_has_them():
     # it reads in; an area losing its file silently returns to no rules at all.
     # Each sidecar is its own repository and carries its own file, so an area
     # that is not checked out beside this one is skipped rather than failed.
-    areas = ["hai-surface", "hai-context", "hai-voice", "hai-research", "machine", "background"]
+    areas = ["surface", "context", "voice", "research", "machine", "background"]
     present = [area for area in areas if (REPO / area).is_dir()]
     assert "machine" in present and "background" in present, "this repo's own areas are missing"
     missing = [area for area in present if not (REPO / area / "CLAUDE.md").is_file()]
@@ -77,24 +77,24 @@ def test_every_area_with_its_own_rules_still_has_them():
 
 
 def test_the_experimental_claude_settings_still_park_and_still_stamp_the_tab():
-    """`machine/policy/claude_hai_settings.json` is the file to edit when trying
-    something out on the cockpit's `claude-hai` launcher, so it is allowed to
+    """`machine/policy/claude_shared_settings.json` is the file to edit when trying
+    something out on the cockpit's `claude-shared` launcher, so it is allowed to
     drift from `claude_hooks.json` — except in the two places that are not
     decoration. Without the `PermissionRequest` hook that launcher's questions
     reach the orb from nowhere; without the state hooks its tab row dot never
     moves, and `effective_state` reads a pane that has simply gone quiet as
     still working."""
-    settings = json.loads((REPO / "machine/policy/claude_hai_settings.json").read_text())
+    settings = json.loads((REPO / "machine/policy/claude_shared_settings.json").read_text())
     hooks = settings["hooks"]
     commands = [
         hook["command"] for event in hooks.values() for entry in event for hook in entry["hooks"]
     ]
     assert any("claude_permission_hook.py" in c for c in commands), (
-        "no PermissionRequest hook: claude-hai's permission prompts are answerable "
+        "no PermissionRequest hook: claude-shared's permission prompts are answerable "
         "in its terminal and nowhere else"
     )
     assert any("pane_state.sh" in c for c in commands), (
-        "no state hooks: the claude-hai tab's dot never leaves where it started"
+        "no state hooks: the claude-shared tab's dot never leaves where it started"
     )
     assert "PermissionRequest" in hooks and "Stop" in hooks, (
         "a parked row is swept by Stop; without it an answered dialog leaves a card behind"
@@ -104,14 +104,14 @@ def test_the_experimental_claude_settings_still_park_and_still_stamp_the_tab():
 def test_the_experimental_claude_settings_keep_the_owner_out_of_their_context():
     """`--setting-sources project` drops the owner's user *settings*; his
     `~/.claude/CLAUDE.md` is not one of them and loads anyway — measured
-    2026-09-21, the phrase "Seat on, seat off" was in a `claude-hai` child's
+    2026-09-21, the phrase "Seat on, seat off" was in a `claude-shared` child's
     context until `claudeMdExcludes` named that file. The patterns are globs
     with no expansion: `~/...` and `$HOME/...` both matched nothing and the
     file still loaded, `**/.claude/CLAUDE.md` is what kept it out and stays
     true on a box that is not this one.
     """
     excludes = json.loads(
-        (REPO / "machine/policy/claude_hai_settings.json").read_text()
+        (REPO / "machine/policy/claude_shared_settings.json").read_text()
     )["claudeMdExcludes"]
     assert any(p.startswith("**/") for p in excludes), (
         "an absolute or ~-prefixed exclude: the first is this box's home, the second "

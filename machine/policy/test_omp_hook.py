@@ -68,32 +68,34 @@ def test_allow_lets_the_call_through() -> None:
 
 
 def test_the_engine_context_is_autonomous_unless_the_runner_names_one() -> None:
-    # The coder lane sets HAI_POLICY_CONTEXT=sandboxed for a bwrap run, which the
+    # The coder lane sets PRONIS_POLICY_CONTEXT=sandboxed for a bwrap run, which the
     # engine judges against its own bar; everything else sends none (autonomous).
     assert _out("allow")["contexts"] == [None]
     assert _out("sandboxed_context")["contexts"] == ["sandboxed"]
 
 
 def test_the_approval_names_the_launcher_that_raised_it() -> None:
-    # omp-cloud carries the same gate; its card must not read as omp-hai's.
-    assert _out("allow")["agents"] == ["omp-hai"]
+    # omp-cloud carries the same gate; its card must not read as omp-door's.
+    assert _out("allow")["agents"] == ["omp-door"]
     assert _out("named_agent")["agents"] == ["omp-cloud"]
 
 
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is read from tmux")
-def test_a_call_from_a_cockpit_tab_names_it() -> None:
+@pytest.mark.parametrize(("socket", "tab"), [("cockpit", "omp-3"), ("hai", "hai-omp-3")])
+def test_a_call_from_a_cockpit_tab_names_it(socket: str, tab: str) -> None:
     # The cockpit dims the approval once this tab is on screen; outside the
-    # cockpit's own `hai` tmux server the call names none.
+    # cockpit's own tmux server (`cockpit`, or `hai` before setup's switch,
+    # plan F5) the call names none.
     assert _out("allow")["terminals"] == [None]
     folder = tempfile.mkdtemp(prefix="omh-")  # short: a socket path is capped near 108 bytes
-    server = ["tmux", "-S", f"{folder}/hai", "-f", "/dev/null"]
+    server = ["tmux", "-S", f"{folder}/{socket}", "-f", "/dev/null"]
     try:
-        subprocess.run([*server, "new-session", "-d", "-s", "hai-omp-3", "--", "sleep", "60"],
+        subprocess.run([*server, "new-session", "-d", "-s", tab, "--", "sleep", "60"],
                        check=True, timeout=5)
-        pane = subprocess.run([*server, "display-message", "-p", "-t", "hai-omp-3", "#{pane_id}"],
+        pane = subprocess.run([*server, "display-message", "-p", "-t", tab, "#{pane_id}"],
                               capture_output=True, text=True, check=True, timeout=5).stdout.strip()
-        env = {**os.environ, "HAI_TEST_TMUX": f"{folder}/hai,0,0", "HAI_TEST_TMUX_PANE": pane}
-        assert _out("allow", env)["terminals"] == ["hai-omp-3"]
+        env = {**os.environ, "PRONIS_TEST_TMUX": f"{folder}/{socket},0,0", "PRONIS_TEST_TMUX_PANE": pane}
+        assert _out("allow", env)["terminals"] == [tab]
     finally:
         subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
         shutil.rmtree(folder, ignore_errors=True)
@@ -219,12 +221,12 @@ def test_a_gate_that_never_answers_blocks_on_the_timeout() -> None:
 
 def test_no_base_url_blocks_rather_than_guessing_one() -> None:
     result, _ = run("no_base_url")
-    assert "HAI_POLICY_URL" in blocked(result)
+    assert "PRONIS_POLICY_URL" in blocked(result)
 
 
 def test_no_token_blocks() -> None:
     result, _ = run("no_token")
-    assert "HAI_TOKEN" in blocked(result)
+    assert "PRONIS_TOKEN" in blocked(result)
 
 
 # An unattended run (`omp -p`) has no terminal to raise a dialog in — verified

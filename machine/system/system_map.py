@@ -2,7 +2,7 @@
 
 `SYSTEM.md` is the one map — this module parses that page rather than keeping a
 second table beside it, so a component can never be listed in one and missing
-from the other. The size lint is the shape hai-research's `vetter.size_violation`
+from the other. The size lint is the shape research's `vetter.size_violation`
 already fixed (chars/4 against a named budget); it is copied, not imported,
 because RULES.md limits this repo's python to stdlib + openjarvis + pytest.
 """
@@ -21,10 +21,10 @@ from pathlib import Path
 from typing import Any, Iterable
 
 REPO = Path(__file__).resolve().parents[2]
-# Everything the map names lives under `GITHUB` — which since 2026-09-08 is hai-os
+# Everything the map names lives under `GITHUB` — which since 2026-09-08 is pronis
 # itself, not its parent: the sidecar repos were moved inside it so the whole
 # composition is one directory and one Syncthing folder, each keeping its own
-# `.git`. hai-os is the one component that is the root rather than a child of it,
+# `.git`. pronis is the one component that is the root rather than a child of it,
 # which is what `repo_path` exists to say.
 GITHUB = REPO
 SYSTEM_MD = REPO / "SYSTEM.md"
@@ -33,9 +33,9 @@ ARCHITECTURE_REL = Path("docs/ARCHITECTURE.md")
 # The blank shape every component fills in. It sits beside the filled pages under a
 # name `ARCHITECTURE_REL` cannot match, because `architecture_docs()` harvests that
 # path verbatim: while the template held it, `index` wrote the placeholder text into
-# the KnowledgeStore as hai-os's own answer to "how do I change this".
+# the KnowledgeStore as pronis's own answer to "how do I change this".
 ARCHITECTURE_TEMPLATE_REL = Path("docs/ARCHITECTURE.template.md")
-# The engine fork is a public repo: nothing describing HAI OS itself may live in
+# The engine fork is a public repo: nothing describing this system itself may live in
 # it (RULES.md, "Progress trail"), so it is the one component with no page here.
 PUBLIC_REPOS = frozenset({"EvolveJarvis"})
 PAGE_TOKEN_BUDGET = 1500
@@ -46,11 +46,11 @@ PROTOTYPE_PORTS = {18789, 3001, 3002}
 def repo_path(name: str) -> Path:
     """Where a repo named in SYSTEM.md actually sits on disk.
 
-    Every sidecar is a directory inside hai-os; hai-os is that directory. Joining
-    blindly would give `hai-os/hai-os` for the composition root itself.
+    Every sidecar is a directory inside pronis; pronis is that directory. Joining
+    blindly would give `pronis/pronis` for the composition root itself.
     """
     head, _, rest = name.partition("/")
-    base = GITHUB if head in (GITHUB.name, "hai-os") else GITHUB / head
+    base = GITHUB if head in (GITHUB.name, "pronis") else GITHUB / head
     return base / rest if rest else base
 
 
@@ -75,7 +75,7 @@ def size_violation(raw: str, *, budget: int, label: str) -> str | None:
 
 @dataclass(frozen=True)
 class Component:
-    repo: str  # the table's repo cell, e.g. "hai-senses" or "hai-os/background"
+    repo: str  # the table's repo cell, e.g. "senses" or "pronis/background"
     port: int | None
     contract: str
     entry: str
@@ -160,18 +160,18 @@ def architecture_docs() -> dict[str, Path]:
     return found
 
 
-#: Every HAI OS markdown file is indexed under this one source. Git already carries
+#: Every markdown file is indexed under this one source. Git already carries
 #: the files to every box, so each box derives the rows itself and `stores.py`
 #: never ships them: crossing re-derivable rows duplicates them, since every
 #: ingest mints fresh chunk ids.
 DOCS_SOURCE = "hai-os-docs"
-#: Not HAI OS's own words: the public engine fork's upstream docs, the
+#: Not the system's own words: the public engine fork's upstream docs, the
 #: memoryfield's pages (their own tier), and installed or generated trees.
-DOCS_SKIP = frozenset({"EvolveJarvis", "engine", "hai-memoryfield", "memoryfield", "node_modules", ".venv", "__pycache__"})
+DOCS_SKIP = frozenset({"EvolveJarvis", "engine", "memoryfield", "node_modules", ".venv", "__pycache__"})
 
 
 def doc_paths(root: Path = GITHUB) -> list[Path]:
-    """Every `.md` under hai-os and its sidecars, plus the `.html` inside a `docs` directory.
+    """Every `.md` under pronis and its sidecars, plus the `.html` inside a `docs` directory.
 
     The HTML pages (the handbook, the blueprint) are documentation; an `.html` anywhere
     else is an app shell, whose markup would only pollute search.
@@ -244,7 +244,7 @@ def doc_text(path: Path) -> str:
 
 
 def index(store: Any, *, paths: Iterable[Path] | None = None) -> int:
-    """Ingest every HAI OS doc (`.md` as is, `.html` as its text) into the KnowledgeStore through the engine's own pipeline.
+    """Ingest every doc (`.md` as is, `.html` as its text) into the KnowledgeStore through the engine's own pipeline.
 
     The pipeline skips an unchanged file and rewrites a changed one, so a re-run
     costs only what changed. A file that is gone loses its rows, and so do the
@@ -266,7 +266,7 @@ def index(store: Any, *, paths: Iterable[Path] | None = None) -> int:
             title=str(rel),
             timestamp=datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc),
             url=f"file://{path}",
-            metadata={"repo": top if (GITHUB / top / ".git").exists() else "hai-os"},
+            metadata={"repo": top if (GITHUB / top / ".git").exists() else "pronis"},
         ))
     written = IngestionPipeline(store).ingest(docs)
     seen = {d.doc_id for d in docs}

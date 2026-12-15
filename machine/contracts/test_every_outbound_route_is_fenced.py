@@ -5,12 +5,12 @@ a second route around it already existed: the outgoing-prompt "double shot" call
 `CloudRefiner.refine` straight from the local proxy path, so it opened a socket to
 OpenRouter without the provenance filter, the spend cap, the secret/PII rewrite or
 the ledger descriptor. The route behaved correctly; it just was not the only route.
-It now goes through `refine_outgoing_prompt` (`hai-context/src/context/app.py:132`),
+It now goes through `refine_outgoing_prompt` (`context/src/context/app.py:132`),
 which applies the same four steps `escalate` does.
 
 The finding was that route counting is the only method that finds this class, so this
-test is the counting, done statically on every run. It parses hai-context (the fence)
-and hai-research (which also touches the network), enumerates every call site that
+test is the counting, done statically on every run. It parses context (the fence)
+and research (which also touches the network), enumerates every call site that
 constructs an outbound request, and requires each one to be classified in `ROUTES`
 below. A call site that is not in the record fails the test by name — that is a
 candidate T08 recurrence, and classifying it is a review, never a silent append.
@@ -20,13 +20,13 @@ their method is reached from a function that applies all four fence steps. Befor
 2026-09-06 fix, `refine` was reached from `proxy` instead and this assertion is what
 would have gone red.
 
-Scope is each repo's `src/` — the code the services run. `hai-context/scripts/` is out:
+Scope is each repo's `src/` — the code the services run. `context/scripts/` is out:
 `cloud_live_check.py` does reach OpenRouter, on purpose, through `CloudUpstream.complete`
 with a fixed literal prompt and a throwaway ledger, and it runs by hand with the owner
 present. A route added under `scripts/` and then imported by the service would be caught
 here the moment `src/` calls it.
 
-Scope note: hai-research is only half in scope. Its model calls go through the context
+Scope note: research is only half in scope. Its model calls go through the context
 proxy on loopback :18701 and are therefore fenced by construction; its web search and
 page fetch are the ingress lane and deliberately outside the fence — they are stamped
 EXTERNAL at entry (`research/taint.py`) rather than ledgered on the way out.
@@ -39,9 +39,9 @@ from pathlib import Path
 
 import pytest
 
-HAI_OS = Path(__file__).resolve().parents[2]
-CONTEXT_SRC = HAI_OS / "hai-context" / "src"
-RESEARCH_SRC = HAI_OS / "hai-research" / "src"
+ROOT = Path(__file__).resolve().parents[2]
+CONTEXT_SRC = ROOT / "context" / "src"
+RESEARCH_SRC = ROOT / "research" / "src"
 
 # Modules whose names, once bound, mean the network. A call on anything derived from
 # one of these is an outbound route until the record says otherwise.
@@ -72,7 +72,7 @@ CHAIN_BREAKERS = frozenset(
 )
 NOT_A_REQUEST = CLIENT_CTORS | CHAIN_BREAKERS
 
-# The four things hai-context does before a cloud socket opens (THREAT_MODEL.md, "the
+# The four things context does before a cloud socket opens (THREAT_MODEL.md, "the
 # sidecars' own boundaries"). A function that does all of them is a fence lane.
 FENCE_CALLS = frozenset({"redact_secrets", "over_cap", "describe", "record_egress"})
 FENCE_NAME = "CLOUD_EXCLUDED_PROVENANCE"
@@ -91,7 +91,7 @@ METERED = "metered-no-provenance"
 # A friend's box on the tailnet, reached through its guest door (`remotes.py`). The body is the
 # owner's own agent's, so there is no provenance filter and no money to cap; the other three
 # steps (redaction, descriptor, ledger row) are asserted below, and the credential never
-# crossing is asserted by hai-context's own tests, since a header list is not visible here.
+# crossing is asserted by context's own tests, since a header list is not visible here.
 PEER = "tailnet-peer"
 # The same peers' model list: a GET with no body, no header and no credential of ours, so
 # there is nothing to redact or describe. Asserted below to stay exactly that.
@@ -110,7 +110,7 @@ UNFENCED_BY_DESIGN = "unfenced-by-design"  # leaves the box, fence deliberately 
 # Every outbound route, keyed by (path relative to the repo's src/, enclosing qualname).
 # A new key here is a new way off this machine: classify it deliberately or delete it.
 ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
-    "hai-context": {
+    "context": {
         ("context/cloud.py", "CloudUpstream.complete"): (
             FENCED,
             "the escalation POST to OpenRouter — the lane the fence was built for",
@@ -227,7 +227,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ("context/app.py", "create_app.forward"): (
             LOCAL,
             "forwards to config.upstream, the local model server; a non-loopback"
-            " upstream is refused at construction under HAI_CONTEXT_LOCAL_ONLY=1"
+            " upstream is refused at construction under PRONIS_CONTEXT_LOCAL_ONLY=1"
             " (app.py:336-339)",
         ),
         ("context/app.py", "create_app.forward.answer_without_thinking"): (
@@ -239,6 +239,11 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             LOCAL,
             "POST /tokenize on the same local upstream — no prompt leaves, it is the"
             " local tokenizer",
+        ),
+        ("context/tokens.py", "TokenCounter._asleep"): (
+            LOCAL,
+            "GET /props on the same local upstream, before a count, to skip a sleeping"
+            " model — reads is_sleeping, sends no body",
         ),
         ("context/window.py", "WindowProbe._probe"): (
             LOCAL,
@@ -270,25 +275,25 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ),
         ("context/guests.py", "create_guest_app.talk"): (
             LOCAL,
-            "the owner's phone on /talk relayed to hai-surface's socket on this box"
-            " (HAI_SURFACE_URL, ws://127.0.0.1:18700/ by default) with the phone token;"
+            "the owner's phone on /talk relayed to surface's socket on this box"
+            " (PRONIS_SURFACE_URL, ws://127.0.0.1:18700/ by default) with the phone token;"
             " only the Talk kinds cross, nothing leaves the box",
         ),
         ("context/gpu_speech.py", "GpuSpeech._post"): (
             LOCAL,
-            "a voice clip sent to the hai-whisper worker on this card (127.0.0.1:18714 by"
-            " default, HAI_SPEECH_GPU_URL); the text comes back, nothing leaves the box",
+            "a voice clip sent to the pronis-whisper worker on this card (127.0.0.1:18714 by"
+            " default, PRONIS_SPEECH_GPU_URL); the text comes back, nothing leaves the box",
         ),
         ("context/guests.py", "create_guest_app.search"): (
             LOCAL,
-            "a guest's web search, POSTed as a form to the owner's SearXNG (HAI_SEARXNG_URL,"
+            "a guest's web search, POSTed as a form to the owner's SearXNG (PRONIS_SEARXNG_URL,"
             " loopback on this box). Only the guest's own query, language and page go;"
             " SearXNG then forwards that query to public engines as it does the owner's."
             " Nothing of the owner's is in it, so there is nothing to redact",
         ),
         ("context/memory/anneal_backend.py", "build_backend_class.AnnealMemoryBackend._call"): (
             LOCAL,
-            "the anneal MCP client, a stdio subprocess named by HAI_ANNEAL_MCP_COMMAND"
+            "the anneal MCP client, a stdio subprocess named by PRONIS_ANNEAL_MCP_COMMAND"
             " (RULES.md) — no socket. An MCP server moved to HTTP would be egress and"
             " belongs in the fence, so this entry is the place that would have to change",
         ),
@@ -296,26 +301,26 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             LOCAL,
             "the local embedding model, http://127.0.0.1:11434 by default; embedding is"
             " the one thing that must see unredacted text, which is why it stays local."
-            " Opt-in since D.42 (HAI_MEMORYFIELD_EMBED_BACKEND=ollama) — llamacpp_embedder"
+            " Opt-in since D.42 (PRONIS_MEMORYFIELD_EMBED_BACKEND=ollama) — llamacpp_embedder"
             " below is the default",
         ),
         ("context/memory/memoryfield.py", "llamacpp_embedder.embed"): (
             LOCAL,
             "the default local embedding model (D.42): a second llama-server, :18706 by"
-            " default (hai-llama-embed.service) — a fresh box needs no second model"
+            " default (pronis-llama-embed.service) — a fresh box needs no second model"
             " runtime beyond llama.cpp, which it already ships for chat. Same reason as"
             " ollama_embedder: embedding sees unredacted text and stays local",
         ),
     },
-    "hai-research": {
+    "research": {
         ("research/synth.py", "proxy_chat"): (
             LOCAL,
             "every model call in this repo goes to the context proxy on 127.0.0.1:18701,"
-            " so it is fenced by hai-context rather than here",
+            " so it is fenced by context rather than here",
         ),
         ("research/plugin.py", "start_run"): (
             LOCAL,
-            "hai-surface's own AG-UI socket on 127.0.0.1:18700, authenticated with this"
+            "surface's own AG-UI socket on 127.0.0.1:18700, authenticated with this"
             " repo's principal token: the research tool hands the question to the"
             " gateway's existing research.run rather than starting a run of its own, so"
             " the single-slot guard and the panel broadcast stay in one place. Nothing"
@@ -335,7 +340,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
         ),
         ("research/search.py", "_searxng_text"): (
             LOCAL,
-            "GET /search on the owner's SearXNG (HAI_RESEARCH_SEARXNG_URL, loopback on"
+            "GET /search on the owner's SearXNG (PRONIS_RESEARCH_SEARXNG_URL, loopback on"
             " this box). The socket stays on the box; SearXNG then forwards the query to"
             " public engines, which is why web_search runs redact_outbound on it first,"
             " exactly as for ddgs (tests/test_search_searxng.py pins that)",
@@ -513,7 +518,7 @@ def _fence_lanes(
 @pytest.mark.parametrize("repo", sorted(ROUTES))
 def test_every_outbound_route_is_recorded(repo: str) -> None:
     """The scan finds routes, and every route it finds is one the record classifies."""
-    src_root = {"hai-context": CONTEXT_SRC, "hai-research": RESEARCH_SRC}[repo]
+    src_root = {"context": CONTEXT_SRC, "research": RESEARCH_SRC}[repo]
     assert src_root.is_dir(), f"{src_root} is missing — the scan would pass over nothing"
     sites = _outbound_sites(src_root)
     # T17: a scan over nothing passes vacuously. Assert the population before its contents.
@@ -531,18 +536,18 @@ def test_every_outbound_route_is_recorded(repo: str) -> None:
 
 
 def test_cloud_sockets_resolve_through_the_escalation_branch() -> None:
-    """Each cloud-bound socket in hai-context is reached from a lane that fences it."""
+    """Each cloud-bound socket in context is reached from a lane that fences it."""
     lanes = _fence_lanes(CONTEXT_SRC)
     # T17 again: no lane found would make every membership test below vacuous.
     assert lanes, (
-        "no function in hai-context applies all four fence steps"
+        "no function in context applies all four fence steps"
         f" ({sorted(FENCE_CALLS)} + {FENCE_NAME}) — the fence itself moved or was renamed"
     )
     assert "refine_outgoing_prompt" in lanes, "the double shot's fence lane is gone (T08)"
     assert "create_app.escalate" in lanes, "the escalation lane is gone"
 
     reached = set().union(*lanes.values())
-    fenced = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == FENCED]
+    fenced = [key for key, (verdict, _) in ROUTES["context"].items() if verdict == FENCED]
     assert fenced, "no cloud-bound route recorded — the record lost the fence's whole point"
     for path, qualname in fenced:
         method = qualname.rsplit(".", 1)[-1]
@@ -559,7 +564,7 @@ def test_metered_sockets_apply_every_fence_step_a_foreign_body_allows() -> None:
     what says so: drop the cap check or the ledger row from that lane and it goes red."""
     lanes = _fence_lanes(CONTEXT_SRC, require_provenance=False)
     assert lanes, "no function applies the four fence calls — the fence moved or was renamed"
-    metered = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == METERED]
+    metered = [key for key, (verdict, _) in ROUTES["context"].items() if verdict == METERED]
     assert metered, "no metered route recorded — the pass-through lane lost its record"
     reached = set().union(*lanes.values())
     for path, qualname in metered:
@@ -587,7 +592,7 @@ def test_tailnet_peer_sockets_redact_describe_and_ledger_their_body() -> None:
     steps = FENCE_CALLS - {"over_cap"}
     lanes = _fence_lanes(CONTEXT_SRC, require_provenance=False, calls=steps)
     assert lanes, "no function applies the peer fence steps — the fence moved or was renamed"
-    peers = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == PEER]
+    peers = [key for key, (verdict, _) in ROUTES["context"].items() if verdict == PEER]
     assert peers, "no tailnet peer route recorded — the shared lane lost its record"
     reached = set().union(*lanes.values())
     for path, qualname in peers:
@@ -603,7 +608,7 @@ def test_the_peer_model_list_sends_nothing_but_a_timeout() -> None:
     """The listing is the one peer call with no fence: it may not grow a body, a header or a
     credential. Every request call in its function takes a URL, `timeout` and `auth`."""
     listings = [
-        key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == PEER_LISTING
+        key for key, (verdict, _) in ROUTES["context"].items() if verdict == PEER_LISTING
     ]
     assert listings, "no peer listing route recorded"
     for path, qualname in listings:
@@ -642,7 +647,7 @@ def test_own_box_routes_stay_on_the_owners_own_boxes() -> None:
     `BoxLane.owned` keeps an openai box only on a node `Tailnet.own_names` lists, since a node
     a friend shared in passes the `*.ts.net` check too. Move a route out, or let a URL past
     either check, and this goes red."""
-    boxed = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == OWN_BOX]
+    boxed = [key for key, (verdict, _) in ROUTES["context"].items() if verdict == OWN_BOX]
     assert boxed, "no own-box route recorded — the box lane lost its record"
     assert {path for path, _ in boxed} == {"context/boxes.py"}
     tree = ast.parse((CONTEXT_SRC / "context" / "boxes.py").read_text())
@@ -672,7 +677,7 @@ def test_own_peer_routes_reach_only_nodes_tailscale_says_the_owner_owns() -> Non
     machines. That is true only while every such route lives in own.py, takes its URL from
     `OwnLane.nodes`, and `nodes` takes its hosts from `Tailnet.own_nodes`, which keeps a peer
     only when its owner (`_owner`: the UserID, never a tagged node's) is this node's."""
-    owned = [key for key, (verdict, _) in ROUTES["hai-context"].items() if verdict == OWN_PEER]
+    owned = [key for key, (verdict, _) in ROUTES["context"].items() if verdict == OWN_PEER]
     assert owned, "no own-peer route recorded — the own lane lost its record"
     assert {path for path, _ in owned} == {"context/own.py"}
     tree = ast.parse((CONTEXT_SRC / "context" / "own.py").read_text())
@@ -709,7 +714,7 @@ def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:
 
 
 def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
-    """Three routes leave the box without the fence, all in hai-research's ingress lane
+    """Three routes leave the box without the fence, all in research's ingress lane
     (the third is the DNS lookup that vets the host fetch_page reads).
     A third one is a decision, not an edit."""
     unfenced = {
@@ -719,7 +724,7 @@ def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
         if verdict == UNFENCED_BY_DESIGN
     }
     assert unfenced == {
-        ("hai-research", ("research/fetch.py", "fetch_page")),
-        ("hai-research", ("research/fetch.py", "_check_public")),
-        ("hai-research", ("research/search.py", "_ddgs_text")),
+        ("research", ("research/fetch.py", "fetch_page")),
+        ("research", ("research/fetch.py", "_check_public")),
+        ("research", ("research/search.py", "_ddgs_text")),
     }

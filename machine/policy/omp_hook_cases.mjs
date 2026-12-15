@@ -118,12 +118,12 @@ const cases = {
 const name = process.argv[2];
 let server = null;
 let ui = null;
-let env = { HAI_POLICY_URL: "", HAI_TOKEN: "t0ken" };
+let env = { PRONIS_POLICY_URL: "", PRONIS_TOKEN: "t0ken" };
 
 if (name === "server_down") {
   // A port nothing is listening on: bound, read for its number, then closed.
   const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
-  env.HAI_POLICY_URL = `http://127.0.0.1:${probe.port}`;
+  env.PRONIS_POLICY_URL = `http://127.0.0.1:${probe.port}`;
   probe.stop(true);
 } else if (name === "gate_back_after_restart") {
   // A gate being restarted: behind a proxy it first resets each connection, then
@@ -134,7 +134,7 @@ if (name === "server_down") {
   const { createServer } = await import("node:net");
   const resetting = createServer((socket) => socket.destroy());
   await new Promise((r) => resetting.listen(port, "127.0.0.1", r));
-  env.HAI_POLICY_URL = `http://127.0.0.1:${port}`;
+  env.PRONIS_POLICY_URL = `http://127.0.0.1:${port}`;
   setTimeout(() => resetting.close(), 200);
   setTimeout(() => {
     server = Bun.serve({ port, hostname: "127.0.0.1", fetch: (request) => {
@@ -143,30 +143,30 @@ if (name === "server_down") {
     } });
   }, 400);
 } else if (name === "no_base_url") {
-  delete env.HAI_POLICY_URL;
+  delete env.PRONIS_POLICY_URL;
 } else if (name === "sandboxed_context") {
   [server, ui] = cases.allow();
-  env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
-  env.HAI_POLICY_CONTEXT = "sandboxed";
+  env.PRONIS_POLICY_URL = `http://127.0.0.1:${server.port}`;
+  env.PRONIS_POLICY_CONTEXT = "sandboxed";
 } else if (name === "named_agent") {
   [server, ui] = cases.allow();
-  env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
-  env.HAI_POLICY_AGENT = "omp-cloud";
+  env.PRONIS_POLICY_URL = `http://127.0.0.1:${server.port}`;
+  env.PRONIS_POLICY_AGENT = "omp-cloud";
 } else if (name === "no_token") {
-  env = { HAI_POLICY_URL: "http://127.0.0.1:1" };
+  env = { PRONIS_POLICY_URL: "http://127.0.0.1:1" };
 } else {
   const build = cases[name];
   if (!build) throw new Error(`unknown case ${name}`);
   [server, ui] = build();
-  env.HAI_POLICY_URL = `http://127.0.0.1:${server.port}`;
+  env.PRONIS_POLICY_URL = `http://127.0.0.1:${server.port}`;
 }
 
 // test_pane_state.py hands a throwaway tmux pane under names of its own, so a
 // suite run from inside a real cockpit terminal never marks that terminal.
-if (process.env.HAI_TEST_TMUX_PANE) {
+if (process.env.PRONIS_TEST_TMUX_PANE) {
   Object.assign(env, {
-    TMUX: process.env.HAI_TEST_TMUX,
-    TMUX_PANE: process.env.HAI_TEST_TMUX_PANE,
+    TMUX: process.env.PRONIS_TEST_TMUX,
+    TMUX_PANE: process.env.PRONIS_TEST_TMUX_PANE,
     PATH: process.env.PATH,
   });
 }

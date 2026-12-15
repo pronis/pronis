@@ -1,5 +1,5 @@
 """estimate.py: cost numbers, start's refusal, and a whole run against a fake research command and a
-fake model call. Nothing here reaches hai-context, a box, systemd, the network or a real token."""
+fake model call. Nothing here reaches context, a box, systemd, the network or a real token."""
 
 import json
 import os
@@ -22,9 +22,10 @@ GOOD = {"verdict": "The box does the heavy work. The 4B is a fallback.",
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAI_ESTIMATE_FILE", str(tmp_path / "state" / "estimate.json"))
-    monkeypatch.setenv("HAI_MODELS_DIR", str(tmp_path / "models"))
-    monkeypatch.setenv("HAI_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_ESTIMATE_FILE", str(tmp_path / "state" / "estimate.json"))
+    monkeypatch.setenv("PRONIS_MODELS_DIR", str(tmp_path / "models"))
+    monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
+    monkeypatch.setenv("PRONIS_ESTIMATE_RESEARCH_DIR", str(tmp_path / "research-kept"))
     monkeypatch.setattr(est.boxes, "read_boxes", lambda *a, **k: {})
     monkeypatch.setattr(est, "rates", lambda ids: {})
     monkeypatch.setattr(est, "box_queue", lambda: {"tiiny": {"running": None}})
@@ -45,12 +46,12 @@ def fake_research(tmp_path, monkeypatch, body: str) -> Path:
     script = tmp_path / "fake-research"
     script.write_text(f"#!{sys.executable}\nimport json, os, sys\n{body}\n")
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setenv("HAI_ESTIMATE_RESEARCH_CLI", str(script))
+    monkeypatch.setenv("PRONIS_ESTIMATE_RESEARCH_CLI", str(script))
     return script
 
 
 OK_BODY = ('print(json.dumps({"digest": "d of " + sys.argv[-1][:40], "claims": [{"text": "t", "url": "u", "quote": "q"}] * 10,'
-           ' "esc": os.environ.get("HAI_RESEARCH_ESCALATE"), "mdl": os.environ.get("HAI_RESEARCH_MODEL")}))')
+           ' "esc": os.environ.get("PRONIS_RESEARCH_ESCALATE"), "mdl": os.environ.get("PRONIS_RESEARCH_MODEL")}))')
 
 
 def model_seam(monkeypatch, *replies):
@@ -115,16 +116,16 @@ def test_start_writes_running_then_launches_a_unit(monkeypatch):
 
 
 def test_start_hands_the_unit_the_research_settings_by_name_only(monkeypatch):
-    """The unit started with the user manager's environment, without hai-surface's
-    HAI_RESEARCH_SEARXNG_URL, so every search went to duckduckgo alone and came back
+    """The unit started with the user manager's environment, without surface's
+    PRONIS_RESEARCH_SEARXNG_URL, so every search went to duckduckgo alone and came back
     'No results found.' behind its CAPTCHA (2026-11-23)."""
     seen = []
     monkeypatch.setattr(est, "systemd_run", lambda argv: seen.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
-    monkeypatch.setenv("HAI_RESEARCH_SEARXNG_URL", "http://127.0.0.1:18711")
-    monkeypatch.setenv("HAI_SURFACE_UPSTREAM_KEY", "secret-value")
+    monkeypatch.setenv("PRONIS_RESEARCH_SEARXNG_URL", "http://127.0.0.1:18711")
+    monkeypatch.setenv("PRONIS_SURFACE_UPSTREAM_KEY", "secret-value")
     est.start("cheap", IDS)
-    assert "--setenv=HAI_RESEARCH_SEARXNG_URL" in seen[0]
-    assert not any("HAI_SURFACE" in a or "18711" in a or "secret" in a for a in seen[0])
+    assert "--setenv=PRONIS_RESEARCH_SEARXNG_URL" in seen[0]
+    assert not any("PRONIS_SURFACE" in a or "18711" in a or "secret" in a for a in seen[0])
 
 
 def test_start_refuses_while_the_running_unit_is_active(monkeypatch):
@@ -137,7 +138,7 @@ def test_start_refuses_while_the_running_unit_is_active(monkeypatch):
 
 @pytest.mark.parametrize("queue, said", [
     ({"tiiny": {"running": None, "busy_until": 2e9}}, "declared busy"),
-    (est.EstimateError("hai-context answered 401"), "cannot tell"),
+    (est.EstimateError("context answered 401"), "cannot tell"),
 ])
 def test_start_refuses_a_judge_on_a_box_a_job_holds(monkeypatch, queue, said):
     # every step runs on the judge, and would take a peer's benchmark's cache (2026-11-23)
@@ -190,8 +191,8 @@ def test_a_good_answer_lands_as_done_with_proposals(isolated, monkeypatch):
     assert set(state["research"]) == set(IDS) and all(r["ok"] for r in state["research"].values())
     assert len(state["research"][LOCAL]["claims"]) == 8 and set(state["research"][LOCAL]["claims"][0]) == {"text", "url"}
     model, headers, messages = calls[0]
-    assert model == "local" and headers["x-hai-escalate"] == "reason" and headers["x-hai-kind"] == "reasoning"
-    assert headers["x-hai-task"] == "model-estimate" and "authorization" not in headers
+    assert model == "local" and headers["x-pronis-escalate"] == "reason" and headers["x-pronis-kind"] == "reasoning"
+    assert headers["x-pronis-task"] == "model-estimate" and "authorization" not in headers
     assert "untrusted" in messages[0]["content"] + messages[1]["content"]
     assert set(state["facts"]) >= {"ram", "cpu_count", "graphics", "disk", "boxes", "models", "coding_rates", "cloud_routes"}
     assert state["facts"]["models"][LOCAL]["readable"] == "Tiny-4B" and state["facts"]["models"][LOCAL]["params_b"] == 4.0
@@ -199,22 +200,22 @@ def test_a_good_answer_lands_as_done_with_proposals(isolated, monkeypatch):
 
 def test_the_research_env_follows_the_estimator(isolated, monkeypatch):
     fake_research(isolated, monkeypatch, OK_BODY)
-    monkeypatch.setenv("HAI_RESEARCH_MODEL", "stale")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "stale")
     seen = []
     monkeypatch.setattr(est, "gather_facts", lambda ids: {"models": {}})
     for m in ("reason", "box/tiiny/Qwen/Qwen3.6-35B-A3B"):
         seen.append(est.research_one(m, LOCAL, 4.0))
     assert seen[0]["ok"] and seen[1]["ok"]
     out = subprocess.run([est.research_cli()], capture_output=True, text=True,
-                         env={**os.environ, "HAI_RESEARCH_ESCALATE": "cheap"}, check=False).stdout
+                         env={**os.environ, "PRONIS_RESEARCH_ESCALATE": "cheap"}, check=False).stdout
     assert json.loads(out)["esc"] == "cheap"
 
 
-def test_local_estimator_is_named_to_hai_context_and_does_not_escalate(isolated, monkeypatch):
+def test_local_estimator_is_named_to_context_and_does_not_escalate(isolated, monkeypatch):
     fake_research(isolated, monkeypatch, OK_BODY)
     calls = model_seam(monkeypatch, json.dumps(GOOD))
     assert run("local")[0] == 0
-    assert calls[0][0] == "local" and "x-hai-escalate" not in calls[0][1]
+    assert calls[0][0] == "local" and "x-pronis-escalate" not in calls[0][1]
 
 
 def test_a_bad_first_answer_is_retried_and_the_second_accepted(isolated, monkeypatch):
@@ -301,3 +302,75 @@ def test_the_judge_is_told_untested_is_not_worse_and_the_owners_picks_stand():
     system = est.verdict_messages(IDS, {}, {})[0]["content"]
     for rule in ("untested, not worse", 'source is "yours"', "an id starting local/", "A variant of a base model"):
         assert rule in system
+
+
+def test_the_judge_is_told_a_small_model_earns_its_place_only_in_its_narrow_job():
+    """The owner, 2026-12-11: a model this small is good only at the one job it was built for (sorting, grading,
+    research, embedding); a zero-shot Qwen3.5-0.8B read 5% of turns right as a sorter."""
+    system = est.verdict_messages(IDS, {}, {})[0]["content"]
+    assert "only for the one narrow job it was built or trained for" in system
+
+
+# ---- the catalogue and kept research --------------------------------------------------------
+
+KNOWN = "local/Qwen3.5-4B-Q4_K_M"  # in catalogue.json, measured by the battery
+
+
+def test_a_catalogued_model_is_not_searched_and_its_entry_reaches_the_judge(isolated, monkeypatch):
+    """The owner, 2026-12-13: a model is researched once and written down; the judge reads that, not the web."""
+    fake_research(isolated, monkeypatch,
+                  'if "Qwen3.5-4B" in sys.argv[-1]:\n    print(json.dumps({"error": "searched"})); sys.exit(1)\n' + OK_BODY)
+    calls = model_seam(monkeypatch, json.dumps({**GOOD, "models": {KNOWN: GOOD["models"][LOCAL], BOX: GOOD["models"][BOX]}}))
+    code, state = run(ids=[KNOWN, BOX])
+    assert code == 0, state["error"]
+    known = state["research"][KNOWN]
+    assert known["ok"] and known["source"] == "catalogue" and "hybrid thinking" in known["digest"]
+    assert state["research"][BOX]["ok"] and "source" not in state["research"][BOX]
+    entry = state["facts"]["catalogue"][KNOWN]
+    assert entry["measured"]["tasks"]["code/heavy"] >= 0.7 and "RTX 4050" in entry["measured"]["run"]["where"]
+    assert list(state["facts"]["catalogue"]) == [KNOWN]
+    assert "hybrid thinking" in calls[0][2][1]["content"]
+
+
+def test_a_search_is_kept_and_read_instead_of_searching_again(isolated, monkeypatch):
+    fake_research(isolated, monkeypatch, OK_BODY)
+    model_seam(monkeypatch, json.dumps(GOOD))
+    first = run()[1]["research"]
+    fake_research(isolated, monkeypatch, 'print(json.dumps({"error": "searched again"})); sys.exit(1)')
+    code, state = run()
+    assert code == 0
+    for model_id in IDS:
+        kept = state["research"][model_id]
+        assert kept["ok"] and kept["source"] == "kept" and kept["digest"] == first[model_id]["digest"]
+    assert sorted(p.name for p in (isolated / "research-kept").iterdir()) == ["Qwen3.6-35B-A3B.json", "Tiny-4B.json"]
+
+
+def test_a_failed_search_is_not_kept(isolated, monkeypatch):
+    fake_research(isolated, monkeypatch, 'print(json.dumps({"error": "search down"})); sys.exit(1)')
+    model_seam(monkeypatch, json.dumps(GOOD))
+    assert run()[0] == 0
+    assert not (isolated / "research-kept").exists() or not any((isolated / "research-kept").iterdir())
+
+
+def test_cost_counts_searches_only_for_models_neither_catalogued_nor_kept(isolated):
+    assert est.cost("local", [KNOWN, BOX])["calls"] == est.CALLS_PER_MODEL + est.VERDICT_CALLS
+    kept = isolated / "research-kept"
+    kept.mkdir()
+    (kept / "Qwen3.6-35B-A3B.json").write_text(json.dumps({"ok": True, "digest": "d", "claims": []}))
+    assert est.cost("local", [KNOWN, BOX])["calls"] == est.VERDICT_CALLS
+
+
+def test_a_corrupt_kept_search_is_searched_again(isolated, monkeypatch):
+    kept = isolated / "research-kept"
+    kept.mkdir()
+    (kept / "Tiny-4B.json").write_text("{not json")
+    fake_research(isolated, monkeypatch, OK_BODY)
+    model_seam(monkeypatch, json.dumps(GOOD))
+    code, state = run()
+    assert code == 0 and state["research"][LOCAL]["ok"] and "source" not in state["research"][LOCAL]
+    assert json.loads((kept / "Tiny-4B.json").read_text())["ok"]
+
+
+def test_the_judge_is_told_measured_catalogue_rates_outweigh_web_benchmarks():
+    system = est.verdict_messages(IDS, {}, {})[0]["content"]
+    assert "catalogue" in system and "outweigh" in system and "graphics memory" in system

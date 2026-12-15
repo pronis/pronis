@@ -11,8 +11,8 @@
 set -u
 DIR=$1; TASKSET=$(realpath "$2"); STOP_AT=$3; shift 3
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-DB=$HOME/.local/share/hai/context/transcripts.sqlite3
-BOX=$(cd "$ROOT/machine/scripts" && "$ROOT/EvolveJarvis/.venv/bin/python" -c 'import tiiny_probe; print(tiiny_probe.read_box("tiiny")[0].rstrip("/"))')
+DB=$HOME/.local/share/pronis/context/transcripts.sqlite3
+BOX=$(cd "$ROOT/machine/scripts" && "$ROOT/engine/.venv/bin/python" -c 'import tiiny_probe; print(tiiny_probe.read_box("tiiny")[0].rstrip("/"))')
 mkdir -p "$DIR"
 late() { [ "$(date +%H%M)" -ge "$(echo "$STOP_AT" | tr -d :)" ] && [ "$(date +%H)" -lt 12 ]; }
 round=0
@@ -53,7 +53,7 @@ EOF
       sleep 30
     done
     echo "round $round $model starting $(date +%T)"
-    (cd "$ROOT" && EvolveJarvis/.venv/bin/python machine/scripts/tiiny_cell.py "$model" "$cell/plan.toml") > "$cell/run.log" 2>&1
+    (cd "$ROOT" && engine/.venv/bin/python machine/scripts/tiiny_cell.py "$model" "$cell/plan.toml") > "$cell/run.log" 2>&1
     echo "round $round $model exit $? at $(date +%T)"
   done
 done
