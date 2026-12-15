@@ -8,7 +8,7 @@ Composition root of Pronis: this repo, the sidecars inside it (one git repo each
 
 - `WHERE.md` says what each directory owns and where each kind of knowledge goes; `SYSTEM.md` names the processes, ports and contracts; `RULES.md` the fixed values and hard stops.
 - How a part works today starts at its subject's hub in `docs/` (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), which links the page that answers it; load only that page.
-- Search the memoryfield (`hai-memory` MCP) before asking where something lives or building it: it holds a page per skill, repo, tool and script, and the facts agents learned here.
+- Search the memoryfield (`hai-memory` MCP) before asking where something lives or building it: it holds a page per skill, repo and installed tool, and the facts agents learned here. A repo's own scripts are not in it: `grep -rl <word> '--include=*.py' '--include=*.sh'` over `machine/`, `background/` and each sidecar's `scripts/`, then read the docstring.
 - In a repo carrying `.codegraph/` (pronis, surface, context), `codegraph_explore` before Read or grep.
 - A session started here has no Playwright or mcp-image MCP (they load only in surface): a browser check drives headless Chrome over CDP.
 - `DECISIONS.md` runs to thousands of lines: grep it for the D-number or the keyword, never read it whole, and read the entry before proposing a shape it already weighed.
@@ -22,7 +22,7 @@ Composition root of Pronis: this repo, the sidecars inside it (one git repo each
 
 - Something durable learned here goes somewhere the same turn: an instruction into the `CLAUDE.md` that governs it, a tradeoff into `DECISIONS.md`, a fact (a measured number, a seam that differs from its docs) into a memoryfield page only when it holds on any box; a fact about this box or the owner stays in Claude memory, and how a part works today goes in its docs (`docs/memory.md`, "What belongs on a page").
 - A page is written only through `memory_write`, which commits and pushes it to every instance; it never holds an instruction, and `memoryfield/` is never hand-edited.
-- Scripts that can serve again get committed in the repo they serve, never left in a scratchpad, and get a `scripts/<repo>` memoryfield page: what it does, how to run it, why it exists.
+- Scripts that can serve again get committed in the repo they serve, never left in a scratchpad, each saying in its own docstring (or the repo's docs when a person runs it) what it does, how to run it, why it exists and what running it taught; never a memoryfield page, which would be a second copy that goes stale.
 - With the anneal MCP connected: `recall` before an architectural decision, `record` as you go, one wrap per session.
 - Agreed-but-unbuilt work goes in the plan doc of the area it serves (e.g. `texting/docs/MESSAGING.md`), never in anneal or the scratchpad.
 - The composition's anneal store is written only through `PRONIS_ANNEAL_MCP_COMMAND` on `pronis-gateway.service`; never open either anneal store from a second process.

@@ -6,6 +6,9 @@ The proof a tool works from chat (CLAUDE.md: a live chat authenticates as
 `tokens/evals`, never `surface`, so it writes no long-term memory). The token is
 read in-process and never printed. Tool calls and non-chat frames are printed
 as they arrive, the reply text at the end.
+
+A turn that calls `research_private` parks an approval card and waits up to 600 s: only
+the cockpit can approve it (`always_ask_approvers`), `evals` and `surface` get a 403.
 """
 
 from __future__ import annotations

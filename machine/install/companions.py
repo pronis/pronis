@@ -32,6 +32,9 @@ A `command` may be a {package manager: command} map; the first manager on the PA
 `PRONIS_COMPANIONS_CATALOGUE` points at a JSON file with the same shape and replaces the
 table, so a test can serve a fake release from a local server; `PRONIS_COMPANIONS_MIRROR` replaces the `https://github.com` prefix of every release URL.
 
+Bumping a pin: take the sha256 from the GitHub release API (`assets[].digest`) and check it against
+a fresh download's own hash; never from anywhere else.
+
 Stdlib only; one JSON object on stdout, exit 2 on an id it does not know.
 """
 

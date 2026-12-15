@@ -9,7 +9,8 @@ for tokens per second (llama.cpp's own `timings`), a small coding task (`--sampl
 and by the spec's fixed cases), and one tool call. The model is stopped afterwards. At the end every model
 that ran before is launched again (a model near 94% of the NPU evicts the small ones), and the
 main chat model must answer, so the box is left as it was found. Every request goes
-with thinking off, as the box lane sends by default. The key is read in this process and never
+with thinking off, as the box lane sends by default. Never restart context during a run: it cuts
+the request in flight, which then scores as a 500. The key is read in this process and never
 printed (tiiny_probe.Box scrubs it).
 """
 
