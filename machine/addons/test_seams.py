@@ -97,6 +97,7 @@ def test_zero_addons_engine_lists_are_the_head_strings():
 def test_zero_addons_write_no_generated_file(box):
     addons.sync_files(addons.current())
     assert not (box / "home/.config/pronis/addons.env").exists()
+    assert not (box / "home/.config/pronis/senses-addons.env").exists()
     assert not (box / "home/.config/systemd/user/pronis.target.d").exists()
 
 
@@ -170,6 +171,61 @@ def test_env_file_is_core_then_addon_path_and_removed_with_the_addon(box):
     enable(box)
     addons.sync_files(addons.current())
     assert not (box / "home/.config/pronis/addons.env").exists()
+
+
+def test_the_checks_env_file_names_modules_and_paths_and_goes_with_the_addon(box):
+    """The unit reads it from this path, and the runner reads these two names."""
+    d = add_addon(box)
+    with open(d / "addon.toml", "a") as f:
+        f.write('[senses]\nchecks = ["demo.checks", "demo.more"]\npythonpath = ["src", "."]\n')
+    enable(box, "demo")
+    addons.sync_files(addons.current())
+    written = box / "home/.config/pronis/senses-addons.env"
+    top = d.resolve()
+    assert written.read_text() == f'PYTHONPATH="{top / "src"}:{top}"\nPRONIS_SENSES_CHECKS="demo.checks demo.more"\n'
+    unit = (ROOT / "machine/boot/units/pronis-senses-machine.service").read_text()
+    assert "EnvironmentFile=-%h/.config/pronis/senses-addons.env\n" in unit
+    enable(box)
+    assert addons.sync_files(addons.current()) is True
+    assert not written.exists()
+
+
+def test_the_running_checks_take_up_an_addon_the_moment_it_is_switched(box):
+    """Every route to a switch: the panel's and `pronis addons`' enable and disable, and the sync's apply."""
+    d = add_addon(box)
+    with open(d / "addon.toml", "a") as f:
+        f.write('[senses]\nchecks = ["demo.checks"]\npythonpath = ["src"]\n')
+    fake = box / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {box}/calls\n')
+    (fake / "systemctl").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+
+    def restarts(*argv):
+        (box / "calls").write_text("")
+        done = subprocess.run([sys.executable, addons.__file__, *argv], env=env, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return (box / "calls").read_text().splitlines().count("--user try-restart pronis-senses-machine.service")
+
+    enable(box)
+    assert [restarts("enable", "demo"), restarts("apply"), restarts("disable", "demo"), restarts("apply")] == [1, 0, 1, 0]
+    enable(box, "demo")  # a hand edit, taken up by the next apply
+    assert [restarts("apply"), restarts("apply")] == [1, 0]
+
+
+def test_a_slow_restart_of_the_checks_does_not_undo_the_switch(box, monkeypatch, capsys):
+    d = add_addon(box)
+    with open(d / "addon.toml", "a") as f:
+        f.write('[senses]\nchecks = ["demo.checks"]\npythonpath = ["src"]\n')
+    enable(box, "demo")
+
+    def slow(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(addons.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(addons.subprocess, "run", slow)
+    assert addons.take_up(addons.current()) is True
+    assert "slow to restart" in capsys.readouterr().err
 
 
 def test_sync_files_reports_a_change_only_once(box):

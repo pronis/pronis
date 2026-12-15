@@ -51,7 +51,7 @@ TIERS = {"supported", "community"}
 STABILITY = ("stable", "beta", "experimental")
 CORE_API = 1  # bumped when a seam changes incompatibly; an addon built for another number is refused
 KEYS = {"id", "core_api", "provides", "name", "description", "slots", "tier", "requires", "panels", "jobs", "engine", "units", "setup",
-        "install", "sync", "doctor", "overrides", "surface", "image", "docs", "pages"}
+        "install", "sync", "doctor", "overrides", "surface", "senses", "image", "docs", "pages"}
 #: The cockpit library tabs an addon's own pages may join (the Instructions tab is the owner's files).
 PAGE_TABS = ("documentation", "how-to")
 #: A card picture: a file the page shows in an <img>. No SVG (it can carry script) and a size bound, so one addon cannot bloat the Marketplace.
@@ -323,6 +323,15 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
         out["surface"] = {"handlers": handlers,
                           "pythonpath": [str(_rel(addon_dir, where, "surface.pythonpath", d, dir_=True))
                                          for d in _strs(sf.get("pythonpath", ["."]), where, "surface.pythonpath")]}
+    out["senses"] = None
+    if "senses" in m:
+        sn = _table(m["senses"], where, "senses", {"checks", "pythonpath"})
+        checks = _strs(sn.get("checks"), where, "senses.checks", MODULE)
+        if not checks:
+            raise ManifestError(f"{where}: senses.checks: must be a non-empty list")
+        out["senses"] = {"checks": checks,
+                         "pythonpath": [str(_rel(addon_dir, where, "senses.pythonpath", d, dir_=True))
+                                        for d in _strs(sn.get("pythonpath", ["."]), where, "senses.pythonpath")]}
     units = _table(m.get("units", {}), where, "units", {"files"})
     out["units"] = []
     for u in _strs(units.get("files", []), where, "units.files"):
@@ -844,7 +853,7 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
     """Everything the enabled addons add; sorted by addon id then declaration order, so byte-stable."""
     out = {"addons": [], "panels": [], "jobs_files": [], "engine": {"plugins": [], "pythonpath": [], "tools": []},
            "units": [], "setup_steps": [], "install_scripts": [], "sync_scripts": [], "doctor": [], "overrides": [], "provides": {}, "jobs_owner": {},
-           "surface": [], "pages": [], "missing": [], "broken": {}}
+           "surface": [], "senses": [], "pages": [], "missing": [], "broken": {}}
     for aid in enabled(catalogue, state):
         if aid not in catalogue:
             raise ManifestError(f"{state}: enabled addon '{aid}' is not in the catalogue")
@@ -876,6 +885,8 @@ def contributions(catalogue: dict, root: Path, state: Path) -> dict:
         out["overrides"] += [{**o, "addon": aid} for o in m["overrides"]]
         if m["surface"]:
             out["surface"].append({"addon": aid, **m["surface"]})
+        if m["senses"]:
+            out["senses"].append({"addon": aid, **m["senses"]})
     return out
 
 
@@ -893,6 +904,10 @@ def current() -> dict:
 
 def env_path() -> Path:
     return pronis_home("config") / "addons.env"
+
+
+def senses_env_path() -> Path:
+    return pronis_home("config") / "senses-addons.env"
 
 
 def dropin_path() -> Path:
@@ -921,6 +936,12 @@ def core_pythonpath() -> str:
     return found.group(1).replace("%h", str(Path.home()))
 
 
+def _env_line(name: str, value: str) -> str:
+    if any(c in value for c in '"\n\\$'):
+        raise ManifestError(f"addon {name.lower()} holds a character an EnvironmentFile cannot carry: {value}")
+    return f'{name}="{value}"\n'
+
+
 def write_env(contrib: dict, path: Path | None = None) -> bool:
     """The gateway's whole PYTHONPATH (core, then addons) as an EnvironmentFile.
 
@@ -930,11 +951,17 @@ def write_env(contrib: dict, path: Path | None = None) -> bool:
     extra = contrib["engine"]["pythonpath"]
     text = None
     if extra:
-        value = ":".join([core_pythonpath(), *extra])
-        if any(c in value for c in '"\n\\$'):
-            raise ManifestError(f"addon pythonpath holds a character an EnvironmentFile cannot carry: {value}")
-        text = f'PYTHONPATH="{value}"\n'
+        text = _env_line("PYTHONPATH", ":".join([core_pythonpath(), *extra]))
     return _write_or_remove(path or env_path(), text)
+
+
+def write_senses_env(contrib: dict) -> bool:
+    """What pronis-senses-machine runs of the addons: the modules that bring checks, and where they are."""
+    text = None
+    if contrib["senses"]:
+        text = (_env_line("PYTHONPATH", ":".join(d for e in contrib["senses"] for d in e["pythonpath"]))
+                + _env_line("PRONIS_SENSES_CHECKS", " ".join(m for e in contrib["senses"] for m in e["checks"])))
+    return _write_or_remove(senses_env_path(), text)
 
 
 def unit_names(contrib: dict) -> list[str]:
@@ -953,8 +980,23 @@ def write_target_dropin(contrib: dict, path: Path | None = None) -> bool:
 
 
 def sync_files(contrib: dict) -> bool:
-    """Both files; True when either changed."""
-    return write_env(contrib) | write_target_dropin(contrib)
+    """Every generated file; True when one changed."""
+    return write_env(contrib) | write_senses_env(contrib) | write_target_dropin(contrib)
+
+
+def take_up(contrib: dict) -> bool:
+    """`sync_files`, and the running checks read their new list: they load it only when they start."""
+    env = senses_env_path()
+    held = lambda: env.read_bytes() if env.exists() else None
+    before = held()
+    changed = sync_files(contrib)
+    if held() != before and (systemctl := shutil.which("systemctl")):
+        try:
+            subprocess.run([systemctl, "--user", "try-restart", "pronis-senses-machine.service"],
+                           check=False, capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:  # systemd goes on with it; the switch itself is made
+            print("pronis-senses-machine is slow to restart: its checks follow once it has", file=sys.stderr)
+    return changed
 
 
 def _checkout_heads(repo: Path) -> list[str]:
@@ -969,10 +1011,10 @@ def _checkout_heads(repo: Path) -> list[str]:
 
 def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict[str, list[str]]:
     """Per running unit, the files that, changed after it started, leave it on addon code it did not
-    load (git_sync restarts it): the enabled set, the gateway's addons.env, and for pronis-surface the
-    checkout HEAD of each addon whose handlers it imports (a clone or a new pin).
+    load (git_sync restarts it): the enabled set, the env file it reads, and for pronis-surface and
+    pronis-senses-machine the checkout HEAD of each addon whose modules it imports (a clone or a new pin).
 
-    shortcut: any enable or disable restarts both units, even for an addon neither loads; narrow
+    shortcut: any enable or disable restarts these units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
     # An addon inside the surface checkout (morning) is left to git_sync's RUNS row for pronis-surface, which
     # reads that repo's commits by path, tests left out: its branch file moved on every surface commit, a
@@ -980,7 +1022,9 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
     own = (root / "surface").resolve()
     heads = [p for e in contrib["surface"] for repo in [checkout(catalogue[e["addon"]], root)]
              if repo.resolve() != own for p in _checkout_heads(repo)]
-    out = {"pronis-gateway": [str(state), str(env_path())], "pronis-surface": [str(state), *heads]}
+    checks = [p for e in contrib["senses"] for p in _checkout_heads(checkout(catalogue[e["addon"]], root))]
+    out = {"pronis-gateway": [str(state), str(env_path())], "pronis-surface": [str(state), *heads],
+           "pronis-senses-machine": [str(state), str(senses_env_path()), *checks]}
     # An addon's own unit restarts when its unit file changes (the file is a symlink target, so its
     # mtime moves with a checkout); the code the unit runs is git_sync's RUNS row for it.
     for unit in contrib["units"]:
@@ -1064,7 +1108,7 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
     first and, once the old name is a relative link to the new file, started again under the new one: only what
     was running (a bridge the owner turned off stays off). rename_box then removes the old links.
     Returns what could not be done, one line each; the caller exits non-zero on any."""
-    sync_files(contrib)
+    take_up(contrib)
     # Only a switched-off addon's folder is swept: an enabled addon owns every link into its own
     # folder, declared or not (bridge instances its sync enables, links its owner made), so an apply
     # never stops a unit of an addon that is still on (the 2026-11-24 bridge outage).
@@ -1158,14 +1202,14 @@ def main(argv: list[str]) -> int:
         cat, root, state = load_catalogue(), repos_root(), state_path()
         if argv[:1] == ["switch"] and len(argv) == 3:
             switch(argv[1], argv[2], cat, root, state, ticked_apps())
-            sync_files(contributions(cat, root, state))
+            take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] in (["enable"], ["disable"]) and len(argv) == 2:
             if argv[0] == "enable":
                 enable(argv[1], cat, root, state, ticked_apps())
             else:
                 disable(argv[1], cat, root, state)
-            sync_files(contributions(cat, root, state))
+            take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] == ["dismiss"] and len(argv) > 1:
             dismiss(argv[1:], cat, state)
@@ -1205,7 +1249,7 @@ def main(argv: list[str]) -> int:
                 except CloneFailed as exc:
                     errors.append(str(exc))
             contrib = contributions(cat, root, state)
-            changed = sync_files(contrib)
+            changed = take_up(contrib)
             if changed or cloned:
                 errors += apply(contrib, cat, root)
             print(json.dumps({"adopted": adopted, "news": news(cat, state, seen_path()), "cloned": cloned,

@@ -1,6 +1,6 @@
 # Desktop senses
 
-Pronis watches the computer it runs on: whether the disk is filling up, whether memory is running out, whether the processor is too hot, whether the network and the internet connection are good, and whether Pronis's own services are working. When something needs you, it sends a notification and keeps an alert open in the **Desktop senses** panel until the problem is gone. This page explains that panel. Plain code does all the measuring and deciding; no AI model takes part, so it works with every model switched off.
+Pronis watches the computer it runs on: whether the disk is filling up, whether memory is running out, whether the processor is too hot, whether the network and the internet connection are good, whether programs keep crashing, and whether Pronis's own services are working. When something needs you, it sends a notification and keeps an alert open in the **Desktop senses** panel until the problem is gone. This page explains that panel. Plain code does all the measuring and deciding; no AI model takes part, so it works with every model switched off.
 
 The panel has three tabs. **Now** shows the alerts and the state of the computer, **Watching** is where you change what is watched, and **Events** lists what was noticed on your desktop. If none of your cockpit pages has the panel, add it with the cockpit's edit mode, or open it over the page you are on with **Jump**.
 
@@ -42,10 +42,13 @@ Under the alerts there is one row per check, with its main figure, the last 24 h
 | Internet speed, off until you switch it on | a download and an upload once a day | half the usual speed, in two tests in a row | none |
 | Network use | what this computer receives and sends | 10 times the usual for half an hour | none |
 | Background services | the services Pronis runs on: stopped or restarting, and the errors they log | down for 1 minute, or 100 errors in an hour | down for 10 minutes |
+| Crashes | installed programs that crashed in the last 24 hours, and whether the computer went down without shutting down before its last start | the same program 3 times, or the computer once | none |
 
 A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too. In the same way, the 10 GB line counts only when less than 10% is free, so a small partition is not critical just for being small, and a partition under 20 GB gets no estimate of when it is full.
 
-The disk has to stay under its line for 10 minutes because a program can write a large temporary file and remove it again. An NVIDIA card that is asleep is left asleep: the row then shows 0% busy, and opening it shows that the card is not awake. An AMD graphics chip is not read yet.
+The disk has to stay under its line for 10 minutes because a program can write a large temporary file and remove it again. A program that crashes once or twice is listed and raises no alert; move the limit to 1 in Watching to be told at the first crash, and then at most once a day for each program. Programs in your own folders or in a container are only counted, because software being developed crashes all day. A computer that went down without shutting down is told at its next start, with the time it happened, and the alert ends a day after that start, or earlier when you restart it the normal way. The crashes are read from what systemd-coredump records, so on a computer without it the row says it has no figures.
+
+An NVIDIA card that is asleep is left asleep: the row then shows 0% busy, and opening it shows that the card is not awake. An AMD graphics chip is not read yet.
 
 The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears after 14 days; until then, hovering over the line says how many days have been learned. The dashed line is where the check warns. A gap means the computer was off or asleep, or, for the network, that it was on another one. A figure your computer cannot give reads "not available"; it is never guessed.
 
@@ -172,6 +175,8 @@ A **Clean** button appears only where the files are a cache that its own program
 
 Each check has a switch and the limits it warns at. A change counts as soon as you leave the field, and **Reset** puts a limit back to the value it ships with. A limit you move to warn sooner counts by itself: the conditions above about large and small disks, and the one about swap for memory, no longer apply to it. One rule always stays: a partition under 20 GB gets no estimate of the days until it is full. Limits are shared by all your disks, so on a computer with a small partition of its own, such as `/boot`, move the percentage and not the GB: a limit of 100 GB would alert about that partition for good. A limit that makes no sense, such as a warning that would come after the critical line, is refused with the reason under that check. Switching a check off closes its alerts and stops its reading.
 
+The Desktop senses addon, which the Marketplace switches on, adds rows of its own. Three checks alert you once when something new starts by itself, can be reached from the network or can run in your Downloads folder. Three watchers alert nobody and decide what your assistant is told: desktop notifications, with a switch for each app, and window switches and file changes, both off at first. The addon's card in the Marketplace explains them.
+
 ## Events
 
 What was noticed on your desktop (a notification, a window, a changed file) and what the engine decided about it. These events come from the Desktop senses addon, which the Marketplace switches on; with it off, the tab stays empty. The table has one row per distinct thing the lane decided, most recently updated first, up to 50. The table fills as decisions arrive and starts empty after a reboot. The number on the tab is the rows shown.
@@ -204,6 +209,8 @@ A line under the tabs says why:
 **Where it runs.** `pronis-senses-machine` reads the checks and raises the alerts; `pronis-senses` (port 18702) answers the panel at `/v1/senses/health`. Only the `surface` token is let in (on a computer set up before each program had its own token, the shared one), and the cockpit passes on a change only from its own page. An agent in a terminal tab holds that token too, so this keeps other programs out, not a determined agent.
 
 **What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, the alerts, and the latest word on each check. Checks of your own are in it as you wrote them, so only your user account can read the file. `speed.json`, beside it, holds when today's speed tests ran. `~/.config/pronis/senses.json` holds your switches, your limits and the checks of your own. `networks.json`, beside the history, holds on which days of the last 28 this computer was on which network, by its router's hardware address.
+
+**Checks from addons.** An addon that is on can bring checks, named in the `[senses]` table of its `addon.toml`. `pronis-senses-machine` gets them from `~/.config/pronis/senses-addons.env`, which Pronis writes itself. One that cannot be loaded stays in the panel as "not available" with the reason.
 
 **Addresses the network checks use.** Set `PRONIS_SENSES_OUTSIDE` to another address to ping (`1.1.1.1` unless you change it) and `PRONIS_SENSES_SPEED_SERVER` to another server for the speed test (`https://speed.cloudflare.com`; it has to offer the same `/__down` and `/__up` pages), both in the environment of `pronis-senses-machine`, then restart it. The pings come to about 5 MB a day, half of it to the internet.
 

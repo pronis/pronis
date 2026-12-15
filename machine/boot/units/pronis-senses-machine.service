@@ -9,6 +9,8 @@ Type=exec
 WorkingDirectory=%h/.local/share/pronis/root/senses
 # An alert's notice goes through notify.py, on the engine's interpreter: this one has no websockets.
 Environment="PRONIS_SENSES_NOTIFY=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/machine/notify.py"
+# The checks enabled addons bring; written by machine/addons/addons.py, absent without one.
+EnvironmentFile=-%h/.config/pronis/senses-addons.env
 ExecStart=%h/.local/share/pronis/root/senses/.venv/bin/python -m adapters.machine
 Restart=on-failure
 RestartSec=5
