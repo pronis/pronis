@@ -124,6 +124,8 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
             " from exchanges"
             " where started_at between ? and ? order by id", window,
         ).fetchall()
+        dropped = con.execute("select count(*) from exchanges where started_at between ? and ? and principal = ?"
+                              " and method = 'POST' and length(request_body) = 0", (*window, principal)).fetchone()[0]
         cost = con.execute("select coalesce(sum(cost_usd), 0) from cloud_calls where at between ? and ?",
                            window).fetchone()[0]
         # The door stores no guest chat as an exchange, only its counts and when it ended.
@@ -133,6 +135,10 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
             guests = []
     finally:
         con.close()
+    if dropped:
+        # Read on, the cell would come out as a run that made no calls.
+        raise SystemExit(f"{row.get('turn_id')}: context no longer keeps the text of these calls"
+                         " (PRONIS_CHAT_TEXT_DAYS); rebuild a bench's cells before its days run out")
     calls, writer, cloud, seconds, prefill, generate, max_prompt, lengths, cut, unloaded = [], [], 0, 0.0, 0.0, 0.0, 0, 0, 0, 0
     # Another request on the model box between the cell's calls: with one KV slot it evicts the
     # agent's cache, and every later call prefills its whole conversation again.
