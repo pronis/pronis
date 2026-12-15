@@ -74,7 +74,7 @@ def test_clean_runs_the_tools_own_command_and_nothing_else(home, capsys):
 @pytest.mark.parametrize("asked", ["~/.cache/worktrees", "../x", "uv cache"])
 def test_anything_that_is_not_a_known_cache_is_refused(home, capsys, asked):
     assert space.main(["--clean", asked, "--json"]) == 1
-    assert "not a cache Pronis cleans" in capsys.readouterr().out
+    assert "not a cache this can clean" in capsys.readouterr().out
 
 
 def test_a_tool_that_fails_says_why(home):

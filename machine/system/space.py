@@ -48,7 +48,7 @@ DOCKER = Cache("docker", "", "Docker images",
 
 #: What a folder is, where its name does not say. A folder not here is listed all the same.
 KNOWN = {
-    "~/.cache/pronis": "Pronis's own downloads and builds",
+    "~/.cache/pronis": "What this system downloaded and built for itself",
     "~/.cache/pronis-routing": "AI models kept for comparing which one fits which task",
     "~/.cache/huggingface": "AI models downloaded from Hugging Face",
     "~/.cache/worktrees": "Working copies of code, with work that may not be saved elsewhere",
@@ -123,7 +123,7 @@ def scan() -> dict:
         name = f"~/{folder.relative_to(home)}"
         cache = caches.get(folder)
         usable = cache if cache and shutil.which(cache.argv[0]) else None
-        what = cache.what if cache else known.get(folder, "Not known to Pronis: look before you delete")
+        what = cache.what if cache else known.get(folder, "Not a known folder: look before you delete")
         rows.append(row(cache.id if cache else name, name, size, what, usable))
     if (images := docker()) and images["bytes"] >= LEAST_BYTES:
         rows.append(images)
@@ -136,7 +136,7 @@ def clean(id_: str) -> dict:
     """Runs one cache's own cleaning command, and measures what came free."""
     cache = next((c for c in (*CACHES, DOCKER) if c.id == id_), None)
     if cache is None:
-        return {"error": f"{id_!r} is not a cache Pronis cleans"}
+        return {"error": f"{id_!r} is not a cache this can clean"}
     before = shutil.disk_usage(Path.home()).free
     try:
         done = subprocess.run(cache.argv, capture_output=True, text=True, timeout=CLEAN_TIMEOUT_S,
