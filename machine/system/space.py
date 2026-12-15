@@ -222,13 +222,14 @@ def held_open(devices: set[int]) -> list[dict]:
             for (pid, program), size in held.items() if size >= LEAST_BYTES]
 
 
-def fold(sizes: dict[Path, int]) -> dict[Path, int]:
+def fold(sizes: dict[Path, int], into: dict[Path, int] | None = None) -> dict[Path, int]:
     """The rows: a folder too small for one counts in the nearest folder around it that was
-    measured, or many of them would go unseen."""
+    measured, or many of them would go unseen. With `into`, another day's rows, what has none
+    there counts in the one around it, so the two days compare the same folders."""
     rows = dict(sizes)
     for folder in sorted(sizes, key=lambda p: -len(p.parts)):
         around = next((p for p in folder.parents if p in rows), None)
-        if around and rows[folder] < LEAST_BYTES:
+        if around and (rows[folder] < LEAST_BYTES if into is None else folder not in into):
             rows[around] += rows.pop(folder)
     return rows
 
@@ -260,8 +261,9 @@ def growth(measured: dict[str, int], today: str) -> tuple[dict[str, int], str | 
         with contextlib.suppress(OSError):
             fresh.unlink()
     before = days[since] if since else {}
-    was, now = (fold({Path(name): size for name, size in day.items()}) for day in (before, measured))
-    return {str(p): size - was.get(p, before[str(p)]) for p, size in now.items() if str(p) in before}, since
+    now = fold({Path(name): size for name, size in measured.items()})
+    was = fold({Path(name): size for name, size in before.items()}, into=now)
+    return {str(p): size - was[p] for p, size in now.items() if p in was}, since
 
 
 def scan() -> dict:

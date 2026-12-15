@@ -92,6 +92,20 @@ def test_a_small_folder_whose_parent_was_not_measured_counts_further_up():
     assert space.fold({home: 5, game: 7}) == {home: 12}
 
 
+@pytest.mark.parametrize("before, now, grew", [
+    # small yesterday, a row today: what was folded into it yesterday still counts on that side
+    ({"~": 4, "~/c": 4, "~/c/a": 65}, {"~": 4, "~/c": 74, "~/c/a": 65}, {"~/c": 70, "~": 0}),
+    # a row yesterday, small today: the folder around it shrank by what went
+    ({"~": 4, "~/c": 400}, {"~": 4, "~/c": 10}, {"~": -390}),
+    # gone today; and new today, which has no earlier size of its own
+    ({"~": 4, "~/c": 400}, {"~": 4, "~/d": 300}, {"~": -400}),
+])
+def test_growth_compares_the_same_folders_on_both_days(home, monkeypatch, before, now, grew):
+    monkeypatch.setattr(space, "LEAST_BYTES", 100)
+    space.growth(before, "2026-12-14")
+    assert space.growth(now, "2026-12-15") == (grew, "2026-12-14")
+
+
 def test_a_linked_home_and_a_linked_cache_are_followed(home, tmp_path_factory, monkeypatch):
     tool(home, "uv", "exit 0")
     fill(home, "elsewhere/uv")
