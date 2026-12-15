@@ -772,8 +772,7 @@ def context() -> dict:
     """Today's spend against the dial's caps — counted, never estimated.
 
     The proxy publishes the same number at `/v1/tokens/spent`, and that endpoint
-    is not used here for two reasons that both matter: it needs the shared token,
-    and it sums by decoding every stored `response_body`. Reading the two
+    is not used here because it needs the shared token. Reading the two
     structured stores instead keeps this file authenticating to nothing and
     opening no message content, and — the point of a snapshot file — it still
     answers when the proxy is down.
