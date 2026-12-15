@@ -18,7 +18,7 @@ Right of the agents, just before **+**, the **coder** button hands a goal to the
 
 - the goal;
 - an optional check that must pass after every task. A goal that comes with its tests already written gets far better work from a local model: [What a local model can code](research/2026-11-local-coding-bench.md) has the measurements and how to use the lane best;
-- two menus, "reasoning" for the model that plans the goal and "coding" for the one model every task runs on. Both read "auto" to leave the choice to the lane.
+- two menus, "reasoning" for the model that plans the goal and "coding" for the one model every task runs on. Both read "auto" to leave the choice to the lane. Beside each model that runs through `claude` or `omp`, the menu says whether that program was found on this computer ("omp found", "omp not found"); a run on a model whose program is missing fails. "Found" says nothing about being signed in;
 - an **Internet** box, off by default: ticked, the coding agents can reach the internet for the run, to install packages and read documentation; unticked, they work with no network (`--web` in [the coding lane](coding-lane.md)).
 
 **start** sends the form. **cancel**, Escape or a second click on **coder** closes it. In a narrow panel the form takes a second line, so its buttons stay in view. Under the fields a grey line says what happened: "planning…" once sent, the reason when the run is refused (for example a folder outside `~/Documents/GitHub`, a folder that is not the top of a repository, or a run already going) or fails, and the last run's result once it ends.
