@@ -147,3 +147,8 @@ Each repository has one branch and one draft PR for the whole plan (senses, surf
 
 - I could not find which notices warned you that watching was too much. Turning the noisy watchers off should address it, and if they come back, the notice itself will name the source.
 - Several alerts may fire in the first days because real problems are already there. The disk one needs a clean-up, not a higher limit.
+
+## Progress
+
+- 2026-12-15: step 1 landed (context `81db82c`). Step 2 is senses#9. Step 3 is built on the branches `desktop-senses-panel` (surface) and `desktop-senses-plan` (pronis). Merge order: senses, pronis, surface, since surface's library test reads the help page from pronis.
+- A stand-in for senses' door must be checked against the real door: the first one answered a switched-off check as off when the real one still said on.
