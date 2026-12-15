@@ -8,7 +8,11 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "machine" / "install" / "install.sh"
@@ -371,3 +375,32 @@ def test_the_privacy_file_is_written_before_any_token_is_minted(tmp_path: Path) 
     assert result.returncode == 0, result.stderr
     privacy, token = (result.stdout.find(s) for s in ("PRONIS_CONTEXT_LOCAL_ONLY=cloud", "token_hex"))
     assert 0 <= privacy < token
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is what the state is written into")
+def test_the_key_prompt_marks_the_cockpit_tab_waiting_then_working(tmp_path: Path) -> None:
+    """A setup run that had stopped to ask for the key looked like one still working."""
+    text = INSTALL.read_text(encoding="utf-8")
+    start = text.index("  # The cockpit's tab shows amber while this waits")
+    block = text[start:text.index("  unset CLOUD_KEY", start)]
+    script = tmp_path / "prompt.sh"
+    script.write_text(f"set -eu\nnote() {{ echo \"$*\"; }}\nROOT='{ROOT}'\nCLOUD_CRED='{tmp_path}/key'\n{block}\nsleep 60\n")
+    folder = tempfile.mkdtemp(prefix="ps-")  # short: a unix socket path is capped near 108 bytes
+    tmux = ["tmux", "-S", f"{folder}/s", "-f", "/dev/null"]
+
+    def wait_for(state: str) -> None:
+        deadline = time.monotonic() + 10
+        while (seen := subprocess.run([*tmux, "show-options", "-pqv", "-t", "t", "@hai_state"],
+                                      capture_output=True, text=True, timeout=5).stdout.strip()) != state:
+            assert time.monotonic() < deadline, f"{seen!r}, not {state!r}"
+            time.sleep(0.05)
+
+    try:
+        subprocess.run([*tmux, "new-session", "-d", "-s", "t", "-e", f"PRONIS_PANE_STATE_LOG={folder}/log",
+                        "sh", str(script)], check=True, timeout=5)
+        wait_for("waiting")
+        subprocess.run([*tmux, "send-keys", "-t", "t", "a-key", "Enter"], check=True, timeout=5)
+        wait_for("working")
+    finally:
+        subprocess.run([*tmux, "kill-server"], capture_output=True, timeout=5)
+        shutil.rmtree(folder, ignore_errors=True)
