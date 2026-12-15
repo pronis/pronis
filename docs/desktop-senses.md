@@ -51,7 +51,7 @@ A **Clean** button appears only where the files are a cache that its own program
 
 ## Watching
 
-Each check has a switch and the limits it warns at. A change counts as soon as you leave the field, and **Reset** puts a limit back to the value it ships with. A limit you move to warn sooner counts by itself: the conditions above about large and small disks, and the one about swap for memory, no longer apply to it. Limits are shared by all your disks, so on a computer with a small partition of its own, such as `/boot`, move the percentage and not the GB: a limit of 100 GB would alert about that partition for good. A limit that makes no sense, such as a warning that would come after the critical line, is refused with the reason under that check. Switching a check off closes its alerts and stops its reading.
+Each check has a switch and the limits it warns at. A change counts as soon as you leave the field, and **Reset** puts a limit back to the value it ships with. A limit you move to warn sooner counts by itself: the conditions above about large and small disks, and the one about swap for memory, no longer apply to it. One rule always stays: a partition under 20 GB gets no estimate of the days until it is full. Limits are shared by all your disks, so on a computer with a small partition of its own, such as `/boot`, move the percentage and not the GB: a limit of 100 GB would alert about that partition for good. A limit that makes no sense, such as a warning that would come after the critical line, is refused with the reason under that check. Switching a check off closes its alerts and stops its reading.
 
 ## Events
 
@@ -82,7 +82,7 @@ A line under the tabs says why:
 
 ## Technical details
 
-**Where it runs.** `pronis-senses-machine` reads the checks and raises the alerts; `pronis-senses` (port 18702) answers the panel at `/v1/senses/health`. Only the `surface` token is let in, and the cockpit passes on a change only from its own page. An agent in a terminal tab holds that token too, so this keeps other programs out, not a determined agent.
+**Where it runs.** `pronis-senses-machine` reads the checks and raises the alerts; `pronis-senses` (port 18702) answers the panel at `/v1/senses/health`. Only the `surface` token is let in (on a computer set up before each program had its own token, the shared one), and the cockpit passes on a change only from its own page. An agent in a terminal tab holds that token too, so this keeps other programs out, not a determined agent.
 
 **What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, figures only. `~/.config/pronis/senses.json` holds your switches and limits.
 
