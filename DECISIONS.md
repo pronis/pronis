@@ -3213,4 +3213,3 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Why.** The Solid collective protocol already defines the pipeline, its files and its rights, and leaves the confronter slot open ("Hermes, or claude.ai by hand"); filling it keeps one protocol on the pod and asks members for no new grant. The collective's rules stay on its pod, read by the agent and changed only by its members.
 
 **Rejected.** Pronis also pulling as the collective's agent: duplicates the pull the protocol's connector runs as code since 2026-12-14 and puts the agent's credentials on the owner's box. A parallel format of Pronis's own on the same pod. An agenda tied to one planned meeting: the owner wants separate points that any meeting can take up. A ninth model call in HyperMeet to build the agenda. Placing the code in texting or research: it crosses both.
-
