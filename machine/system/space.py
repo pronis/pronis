@@ -182,13 +182,17 @@ def shown_name(folder: Path) -> str:
 
 def is_saved(worktree: Path, until: float) -> bool | None:
     """Whether a working copy has no uncommitted change and no commit missing from its remote;
-    None when git cannot say by `until`, a time.monotonic()."""
+    None when git cannot say by `until`, a time.monotonic(). A worktree's other branches and its
+    stashes stay in the repository it came from; a clone of its own takes them along."""
+    commits = ["HEAD"]
+    if (worktree / ".git").is_dir():
+        commits += ["--branches", "--glob=refs/stas[h]"]  # without a wildcard git looks below it
     git = ["git", "--no-optional-locks", "-C", str(worktree)]
     try:
         asked = [subprocess.run([*git, *rest], capture_output=True, text=True,
                                 timeout=max(0, until - time.monotonic()))
                  for rest in (("status", "--porcelain", "--untracked-files=normal"),
-                              ("log", "-1", "--format=%h", "HEAD", "--not", "--remotes"))]
+                              ("log", "-1", "--format=%h", *commits, "--not", "--remotes"))]
     except (OSError, subprocess.TimeoutExpired):
         return None
     if any(done.returncode for done in asked):
@@ -218,8 +222,19 @@ def held_open(devices: set[int]) -> list[dict]:
             for (pid, program), size in held.items() if size >= LEAST_BYTES]
 
 
+def fold(sizes: dict[Path, int]) -> dict[Path, int]:
+    """The rows: a folder too small for one counts in the nearest folder around it that was
+    measured, or many of them would go unseen."""
+    rows = dict(sizes)
+    for folder in sorted(sizes, key=lambda p: -len(p.parts)):
+        around = next((p for p in folder.parents if p in rows), None)
+        if around and rows[folder] < LEAST_BYTES:
+            rows[around] += rows.pop(folder)
+    return rows
+
+
 def growth(measured: dict[str, int], today: str) -> tuple[dict[str, int], str | None]:
-    """How much each folder changed since the oldest scan of the last week, and that scan's day.
+    """How much each row changed since the oldest scan of the last week, and that scan's day.
     Keeps today's sizes for the next one, with those of an earlier scan today for the folders
     this one had no time for."""
     file = Path(HISTORY).expanduser()
@@ -245,7 +260,8 @@ def growth(measured: dict[str, int], today: str) -> tuple[dict[str, int], str | 
         with contextlib.suppress(OSError):
             fresh.unlink()
     before = days[since] if since else {}
-    return {name: size - before[name] for name, size in measured.items() if name in before}, since
+    was, now = (fold({Path(name): size for name, size in day.items()}) for day in (before, measured))
+    return {str(p): size - was.get(p, before[str(p)]) for p, size in now.items() if str(p) in before}, since
 
 
 def scan() -> dict:
@@ -261,16 +277,8 @@ def scan() -> dict:
     # The deepest first, so each folder is measured without those inside it that have a row.
     measured = sizes(sorted(folders, key=lambda p: (-len(p.parts), p)))
     grew, since = growth({shown_name(p): size for p, size in measured.items()}, date.today().isoformat())
-    # A folder too small for a row counts in the one it is in, or many of them would go unseen.
-    shown = dict(measured)
-    for folder in sorted(measured, key=lambda p: -len(p.parts)):
-        if shown[folder] < LEAST_BYTES and folder.parent in shown:
-            shown[folder.parent] += shown.pop(folder)
-            name, parent = shown_name(folder), shown_name(folder.parent)
-            if name in grew and parent in grew:
-                grew[parent] += grew[name]
     git_until = time.monotonic() + GIT_TIMEOUT_S
-    for folder, size in shown.items():
+    for folder, size in fold(measured).items():
         if size < LEAST_BYTES:
             continue
         name = shown_name(folder)

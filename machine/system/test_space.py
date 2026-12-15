@@ -81,8 +81,15 @@ def test_many_folders_too_small_for_a_row_count_in_the_one_they_are_in(home):
     today = json.loads(file.read_text())[date.today().isoformat()]
     file.write_text(json.dumps({(date.today() - timedelta(days=1)).isoformat(): today}))
     (home / ".cache/small-0/more").write_bytes(b"x" * 30_000)
+    shutil.rmtree(home / ".cache/small-1")
+    fill(home, ".cache/new", 90_000)
     (only,) = space.scan()["folders"]
-    assert 28_000 <= only["grew"] < 40_000
+    assert 55_000 <= only["grew"] < 75_000  # 30 more, 60 gone, 90 new
+
+
+def test_a_small_folder_whose_parent_was_not_measured_counts_further_up():
+    home, game = space.Path("~"), space.Path("~/Steam/common/Game")
+    assert space.fold({home: 5, game: 7}) == {home: 12}
 
 
 def test_a_linked_home_and_a_linked_cache_are_followed(home, tmp_path_factory, monkeypatch):
@@ -151,6 +158,17 @@ def test_a_working_copy_says_whether_its_work_is_saved(home):
     for row in space.scan()["folders"]:
         said[row["name"].rsplit("/", 1)[-1]] = row["what"]
         assert row["clean"] is None
+    copy = home / ".cache/worktrees/pushed"
+    soon = time.monotonic() + 60
+    git(copy, "worktree", "add", "-b", "side", str(home / "side"))
+    (home / "side/data").write_text("more")
+    git(home / "side", "commit", "-am", "y")
+    assert space.is_saved(copy, soon) is False  # a clone's other branch goes with it
+    git(home / "side", "push", "origin", "side")
+    (copy / "data").write_text("more")
+    git(copy, "stash")
+    assert space.is_saved(copy, soon) is False  # and so does its stash
+    assert space.is_saved(home / "side", soon) is True  # a worktree's stay in the repository
     assert "committed and pushed" in said["pushed"]
     assert "NOT saved" in said["unpushed"] and "NOT saved" in said["dirty"]
     assert "cannot say" in said["no-git"]
