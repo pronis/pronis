@@ -3203,3 +3203,13 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Letting the morning brief's few calls ahead of the scan: each would evict the scan's ~121K-token prefix from the box's single KV slot, about 190 s to refill. Doing nothing: the panel would keep reporting a working job as failed whenever he runs a long job of his own.
 
 **Known limit.** A job's model is assumed local: a job switched to a cloud tier in the Background panel also waits while the owner holds the box. The check is asked at start and at the cut, not between, so a job that started on a free box still waits behind him until its limit, then reads `waited`.
+
+## D.205 — Pronis is a collective's confronter, and keeps open points for its meetings
+
+**Date:** 2026-12-11 · **Files:** `docs/plans/2026-12-11-collective-confronter.md` (no code yet)
+
+**Decision.** For a Solid collective that shares (solid-kit ADR 006, first HyperScope on its pod server), Pronis takes the confronter role (`sc:confronter`, its own WebID): it reads each new snapshot in the common pod's `depots/` against the collective's `principles/`, writes the report, the Turtle sidecar and new subjects as procedure-confrontation v4 says, and adds open points (`briefs/points/<id>.md`, for everyone or for named members) that HyperMeet suggests to a meeting by who attends and that a meeting note closes with `resolves:`. The model judges against fixed lists (principle letters, roster nicks, known subjects) and code writes every file. It runs in a new addon, `collective`, on the Tiiny's Qwen3.6-35B-A3B through context.
+
+**Why.** The Solid collective protocol already defines the pipeline, its files and its rights, and leaves the confronter slot open ("Hermes, or claude.ai by hand"); filling it keeps one protocol on the pod and asks members for no new grant. The collective's rules stay on its pod, read by the agent and changed only by its members.
+
+**Rejected.** Pronis also pulling as the collective's agent: duplicates the pull the protocol's connector runs as code since 2026-12-14 and puts the agent's credentials on the owner's box. A parallel format of Pronis's own on the same pod. An agenda tied to one planned meeting: the owner wants separate points that any meeting can take up. A ninth model call in HyperMeet to build the agenda. Placing the code in texting or research: it crosses both.
