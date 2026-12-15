@@ -28,6 +28,15 @@ from engine_config import ConfigError, Dial  # noqa: E402
 INSTALL_SH = Path(__file__).resolve().parent / "install.sh"
 NOW = datetime(2026, 9, 27, 20, 0, 0)
 
+
+@pytest.fixture(autouse=True)
+def _no_addons_of_this_box(monkeypatch, tmp_path_factory):
+    """The wanted lists include the enabled addons' tools, read from the home folder: a box with
+    one of its own switched on would lack a key these configs never had."""
+    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+
+
 #: A box installed before 2026-09-27: every key but the sandboxed bar.
 BEFORE_SANDBOXED = f"""\
 # the owner's own note, which must survive
