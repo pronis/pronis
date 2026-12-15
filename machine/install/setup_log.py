@@ -36,16 +36,22 @@ MAX_RUNS = 5
 #: What a sync pass says of a repository it left alone; a pass of only these is not worth a place.
 _ROUTINE = re.compile(r": (level at [0-9a-f]+|at its addons catalogue pin)$")
 
-_URL_LOGIN = re.compile(r"(://)[^/\s@]+@")
+#: A line is cut here before the patterns run: journald lets one reach 48,000 characters.
+MAX_LINE = 2000
+
+_URL_LOGIN = re.compile(r"(://)[^/\s]+@")
 _BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{6,}")
 _NAMED = re.compile(
-    r"(?i)([\w-]*(?:token|key|secret|password|passwd|pwd|passphrase)[\"']?\s*[=:]\s*)"
+    r"(?i)((?:token|key|secret|password|passwd|pwd|passphrase|signature|[?&]sig|[?&]code|\bsession|\bauthorization)"
+    r"[\"']?\s*[=:]\s*|--[a-z-]*(?:token|key|secret|password|passphrase)\s+)"
     r"(?:\"[^\"]*\"|'[^']*'|[^\s&\"']+)")
 _TOKEN_LIKE = re.compile(r"\b[A-Za-z0-9_\-]{32,}\b")
 _SCANNER = SecretScanner()
 
 
 def redact(line: str, home: str = str(Path.home())) -> str:
+    if len(line) > MAX_LINE:
+        line = f"{line[:MAX_LINE]} ({len(line) - MAX_LINE} more characters left out)"
     line = _SCANNER.redact(line.replace(home, "~"))
     line = _URL_LOGIN.sub(r"\1[redacted]@", line)
     line = _BEARER.sub(r"\1 [redacted]", line)

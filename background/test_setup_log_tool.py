@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -107,6 +108,10 @@ def test_the_routine_lines_are_the_ones_git_sync_writes():
     ("api_key: abcdef12", "abcdef12"),
     ('{"access_token": "abcdef12"}', "abcdef12"),
     ("Authorization: Bearer abcdef12", "abcdef12"),
+    ("git clone https://me:hunt@er2pw@git.example/x", "er2pw"),
+    ("+ login --password hunter2pw --now", "hunter2pw"),
+    ("GET https://x.example/f?sig=abcdef12", "abcdef12"),
+    ("Authorization: abcdef12", "abcdef12"),
     ("got sk-abcdefghij0123456789", "abcdefghij0123456789"),
     ("key " + "a1" * 20 + " written", "a1" * 20),
 ])
@@ -118,8 +123,17 @@ def test_a_secret_never_leaves(line, secret):
 
 def test_an_ordinary_line_is_left_as_it_is():
     for line in ("== 4/6  local tokens (one per principal)", "WARN  voice model not downloaded: run pronis voice",
-                 "http://127.0.0.1:18704/ answers", "context: fast-forwarded 1 commit(s) to 4d197e1"):
+                 "http://127.0.0.1:18704/ answers", "install.sh stopped with exit code: 1", "context: fast-forwarded 1 commit(s) to 4d197e1"):
         assert setup_log.redact(line) == line
+
+
+@pytest.mark.parametrize("unit", ["a", "a-", "token", "a1", "://a", "key=", "--key"])
+def test_a_very_long_line_is_cut_and_never_holds_the_chat(unit):
+    # journald splits a line only at 48,000 characters; one pattern took minutes on that.
+    began = time.monotonic()
+    got = setup_log.redact(unit * (48_000 // len(unit)))
+    assert time.monotonic() - began < 1
+    assert "more characters left out)" in got and len(got) < setup_log.MAX_LINE * 8
 
 
 def test_long_runs_keep_their_header_and_their_end():
