@@ -407,6 +407,55 @@ def test_a_cut_omp_with_no_time_left_is_not_resumed(tmp_path: Path, monkeypatch)
     assert not step.ok and len(asked) == 1  # the wait alone is 60 s
 
 
+def run_clocked_omp(tmp_path: Path, monkeypatch, *, waited: list[float], last: dict, limit: int = 1):
+    """omp runs `limit` seconds and ends on its own deadline with exit 0 (`last` closes its session),
+    then, resumed, reports. `waited` is what the box's record says at each look."""
+    asked: list[dict] = []
+    monkeypatch.setattr(coder, "sandbox_argv", lambda prompt, **k: asked.append({"prompt": prompt, **k}) or ["bwrap"])
+    monkeypatch.setattr(coder, "sandbox_profile", lambda root, **k: root)
+    monkeypatch.setattr(coder, "bridged_ports", lambda root: ())
+    monkeypatch.setattr(coder, "box_wait_s", lambda model, since, until: waited.pop(0) if len(waited) > 1 else waited[0])
+    session_dir = tmp_path / "s"
+
+    def spawn(argv, **kwargs):
+        row, nap = (last, limit) if len(asked) == 1 else (REPORT, 0)
+        script = (f"import sys,time; open(sys.argv[1],'a').write({json.dumps(row) + chr(10)!r}); time.sleep({nap})")
+        return subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+
+    step = coder.run_step("go", session_dir=session_dir, cwd=tmp_path, max_time_s=limit,
+                          monitor=RunMonitor(MonitorLimits()), spawn=spawn)
+    return step, asked
+
+
+# The row omp writes when its `--max-time` ends a run (lane runs 22 to 35), which then exits 0.
+DEADLINE = {"type": "message", "message": {"role": "assistant", "content": [], "stopReason": "aborted",
+                                           "errorMessage": "Deadline exceeded"}}
+
+
+def test_time_the_box_gave_to_others_is_given_back_in_the_same_session(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_clocked_omp(tmp_path, monkeypatch, waited=[500.0], last=DEADLINE)
+    assert step.ok and step.text == "all done" and step.waited_s == 500.0
+    assert [a["resume"] for a in asked] == ["", "/sessions/run.jsonl"]
+    assert 490 <= asked[1]["max_time_s"] <= 500
+    assert "8 more minutes" in asked[1]["prompt"]
+
+
+def test_a_deadline_with_the_box_to_itself_ends_the_attempt(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_clocked_omp(tmp_path, monkeypatch, waited=[0.0], last=DEADLINE)
+    assert len(asked) == 1 and step.waited_s == 0.0
+
+
+def test_an_omp_that_reported_as_its_time_ran_out_is_not_resumed(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_clocked_omp(tmp_path, monkeypatch, waited=[500.0], last=REPORT)
+    assert len(asked) == 1 and step.ok and step.text == "all done"
+
+
+def test_waiting_for_the_box_is_not_running_out_of_time() -> None:
+    step = coder.StepResult("x", True, "", None, "done", 0, seconds=30000.0, waited_s=9000.0)
+    assert not coder._ran_out(step, 21600)
+    assert coder._ran_out(coder.dataclasses.replace(step, waited_s=8000.0), 21600)
+
+
 def test_an_omp_command_that_ran_and_exited_nonzero_is_not_a_tool_failure() -> None:
     # The fourth PBR lane agent was stopped 94 minutes in while debugging its own segfaulting
     # program: gdb, strace and the program itself exited nonzero five times running, and the

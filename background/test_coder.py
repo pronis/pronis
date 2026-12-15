@@ -351,7 +351,7 @@ def test_a_session_file_is_read_a_line_at_a_time(tmp_path: Path) -> None:
         for _ in range(60):
             f.write(json.dumps(row) + "\n")
     assert path.stat().st_size > 30_000_000
-    for read in (coder.read_session, coder.planner_notes, coder._dropped_at):
+    for read in (coder.read_session, coder.planner_notes, coder._ended):
         tracemalloc.start()
         read(path)
         peak = tracemalloc.get_traced_memory()[1]

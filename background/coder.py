@@ -107,6 +107,7 @@ from bridge import loopback_ports, port_bridge  # noqa: E402
 import vault_paths  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv, pasta_problem  # noqa: E402
 from dream_ports import PRIORITY_HEADER, ask_model, context_call  # noqa: E402
+from box_wait import box_wait_s  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
 from run_monitor import (  # noqa: E402
@@ -288,6 +289,9 @@ class StepResult:
     #: Set when the run monitor stopped the agent (`run_monitor.py`): `{"kind", "detail"}`.
     #: A triggered step is never ok, and its `text` says what fired.
     trigger: dict | None = None
+    #: How much of `seconds` the model box served someone else (`box_wait.py`), measured when the
+    #: run's time limit came up and given back to it; 0 for a run that ended within its limit.
+    waited_s: float = 0.0
     #: The model hai-context says answered (`x-pronis-answered-by`), for a `ctx` run. None for
     #: the others: omp's session records the model name it asked for, not who answered.
     answered_by: str | None = None
@@ -657,6 +661,11 @@ RESUME_WAIT_S = 60
 RESUME_TRIES = 10
 RESUME_PROMPT = ("The connection to your model dropped and is back. Nothing you did was lost: carry on with the"
                  " task from where you were, and end with your report.")
+#: Said when the box's time with others is given back to a run whose clock had run out.
+WAITED_PROMPT = ("Other work used your model for part of your time, so you have {minutes} more minutes. Nothing you"
+                 " did was lost: carry on with the task from where you were, and end with your report.")
+#: The share of a run's time limit that counts as all of it (`_ran_out`); less than the rest of it is not worth a resume.
+TIME_UP = 0.98
 
 
 def _lines(path: Path) -> Iterator[str]:
@@ -666,9 +675,8 @@ def _lines(path: Path) -> Iterator[str]:
         yield from f
 
 
-def _dropped_at(path: Path | None) -> int | None:
-    """How many tool calls the omp session at `path` had finished when a dropped model call ended it;
-    None when it ended any other way."""
+def _ended(path: Path | None) -> tuple[int, dict]:
+    """How many tool calls the omp session at `path` had finished, and the last message in it."""
     finished, last = 0, {}
     for line in _lines(path) if path else ():
         try:
@@ -680,8 +688,7 @@ def _dropped_at(path: Path | None) -> int | None:
             continue
         finished += message.get("role") == "toolResult"
         last = message
-    dropped = last.get("stopReason") == "error" and DROPPED_CALL.search(str(last.get("errorMessage")))
-    return finished if dropped else None
+    return finished, last
 
 
 def run_step(
@@ -722,8 +729,11 @@ def run_step(
 
     omp ends its run when a model call drops after part of the answer was shown. The same
     session is then resumed with its whole history, inside the same time limit and under the
-    same monitor: lane run 28 lost a finished attempt to one cut reply (2026-12-11)."""
-    deadline = time.monotonic() + max_time_s
+    same monitor: lane run 28 lost a finished attempt to one cut reply (2026-12-11).
+
+    The limit is the agent's own time: what the model box spent on others (`box_wait_s`) is given
+    back when the limit comes up, by resuming the same session, as often as others take the box."""
+    began, began_at, waited_s = time.monotonic(), time.time(), 0.0
     session_dir.mkdir(parents=True, exist_ok=True)
     before = set(session_dir.rglob("*.jsonl"))
     # The profile copy lives exactly as long as the run that writes into it.
@@ -745,9 +755,11 @@ def run_step(
         tail, events = Tail(session_file), OmpEvents()
         trigger: Trigger | None = None
         resume, left_s, finished, stuck = "", max_time_s, -1, 0
+        prompt = instruction
         while True:
+            launched = time.monotonic()
             argv = sandbox_argv(
-                RESUME_PROMPT if resume else instruction,
+                prompt,
                 session_dir=session_dir,
                 cwd=cwd,
                 max_time_s=left_s,
@@ -793,15 +805,29 @@ def run_step(
                     path = _newest_session(session_dir, before)
                     return StepResult(instruction, False, "", path, "omp did not exit within its own time limit", 124)
             path = _newest_session(session_dir, before)
-            now_finished = None if trigger or proc.returncode == 0 else _dropped_at(path)
-            if now_finished is None:
+            if trigger or path is None:
                 break
-            stuck = 1 if now_finished > finished else stuck + 1
-            finished = now_finished
-            left_s = int(deadline - time.monotonic() - RESUME_WAIT_S)
-            if stuck > RESUME_TRIES or left_s <= 0:
+            now_finished, last = _ended(path)
+            dropped = (proc.returncode != 0 and last.get("stopReason") == "error"
+                       and DROPPED_CALL.search(str(last.get("errorMessage"))))
+            # omp ends at its own --max-time with exit 0; a run that reported has ended its task instead.
+            timed_out = (proc.returncode == 0 and last.get("stopReason") != "stop"
+                         and time.monotonic() - launched >= left_s * TIME_UP)
+            if not (dropped or timed_out):
                 break
-            time.sleep(RESUME_WAIT_S)
+            waited_s = box_wait_s(model, began_at, time.time())
+            left_s = int(began + max_time_s + waited_s - time.monotonic() - (RESUME_WAIT_S if dropped else 0))
+            if timed_out:
+                if left_s <= max_time_s * (1 - TIME_UP):
+                    break
+                prompt = WAITED_PROMPT.format(minutes=max(1, left_s // 60))
+            else:
+                stuck = 1 if now_finished > finished else stuck + 1
+                finished = now_finished
+                if stuck > RESUME_TRIES or left_s <= 0:
+                    break
+                time.sleep(RESUME_WAIT_S)
+                prompt = RESUME_PROMPT
             resume = f"{SANDBOX_SESSIONS}/{path.relative_to(session_dir)}"
 
     path = _newest_session(session_dir, before)
@@ -819,6 +845,7 @@ def run_step(
               summary.final_text if summary and summary.final_text else (proc.stdout or "")).strip(),
         exit_code=proc.returncode,
         trigger=trigger.as_dict() if trigger else None,
+        waited_s=waited_s,
     )
 
 
@@ -2126,6 +2153,7 @@ def step_dict(step: StepResult) -> dict:
         "exit_code": step.exit_code,
         "cost_usd": step.cost_usd,
         "seconds": step.seconds,
+        "waited_s": step.waited_s,
         "session": str(step.session_path) if step.session_path else None,
         "handover": step.handover[:1000],
         "trigger": step.trigger,
@@ -2222,9 +2250,10 @@ def quota_pause(step: StepResult, left_s: float) -> float:
 
 def _ran_out(step: StepResult, limit_s: int) -> bool:
     """Stopped by its time limit or its call budget, rather than finished or stuck in a loop.
-    omp ends at its own `--max-time` with a clean exit, so its time shows only in the clock."""
+    omp ends at its own `--max-time` with a clean exit, so its time shows only in the clock, less
+    what the model box spent on others."""
     return (step.exit_code == 124 or (step.trigger or {}).get("kind") == "step_budget"
-            or step.seconds >= limit_s * 0.98)
+            or step.seconds - step.waited_s >= limit_s * TIME_UP)
 
 
 def _undo(repo: Path, head: str) -> None:
