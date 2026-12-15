@@ -4486,6 +4486,7 @@ def run_goal(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     web: bool = False,
+    plan: str | None = None,
 ) -> dict:
     """Orchestrate a goal on a branch of its own, never in the owner's checkout.
 
@@ -4506,7 +4507,7 @@ def run_goal(
     _record_goal(row)
     try:
         outcome = orchestrate(goal, cwd=wt.path, session_dir=run_dir / "sessions", catalogue=catalogue,
-                              check=check, max_time_s=max_time_s, runner=runner, web=web)
+                              check=check, max_time_s=max_time_s, runner=runner, web=web, plan=plan)
         ok = outcome.ok
     finally:
         _record_goal({**row, "status": "done" if ok else "failed", "seconds": round(time.monotonic() - started, 1)})
@@ -4593,6 +4594,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--coder", default="", help="the one tier every task of this goal runs on; no ladder")
     parser.add_argument("--test-writer", default="",
                         help="the tier that writes each task's tests before its code, instead of [roles] test_writer")
+    parser.add_argument("--plan-file", type=Path,
+                        help="a planner's reply to run instead of asking the planner, e.g. the tasks a stopped run had left")
     parser.add_argument("--web", action="store_true",
                         help="give every task the internet (an omp agent through pasta); the planner and judges are unchanged")
     parser.add_argument("--tests", choices=TEST_MODES, default="",
@@ -4644,6 +4647,7 @@ def main(argv: list[str] | None = None) -> int:
                 check=shlex.split(args.check) if args.check else None,
                 max_time_s=args.max_time,
                 web=args.web,
+                plan=args.plan_file.read_text(encoding="utf-8") if args.plan_file else None,
             )
         except (CoderError, OSError) as err:
             # On stdout as well: a caller reading the one JSON object gets the reason.

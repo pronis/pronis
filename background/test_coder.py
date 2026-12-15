@@ -3210,6 +3210,24 @@ def test_a_goal_run_commits_on_its_own_branch_and_leaves_the_checkout_alone(tmp_
     assert json.loads((Path(out["run_dir"]) / "result.json").read_text())["branch"] == out["branch"]
 
 
+def test_a_goal_run_given_a_plan_runs_its_tasks_and_asks_no_planner(tmp_path: Path) -> None:
+    # The owner, 2026-12-15: lane run 36 stopped at task 3 of a plan Opus had paid for; the rest is run
+    # from that plan, on its accepted work, not planned again.
+    root = repo(tmp_path)
+    kept = json.dumps({"tasks": [{"title": "three", "tier": "haiku", "instruction": "write c.txt"}]})
+
+    def act(model, prompt, cwd):
+        (cwd / ("tidy.txt" if "the clean-up" in prompt else "c.txt")).write_text(model)
+        return "did it"
+
+    runner = fake_claude({"tasks": [{"title": "other", "tier": "haiku", "instruction": "write z.txt"}]}, act=act)
+    out = coder.run_goal("write c.txt", root, catalogue=catalogue(), runner=runner, plan=kept,
+                         check=[sys.executable, "-c", "pass"])
+    assert out["ok"] and [t["title"] for t in out["tasks"]] == ["three"], out
+    assert "plan" not in [role for role, _ in runner.calls]
+    assert "c.txt" in coder.git(root, "ls-tree", "--name-only", out["branch"])
+
+
 def test_a_goal_run_builds_a_new_program_in_a_repository_with_no_commit_yet(tmp_path: Path) -> None:
     """"Build me this app" starts in a folder that is only `git init`: its HEAD names no
     commit, and the run failed at `git rev-parse HEAD` before any agent started (2026-12-02).
