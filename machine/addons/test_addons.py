@@ -32,6 +32,8 @@ def no_network_git(monkeypatch):
     def guarded(argv, *a, **kw):
         if isinstance(argv, list) and argv[:1] == ["git"] and any(str(x).startswith(network) for x in argv):
             raise AssertionError(f"test would reach a git server: {argv}")
+        if isinstance(argv, list) and "try-restart" in argv:
+            raise AssertionError(f"test would restart this computer's own unit: {argv}")
         return real(argv, *a, **kw)
 
     monkeypatch.setattr(addons.subprocess, "run", guarded)

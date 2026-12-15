@@ -1,6 +1,6 @@
 # Desktop senses
 
-Pronis watches the computer it runs on: whether the disk is filling up, whether memory is running out, whether the processor is too hot, whether the network and the internet connection are good, and whether Pronis's own services are working. When something needs you, it sends a notification and keeps an alert open in the **Desktop senses** panel until the problem is gone. This page explains that panel. Plain code does all the measuring and deciding; no AI model takes part, so it works with every model switched off.
+Pronis watches the computer it runs on: whether the disk is filling up, whether memory is running out, whether the processor is too hot, whether the network and the internet connection are good, whether programs keep crashing, and whether Pronis's own services are working. When something needs you, it sends a notification and keeps an alert open in the **Desktop senses** panel until the problem is gone. This page explains that panel. Plain code does all the measuring and deciding; no AI model takes part, so it works with every model switched off.
 
 The panel has three tabs. **Now** shows the alerts and the state of the computer, **Watching** is where you change what is watched, and **Events** lists what was noticed on your desktop. If none of your cockpit pages has the panel, add it with the cockpit's edit mode, or open it over the page you are on with **Jump**.
 
@@ -42,10 +42,13 @@ Under the alerts there is one row per check, with its main figure, the last 24 h
 | Internet speed, off until you switch it on | a download and an upload once a day | half the usual speed, in two tests in a row | none |
 | Network use | what this computer receives and sends | 10 times the usual for half an hour | none |
 | Background services | the services Pronis runs on: stopped or restarting, and the errors they log | down for 1 minute, or 100 errors in an hour | down for 10 minutes |
+| Crashes | installed programs that crashed in the last 24 hours, and whether the computer went down without shutting down before its last start | the same program 3 times, or the computer once | none |
 
 A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too. In the same way, the 10 GB line counts only when less than 10% is free, so a small partition is not critical just for being small, and a partition under 20 GB gets no estimate of when it is full.
 
-The disk has to stay under its line for 10 minutes because a program can write a large temporary file and remove it again. An NVIDIA card that is asleep is left asleep: the row then shows 0% busy, and opening it shows that the card is not awake. An AMD graphics chip is not read yet.
+The disk has to stay under its line for 10 minutes because a program can write a large temporary file and remove it again. A program that crashes once or twice is listed and raises no alert; move the limit to 1 in Watching to be told every time. Programs in your own folders are only counted, because software being developed crashes all day. The crashes are read from what systemd-coredump records, so on a computer without it the row says it has no figures.
+
+An NVIDIA card that is asleep is left asleep: the row then shows 0% busy, and opening it shows that the card is not awake. An AMD graphics chip is not read yet.
 
 The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears after 14 days; until then, hovering over the line says how many days have been learned. The dashed line is where the check warns. A gap means the computer was off or asleep, or, for the network, that it was on another one. A figure your computer cannot give reads "not available"; it is never guessed.
 

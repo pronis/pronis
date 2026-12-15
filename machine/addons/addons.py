@@ -984,6 +984,18 @@ def sync_files(contrib: dict) -> bool:
     return write_env(contrib) | write_senses_env(contrib) | write_target_dropin(contrib)
 
 
+def take_up(contrib: dict) -> bool:
+    """`sync_files`, and the running checks read their new list: they load it only when they start."""
+    env = senses_env_path()
+    held = lambda: env.read_bytes() if env.exists() else None
+    before = held()
+    changed = sync_files(contrib)
+    if held() != before and (systemctl := shutil.which("systemctl")):
+        subprocess.run([systemctl, "--user", "try-restart", "pronis-senses-machine.service"],
+                       check=False, capture_output=True, timeout=60)
+    return changed
+
+
 def _checkout_heads(repo: Path) -> list[str]:
     """`.git/HEAD`, and the branch file it names: a commit on a checked-out branch moves only that file."""
     head = repo / ".git/HEAD"
@@ -1093,7 +1105,7 @@ def apply(contrib: dict, catalogue: dict, root: Path) -> list[str]:
     first and, once the old name is a relative link to the new file, started again under the new one: only what
     was running (a bridge the owner turned off stays off). rename_box then removes the old links.
     Returns what could not be done, one line each; the caller exits non-zero on any."""
-    sync_files(contrib)
+    take_up(contrib)
     # Only a switched-off addon's folder is swept: an enabled addon owns every link into its own
     # folder, declared or not (bridge instances its sync enables, links its owner made), so an apply
     # never stops a unit of an addon that is still on (the 2026-11-24 bridge outage).
@@ -1187,14 +1199,14 @@ def main(argv: list[str]) -> int:
         cat, root, state = load_catalogue(), repos_root(), state_path()
         if argv[:1] == ["switch"] and len(argv) == 3:
             switch(argv[1], argv[2], cat, root, state, ticked_apps())
-            sync_files(contributions(cat, root, state))
+            take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] in (["enable"], ["disable"]) and len(argv) == 2:
             if argv[0] == "enable":
                 enable(argv[1], cat, root, state, ticked_apps())
             else:
                 disable(argv[1], cat, root, state)
-            sync_files(contributions(cat, root, state))
+            take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] == ["dismiss"] and len(argv) > 1:
             dismiss(argv[1:], cat, state)
@@ -1234,7 +1246,7 @@ def main(argv: list[str]) -> int:
                 except CloneFailed as exc:
                     errors.append(str(exc))
             contrib = contributions(cat, root, state)
-            changed = sync_files(contrib)
+            changed = take_up(contrib)
             if changed or cloned:
                 errors += apply(contrib, cat, root)
             print(json.dumps({"adopted": adopted, "news": news(cat, state, seen_path()), "cloned": cloned,
