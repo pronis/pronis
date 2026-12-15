@@ -3228,6 +3228,56 @@ def test_a_goal_run_given_a_plan_runs_its_tasks_and_asks_no_planner(tmp_path: Pa
     assert "c.txt" in coder.git(root, "ls-tree", "--name-only", out["branch"])
 
 
+def run_with_kept_tests(tmp_path: Path, numbers: list[int], *, commit_tests: bool = True, **changes):
+    """A two-task plan run on a repo whose first commit may already hold task 1's written tests."""
+    root = repo(tmp_path)
+    run_sh = 'for n in "$@"; do [ -f "$n.txt" ] || { echo "task $n: no $n.txt"; exit 1; }; done\n'
+    if commit_tests:
+        (root / coder.WRITTEN_TESTS).mkdir(parents=True)
+        (root / coder.WRITTEN_RUN).write_text(run_sh)
+        coder.git(root, "add", "-A")
+        coder.git(root, "commit", "-q", "-m", "tests of task 1 written first [opus]")
+    asked: list[str] = []
+    seen: list[bool] = []
+
+    def act(model, prompt, cwd):
+        if prompt.startswith("You write the tests"):
+            asked.append(prompt)
+            (cwd / coder.WRITTEN_TESTS / "two.txt").write_text("task 2's fixture\n")
+            return "wrote the tests"
+        if "the clean-up" in prompt:
+            return "nothing to tidy"
+        seen.append(f"sh {coder.WRITTEN_RUN} {['1', '1 2'][len(seen)]}" in prompt)
+        (cwd / f"{len(seen)}.txt").write_text("done\n")
+        return "did it"
+
+    plan = json.dumps({"tasks": [{"title": t, "tier": "haiku", "instruction": f"do {t}"} for t in ("one", "two")]})
+    result = coder.orchestrate(
+        "g", cwd=root, session_dir=tmp_path / "s", runner=fake_claude({}, act=act), plan=plan,
+        check=[sys.executable, "-c", "pass"], tests_written=numbers,
+        catalogue=dataclasses.replace(catalogue(), **{"test_writer": "opus", **changes}))
+    return result, asked, seen
+
+
+def test_tests_a_stopped_run_left_are_used_and_only_the_other_tasks_tests_are_written(tmp_path: Path) -> None:
+    # Lane run 37 (2026-12-15): the box was shut down after Opus had written task 1's tests ($2.19), and
+    # the next run would have paid for them again.
+    result, asked, seen = run_with_kept_tests(tmp_path, [1])
+    assert [t.status for t in result.tasks] == ["done", "done"], result.as_dict()
+    assert [w["tasks"] for w in result.written["writes"]] == [[2]] and len(asked) == 1
+    assert result.written["tasks"] == [1, 2] and seen == [True, True], "task 1 ran without its kept tests"
+
+
+@pytest.mark.parametrize(("numbers", "changes", "why"), [
+    ([3], {}, "no task 3"),
+    ([1], {"commit_tests": False}, "tests/written/run.sh"),
+    ([1], {"test_writer": ""}, "test writer"),
+])
+def test_kept_tests_the_run_could_not_use_are_refused_before_any_task(tmp_path: Path, numbers, changes, why) -> None:
+    with pytest.raises(coder.CoderError, match=why):
+        run_with_kept_tests(tmp_path, numbers, **changes)
+
+
 def test_a_goal_run_builds_a_new_program_in_a_repository_with_no_commit_yet(tmp_path: Path) -> None:
     """"Build me this app" starts in a folder that is only `git init`: its HEAD names no
     commit, and the run failed at `git rev-parse HEAD` before any agent started (2026-12-02).

@@ -3767,12 +3767,15 @@ def orchestrate(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     plan: str | None = None,
+    tests_written: Sequence[int] = (),
     web: bool = False,
 ) -> OrchestraResult:
     """Plan a goal, run it task by task on the tier each task needs, then clean up.
 
     `plan` is a planner's reply written earlier (the bench replays one on another
-    coder): it is parsed as a planner's would be, and no planner is asked. `web` opens the
+    coder): it is parsed as a planner's would be, and no planner is asked. `tests_written` are
+    the tasks of it whose written tests `cwd`'s HEAD already holds, from a run that was cut off:
+    the test writer is not asked for those again. `web` opens the
     internet to the editing runs (tasks and clean-up); judges and the kinds step stay offline.
 
     Every accepted task is its own commit in `cwd`, so the run's history is the
@@ -3784,6 +3787,10 @@ def orchestrate(
         )
     if catalogue.tests == "after" and not check:
         raise CoderError("tests = \"after\" leaves the tests to the lane's check, and this run has none")
+    if tests_written and not catalogue.test_writer:
+        raise CoderError("tests already written need a test writer, the only one who may correct them")
+    if tests_written and not (cwd / WRITTEN_RUN).is_file():
+        raise CoderError(f"tests already written were named, and {cwd} has no {WRITTEN_RUN}")
     result = OrchestraResult(base=git(cwd, "rev-parse", "HEAD").strip())
     prepared = prepare_repo(cwd)
 
@@ -3953,6 +3960,10 @@ def orchestrate(
         json.dumps([dataclasses.asdict(t) for t in result.tasks], indent=2), encoding="utf-8"
     )
 
+    if unknown := [n for n in tests_written if not 1 <= n <= len(result.tasks)]:
+        raise CoderError(f"tests already written were named for no task {unknown[0]}: the plan has {len(result.tasks)}")
+    if tests_written:
+        result.written.update(tier=catalogue.test_writer, commit=result.base, tasks=list(tests_written))
     result.earlier = earlier_defects(goal)
     chain = all(t.after == ([n - 1] if n > 1 else []) for n, t in enumerate(result.tasks, 1))
     if catalogue.concurrency > 1 and not chain:
@@ -4135,6 +4146,9 @@ def write_tests(goal: str, result: OrchestraResult, numbers: Sequence[int], *, c
     written = result.written
     done = [n for n, t in enumerate(result.tasks, 1) if t.status == "done"]
     head = commit_written(cwd, result) if written.get("commit") else git(cwd, "rev-parse", "HEAD").strip()
+    numbers = [n for n in numbers if n not in written.get("tasks", ())]
+    if not numbers:
+        return
     writer = catalogue.tier(catalogue.test_writer)
     accepted = [n for n in done if n in written.get("tasks", ())]
     step = run(catalogue.test_writer, TEST_WRITER_PROMPT.format(
@@ -4487,6 +4501,7 @@ def run_goal(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     web: bool = False,
     plan: str | None = None,
+    tests_written: Sequence[int] = (),
 ) -> dict:
     """Orchestrate a goal on a branch of its own, never in the owner's checkout.
 
@@ -4507,7 +4522,8 @@ def run_goal(
     _record_goal(row)
     try:
         outcome = orchestrate(goal, cwd=wt.path, session_dir=run_dir / "sessions", catalogue=catalogue,
-                              check=check, max_time_s=max_time_s, runner=runner, web=web, plan=plan)
+                              check=check, max_time_s=max_time_s, runner=runner, web=web, plan=plan,
+                              tests_written=tests_written)
         ok = outcome.ok
     finally:
         _record_goal({**row, "status": "done" if ok else "failed", "seconds": round(time.monotonic() - started, 1)})
@@ -4596,6 +4612,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="the tier that writes each task's tests before its code, instead of [roles] test_writer")
     parser.add_argument("--plan-file", type=Path,
                         help="a planner's reply to run instead of asking the planner, e.g. the tasks a stopped run had left")
+    parser.add_argument("--tests-written", metavar="N[,N]", default="",
+                        help="the tasks of --plan-file whose tests the repo's HEAD already holds under tests/written,"
+                             " from a run that was cut off; the test writer is not asked for them again")
     parser.add_argument("--web", action="store_true",
                         help="give every task the internet (an omp agent through pasta); the planner and judges are unchanged")
     parser.add_argument("--tests", choices=TEST_MODES, default="",
@@ -4614,6 +4633,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-time", type=int, default=DEFAULT_MAX_TIME_S, help="seconds per level")
     parser.add_argument("--no-judge", action="store_true", help="run the levels, grade nothing")
     args = parser.parse_args(argv)
+
+    if args.tests_written and not (args.plan_file and re.fullmatch(r"\d+(,\d+)*", args.tests_written)):
+        parser.error("--tests-written takes task numbers of a --plan-file, e.g. 1,2")
 
     if args.list_tiers:
         try:
@@ -4648,6 +4670,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_time_s=args.max_time,
                 web=args.web,
                 plan=args.plan_file.read_text(encoding="utf-8") if args.plan_file else None,
+                tests_written=[int(n) for n in args.tests_written.split(",") if n],
             )
         except (CoderError, OSError) as err:
             # On stdout as well: a caller reading the one JSON object gets the reason.
