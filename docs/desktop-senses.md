@@ -51,7 +51,7 @@ A **Clean** button appears only where the files are a cache that its own program
 
 ## Watching
 
-Each check has a switch and the limits it warns at. A change counts as soon as you leave the field, and **Reset** puts a limit back to the value it ships with. A limit that makes no sense, such as a warning that would come after the critical line, is refused with the reason under that check. Switching a check off closes its alerts and stops its reading.
+Each check has a switch and the limits it warns at. A change counts as soon as you leave the field, and **Reset** puts a limit back to the value it ships with. A limit you move to warn sooner counts exactly as you set it, on every disk, without the conditions above about large and small disks; if a small partition then alerts all the time, mark that alert as expected. A limit that makes no sense, such as a warning that would come after the critical line, is refused with the reason under that check. Switching a check off closes its alerts and stops its reading.
 
 ## Events
 
