@@ -60,6 +60,8 @@ gates = ["afk", "battery", "soft-budget"]
 # status page is least useful when it is stale — an AFK or budget gate would
 # stop it exactly while the box is idle and the page is the only thing looking.
 [jobs.observe]
+# Inert on existing boxes until the owner opts in and the old boot is gone.
+independent_timer = "pronis-observe.timer"
 description = "Writes one read-only JSON snapshot of what this box holds, which the cockpit's status page reads; costs no tokens."
 enabled = true
 repo = "~/.local/share/pronis/root"

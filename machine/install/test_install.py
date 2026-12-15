@@ -160,6 +160,8 @@ exit 0""")
     # XDG_CONFIG_HOME symlinks this test's units into the owner's live systemd
     # instead of the fake box.
     env.pop("XDG_CONFIG_HOME", None)
+    env.pop("XDG_STATE_HOME", None)
+    env["XDG_RUNTIME_DIR"] = str(tmp_path / "runtime")
     # Nor this box's cockpit tmux socket, which the terminal switch looks for (plan F5).
     env["TMUX_TMPDIR"] = str(tmp_path / "tmux")
     for name in ("PRONIS_VAULT", "PRONIS_VAULTS_FILE", "PRONIS_OBSIDIAN_JSON"):  # the vault step writes under HOME only
@@ -601,10 +603,12 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert is_analytics_enabled(load_config(config).analytics) is False
 
     units = box["home"] / ".config" / "systemd" / "user"
-    # Plus the cockpit tabs' OOM drop-in (install.sh's OOM_DROPIN), the one folder it writes beside the links.
+    # A new box also gets a single target dependency, never an unconditional Wants on upgrades.
     assert sorted(p.name for p in units.iterdir()) == sorted(
-        [p.name for p in UNITS.iterdir() if not p.name.startswith(".")] + ["tmux-spawn-.scope.d"]
+        [p.name for p in UNITS.iterdir() if not p.name.startswith(".")]
+        + ["tmux-spawn-.scope.d", "pronis.target.wants"]
     )
+    assert (units / "pronis.target.wants/pronis-observe.timer").resolve() == UNITS / "pronis-observe.timer"
 
     calls = box["calls"].read_text(encoding="utf-8").splitlines()
     # EvolveJarvis alone carries `--extra server`: without it `jarvis serve`

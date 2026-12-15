@@ -48,6 +48,8 @@ Git sync has a switch and an **every** picker of its own. Keep it on unless you 
 
 Both are this machine's settings and take effect at once. The installer leaves a sync switched off alone.
 
+**Observe** writes the cockpit snapshot. On existing machines it stays in the runner list until you choose `pronis observe-timer` and reboot normally. New installations use the independent timer. With the matching Surface update, the row then moves here. **Run now** starts `pronis-observe.service` once, and **Stop** ends that run without changing the schedule. “Enabled” describes future starts; “active” means the timer is armed now. “Awaiting first verified publication” means a scheduled run has yet to confirm both snapshots. An off row explains why Run now is unavailable. A disabled job does nothing and raises no failure notice. For an incompatible job check the local job settings. Use `pronis status` to check the schedule even on an older panel.
+
 The other timers have no switch here. A timer you added yourself is switched with `systemctl --user disable --now <name>.timer`. A regular job is better added with **Add a job**, which gives it the same switch, start time, period and gates as the jobs in the first list.
 
 ## Timers that are not in the list

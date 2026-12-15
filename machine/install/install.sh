@@ -167,6 +167,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Detect a clean account before creating folders. A missing token/config on an old box
+# must never change which process writes snapshots.
+OBSERVER_SETUP=""
+if [ -f "$ROOT/background/observe_timer.py" ] && python3 "$ROOT/background/observe_timer.py" --is-new; then
+  OBSERVER_SETUP=" --new-box"
+fi
+
 # A box with neither folder gets `pronis` now: the Python readers (pronis_env.home) answer `pronis` only, so a first
 # write by them would land in a folder this script no longer looks in. An unmoved earlier folder takes `pronis` as a
 # second name until migrate moves it, for the same readers.
@@ -696,7 +703,8 @@ fi
 
 # --------------------------------------------------------------------------
 step "5/6  systemd --user units + engine config"
-run "sh $ROOT/machine/boot/install.sh"
+[ "$FRESH_BOX" = 1 ] || OBSERVER_SETUP=""
+run "sh $ROOT/machine/boot/install.sh$OBSERVER_SETUP"
 # The addons' generated files (gateway PYTHONPATH, pronis.target drop-in) and their unit links.
 # It exits 1 when a unit could not be stopped or started: the rest of the box (the box step, doctor, the summary)
 # still runs, and the next run applies again.

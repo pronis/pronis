@@ -316,6 +316,16 @@ def load_dream(path: str | Path) -> dict:
 
 
 def load_jobs_table(path: str | Path) -> dict:
+    """Effective owner of each job, shared by the runner, failure notices and snapshot."""
+    from background import observe_timer
+
+    jobs = configured_jobs_table(path)
+    if "observe" in jobs:
+        jobs["observe"] = observe_timer.effective(jobs["observe"])
+    return jobs
+
+
+def configured_jobs_table(path: str | Path) -> dict:
     """`[jobs]` of `jobs.toml` with this machine's `jobs.local.toml` merged over it (D.95).
 
     The overlay holds the cockpit panel's edits (enabled, gates, cadence, order,

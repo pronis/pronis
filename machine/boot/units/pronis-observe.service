@@ -1,0 +1,14 @@
+[Unit]
+Description=Publish this box's Pronis cockpit snapshot
+PartOf=pronis.target
+ConditionPathExists=%h/.local/state/pronis/observe-timer
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1h
+WorkingDirectory=%h/.local/share/pronis/root
+# Keep the observer's inputs identical to a launch by pronis-scheduler.service.
+Environment=PRONIS_ANNEAL_DB=%h/.local/state/pronis/anneal/memory.db
+Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/pronis/root/.hai-shared/memoryfield
+EnvironmentFile=-%h/.config/pronis/surface.env
+ExecStart=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/background/observe_timer.py --publish

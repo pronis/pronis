@@ -853,6 +853,9 @@ def operator() -> dict:
     rows = []
     for name, spec in sorted(jobs.items()):
         seen = status.get(name) if isinstance(status.get(name), dict) else {}
+        if name == "observe" and "observer_status" in spec:
+            # The runner's last row predates the handoff. Do not pass it off as this timer's result.
+            seen = {"status": spec["observer_status"]}
         rows.append({
             "job": name,
             "trigger": spec.get("trigger") or "?",

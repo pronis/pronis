@@ -55,6 +55,7 @@ from dream_tick import (
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from background import observe_timer  # noqa: E402
 from machine import notify  # noqa: E402
 from machine.doctor.doctor import (  # noqa: E402
     DEFAULT_TOKEN_DIR,
@@ -872,6 +873,11 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> 
             timer = entry.get("timer")
             if not (isinstance(timer, str) and timer.endswith(".timer")):
                 continue
+            if job_id == "observe" and entry.get("observer_status") == observe_timer.DISABLED:
+                # Neither a stale runner row nor the unit's previous failure is a new failure.
+                failing.discard(job_id)
+                judged.add(job_id)
+                continue
             result = UNIT_RESULT(timer.removesuffix(".timer") + ".service")
             if result is None:
                 continue  # running or unknown: what was known stands
@@ -975,6 +981,16 @@ def run_now(manifest: Path, job_id: str) -> int:
     """The owner asked for this job by name: no gates, and the run counts toward
     its `min_interval` floor so the next scheduled pass does not repeat it at once.
     The pass's status store is left alone: it describes the runner's own looks."""
+    if job_id == "observe" and observe_timer.owns():
+        # Surface dispatches runner.py --run. Join systemd's start job, never spawn a second writer.
+        try:
+            if not observe_timer.stock(manifest):
+                print("observe: disabled or customized; not starting the service", file=sys.stderr)
+                return 2
+            return subprocess.run(["systemctl", "--user", "start", observe_timer.SERVICE]).returncode
+        except (OSError, ValueError, JobManifestError) as exc:
+            print(f"observe: {exc}", file=sys.stderr)
+            return 1
     try:
         job = next((j for j in load_jobs(manifest) if j.id == job_id), None)
     except JobManifestError as bad_manifest:
