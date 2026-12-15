@@ -14,7 +14,7 @@ Only `http`, `https` and `obsidian` links are drawn. With the prospects addon en
 
 ## The Morning drawer
 
-On the Morning page a drawer beside the clock holds the **Calendar** tab, and **Events** and **News** tabs when the prospects addon is enabled. The clock and greeting stay visible next to it. The **Calendar** link under the greeting opens the drawer on its tab; the clock's own click still re-runs the morning.
+On the Morning page a drawer beside the clock holds the **Calendar** tab, and **Events** and **News** tabs when the prospects addon is enabled. The clock and greeting stay visible next to it. Its buttons are stacked under the day picker (in a row under the clock when the panel is narrow); while the drawer is open its tabs take their place, and × closes it and brings them back. The **Calendar** link under the greeting opens the drawer on its tab; the clock's own click still re-runs the morning.
 
 - **Calendar**: the next 14 days from every Thunderbird calendar it can read, with accepted suggestions among them and their clashes. Clicking an event opens its details in the reader (where, the meeting link, the organizer, your answer, the description), as on the Agenda panel; an accepted suggestion's title links to its page instead.
 
