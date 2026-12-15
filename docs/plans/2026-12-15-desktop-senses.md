@@ -111,7 +111,7 @@ Surface reads it through new authenticated routes on the senses door (`GET /v1/s
 
 ## Build order
 
-Each step is its own worktree and draft PR, and is usable alone. This plan is first committed as `docs/plans/2026-12-15-desktop-senses.md`.
+Each repository has one branch and one draft PR for the whole plan (senses, surface, pronis, senses-sources), and the steps are commits on them. This plan is first committed as `docs/plans/2026-12-15-desktop-senses.md`.
 
 1. **Fix first:** `pronis-llama-proxy` logged 41,247 "connection refused" errors in 14 days. Find what keeps calling a stopped server and fix it as its own `fix:` commit.
 2. **Engine** (senses): checks, runner, history, alerts, door routes, with disk, memory, heat and services.
