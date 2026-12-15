@@ -3216,6 +3216,8 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Rejected.** A monitoring stack (Netdata, Prometheus with Alertmanager): a second store, a second alert path and a second page to keep secure, for a handful of figures `/proc` already gives. A model deciding what is an alert: no local model measured so far sorts well enough on the CPU, and an alert must work with every model off. A timer that cleans caches by itself: deleting stays two presses by a person.
 
-**Known limit.** The limits are starting guesses, to be tuned on the first weeks of history. Network and Mysterium checks and the addon's checks are later steps of the plan.
+**Network, and a computer's own checks.** Delay and loss are measured to the router and to one outside address, so an alert can say whose fault it is. "Far above usual" is a figure of its own (a value divided by what is usual at that hour), so the same rules judge it and nothing can alert while it is still learning. A Mysterium node shares the computer's network, so its visitors' traffic is read from the network devices it makes for them (`myst0`, `myst1`, …) and taken out. A speed test is the only way to see a slower line, but it uses data and a company's server: once a day, off by default. What only one computer has is an entry in its own `senses.json`, never code here: a command there is an argument list without a shell, and the panel can switch it and move its limits but never write one.
+
+**Known limit.** The limits are starting guesses, to be tuned on the first weeks of history. An AMD graphics chip is not read, and a connection that only has IPv6 reads as "not available". The addon's checks are a later step of the plan.
 
 **Who:** the owner, 2026-12-15 (core and addon split, first alerts); the limits and the storage are suggested by Claude.

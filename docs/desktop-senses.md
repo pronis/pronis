@@ -1,6 +1,6 @@
 # Desktop senses
 
-Pronis watches the computer it runs on: whether the disk is filling up, whether memory is running out, whether the processor is too hot, and whether Pronis's own services are working. When something needs you, it sends a notification and keeps an alert open in the **Desktop senses** panel until the problem is gone. This page explains that panel. Plain code does all the measuring and deciding; no AI model takes part, so it works with every model switched off.
+Pronis watches the computer it runs on: whether the disk is filling up, whether memory is running out, whether the processor is too hot, whether the network and the internet connection are good, and whether Pronis's own services are working. When something needs you, it sends a notification and keeps an alert open in the **Desktop senses** panel until the problem is gone. This page explains that panel. Plain code does all the measuring and deciding; no AI model takes part, so it works with every model switched off.
 
 The panel has three tabs. **Now** shows the alerts and the state of the computer, **Watching** is where you change what is watched, and **Events** lists what was noticed on your desktop. If none of your cockpit pages has the panel, add it with the cockpit's edit mode, or open it over the page you are on with **Jump**.
 
@@ -18,7 +18,7 @@ Each alert has these buttons:
 
 A snoozed or expected warning still notifies you if it turns critical. If you press either button on an alert that is already critical, it stays silent. The alert itself stays in the panel, dimmed, until the problem is gone.
 
-You are notified when an alert opens and when it turns critical. After that you are reminded at most every 6 hours, and once a day for the disk and for a service that logs errors. An alert that comes back within an hour of ending is treated as the same one and waits for that reminder; after a longer quiet you are notified again. An alert that is over closes by itself without a notification, and moves to the folded list at the bottom, which keeps the last 7 days.
+You are notified when an alert opens and when it turns critical. After that you are reminded at most every 6 hours, and once a day for the disk, the internet speed and a service that logs errors. An alert that comes back within an hour of ending is treated as the same one and waits for that reminder; after a longer quiet you are notified again. An alert whose figure this computer stops giving, such as the Wi-Fi signal once the cable is in, ends after 5 minutes without it. While a check gets no answer at all, its alert stays. An alert that is over closes by itself without a notification, and moves to the folded list at the bottom, which keeps the last 7 days.
 
 ## When a Claude Code tab is the cause
 
@@ -34,14 +34,133 @@ Under the alerts there is one row per check, with its main figure, the last 24 h
 
 | Check | What it reads | Warning | Critical |
 | --- | --- | --- | --- |
-| Disk space | free space on each disk, how soon it is full at the current rate, the drive's temperature | 10% free | 5% or 10 GB free, or full within 3 days |
+| Disk space | free space on each disk, how soon it is full at the current rate, the drive's temperature | 10% free for 10 minutes | 5% free or full within 3 days, for 10 minutes; 10 GB free at once |
 | Memory | RAM and swap left, how long programs stood still waiting for memory, programs closed to free memory | 15% of RAM left with swap nearly full too, for a minute | programs stood still for 10% of a minute, or a program was closed |
 | Heat | the processor's temperature and load | 90 °C for 2 minutes | 95 °C for 2 minutes |
+| Graphics | how busy the Intel and NVIDIA graphics chips are, and the NVIDIA card's temperature and memory | 87 °C for 2 minutes | 93 °C for 2 minutes |
+| Network quality | delay and lost packets to your router and to the internet, the share of packets sent again, the cable's speed or the Wi-Fi signal | 3% lost for 11 minutes; or for 5 minutes: 3 times the usual delay (from 40 ms to the internet, 20 ms to the router), 150 ms to the internet, half the usual cable speed or 25% Wi-Fi signal | no connection for 2 minutes |
+| Internet speed, off until you switch it on | a download and an upload once a day | half the usual speed, in two tests in a row | none |
+| Network use | what this computer receives and sends | 10 times the usual for half an hour | none |
 | Background services | the services Pronis runs on: stopped or restarting, and the errors they log | down for 1 minute, or 100 errors in an hour | down for 10 minutes |
 
 A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too. In the same way, the 10 GB line counts only when less than 10% is free, so a small partition is not critical just for being small, and a partition under 20 GB gets no estimate of when it is full.
 
-The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears after 14 days; until then, hovering over the line says how many days have been learned. The dashed line is where the check warns. A gap means the computer was off or asleep. A figure your computer cannot give reads "not available"; it is never guessed.
+The disk has to stay under its line for 10 minutes because a program can write a large temporary file and remove it again. An NVIDIA card that is asleep is left asleep: the row then shows 0% busy, and opening it shows that the card is not awake. An AMD graphics chip is not read yet.
+
+The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears after 14 days; until then, hovering over the line says how many days have been learned. The dashed line is where the check warns. A gap means the computer was off or asleep, or, for the network, that it was on another one. A figure your computer cannot give reads "not available"; it is never guessed.
+
+## The network
+
+**Network quality** tells you where a fault is. Once a minute it sends ten small packets to your router and ten to one address on the internet, and the figures are the middle of the last 10 minutes. When your router answers well and the internet does not, the fault is past your home; when the router answers badly too, look at your own cable or Wi-Fi first. An alert says which of the two it is. A network that drops these packets and carries everything else is not reported as down: the check then tries to open a connection before it says so. Lost packets have to outlast those 10 minutes, so a single bad minute is told to nobody.
+
+What is usual is learned on the network this computer is on most days. On another one, such as your phone's hotspot or the office, the figures are shown, but they are not kept and nothing is compared, so the line has a gap there. A network is recognised by its router, so cable and Wi-Fi at home are the same one. At home with a VPN counts as another network than home without it: the one you use for longer is the usual one. It takes at least 3 days to learn which network that is, and a computer that is on two networks equally often has none; until one leads, the figures are kept and nothing is compared.
+
+**Internet speed** is the only check that uses much data, so it is off until you switch it on in Watching. Once a day, from 5 in the morning or as soon as the computer is on after that, it downloads at most 50 MB and uploads at most 25 MB. A slow result is measured once more an hour later, and you are told only when both were slow in the same direction. A test that fails is tried again an hour later, and at most three run in a day. It runs only on your usual network, so it does not use up a phone's data, and its first test therefore comes after those 3 days. One case is not recognised: a VPN that removes your own network's route hides which network it runs on. What your other programs moved at the same moment is counted in, so a busy line does not read as a slow one.
+
+**Network use** has no limit that is right for everyone, so it is compared with what is usual on your computer at that hour. It cannot alert during its first 14 days, while it learns that. It also takes at least 3 Mbit/s of sending or 20 Mbit/s of receiving, because ten times very little is still very little. If this computer runs a Mysterium node, what the node passes on for other people is taken out of both figures and shown as a figure of its own.
+
+The address on the internet and the speed test both belong to Cloudflare, which therefore sees your internet address, as any website does. Nothing else is sent. "Technical details" below says how to use another one.
+
+## Checks of your own
+
+You can have Pronis watch something only your computer has: a service, a Docker container, a web address, or any figure a program can print. These checks are written by hand in `~/.config/pronis/senses.json`, in a list named `own`. They show up within a minute of saving the file, and then have a row, limits and a switch like the others. The panel cannot add one or change what it runs, since whoever could do that could run any program as you.
+
+Each entry needs an `id` (small letters, digits and dashes), a `title` and a `kind`:
+
+| `kind` | What else it needs | What it watches |
+| --- | --- | --- |
+| `unit` | `unit`, and `"system": true` for a service of the whole computer and not of your account | the service is running |
+| `container` | `container`, its name | the container is running, and healthy where it says so |
+| `http` | `url` | the address answers without an error, and how fast |
+| `command` | `command`, `metrics` and usually `rules` | the figures the program prints |
+
+The first three alert once the thing has been down for 2 minutes; `hold_s` changes that time, in seconds, and `"level": "warn"` makes the alert a warning instead of critical. Every entry can have `about`, a line of explanation, `interval_s`, how often it is read (60 seconds unless you say otherwise), and `timeout_s`, how long an answer may take (20 seconds, at most 60).
+
+This example watches a web page and a Mysterium node. Replace `/path/to/pronis` with the folder Pronis is in.
+
+```json
+{
+  "own": [
+    {
+      "id": "my-page",
+      "title": "My web page",
+      "kind": "http",
+      "url": "https://example.org"
+    },
+    {
+      "id": "mysterium",
+      "title": "Mysterium node",
+      "about": "Whether the node runs, and the quality score the network gives it.",
+      "kind": "command",
+      "command": [
+        "/path/to/pronis/engine/.venv/bin/python",
+        "/path/to/pronis/background/myst.py",
+        "--json"
+      ],
+      "interval_s": 300,
+      "timeout_s": 60,
+      "metrics": {
+        "quality": { "label": "Quality", "unit": "of 3" },
+        "online_pct": { "label": "Online", "unit": "%" },
+        "running": { "label": "Running", "unit": "yes/no", "keep": false },
+        "monitoring": {
+          "label": "Passes the network's test",
+          "unit": "yes/no",
+          "keep": false
+        },
+        "drop": {
+          "label": "Quality below its usual",
+          "drop_of": "quality",
+          "days": 7,
+          "keep": false
+        }
+      },
+      "rules": [
+        {
+          "metric": "running",
+          "title": "The Mysterium node stopped",
+          "text": "Its container is not running",
+          "critical": 0,
+          "below": true,
+          "hold_s": 300
+        },
+        {
+          "metric": "monitoring",
+          "title": "The Mysterium node fails the network's test",
+          "text": "Visitors may not reach it",
+          "warn": 0,
+          "below": true,
+          "hold_s": 1800
+        },
+        {
+          "metric": "quality",
+          "title": "The Mysterium node's quality is low",
+          "text": "Its quality score is {quality:.2f} of 3",
+          "warn": 1.8,
+          "critical": 0.5,
+          "below": true,
+          "margin": 0.1,
+          "hold_s": 900
+        },
+        {
+          "metric": "drop",
+          "title": "The Mysterium node's quality fell",
+          "text": "Its quality score is {quality:.2f}, which is {drop:.2f} under its usual",
+          "warn": 0.3,
+          "margin": 0.1,
+          "hold_s": 900
+        }
+      ]
+    }
+  ]
+}
+```
+
+A command is a list: the program, then each argument. It never goes through a shell, so `|`, `*` and `$` mean nothing in it. It prints one JSON object, such as `{"quality": 2.3, "running": true}`, and only the figures named under `metrics` are read. `"unit": "yes/no"` marks something that is so or not so. `"keep": false` leaves a figure out of the history. `drop_of` makes a figure out of another one: how far that one is under the middle of its last `days` (4 or more), once 3 days are known.
+
+A rule alerts when its figure reaches `warn` or `critical`: at that number or more, or with `"below": true`, at that number or less. Each figure has one rule, with both numbers in it if you want both. `hold_s` is how long that has to last. `margin` is how far back the figure has to go before the alert ends. `{quality:.2f}` in a text is replaced by the figure, with two decimals.
+
+An entry with a mistake in it stays in the panel as "not available" with the reason, and the other checks go on.
 
 ## Making space
 
@@ -84,7 +203,9 @@ A line under the tabs says why:
 
 **Where it runs.** `pronis-senses-machine` reads the checks and raises the alerts; `pronis-senses` (port 18702) answers the panel at `/v1/senses/health`. Only the `surface` token is let in (on a computer set up before each program had its own token, the shared one), and the cockpit passes on a change only from its own page. An agent in a terminal tab holds that token too, so this keeps other programs out, not a determined agent.
 
-**What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, figures only. `~/.config/pronis/senses.json` holds your switches and limits.
+**What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, the alerts, and the latest word on each check. Checks of your own are in it as you wrote them, so only your user account can read the file. `speed.json`, beside it, holds when today's speed tests ran. `~/.config/pronis/senses.json` holds your switches, your limits and the checks of your own. `networks.json`, beside the history, holds on which days of the last 28 this computer was on which network, by its router's hardware address.
+
+**Addresses the network checks use.** Set `PRONIS_SENSES_OUTSIDE` to another address to ping (`1.1.1.1` unless you change it) and `PRONIS_SENSES_SPEED_SERVER` to another server for the speed test (`https://speed.cloudflare.com`; it has to offer the same `/__down` and `/__up` pages), both in the environment of `pronis-senses-machine`, then restart it. The pings come to about 5 MB a day, half of it to the internet.
 
 **Notifications** go through `machine/notify.py` with the key `health:<alert>`. **The space list** is `machine/system/space.py --json`, which also runs from a terminal. It keeps each scan's folder sizes for 30 scan days in `~/.local/state/pronis/space.json`.
 

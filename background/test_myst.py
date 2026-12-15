@@ -277,3 +277,49 @@ def test_the_last_half_hour_is_read_whole() -> None:
     docker = Docker()
     myst.MystStatusTool(run=docker).execute()
     assert not any("--tail" in c for c in docker.calls)
+
+
+class Node:
+    """A container whose node answers each address of its own as given."""
+
+    def __init__(self, answers=None, running="true\n", error=""):
+        self.answers, self.running, self.error = answers or {}, running, error
+
+    def __call__(self, cmd, timeout):
+        if cmd[1] == "inspect":
+            return _done(1 if self.error else 0, "" if self.error else self.running, self.error)
+        said = self.answers.get(cmd[-1].rpartition("/node/")[2])
+        return _done(0, said) if said else _done(1, "", "wget: connection refused")
+
+
+# As a node of version 1.42 answered on 2026-12-15.
+ANSWERS = {
+    "provider/quality": '{"quality":2.3}', "monitoring-status": '{"status":"success"}',
+    "provider/activity-stats": '{"online_percent":99.65,"active_percent":338.77}',
+}
+
+
+def test_the_figures_a_check_reads() -> None:
+    assert myst.figures(Node(ANSWERS)) == {"running": True, "quality": 2.3, "online_pct": 99.65, "monitoring": True}
+
+
+@pytest.mark.parametrize("status, figure", [("passed", True), ("failed", False), ("pending", None), ("new word", None)])
+def test_only_a_failed_monitoring_reads_as_failed(status, figure) -> None:
+    said = myst.figures(Node({"monitoring-status": json.dumps({"status": status})}))
+    assert said.get("monitoring") is figure
+
+
+def test_a_node_that_is_down_or_silent_is_not_a_node_with_quality_zero() -> None:
+    assert myst.figures(Node(ANSWERS, running="false\n")) == {"running": False}
+    assert myst.figures(Node(error="Error: No such object: myst")) == {"running": False}
+    assert myst.figures(Node()) == {"running": True}
+
+
+def test_docker_not_answering_is_an_error_and_not_a_stopped_node(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(myst, "_real_run", Node(error="Cannot connect to the Docker daemon"))
+    assert myst.main(["--json"]) == 1
+    out, err = capsys.readouterr()
+    assert not out and "Docker does not answer" in err
+    monkeypatch.setattr(myst, "_real_run", Node(ANSWERS))
+    assert myst.main(["--json"]) == 0 and json.loads(capsys.readouterr().out)["quality"] == 2.3
+    assert myst.main([]) == 2
