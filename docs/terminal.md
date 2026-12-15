@@ -174,7 +174,7 @@ Both Claude Code's conversations and the record of open tabs are synced between 
 
 That makes a tab the place to leave one focused task for later: start a Claude Code tab, give it the task, and interrupt it with Escape if it should not run yet. The conversation is recorded, and the tab is still there the next day, restart or not, resumed where it stopped. Only **stop** throws it away.
 
-Nothing is restored while any session is still running: a missing tab on a live server is one that finished while nobody watched, and bringing it back would undo that. A tab you stopped is forgotten and never comes back.
+Nothing is restored while any session is still running: a missing tab on a live server is one that finished while nobody watched, and bringing it back would undo that. A tab you stopped is forgotten and never comes back. A tab that the shutdown itself ends is not: the cockpit asks the system whether it is shutting down before it forgets a tab, and while the page is open it checks every second that each open tab is written down.
 
 An empty server means tmux said that no server is running. When tmux does not answer at all (it timed out, or it failed for another reason), nothing is restored and the tabs wait, because a server may still be alive behind it and starting the tabs again would run every agent twice. The idle shutdown counts such a moment as busy. When the socket file was removed while the server kept running, the cockpit finds that server by its socket and has it recreate the file, so the tabs come back as they were instead of being restarted.
 
