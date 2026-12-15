@@ -5,6 +5,8 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 ## Build
 
 - Look before you build: the memoryfield, this repo, then the web. What exists is used or forked, never rebuilt; name what you found.
+- Pronis is a system for everyone who runs it. A request told through the owner's own case (his film, his app, tonight) is one instance of a need others have: name that need, then build the standing mechanism that meets it, which works again next time and after a restart, with a place in the interface where any person finds it and switches it. His case is one setting of it, never a one-off script or code keyed to his names.
+- General means the whole need, not more options: a person with another desktop, app or habit can use it as it is. Something only his box can use stays in his box's config, and is said to be that when it is handed over.
 - One copy of each mechanism: code that already does part of the job (a picker, a merge, a loader) is extended and its callers moved onto it, never a second version beside it.
 - Change only what was asked: the smallest diff at the cause, in the code every caller goes through. No speculative option, file or abstraction.
 - What can be plain code is plain code; a model may oversee a run, never be needed for it to work.
