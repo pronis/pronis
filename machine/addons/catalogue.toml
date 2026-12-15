@@ -80,10 +80,10 @@ adopts_unless_off = ["morning-brief"]
 
 [addons.senses-sources]
 name    = "Desktop senses"
-description = "Watches what you do on this computer and tells your assistant: the apps you work in (ActivityWatch), files changing in the folders you choose, and the desktop notifications that pop up."
+description = "Alerts you to what is new on this computer: a program that starts by itself, is reachable from the network or can run in Downloads. Tells your assistant which notifications pop up."
 from_core = true
 repo    = "senses-sources"
-commit  = "14f5963bbc5a5179698f5632832056aa3d52a38f"
+commit  = "042dd2dd7815a51c2dbbf2dde4e11b90456bc589"
 dir     = "senses-sources"
 default = false
 art     = "senses-sources.webp"
