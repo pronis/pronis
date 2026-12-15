@@ -42,7 +42,9 @@ def test_large_folders_are_listed_with_what_they_are_and_only_a_cache_can_be_cle
     fill(home, ".cache/tiny", 10)
     (home / ".cache/linked").symlink_to(home / ".cache/worktrees")
 
-    shown = {row["name"]: row for row in space.scan()["folders"]}
+    scan = space.scan()
+    shown = {row["name"]: row for row in scan["folders"]}
+    assert scan["unmeasured"] == []
 
     assert list(shown) == ["~/.cache/worktrees", "~/.cache/uv", "~/.cache/someones-bench"]
     assert shown["~/.cache/uv"]["clean"]["command"] == "uv cache prune"
@@ -55,6 +57,18 @@ def test_a_cache_whose_tool_is_gone_is_listed_without_a_clean(home):
     fill(home, ".npm/_cacache")
     (only,) = space.scan()["folders"]
     assert (only["id"], only["clean"]) == ("npm", None)
+
+
+def test_a_folder_too_slow_to_measure_is_named_with_those_after_it(home, monkeypatch):
+    """The largest folder is the likeliest to be slow, and it was the one left out."""
+    for name in ("aaa", "slow", "zzz"):
+        fill(home, f".cache/{name}")
+    (home / "bin/du").unlink()
+    tool(home, "du", f"printf '200000\\t{home}/.cache/aaa\\n'; exec /bin/sleep 5")
+    monkeypatch.setattr(space, "DU_TIMEOUT_S", 0.3)
+    shown = space.scan()
+    assert [row["name"] for row in shown["folders"]] == ["~/.cache/aaa"]
+    assert shown["unmeasured"] == ["~/.cache/slow", "~/.cache/zzz"]
 
 
 def test_docker_says_what_its_unused_images_would_free(home):

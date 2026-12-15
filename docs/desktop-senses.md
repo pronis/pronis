@@ -18,7 +18,7 @@ Each alert has these buttons:
 
 A snoozed or expected warning still notifies you if it turns critical. If you press either button on an alert that is already critical, it stays silent. The alert itself stays in the panel, dimmed, until the problem is gone.
 
-You are notified when an alert opens and when it turns critical. After that you are reminded at most every 6 hours, and once a day for the disk and for a service that logs errors. An alert that is over closes by itself without a notification, and moves to the folded list at the bottom, which keeps the last 7 days.
+You are notified when an alert opens and when it turns critical. After that you are reminded at most every 6 hours, and once a day for the disk and for a service that logs errors. An alert that comes back within an hour of ending is treated as the same one and waits for that reminder; after a longer quiet you are notified again. An alert that is over closes by itself without a notification, and moves to the folded list at the bottom, which keeps the last 7 days.
 
 ## When a Claude Code tab is the cause
 
@@ -39,15 +39,15 @@ Under the alerts there is one row per check, with its main figure, the last 24 h
 | Heat | the processor's temperature and load | 90 °C for 2 minutes | 95 °C for 2 minutes |
 | Background services | the services Pronis runs on: stopped or restarting, and the errors they log | down for 1 minute, or 100 errors in an hour | down for 10 minutes |
 
-A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too.
+A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too. In the same way, the 10 GB line counts only when less than 20% is free, so a small partition is not critical just for being small, and a partition under 20 GB gets no estimate of when it is full.
 
 The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears after 14 days; until then, hovering over the line says how many days have been learned. The dashed line is where the check warns. A gap means the computer was off or asleep. A figure your computer cannot give reads "not available"; it is never guessed.
 
 ## Making space
 
-**Make space** measures the folders known to grow large and lists them, largest first, with what each one holds. It can take a minute on a full disk, and it only runs when you ask.
+**Make space** measures the folders known to grow large and lists them, largest first, with what each one holds. It can take a minute on a full disk, and it only runs when you ask. It stops after two minutes and names the folders it did not get to; a very large folder is the likeliest cause, so look at those too.
 
-A **Clean** button appears only where the files are a cache that its own program can clean: Python packages (uv), Node packages (npm) and Docker images no container uses. The first press says what will be removed, the second press does it, and the button goes back to Clean after a few seconds if you do nothing. The list is then measured again. Nothing is ever cleaned without those two presses. Folders that can hold work or files you chose to keep, such as working copies of code and AI models, are listed without a button. **Sort it out with Claude** opens an agent tab with the list typed in, unsent.
+A **Clean** button appears only where the files are a cache that its own program can clean: Python packages (uv), Node packages (npm) and Docker images no container uses. The first press says what will be removed, the second press does it, and the button goes back to Clean after a few seconds if you do nothing. The packages are downloaded again when something needs them. A Docker image you built yourself is not: it has to be built again. The list is then measured again. Nothing is ever cleaned without those two presses. Folders that can hold work or files you chose to keep, such as working copies of code and AI models, are listed without a button. **Sort it out with Claude** opens an agent tab with the list typed in, unsent.
 
 ## Watching
 
@@ -88,6 +88,6 @@ A line under the tabs says why:
 
 **Notifications** go through `machine/notify.py` with the key `health:<alert>`. **The space list** is `machine/system/space.py --json`, which also runs from a terminal.
 
-**The tab at fault** is found by the cockpit's gateway, not by senses: each tab runs in a systemd scope of its own, whose memory and processor time the kernel counts. With the switch on, the gateway looks at the alerts every 30 seconds.
+**The tab at fault** is found by the cockpit's gateway, not by senses: each tab runs in a systemd scope of its own, whose memory and processor time the kernel counts. With the switch on, the gateway looks at the alerts every 30 seconds, and keeps when it last messaged each tab in `~/.local/state/pronis/health-told.json`.
 
 **Events.** The snapshot behind the line above the table is written by `background/observe.py`.

@@ -63,7 +63,7 @@ KNOWN = {
 
 def sizes(folders: list[Path]) -> dict[Path, int]:
     """Bytes on disk per folder, by one idle-priority `du`, so the scan never makes a busy
-    computer slower. A folder it could not finish is left out."""
+    computer slower. Out of time, the folder it was in and those after it are left out."""
     if not folders:
         return {}
     argv = ["nice", "-n", "19", "du", "-s", "-x", "-B1", "--", *map(str, folders)]
@@ -117,7 +117,8 @@ def scan() -> dict:
     inside = [p for p in cache_root.iterdir() if p.is_dir()] if cache_root.is_dir() else []
     folders = {p for p in (*caches, *known, *inside) if p.is_dir() and not p.is_symlink()}
     rows = []
-    for folder, size in sizes(sorted(folders)).items():
+    measured = sizes(sorted(folders))
+    for folder, size in measured.items():
         if size < LEAST_BYTES:
             continue
         name = f"~/{folder.relative_to(home)}"
@@ -129,7 +130,8 @@ def scan() -> dict:
         rows.append(images)
     disk = shutil.disk_usage(home)
     return {"at": time.time(), "free": disk.free, "total": disk.total,
-            "folders": sorted(rows, key=lambda r: -r["bytes"])}
+            "folders": sorted(rows, key=lambda r: -r["bytes"]),
+            "unmeasured": [f"~/{folder.relative_to(home)}" for folder in sorted(folders - measured.keys())]}
 
 
 def clean(id_: str) -> dict:
@@ -167,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
         for r in answer["folders"]:
             mark = f"  (clean: {r['clean']['command']})" if r["clean"] else ""
             print(f"{r['bytes'] / 1e9:8.1f} GB  {r['name']}  {r['what']}{mark}")
+        for name in answer["unmeasured"]:
+            print(f"       ?     {name}  not measured in {DU_TIMEOUT_S} seconds")
     return 1 if "error" in answer else 0
 
 
