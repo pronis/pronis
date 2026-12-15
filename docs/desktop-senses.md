@@ -11,6 +11,7 @@ An open alert is a box at the top of Now. It says what is wrong, whether it is a
 Each alert has these buttons:
 
 - **Ask Claude** opens a new agent tab in the Terminal panel with the alert typed into its box. Nothing is sent until you press Enter, so you can read and change it first.
+- **Tell** followed by a tab's name, on a memory or heat alert, opens the Claude Code tab that is the likely cause (see below).
 - **Make space**, on a disk alert, lists what takes the space (see below).
 - **Snooze 1 day** stops the notifications about this alert until the same time tomorrow.
 - **Expected** says that this is normal on your computer, and stops the notifications until you press **Undo**.
@@ -18,6 +19,14 @@ Each alert has these buttons:
 A snoozed or expected warning still notifies you if it turns critical. If you press either button on an alert that is already critical, it stays silent. The alert itself stays in the panel, dimmed, until the problem is gone.
 
 You are notified when an alert opens and when it turns critical. After that you are reminded at most every 6 hours, and once a day for the disk and for a service that logs errors. An alert that is over closes by itself without a notification, and moves to the folded list at the bottom, which keeps the last 7 days.
+
+## When a Claude Code tab is the cause
+
+Coding agents run tests and builds, which can fill the memory or keep the processor busy. When memory or heat has an open alert, Pronis measures each Claude Code tab of the Terminal panel and names the one that uses the most, in the alert and in its notification. A tab is named only from 1 GB of memory, or one processor core kept busy. Files the computer merely keeps at hand for a tab are not counted, because it gives that memory back by itself.
+
+Press **Tell**, or double-click the notification, and that tab opens with a short message typed in. It says what the problem is and how much the tab uses, and asks the agent to pause or reduce its test runs. Nothing is sent until you press Enter. If the alert is over, the tab is closed, a question is open in it or its box already holds text of yours, nothing is typed and the reason is shown.
+
+Pronis can also send that message by itself. The switch **When critical, message the Claude Code tab at fault by itself** is under Memory and under Heat in Watching, and it is off until you turn it on. It sends only while the alert is critical and neither snoozed nor marked as expected, to each tab at most once every half hour, and never over a question or text of yours. Each time, a notification says which tab was asked. The text is always the same apart from the figure, so nothing a program calls itself can end up in the message.
 
 ## The state of the computer
 
@@ -78,5 +87,7 @@ A line under the tabs says why:
 **What is stored, on this computer only.** `~/.local/state/pronis/senses/health.db` holds one line a minute for 14 days and one an hour for a year, figures only. `~/.config/pronis/senses.json` holds your switches and limits.
 
 **Notifications** go through `machine/notify.py` with the key `health:<alert>`. **The space list** is `machine/system/space.py --json`, which also runs from a terminal.
+
+**The tab at fault** is found by the cockpit's gateway, not by senses: each tab runs in a systemd scope of its own, whose memory and processor time the kernel counts. With the switch on, the gateway looks at the alerts every 30 seconds.
 
 **Events.** The snapshot behind the line above the table is written by `background/observe.py`.

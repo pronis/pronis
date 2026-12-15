@@ -3212,8 +3212,10 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Why.** On 2026-12-15 the owner's disk was 93% full and the low-memory killer had closed programs on 21 of 25 days, and nothing had told them: machine events were capped below the level that notifies, and nothing read the disk. A computer that is always nearly full would learn that this is normal, hence the fixed limits. The owner chose core for the engine and the addon for the watching.
 
+**The tab behind an alert.** A memory or heat alert names the Claude Code tab that uses the most, and leads to it with a message typed in, unsent. Sending it unasked is a switch per check, off by default, since it acts on its own: critical only, each tab once per half hour, with a notice each time. The message is fixed text and one figure; a process name or a path is chosen by whatever runs, so neither ever enters it.
+
 **Rejected.** A monitoring stack (Netdata, Prometheus with Alertmanager): a second store, a second alert path and a second page to keep secure, for a handful of figures `/proc` already gives. A model deciding what is an alert: no local model measured so far sorts well enough on the CPU, and an alert must work with every model off. A timer that cleans caches by itself: deleting stays two presses by a person.
 
-**Known limit.** The limits are starting guesses, to be tuned on the first weeks of history. Finding the Claude Code session behind a memory alert, network and Mysterium checks, and the addon's checks are later steps of the plan.
+**Known limit.** The limits are starting guesses, to be tuned on the first weeks of history. Network and Mysterium checks and the addon's checks are later steps of the plan.
 
 **Who:** the owner, 2026-12-15 (core and addon split, first alerts); the limits and the storage are suggested by Claude.

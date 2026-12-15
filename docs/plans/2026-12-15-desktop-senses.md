@@ -151,4 +151,5 @@ Each repository has one branch and one draft PR for the whole plan (senses, surf
 ## Progress
 
 - 2026-12-15: step 1 landed (context `81db82c`). Step 2 is senses#9. Step 3 is built on the branches `desktop-senses-panel` (surface) and `desktop-senses-plan` (pronis). Merge order: senses, pronis, surface, since surface's library test reads the help page from pronis.
+- 2026-12-15: step 4 is built on the same three branches. The tab is found in surface, which owns the tabs, and not in senses. The gateway looks at the alerts every 30 seconds rather than acting on a notice, because an alert that stays critical sends no second notice. The gateway reads the alert again and writes the message itself, so neither a forged notice nor the page can put words in a tab.
 - A stand-in for senses' door must be checked against the real door: the first one answered a switched-off check as off when the real one still said on.
