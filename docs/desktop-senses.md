@@ -24,7 +24,7 @@ You are notified when an alert opens and when it turns critical. After that you 
 Under the alerts there is one row per check, with its main figure, the last 24 hours as a small line, and its state. Click a row to see every figure that check reads; services with nothing to report are only counted.
 
 | Check | What it reads | Warning | Critical |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Disk space | free space on each disk, how soon it is full at the current rate, the drive's temperature | 10% free | 5% or 10 GB free, or full within 3 days |
 | Memory | RAM and swap left, how long programs stood still waiting for memory, programs closed to free memory | 15% of RAM left with swap nearly full too, for a minute | programs stood still for 10% of a minute, or a program was closed |
 | Heat | the processor's temperature and load | 90 °C for 2 minutes | 95 °C for 2 minutes |
