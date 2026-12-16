@@ -421,6 +421,11 @@ for entry in $REPO_LIST; do
       if [ "$DRY" != 1 ] && [ ! -d "$dir/.git" ]; then ABSENT="$ABSENT $name"; fi
     else
       run "git clone --origin $SYNC_REMOTE --branch $branch $GIT_BASE/$remote_name.git $dir"
+      # The first rename pass had no engine to move on a fresh box. Give the gateway its
+      # root/engine path and keep EvolveJarvis as a link before building the venv (D.180).
+      if [ "$name" = EvolveJarvis ] && [ ! -e "$REPOS/engine" ] && [ ! -L "$REPOS/engine" ]; then
+        run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
+      fi
     fi
     continue
   fi
