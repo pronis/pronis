@@ -66,7 +66,7 @@ In the directory row, the folders recent agent sessions ran in are blue and come
 
 In the pronis folder itself the row opens with folders from anywhere in your home, named by their last part (hover one for its whole path): first your favourite places, then the six folders agents ran in most. Your places are the `"places"` list in `~/.config/pronis/favorites.json`, on this computer only, for example `{"places": ["~/Documents/vault", "~"]}`; without it the row shows only the most used. A folder already one click away is not repeated, and a most-used folder inside a hidden one (such as `~/.local/state/pronis`, where Pronis's own background agents run) is never pinned. Anywhere else the row has no pinned folders.
 
-The grey chip beside the panel's heading speaks for the tab on screen. Each tab keeps its own line, and switching tabs shows that tab's:
+The grey chip in the panel's heading, the first of the controls at its right end, speaks for the tab on screen. Each tab keeps its own line, and switching tabs shows that tab's:
 
 - "pick a launcher" when no tab is open, and "connecting" for a tab the gateway has not answered yet;
 - "running" and the tab's name when a launcher starts it;
@@ -125,7 +125,9 @@ The **Past sessions** panel lists the conversations Claude Code and oh-my-pi hav
 
 In an opened session, each answer ends with a small line such as **110.7k tokens**: what the answer to that one message of yours took, over every step the agent made for it. Click it for the tokens read and written, how many of them came from the model's cache, the number of steps, the time, the price where the provider quoted one, and the model. The line at the top adds up the whole session. An answer the agent wrote no counts for has no line.
 
-The **details** button at the right end of the heading opens a dim line per agent under it, counting what that agent has kept, read from the system snapshot: for example "claude-code 14 sessions · 3 projects · 2.5 MB · last 1h ago". Press it again to close the lines; the panel remembers which you chose. The button is not shown until a system snapshot has been written.
+The **details** button, left of the heading's **?**, opens a dim line per agent under it, counting what that agent has kept, read from the system snapshot: for example "claude-code 14 sessions · 3 projects · 2.5 MB · last 1h ago". Press it again to close the lines; the panel remembers which you chose. The button is not shown until a system snapshot has been written.
+
+The field above the list searches. Type one or more words and, once you pause, the list shows only the sessions that have all of them in their title or folder, in any order and without regard to capitals. It looks through every session on disk, not only the newest 50 or 100, though it still lists at most that many. The text of the conversations is not searched. Empty the field to get the whole list back. With **saved** chosen below, it searches the saved sessions only. The first search after the cockpit restarts can take several seconds, and the list says "Searching the sessions…" meanwhile.
 
 The **by use** button in the heading cycles through three orders:
 
