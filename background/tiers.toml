@@ -281,6 +281,19 @@ model = "opus"
 max_usd = 10.0
 use_for = "design-heavy or subtle work: data model changes, tricky edge cases, cross-cutting refactors"
 
+# Opus doing a whole project by itself (machine/bench/greenfield.py, `--arms claude`), to price what the
+# lane saves: hours instead of minutes, and a Bash that can download a project's tools and libraries.
+[tiers.opus-greenfield]
+runner = "claude"
+model = "opus"
+use_for = "a whole project started from nothing, by one agent"
+max_usd = 25.0
+max_time_s = 14400
+step_budget = 1500
+bench_only = true
+bash_domains = ["github.com", "*.github.com", "*.githubusercontent.com", "conda.anaconda.org", "*.anaconda.org",
+                "micro.mamba.pm", "pypi.org", "files.pythonhosted.org", "*.lunarg.com", "*.khronos.org"]
+
 # A cloud model, reached through hai-context like every other: the proxy recognises the
 # slug and forwards the agent's own body to OpenRouter under the caps, the secrets pass,
 # the egress descriptor and the ledger (DECISIONS.md D.43). Off the ladder all the same,

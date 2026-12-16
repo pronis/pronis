@@ -4093,3 +4093,18 @@ def test_an_unsafe_run_is_claude_only_and_keeps_the_callers_limit(tmp_path: Path
 
 def fake_step() -> coder.StepResult:
     return coder.StepResult(instruction="", ok=True, session_id="", session_path=None, text="", exit_code=0)
+
+
+def test_a_claude_tiers_bash_reaches_the_hosts_it_names_only_in_an_editing_run_with_the_internet(tmp_path: Path) -> None:
+    tier = coder.Tier("o", "claude", "opus", "x", bash_domains=("github.com",))
+
+    def domains(**options) -> list[str] | None:
+        argv = coder.claude_argv(tier, cwd=tmp_path, **options)
+        return json.loads(argv[argv.index("--settings") + 1])["sandbox"]["network"].get("allowedDomains")
+
+    assert domains(web=True) == ["github.com"]
+    assert domains() is None and domains(web=True, read_only=True) is None
+    path = tmp_path / "tiers.toml"
+    path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/q"\nuse_for = "x"\nbash_domains = ["a.b"]\n')
+    with pytest.raises(coder.CoderError, match="only a claude tier"):
+        coder.load_catalogue(path)

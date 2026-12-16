@@ -557,7 +557,10 @@ class AgentCandidate:
         if written:
             story += keep_written_tests(coder, repo_copy, written)
         after = self.spent()
-        if before is None or after is None or after < before:
+        if catalogue.tier(self.tier).runner == "claude":
+            # Claude Code's own list-price figure: its calls never pass hai-context, so the ledger holds none of them.
+            cost = sum(step.cost_usd for step in steps)
+        elif before is None or after is None or after < before:
             print(f"bench: {self.name}: no ledger figure, using the agent's own estimate", file=sys.stderr)
             cost = sum(step.cost_usd for step in steps)
         else:

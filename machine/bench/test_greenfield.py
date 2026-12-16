@@ -80,3 +80,20 @@ def test_an_unknown_arm_is_refused_before_anything_runs(tmp_path):
     with pytest.raises(SystemExit):
         greenfield.main(["--task", str(task), "--out", str(tmp_path / "out"), "--arms", "aider"])
     assert not (tmp_path / "out").exists()
+
+
+def test_a_claude_tier_runs_the_claude_arm_alone_told_where_micromamba_comes_from(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(greenfield, "candidate", lambda arm, tier: Fake(arm, seen))
+    task = tmp_path / "task.md"
+    task.write_text("Make a PBR demo.")
+    run = ["--task", str(task), "--out", str(tmp_path / "out"), "--tier", "opus-greenfield"]
+    with pytest.raises(SystemExit):
+        greenfield.main([*run, "--arms", "omp"])
+    with pytest.raises(SystemExit):
+        greenfield.main(["--task", str(task), "--out", str(tmp_path / "out"), "--arms", "claude"])
+    assert seen == []
+    assert greenfield.main([*run, "--arms", "claude"]) == 0
+    prompt = seen[0][2]
+    assert "micromamba-linux-64" in prompt and "already on your PATH" not in prompt and "240 minutes" in prompt
+    assert json.loads((tmp_path / "out/claude/result.json").read_text())["cost_usd"] == 0.0
