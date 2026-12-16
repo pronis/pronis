@@ -34,16 +34,16 @@ OpenJarvis's own model picker (the model name near the top of its left menu, in 
 
 ## The Talk limit
 
-At the foot of the header's menu, under the switches, four rows under **Talk may use** choose which models Talk may use at all, for every conversation, the phone's and voice included. Only one holds at a time, and it applies to the next message, with no restart:
+At the foot of the header's menu, always in view while the list above it scrolls, **Talk may use** holds four choices for which models Talk may use at all, for every conversation, the phone's and voice included. Only one holds at a time, and it applies to the next message, with no restart:
 
 - **No limit**: any model. A computer where nobody chose has this, so an update changes nothing.
-- **Own computers**: only models on your own computers, this one and your other boxes. Nothing leaves them: a friend's model, a model paid per token and the subscription are all out.
+- **Own computers**: only models on your own computers, this one and your other boxes. A friend's model, a model paid per token and the subscription are all out.
 - **Paid cloud**: your own computers, friends' models and models paid per token through OpenRouter. Never the subscription.
 - **Subscription**: your own computers, friends' models and the flat-rate subscription. Never a model paid per token.
 
 A model the limit rules out stays in the list, greyed, with `outside the limit` on the right and the reason when you rest the pointer on it; the arrow keys skip it. It cannot be picked. If your saved pick is one of them, the header shows the local model answering meanwhile and the saved pick answers again when the limit allows it. `best` never chooses a model the limit rules out. The `code` tool, which Talk uses to start coding work, refuses a runner when a model it would use is outside the limit; a background job or coding run that Talk did not start is never touched.
 
-The limit is about models. It does not stop web search: a search still runs at **Own computers**, and the menu says so under the four rows. A settings file that cannot be read counts as **Own computers**, so a damaged file never opens more than you chose, and the log says why.
+The limit is about models. It does not stop web search: a search still runs at **Own computers**, and the menu says so beside the four choices. A settings file that cannot be read counts as **Own computers**, so a damaged file never opens more than you chose, and the log says why.
 
 ## The GPU dot
 

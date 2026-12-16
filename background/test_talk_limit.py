@@ -37,15 +37,18 @@ def _call(tmp_path: Path, runner: str) -> dict:
     return {"levels": ["look"], "cwd": str(tmp_path), "runner": runner}
 
 
-# runner -> the values at which it is refused; the catalogue's planner, judge and ladder
-# use the subscription, so the lane is refused wherever the subscription is.
+#: What a lane run Talk starts uses, read from the code that starts it.
+LANE = (coder.MODEL, plugin.JUDGE_MODEL)
+
+# runner -> the values at which it is refused. The lane Talk starts and the `omp-door` tab run on
+# the owner's own computers, so no limit refuses them.
 REFUSED_AT = {
-    "lane": {"local", "cloud"},
+    "lane": set(),
     "ask": {"local", "cloud"},
     "claude": {"local", "cloud"},
     "claude-shared": {"local", "cloud"},
     "omp-cloud": {"local", "cloud"},
-    "omp-door": {"local", "subscription"},
+    "omp-door": set(),
     "omp": {"local", "cloud", "subscription"},
 }
 
@@ -54,11 +57,17 @@ REFUSED_AT = {
 @pytest.mark.parametrize("runner", sorted(REFUSED_AT))
 def test_a_runner_is_refused_exactly_where_a_model_it_may_use_is_outside(value, runner, tmp_path, monkeypatch) -> None:
     _set(monkeypatch, tmp_path, value)
-    why = talk_limit.refusal(runner, coder.load_catalogue)
+    why = talk_limit.refusal(runner, coder.load_catalogue, LANE)
     if value in REFUSED_AT[runner]:
         assert why and "Talk is limited to" in why and f"`{runner}`" in why
     else:
         assert why is None
+
+
+def test_a_lane_whose_judge_left_the_owners_computers_would_be_refused(tmp_path, monkeypatch) -> None:
+    _set(monkeypatch, tmp_path, "local")
+    assert talk_limit.refusal("lane", coder.load_catalogue, (coder.MODEL, "z-ai/some-cloud-model"))
+    assert talk_limit.refusal("lane", coder.load_catalogue, ())
 
 
 def test_the_precheck_refuses_before_any_card_and_execute_does_not_run(tmp_path, monkeypatch) -> None:
@@ -87,9 +96,9 @@ def test_no_file_means_no_limit_and_a_damaged_one_means_local(tmp_path, monkeypa
 
 def test_a_runner_it_cannot_place_is_outside_whenever_a_limit_is_set(tmp_path, monkeypatch) -> None:
     _set(monkeypatch, tmp_path, "subscription")
-    assert talk_limit.refusal("new-launcher", coder.load_catalogue)
+    assert talk_limit.refusal("new-launcher", coder.load_catalogue, LANE)
     (tmp_path / "talk-ceiling.json").write_text(json.dumps({"ceiling": "none"}))
-    assert talk_limit.refusal("new-launcher", coder.load_catalogue) is None
+    assert talk_limit.refusal("new-launcher", coder.load_catalogue, LANE) is None
 
 
 def test_an_unreadable_catalogue_is_outside_never_open(tmp_path, monkeypatch) -> None:
@@ -98,9 +107,9 @@ def test_an_unreadable_catalogue_is_outside_never_open(tmp_path, monkeypatch) ->
     def broken():
         raise coder.CoderError("no catalogue")
 
-    assert talk_limit.refusal("lane", broken)
+    assert talk_limit.refusal("ask", broken, LANE)
 
 
-def test_the_default_catalogue_lane_is_classified_by_its_tiers() -> None:
+def test_the_catalogue_s_tiers_are_classified() -> None:
     kinds = {t.name: talk_limit.tier_kind(t) for t in coder.load_catalogue().offered()}
     assert kinds and "plan" in kinds.values()

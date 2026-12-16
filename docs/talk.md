@@ -141,7 +141,7 @@ Asked who or what it is, the model answers that it is Pronis, short for Personal
 
 In agent mode the model can start coding work with its `code` tool, on the runner it judges fits the task. Every start asks you first: an approval card appears in the cockpit showing the runner, the folder and the whole task, and nothing starts until you approve it. The card is there so you see the box doing something that makes sense, so read the task on it; it is not a fence round what the work may do afterwards. Neither the dial nor an earlier "always allow" answers it. Only you can approve it, from the cockpit or from your own phone app (below), and it offers no "always".
 
-The Talk limit (`models.md`, "The Talk limit") applies here too: a runner is refused, before any card, when a model it may use is outside the limit, and again when it starts. At **Own computers** only the local tabs run; the coding lane and `ask` use the subscription for planning and grading, so they need **No limit** or **Subscription**; `act` and the Claude Code tabs need one of those too. Work Talk did not start is never touched.
+The Talk limit (`models.md`, "The Talk limit") applies here too: a runner is refused, before any card, when a model it may use is outside the limit, and again when it starts. The coding lane and the `omp-door` tab start on a model on your own computers, so they run at every limit. `ask`, `act` and the Claude Code tabs use the subscription, so they need **No limit** or **Subscription**. The plain `omp` tab runs on whatever you set it up with, which Pronis cannot see, so it needs **No limit**. Work Talk did not start is never touched.
 
 There are three kinds of runner.
 

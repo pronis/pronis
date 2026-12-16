@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from openjarvis.core.pronis import env as pronis_env
@@ -44,9 +44,11 @@ _KIND_WORDS = {
 #: A tier's own model, on the owner's computers: the loaded one, whichever is loaded, or a box.
 _OWN_MODEL = re.compile(r"^(hai/)?((own-|hai-)?local|any-local|box/.+)$")
 #: The cockpit launchers a Talk start may open (`terminals.toml`) and where each one's model is.
-#: `omp` runs as configured, so it may use any model and is unplaced; a launcher not listed is too.
+#: `omp-door` starts on `hai/any-local` with no tool that asks another model; one the owner picks in
+#: the tab later is his own choice. `omp` runs as configured, so it may use any model and is
+#: unplaced; a launcher not listed is too.
 LAUNCHER_KIND = {
-    "claude": PLAN, "claude-shared": PLAN, "omp-cloud": PLAN, "omp-door": METERED,
+    "claude": PLAN, "claude-shared": PLAN, "omp-cloud": PLAN, "omp-door": OWN,
 }
 #: The `code` runners that are one headless Claude Code run on the `[roles] ask` tier.
 HEADLESS = ("ask", "act")
@@ -78,14 +80,19 @@ def tier_kind(tier) -> str:
     """Where a coding tier's model runs: the subscription, the owner's computers, or a metered route."""
     if tier.runner == "claude":
         return PLAN
-    model = str(tier.model or "")
+    return model_kind(str(tier.model or ""))
+
+
+def model_kind(model: str) -> str:
     if _OWN_MODEL.match(model):
         return OWN
     return METERED if model else UNKNOWN
 
 
-def refusal(runner_key: str, load_catalogue: Callable[[], object]) -> str | None:
-    """Why this `code` runner may not start under the limit, or `None` when it may."""
+def refusal(runner_key: str, load_catalogue: Callable[[], object], lane_models: Iterable[str]) -> str | None:
+    """Why this `code` runner may not start under the limit, or `None` when it may. `lane_models`
+    are the models a lane run Talk starts uses, its worker's and its judge's: it runs the levels
+    it was given (`coder.run_levels`), never the planner and ladder of `tiers.toml`."""
     limit = current()
     allowed = _ALLOWED[limit]
     if allowed is None:
@@ -96,11 +103,7 @@ def refusal(runner_key: str, load_catalogue: Callable[[], object]) -> str | None
             catalogue = load_catalogue()
             kinds = {tier_kind(catalogue.tier(catalogue.ask))} if catalogue.ask else {UNKNOWN}
         elif runner_key == "lane":
-            # The roles and the ladder a failing task climbs are what a default lane run uses
-            # (a run the owner pins to one tier is his own choice, made in the coder panel).
-            catalogue = load_catalogue()
-            names = {catalogue.planner, catalogue.judge, catalogue.cleanup, *catalogue.ladder}
-            kinds = {tier_kind(catalogue.tier(n)) for n in names if n} or {UNKNOWN}
+            kinds = {model_kind(m) for m in lane_models} or {UNKNOWN}
         else:
             kinds = {LAUNCHER_KIND.get(runner_key, UNKNOWN)}
     except Exception:  # noqa: BLE001 - an unreadable catalogue cannot be placed, so it is outside

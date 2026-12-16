@@ -1039,7 +1039,7 @@ class CodeTool(BaseTool):
                    f" `pronis trust claude-acts`, and it runs only while the trust dial is on unsafe. Use `{ASK}`")
         elif runner_key not in ("lane", ASK, ACT) and runner_key not in (o["key"] for o in options):
             why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
-        elif limit := talk_limit.refusal(runner_key, coder.load_catalogue):
+        elif limit := talk_limit.refusal(runner_key, coder.load_catalogue, (coder.MODEL, JUDGE_MODEL)):
             why = limit
         elif not cwd.is_dir():
             named = talk_lookup.repositories_named(f"{' '.join(levels)} {params.get('cwd') or ''}", repositories())
