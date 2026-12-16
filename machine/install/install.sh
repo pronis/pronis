@@ -204,6 +204,7 @@ fi
 run() {
   # The command without its `|| echo 'WARNING: ...'` fallback: printed, that read as the warning firing.
   shown=${1%%" || echo"*}
+  shown=${shown%%" || {"*}
   if [ "$DRY" = 1 ]; then
     echo "   would: $shown"
   else
@@ -1202,7 +1203,9 @@ if [ "$DRY" = 1 ]; then
   echo "   would: $SEED   (when the embedder answers on :18706)"
 elif [ -x "$(checkout context)/.venv/bin/pronis-memory" ] \
      && curl -fsS -m 3 http://127.0.0.1:18706/health >/dev/null 2>&1; then
-  run "$SEED"
+  # A seed already running on the box (the daily sync's) writes the same pages: when it outlasts
+  # the wait (exit 3), the install goes on; any other failure still stops it.
+  run "$SEED || { [ \$? -eq 3 ] && echo 'WARNING: another memoryfield seed is still running; it writes the pages'; }"
 else
   note "skill pages not seeded — the embedder is not up (or context has no venv yet)."
   note "after starting the stack:  $SEED"

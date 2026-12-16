@@ -1123,7 +1123,8 @@ def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> lis
     return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + scripts_stale(root, dry_run)
             + engine_copies_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
-            + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
+            + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run)
+            + script_pages_stale(root, dry_run))
 
 
 def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
@@ -1150,6 +1151,87 @@ def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         tail = (done.stderr or done.stdout).strip().splitlines()
         return ["personas: compose failed, retried next tick" + (f" ({tail[-1][:200]})" if tail else "")]
     return ["personas: recomposed from machine/alignment"]
+
+
+SCRIPT_PAGES_MARKER = "script-pages-seeded"
+SCRIPT_SEED_UNIT = "pronis-script-pages-seed"
+EMBEDDER_HEALTH = "http://127.0.0.1:18706/health"
+
+
+def _scanned_scripts(root: Path) -> list[str]:
+    """What `pronis-memory seed` writes the script pages from (context's `code_seed.discover_repo_scripts`):
+    the scripts and the seed's own code, so a box whose context arrives after this file seeds again. Files
+    only, sorted: a folder's mtime moves with every file written in it (the jobs' status file in
+    `background/`), and the marker holds this list, so a deleted or added script shows as a changed list."""
+    folders = [root / "machine/scripts", root / "machine/evals", root / "background"]
+    try:
+        folders += [p / "scripts" for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(".")]
+    except OSError:
+        return []
+    found = [str(root / "context/src/context/memory/code_seed.py")]
+    for folder in folders:
+        try:
+            found += [str(p) for p in folder.iterdir() if p.suffix in (".py", ".sh") and p.is_file()]
+        except OSError:
+            continue
+    return sorted(found)
+
+
+def _embedder_up() -> bool:
+    try:
+        with urllib.request.urlopen(EMBEDDER_HEALTH, timeout=3):
+            return True
+    except OSError:
+        return False
+
+
+def _spawn_script_seed(command: list[str], env: dict[str, str]) -> None:
+    """Start the seed in a transient user unit: systemd kills what is left in this tick's own unit
+    when the tick ends, so a detached child would die with it. The fixed name refuses a second one."""
+    done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={SCRIPT_SEED_UNIT}",
+                           "-p", "RuntimeMaxSec=1800", *[f"--setenv={k}={v}" for k, v in env.items()], "--", *command],
+                          capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip() or f"systemd-run exit {done.returncode}")
+
+
+def script_pages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Write the memoryfield's script pages again when a pull changed a script they describe; one line.
+
+    The pages come from each script's own docstring, so a pull that edits one leaves its page
+    stale until something seeds. In its own unit: the pass never waits on the embedder. The
+    marker moves only when the seed succeeded, so a failure is tried again next tick. A box
+    with no marker was never seeded here.
+    """
+    state = pronis_home("state") / "memory"
+    marker = state / SCRIPT_PAGES_MARKER
+    scanned = _scanned_scripts(root)
+    listing = "\n".join(scanned) + "\n"
+    try:
+        if marker.read_text() == listing and not _newer(scanned, marker.stat().st_mtime):
+            return []
+    except OSError:
+        pass
+    cli = pronis_env("PRONIS_MEMORY_CLI") or str(root / "context" / ".venv" / "bin" / "pronis-memory")
+    if not os.access(cli, os.X_OK):
+        return []
+    if dry_run:
+        return ["memoryfield: would write the script pages again"]
+    if not _embedder_up():
+        return ["memoryfield: script pages pending, the embedder is not up (retried next tick)"]
+    state.mkdir(parents=True, exist_ok=True)
+    started = state / (SCRIPT_PAGES_MARKER + ".started")
+    field = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(box_paths.shared(root, "memoryfield"))
+    # The marker takes the time the seed began, so a script saved while it ran is seeded next tick,
+    # and the list it seeded, so a script deleted or added since is seeded too. Written inside the
+    # unit: a tick refused because a seed still runs must not stamp that seed with its own list.
+    command = ["sh", "-c", 'printf %s "$4" > "$1" && "$2" seed && mv "$1" "$3"', "sh", str(started), cli,
+               str(marker), listing]
+    try:
+        _spawn_script_seed(command, {"PRONIS_MEMORYFIELD_ROOT": field})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [f"memoryfield: the script pages seed did not start ({exc}), retried next tick"]
+    return [f"memoryfield: script pages being written again (journalctl --user -u {SCRIPT_SEED_UNIT})"]
 
 
 def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:

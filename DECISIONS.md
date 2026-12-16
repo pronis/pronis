@@ -3223,3 +3223,19 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **What an addon brings.** Checks, as Python modules named in a `[senses]` table, loaded into the same runner and kept apart from the core ones: a module that fails costs only itself. Uncommon events are checks with a yes/no figure, so holding, notices and Expected work for them unchanged. Expected is also how a thing joins what is known, so there is no second list to approve. Watching window switches and files is off by default and each app's notifications have a switch, messages off except from work apps: the owner had been warned of too much watching.
 
 **Who:** the owner, 2026-12-15 (core and addon split, first alerts); the limits and the storage are suggested by Claude.
+
+## D.206 — Talk looks in the memoryfield and at its own earlier answers before it sends an agent
+
+**Date:** 2026-12-16 · **Files:** `background/talk_lookup.py`, `background/plugin.py` (`DocsTool`, `CodeTool`, `run_ask`), `background/coder.py` (`memory_read`), context `memory/mcp_server.py` (`read`, `search --floored`), `memory/code_seed.py`, `machine/sync/git_sync.py` (`script_pages_stale`) · **Plan:** `docs/plans/2026-12-16-talk-lookup.md`
+
+**Decision.** The `docs` tool also searches the memoryfield: documentation sections first, then up to three agent's notes, each labelled with its date, documentation winning on disagreement; `page` opens one note whole. A repeated `ask` question in the same folder within a day returns its earlier answer before any approval card, and `again: true` runs it afresh. An `ask` run starts with up to three matching notes, marked as reference data. A wrong folder names the repositories the task or path mentions. The `code` description names the tools to use instead. Script pages are generated from each script's docstring, and `git_sync` seeds again after a pull that changed one.
+
+**Why.** Talk sent a Claude Code run to find what a note already said, and sent the same read-only question twice; each cost an approval card and minutes. Notes and answers were on the box but nothing looked there.
+
+**Rejected.** A third search tool beside `docs` and `vault_find`: the model picks between two similar tools badly, and one query that returns both labelled answers keeps the choice out of its hands. A model call to judge whether a question repeats or a chat tool could answer it: a call per approval, wrong in both directions; a behaviour that must hold is code, not a model judgement. Notes on the approval card: the card is what the owner approves, so text beside it changes what he reads. A code check that "a chat tool could do this": no list of such tasks is complete, so the description names the tools and the check stays a prompt line. Keeping the earlier answer in the approvals log: it keeps about 500 characters and no task or folder.
+
+**Generated pages and two boxes.** One owner's boxes share the generated pages over Syncthing, so a seed writes only what changed and deletes only the pages its own box wrote; it used to delete and rewrite all of them, which a nightly seed would have turned into each box erasing the other's. An answer that holds personal data is never stored, because the engine marks a talk from a tool's success and the stored answer returns as a refusal.
+
+**Known limit.** The earlier answer can be stale: it states its age and offers `again`. A note is data, not instruction, and may be wrong; the brief says so and the documentation outranks it. `search --floored` and `read` are new commands of `pronis-memory`: a box with a newer pronis than context loses the notes (said in the reply) until context updates.
+
+**Who:** the owner, 2026-12-16 (the plan's decisions); the answer store's shape is suggested by Claude.

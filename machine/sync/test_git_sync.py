@@ -2195,6 +2195,122 @@ def test_a_pull_that_changes_the_constitution_recomposes_the_personas(tmp_path, 
     assert git_sync.personas_stale(root) == [], "nothing changed since: no second compose"
 
 
+def _script_pages_box(tmp_path, monkeypatch, *, cli_body="touch \"$RAN\"\n"):
+    """A tmp box: a checkout with scanned scripts and a fake `pronis-memory` that records its run."""
+    home, root = tmp_path / "home", tmp_path / "root"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PRONIS_MEMORYFIELD_ROOT", str(tmp_path / "field"))
+    monkeypatch.setenv("RAN", str(tmp_path / "ran"))
+    (root / "background").mkdir(parents=True)
+    (root / "surface/scripts").mkdir(parents=True)
+    script = root / "surface/scripts/tool.py"
+    script.write_text('"""What the tool does."""\n')
+    cli = tmp_path / "pronis-memory"
+    cli.write_text("#!/bin/sh\n" + cli_body)
+    cli.chmod(0o755)
+    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(cli))
+    monkeypatch.setattr(git_sync, "_embedder_up", lambda: True)
+    # No real unit from a test: the same command, run as a plain child.
+    monkeypatch.setattr(git_sync, "_spawn_script_seed",
+                        lambda command, env: subprocess.run(command, env={**os.environ, **env}) and None)
+    marker = home / ".local/state/pronis/memory" / git_sync.SCRIPT_PAGES_MARKER
+    return root, script, marker, tmp_path / "ran"
+
+
+def test_a_pull_that_changes_a_script_seeds_the_script_pages_again(tmp_path, monkeypatch):
+    """The script pages are written from each script's docstring, so a pull that edits one
+    must reseed; a pull that changes none must not (nor may a box already current)."""
+    root, script, marker, ran = _script_pages_box(tmp_path, monkeypatch)
+    assert marker.parent == git_sync.pronis_home("state") / "memory"
+
+    assert git_sync.script_pages_stale(root, dry_run=True) == ["memoryfield: would write the script pages again"]
+    assert not ran.exists()
+    [line] = git_sync.script_pages_stale(root)
+    assert "script pages being written again" in line
+    assert marker.exists() and ran.exists()
+    assert not marker.with_name(marker.name + ".started").exists()
+
+    ran.unlink()
+    assert git_sync.script_pages_stale(root) == [], "nothing changed since: no second seed"
+    os.utime(script, (marker.stat().st_mtime + 60,) * 2)
+    assert git_sync.script_pages_stale(root)
+    assert ran.exists()
+
+
+def test_a_script_page_seed_that_fails_leaves_the_marker_and_is_tried_next_tick(tmp_path, monkeypatch):
+    root, _, marker, ran = _script_pages_box(tmp_path, monkeypatch, cli_body='touch "$RAN"\nexit 3\n')
+
+    assert git_sync.script_pages_stale(root)
+    assert ran.exists()
+    assert not marker.exists(), "a failed seed is not recorded as done"
+    assert git_sync.script_pages_stale(root), "so the next tick tries again"
+
+
+def test_the_script_pages_wait_for_the_embedder_and_never_fail_the_pass(tmp_path, monkeypatch):
+    root, _, marker, ran = _script_pages_box(tmp_path, monkeypatch)
+    monkeypatch.setattr(git_sync, "_embedder_up", lambda: False)
+
+    [line] = git_sync.script_pages_stale(root)
+
+    assert "pending" in line and "embedder is not up" in line
+    assert not ran.exists() and not marker.exists()
+
+
+def test_the_script_pages_are_written_again_for_a_deleted_script_and_a_newer_seed(tmp_path, monkeypatch):
+    """A deleted script leaves no newer file, only a shorter list; a status file written in a script
+    folder is no script; and pronis can arrive before the context that knows script pages, whose old
+    seed succeeds without writing any."""
+    root, script, marker, _ = _script_pages_box(tmp_path, monkeypatch)
+    seed_code = root / "context/src/context/memory/code_seed.py"
+    seed_code.parent.mkdir(parents=True)
+    seed_code.write_text("")
+    old = time.time() - 60
+    for path in (seed_code, script, script.parent, root / "background"):
+        os.utime(path, (old, old))
+    assert git_sync.script_pages_stale(root) and git_sync.script_pages_stale(root) == []
+
+    (root / "background" / "jobs_status.json").write_text("{}")
+    os.utime(root / "background", (marker.stat().st_mtime + 5,) * 2)
+    assert git_sync.script_pages_stale(root) == [], "a folder written to is no changed script"
+
+    script.unlink()
+    assert git_sync.script_pages_stale(root), "the deleted script's page goes"
+    assert git_sync.script_pages_stale(root) == []
+
+    os.utime(seed_code, (marker.stat().st_mtime + 5,) * 2)
+    assert git_sync.script_pages_stale(root)
+
+
+def test_a_box_without_the_memory_cli_starts_no_seed(tmp_path, monkeypatch):
+    root, _, _, _ = _script_pages_box(tmp_path, monkeypatch)
+    monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "absent"))
+    assert git_sync.script_pages_stale(root) == [], "no context venv yet: not this step's to start"
+
+
+def test_the_script_pages_seed_outlives_the_tick_and_a_second_one_is_refused(tmp_path, monkeypatch):
+    """The tick runs in a oneshot unit, whose leftovers systemd kills: the seed needs a unit of its own."""
+    spawn = git_sync._spawn_script_seed
+    root, _, marker, ran = _script_pages_box(tmp_path, monkeypatch)
+    monkeypatch.setattr(git_sync, "_spawn_script_seed", spawn)
+    calls = []
+
+    def systemd_run(argv, **_):
+        calls.append(argv)
+        refused = len(calls) > 1
+        return subprocess.CompletedProcess(argv, int(refused), "", "Unit was already loaded" if refused else "")
+
+    monkeypatch.setattr(git_sync.subprocess, "run", systemd_run)
+
+    [first], [second] = git_sync.script_pages_stale(root), git_sync.script_pages_stale(root)
+    assert not marker.with_name(marker.name + ".started").exists(), \
+        "a refused tick stamps no list on the seed still running"
+
+    assert calls[0][0] == "systemd-run" and f"--unit={git_sync.SCRIPT_SEED_UNIT}" in calls[0]
+    assert f"--setenv=PRONIS_MEMORYFIELD_ROOT={tmp_path / 'field'}" in calls[0]
+    assert "being written again" in first
+    assert "did not start (Unit was already loaded)" in second
+
+
 def test_a_checkout_with_only_a_forgejo_remote_is_skipped(tmp_path):
     """A box nobody moved off the discontinued Forgejo has no sync remote: the pass skips it and does not crash."""
     repo = tmp_path / "old-box"

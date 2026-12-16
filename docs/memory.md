@@ -42,9 +42,15 @@ This store belongs to the machine and is separate from the one your own Claude C
 
 ### Memoryfield
 
-These are pages the agents write for themselves, one fact or one thing per page, found by meaning rather than by exact words. What a person or an agent learned goes to the shared `memoryfield` repository, which every machine pulls. Pages generated from one machine's own setup (a page per installed skill or script) stay on that machine.
+These are pages the agents write for themselves, one fact or one thing per page, found by meaning rather than by exact words. What a person or an agent learned goes to the shared `memoryfield` repository, which every machine pulls. Pages generated from one machine's own setup (a page per installed skill or script) never go there: they stay with you, on your own machines (Syncthing carries them between two of yours), and each machine removes only the ones it wrote.
 
 To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu entry of that name). It has three folders: `shared` (pages every machine gets), `this-box` (pages about this machine only) and `skills` (the skill packages agents can load).
+
+#### Script pages are generated
+
+The page for each of your scripts is written from the script itself, never by hand. `pronis-memory seed` reads the docstring of each Python script (or the opening comment block of a shell script) in `machine/scripts`, `machine/evals`, `background/` and every sidecar's `scripts/` folder, and the same for the scripts in `~/.claude/scripts` that the built-in list of known tools does not describe. It only reads the text: it never imports or runs a script. A script with no docstring, a syntax error or text that is not UTF-8 gets a page saying it is undocumented, and the seed goes on. So a script's description is kept true by editing its docstring, and a page is not edited after it is written. After a pull that changes a script, the daily sync starts the seed again on its own (in the background, once the embedder answers; its log is `journalctl --user -u pronis-script-pages-seed`), and `pronis-memory seed` run by hand does the same. Talk finds these pages as agent's notes (see "How something works" in the Talk page).
+
+Your boxes share the page folder over Syncthing, so two boxes describing the same script write the same page once, and each box deletes only the pages it generated itself. Two things follow. A page both boxes write stays marked with the box that wrote it first (its `host`), and keeps that box's path to the script. And a box still on a context release from before this rule deletes every generated page it did not write itself, including the other box's, until both boxes have updated; the other box writes them again the next time it seeds (`pronis-memory seed` by hand, or after a pull that changes a script).
 
 #### What belongs on a page
 

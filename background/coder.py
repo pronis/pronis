@@ -81,6 +81,7 @@ import tomllib
 import urllib.parse
 import uuid
 from collections.abc import Callable, Sequence
+from typing import Any
 from datetime import UTC, datetime
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -2262,18 +2263,49 @@ class MemoryHits:
     notes: list[dict] = field(default_factory=list)
 
 
-def _memory_search(query: str, top_k: int) -> list[dict]:
+def _memory_run(args: list[str], timeout: float) -> Any:
+    """One `pronis-memory` call against the box's memoryfield, its JSON answer parsed."""
     proc = subprocess.run(
-        [str(PRONIS_MEMORY), "search", query, "--top-k", str(top_k), "--kind", "code"],
-        capture_output=True, text=True, timeout=120, check=False,
+        [str(PRONIS_MEMORY), *args], capture_output=True, text=True, timeout=timeout, check=False,
         env={**os.environ, "PRONIS_MEMORYFIELD_ROOT": str(PAGES.parent)},
     )
     if proc.returncode:
         raise OSError(proc.stderr.strip()[-300:] or f"exit {proc.returncode}")
-    hits = json.loads(proc.stdout)
+    return json.loads(proc.stdout)
+
+
+def _memory_search(query: str, top_k: int, *, kind: str | None = "code", floored: bool = False,
+                   timeout: float = 120) -> list[dict]:
+    args = ["search", query, "--top-k", str(top_k), *(["--kind", kind] if kind else []),
+            *(["--floored"] if floored else [])]
+    hits = _memory_run(args, timeout)
     if not isinstance(hits, list):
         raise TypeError("the search answered with something other than a list")
     return [h for h in hits if isinstance(h, dict)]
+
+
+class NoPage(LookupError):
+    """The memoryfield has no page by that id (or the id is not one)."""
+
+
+def memory_read(page_id: str, timeout: float = 8) -> dict:
+    """One memoryfield page whole (`pronis-memory read`): id, title, skill_name, written_at, body.
+
+    Raises `NoPage` when the field answers that there is none; an unreachable field or a
+    `pronis-memory` from before the command existed is an `OSError`."""
+    proc = subprocess.run(
+        [str(PRONIS_MEMORY), "read", page_id], capture_output=True, text=True, timeout=timeout,
+        check=False, env={**os.environ, "PRONIS_MEMORYFIELD_ROOT": str(PAGES.parent)},
+    )
+    try:
+        got = json.loads(proc.stdout)
+    except ValueError:
+        got = None
+    if proc.returncode == 1 and isinstance(got, dict) and "error" in got:
+        raise NoPage(str(got["error"]))
+    if proc.returncode or not isinstance(got, dict):
+        raise OSError(proc.stderr.strip()[-300:] or f"exit {proc.returncode}")
+    return got
 
 
 def memory_hits(goal: str, kinds: Callable[[], Sequence[str]] | None = None) -> MemoryHits:
