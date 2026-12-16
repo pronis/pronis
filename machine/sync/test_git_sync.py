@@ -2210,15 +2210,11 @@ def _script_pages_box(tmp_path, monkeypatch, *, cli_body="touch \"$RAN\"\n"):
     cli.chmod(0o755)
     monkeypatch.setenv("PRONIS_MEMORY_CLI", str(cli))
     monkeypatch.setattr(git_sync, "_embedder_up", lambda: True)
+    # No real unit from a test: the same command, run as a plain child.
+    monkeypatch.setattr(git_sync, "_spawn_script_seed",
+                        lambda command, env: subprocess.run(command, env={**os.environ, **env}) and None)
     marker = home / ".local/state/pronis/memory" / git_sync.SCRIPT_PAGES_MARKER
     return root, script, marker, tmp_path / "ran"
-
-
-def _wait(path):
-    deadline = time.time() + 10
-    while time.time() < deadline and not path.exists():
-        time.sleep(0.05)
-    assert path.exists(), f"{path} never appeared"
 
 
 def test_a_pull_that_changes_a_script_seeds_the_script_pages_again(tmp_path, monkeypatch):
@@ -2231,23 +2227,21 @@ def test_a_pull_that_changes_a_script_seeds_the_script_pages_again(tmp_path, mon
     assert not ran.exists()
     [line] = git_sync.script_pages_stale(root)
     assert "script pages being written again" in line
-    _wait(marker)
-    assert ran.exists()
+    assert marker.exists() and ran.exists()
     assert not marker.with_name(marker.name + ".started").exists()
 
     ran.unlink()
     assert git_sync.script_pages_stale(root) == [], "nothing changed since: no second seed"
     os.utime(script, (marker.stat().st_mtime + 60,) * 2)
     assert git_sync.script_pages_stale(root)
-    _wait(ran)
+    assert ran.exists()
 
 
 def test_a_script_page_seed_that_fails_leaves_the_marker_and_is_tried_next_tick(tmp_path, monkeypatch):
     root, _, marker, ran = _script_pages_box(tmp_path, monkeypatch, cli_body='touch "$RAN"\nexit 3\n')
 
     assert git_sync.script_pages_stale(root)
-    _wait(ran)
-    time.sleep(0.3)
+    assert ran.exists()
     assert not marker.exists(), "a failed seed is not recorded as done"
     assert git_sync.script_pages_stale(root), "so the next tick tries again"
 
@@ -2262,17 +2256,32 @@ def test_the_script_pages_wait_for_the_embedder_and_never_fail_the_pass(tmp_path
     assert not ran.exists() and not marker.exists()
 
 
-def test_script_pages_a_second_seed_is_refused_and_a_box_without_the_cli_is_left_alone(tmp_path, monkeypatch):
-    root, _, marker, ran = _script_pages_box(tmp_path, monkeypatch, cli_body='sleep 1\necho seeded >> "$RAN"\n')
-    assert git_sync.script_pages_stale(root)
-    # A seed is running: the second is refused by flock -n, not stacked.
-    assert git_sync.script_pages_stale(root)
-    _wait(marker)
-    time.sleep(1.5)  # long enough for a stacked second seed to finish too
-    assert ran.read_text().count("seeded") == 1
+def test_a_box_without_the_memory_cli_starts_no_seed(tmp_path, monkeypatch):
+    root, _, _, _ = _script_pages_box(tmp_path, monkeypatch)
     monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "absent"))
-    os.utime(root / "surface/scripts/tool.py", (marker.stat().st_mtime + 60,) * 2)
     assert git_sync.script_pages_stale(root) == [], "no context venv yet: not this step's to start"
+
+
+def test_the_script_pages_seed_outlives_the_tick_and_a_second_one_is_refused(tmp_path, monkeypatch):
+    """The tick runs in a oneshot unit, whose leftovers systemd kills: the seed needs a unit of its own."""
+    spawn = git_sync._spawn_script_seed
+    root, _, marker, ran = _script_pages_box(tmp_path, monkeypatch)
+    monkeypatch.setattr(git_sync, "_spawn_script_seed", spawn)
+    calls = []
+
+    def systemd_run(argv, **_):
+        calls.append(argv)
+        refused = len(calls) > 1
+        return subprocess.CompletedProcess(argv, int(refused), "", "Unit was already loaded" if refused else "")
+
+    monkeypatch.setattr(git_sync.subprocess, "run", systemd_run)
+
+    [first], [second] = git_sync.script_pages_stale(root), git_sync.script_pages_stale(root)
+
+    assert calls[0][0] == "systemd-run" and f"--unit={git_sync.SCRIPT_SEED_UNIT}" in calls[0]
+    assert f"--setenv=PRONIS_MEMORYFIELD_ROOT={tmp_path / 'field'}" in calls[0]
+    assert "being written again" in first
+    assert "did not start (Unit was already loaded)" in second
 
 
 def test_a_checkout_with_only_a_forgejo_remote_is_skipped(tmp_path):
