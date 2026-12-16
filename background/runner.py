@@ -350,8 +350,8 @@ JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 REPORT_ENV = "PRONIS_JOB_REPORT"
 #: Read off the module per call, so the suite's conftest can replace it.
 NOTIFY = notify.send
-#: This job runner's own principal. It reads context's meter and nothing else,
-#: so it never needs — and never gets — the gateway's cloud escalation authority.
+#: This job runner's own principal. It reads context's meters, and the `chat-text` job has
+#: it empty old chat text, so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
 
 # Resolved per call, never bound at import: a test injects its own (mirrors
