@@ -117,6 +117,8 @@ The cockpit could only ever draw what arrived over its socket, so with the compo
 
 `observe.py` reads all seventeen read-only and writes one file — `~/.local/state/pronis/snapshot.json`, overridable with `$PRONIS_SNAPSHOT` — which `pronis-cockpit.service` symlinks into the static root as `cockpit/data/snapshot.json`. A static file is readable when every daemon is down, which is exactly when a status page has to work. The unit owns that link because it is the one place that already knows both repos' paths.
 
+Boxes sharing a directory must have distinct hostnames: the hostname identifies both the published file and its writer namespace. Both outputs are published by replacing the destination with an exclusively created sibling. New files follow the process umask; existing regular files keep their permission bits. Concurrent runs can finish in either order. The next write to the same destination can remove a killed writer's `.pronis-observe-…tmp` only in this box's hostname and PID namespace and only if the PID is gone. An unknown namespace, a reused PID, an old unmarked `.json.tmp` or a peer's file is left alone. There is no age cutoff or writer lock.
+
 The board groups them by the stage of a request they report on — running, coming in, thinking, remembering, acting — so the page reads top to bottom as the architecture. A section belongs to the stage it describes, not to the store it happens to come from: `traces.db` and the cloud ledger both land under _thinking_ because both answer what an answer cost.
 
 Three rules the code enforces and `test_observe.py` pins:

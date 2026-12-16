@@ -38,11 +38,15 @@ Run it: `background/observe.py [--stdout]`. Writes `$PRONIS_SNAPSHOT`, default
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 from openjarvis.core.pronis import env as pronis_env
+import secrets
 import shlex
 import sqlite3
+import stat
 import sys
 import tomllib
 import urllib.error
@@ -1031,13 +1035,77 @@ def snapshot() -> dict:
     }
 
 
+def _temp_prefix(path: Path) -> str:
+    # BOXES syncs. A missing PID means nothing on a peer or in another PID namespace.
+    # Hash the exact basename, too: no glob syntax, suffix assumptions or NAME_MAX issue.
+    try:
+        namespace = os.readlink("/proc/self/ns/pid")
+    except OSError:
+        return ".pronis-observe-unknown-"
+    key = f"{os.uname().nodename}\0{namespace}\0{path.name}"
+    return f".pronis-observe-{hashlib.sha256(os.fsencode(key)).hexdigest()[:32]}-"
+
+
+def _dead(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False  # a reused PID costs us a leftover, never a live writer
+
+
+def _reap(path: Path, prefix: str) -> None:
+    if prefix == ".pronis-observe-unknown-":
+        return
+    pattern = re.compile(re.escape(prefix) + r"([1-9][0-9]{0,8})-[0-9a-f]{32}\.tmp")
+    try:
+        snapshot = Path(pronis_env("PRONIS_SNAPSHOT") or DEFAULT_SNAPSHOT)
+        outputs = {p.resolve() for p in (snapshot, BOXES / f"{os.uname().nodename}.json", path)}
+        for candidate in path.parent.iterdir():
+            match = pattern.fullmatch(candidate.name)
+            if not match:
+                continue
+            try:
+                info = candidate.lstat()
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                        or info.st_nlink != 1 or candidate.resolve() in outputs):
+                    continue
+                if _dead(int(match[1])) and os.path.samestat(info, candidate.lstat()):
+                    candidate.unlink()
+            except OSError:
+                continue  # permission denied isn't proof of death; another writer may also reap
+    except (OSError, RuntimeError):
+        pass  # cleanup is optional even in a write-only directory or with a symlink loop
+
+
 def _write(path: Path, text: str) -> None:
     """Whole, then moved: the page polls one of these files and the other box
     reads the other, and a half-written one is a parse error at both ends."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
+    try:
+        previous = path.lstat()
+    except FileNotFoundError:
+        previous = None
+    prefix = _temp_prefix(path)
+    _reap(path, prefix)
+    tmp = path.with_name(f"{prefix}{os.getpid()}-{secrets.token_hex(16)}.tmp")
+    # An open reader keeps its descriptor across chmod. Never grant wider access,
+    # even before the first byte; only a new file uses the usual 0666 & ~umask.
+    mode = previous.st_mode & 0o777 if previous and stat.S_ISREG(previous.st_mode) else None
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else mode)
+    created = os.fstat(fd)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            if mode is not None:
+                os.fchmod(fd, mode)  # restore bits a tighter current umask may have removed
+            stream.write(text)
+        tmp.replace(path)
+    finally:
+        try:
+            if os.path.samestat(created, tmp.lstat()):
+                tmp.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def main(argv: list[str]) -> int:
