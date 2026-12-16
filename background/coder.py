@@ -551,7 +551,10 @@ def _with_model(text: str, model: str, window: int, source: Path, extra: dict | 
     if text.count(anchor) != 1:
         raise CoderError(f"{source} has no single `{LOCAL_PROVIDER}` model list to add {model_id} to")
     # JSON is YAML's flow style, so each value is written as JSON and read back as written.
-    fields = {"contextWindow": window, "maxTokens": 4096, **(extra or {})}
+    # Without `reasoning`, omp never sends `enable_thinking`, whatever `--thinking` says, and hai-context
+    # then turns it off (lane run 40's first start, 2026-12-16).
+    thinks = {"reasoning": True} if ((extra or {}).get("compat") or {}).get("thinkingFormat") else {}
+    fields = {"contextWindow": window, "maxTokens": 4096, **thinks, **(extra or {})}
     entry = f"      - id: {model_id}\n        name: {model_id} through hai-context\n" + "".join(
         f"        {key}: {json.dumps(value)}\n" for key, value in fields.items())
     return text.replace(anchor, anchor + entry)

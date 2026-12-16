@@ -899,6 +899,11 @@ def test_an_omp_tier_model_table_lands_in_its_models_entry(tmp_path: Path) -> No
     assert entry["maxTokens"] == 16384
     assert entry["compat"] == {"thinkingFormat": "qwen-chat-template", "extraBody": {"temperature": 0.6, "top_k": 20}}
     assert entry["contextWindow"] == 131072
+    # Without it omp never sends `enable_thinking`, so the tier's thinking stays off (probed on omp 19.1.0, 2026-12-16).
+    assert entry["reasoning"] is True
+    plain = coder.sandbox_profile(tmp_path / "plain", model=tier.model, window=tier.window, omp_model={"maxTokens": 9})
+    models = yaml.safe_load((plain / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text())["providers"]["hai"]["models"]
+    assert "reasoning" not in next(m for m in models if m["id"] == "box/b/Q/m")
     path.write_text(MINIMAL_ROLES + '[tiers.q]\nrunner = "omp"\nmodel = "hai/q"\nuse_for = "x"\n'
                     '[tiers.q.omp_model]\nmaxTokens = 9\n')
     with pytest.raises(coder.CoderError, match="needs a window"):
