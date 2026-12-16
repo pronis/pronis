@@ -133,6 +133,9 @@ class Job:
     #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-pronis-kind` so
     #: context serves them only from a model cleared for it. Empty sends none.
     kind: str = ""
+    #: An environment variable naming the per-machine folder this job needs.
+    #: An empty or unset value skips a scheduled pass before it launches.
+    folder: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
     #: `jobs.local.toml` (`[jobs.<id>.env]`) for a setting that differs per box,
     #: such as the folder `meeting-inbox` reads. The cockpit panel sets only the
@@ -256,6 +259,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     priority=priority,
                     model=str(entry.get("model") or ""),
                     kind=kind,
+                    folder=str(entry.get("folder") or ""),
                     env=tuple(sorted(env.items())),
                     args=tuple(args),
                     command=str(entry.get("command") or ""),
@@ -631,6 +635,10 @@ def run_job(
     if not job.enabled:
         if on_blocked is not None:
             on_blocked("disabled")
+        return False
+    if job.folder and not dict(job.env).get(job.folder, os.environ.get(job.folder)):
+        if on_blocked is not None:
+            on_blocked("folder")
         return False
     try:
         check_job_gates(job, ports, last_run=last_run, now=now)
