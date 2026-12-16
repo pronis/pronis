@@ -3239,3 +3239,19 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Known limit.** The earlier answer can be stale: it states its age and offers `again`. A note is data, not instruction, and may be wrong; the brief says so and the documentation outranks it. `search --floored` and `read` are new commands of `pronis-memory`: a box with a newer pronis than context loses the notes (said in the reply) until context updates.
 
 **Who:** the owner, 2026-12-16 (the plan's decisions); the answer store's shape is suggested by Claude.
+
+## D.207 — One Talk limit for every conversation, enforced at each door a model is reached by
+
+**Date:** 2026-12-16 · **Files:** context `src/context/ceiling.py`, `app.py`; surface `src/surface/ceiling.py`, `gateway.py`, `sources.py`, `handlers/models.py`, `cockpit/model-select.js`; pronis `background/talk_limit.py`, `background/plugin.py`; docs `docs/models.md`, `docs/talk.md`
+
+**Decision.** One setting, `~/.config/pronis/talk-ceiling.json`, with four values: `none` (everything), `local` (the owner's own computers), `cloud` (local plus OpenRouter per-token models), `subscription` (local plus the flat-rate plan, never per-token). It is chosen in the model picker, read on every request, never at import. A missing file is `none`; an unreadable file or an unknown value is `local`, logged. Context refuses a metered or friend lane for the chat lane (a request with no task header from the engine, or the surface's `chat` task); surface refuses a subscription pick, which never touches context, and greys what is outside; the `code` tool refuses a runner whose models are outside, at the precheck and again at execute.
+
+**Why.** The owner wanted to say once, for all of Talk, what it may spend or send out, instead of trusting each pick. Each door that reaches a model has its own code path, so the setting is checked at each one; the file is the single source.
+
+**Chosen by the builder, open to the owner.** The control sits in the model picker. Picks outside the limit stay listed, greyed, with the reason. A saved pick outside the limit stays saved and the header shows the local model meanwhile. A friend's model is blocked only at `local`; the owner's other boxes never are. The limit covers models, not web search. The limit applies to the chat lane whatever `x-pronis-audience` says, since that header picks a persona and requiring it would let a caller step round the limit. A runner or option the code cannot place counts as outside whenever a limit is set. The default coding lane is refused at `local` and `cloud` because its planner, judge and ladder use the subscription.
+
+**Rejected.** A constant instead of a setting; hiding outside picks (D.90 hides what a picker cannot run, but here the owner needs to see why); blocking `cloud` in context for the subscription (it never passes there); scout, dream, estimate, research and the coder's judge being limited, since they are not Talk and must escalate at every value; an in-memory copy read at start.
+
+**Known limit.** The `code` tool's tab launchers are classified by key (`claude`, `claude-shared`, `omp-cloud` subscription, `omp-door` metered, anything else unplaced), so a new launcher stays closed until it is classified. The three readers of the file repeat a few lines, since the sidecars are separate packages.
+
+**Who:** the owner (the four values and the invariants), 2026-12-16; the rest suggested by Claude.

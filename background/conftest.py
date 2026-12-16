@@ -26,6 +26,12 @@ from background import talk_lookup  # noqa: E402 — package-relative, so plugin
 
 
 @pytest.fixture(autouse=True)
+def talk_limit_file(tmp_path, monkeypatch):
+    """The Talk limit is read from the owner's home on every call: a test sees none unless it writes one."""
+    monkeypatch.setenv("PRONIS_TALK_CEILING_FILE", str(tmp_path / "no-talk-ceiling.json"))
+
+
+@pytest.fixture(autouse=True)
 def runs_elsewhere(tmp_path, monkeypatch):
     def patch(module, name, value):
         # A test that imports `background.coder` (as plugin.py does) holds a second module
