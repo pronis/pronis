@@ -1174,7 +1174,7 @@ def _scanned_scripts(root: Path) -> list[str]:
             found += [str(p) for p in folder.iterdir() if p.suffix in (".py", ".sh") and p.is_file()]
         except OSError:
             continue
-    return sorted(found)
+    return sorted(set(found))
 
 
 def _embedder_up() -> bool:

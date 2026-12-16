@@ -2237,6 +2237,15 @@ def test_a_pull_that_changes_a_script_seeds_the_script_pages_again(tmp_path, mon
     assert ran.exists()
 
 
+def test_the_scanned_list_names_each_script_once(tmp_path):
+    """`machine/scripts` is named outright and is also a top folder's `scripts/`: listed once."""
+    (tmp_path / "machine/scripts").mkdir(parents=True)
+    (tmp_path / "machine/scripts/tool.py").write_text("")
+    found = git_sync._scanned_scripts(tmp_path)
+    assert str(tmp_path / "machine/scripts/tool.py") in found
+    assert len(found) == len(set(found))
+
+
 def test_a_script_page_seed_that_fails_leaves_the_marker_and_is_tried_next_tick(tmp_path, monkeypatch):
     root, _, marker, ran = _script_pages_box(tmp_path, monkeypatch, cli_body='touch "$RAN"\nexit 3\n')
 
