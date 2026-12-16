@@ -86,11 +86,8 @@ def effective(spec: dict) -> dict:
 def off_reason(spec: dict) -> str:
     if spec.get("enabled") is False:
         return DISABLED
-    # The panel may rewrite every priority when the owner drags another row. Once
-    # independent the observer has no position in that queue.
-    settings = {k: v for k, v in spec.items() if k != "description"}
-    if owns():
-        settings.pop("priority", None)
+    # Reordering any row in the panel saves a priority for every job, even before opt-in.
+    settings = {k: v for k, v in spec.items() if k not in ("description", "priority")}
     if settings != {"repo": "~/.local/share/pronis/root", "entrypoint": "background/observe.py",
                     "trigger": "idle", "gates": [], "enabled": True, "independent_timer": TIMER}:
         return "off: incompatible observer job"

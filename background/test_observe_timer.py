@@ -264,6 +264,17 @@ def test_ambiguous_or_nonstandard_unit_state_stays_on_runner(box, installed, uni
     assert not wanted.exists() and not observe_timer.state().exists()
 
 
+def test_initial_opt_in_preserves_saved_job_priority(box, installed):
+    wanted, _ = installed
+    overlay = box.with_name("jobs.local.toml")
+    saved = b"[jobs.observe]\npriority = 20\n"
+    overlay.write_bytes(saved)
+    assert observe_timer.adopt(box) == 0
+    assert observe_timer.phase() == "waiting"
+    assert wanted.resolve(strict=True) == UNITS / TIMER
+    assert overlay.read_bytes() == saved
+
+
 def test_opt_in_refuses_a_job_the_owner_changed(box, installed):
     wanted, _ = installed
     overlay = box.with_name("jobs.local.toml")
