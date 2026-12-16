@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import threading
+import tomllib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -84,5 +85,6 @@ def test_days_that_are_no_number_ask_for_nothing(context, tmp_path, days):
 
 
 def test_it_ships_switched_off():
-    jobs = {j.id: j for j in runner.load_jobs(Path(runner.__file__).with_name("jobs.toml"))}
-    assert jobs["chat-text"].enabled is False
+    # The tracked file alone: `load_jobs` merges this box's own switch over it.
+    shipped = tomllib.loads(Path(runner.__file__).with_name("jobs.toml").read_text())
+    assert shipped["jobs"]["chat-text"]["enabled"] is False
