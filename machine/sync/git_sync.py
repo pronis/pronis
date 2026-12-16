@@ -1160,8 +1160,9 @@ EMBEDDER_HEALTH = "http://127.0.0.1:18706/health"
 
 def _scanned_scripts(root: Path) -> list[str]:
     """What `pronis-memory seed` writes the script pages from (context's `code_seed.discover_repo_scripts`):
-    the scripts, their folders (a deleted script changes only its folder), and the seed's own code, so a
-    box whose context arrives after this file seeds again."""
+    the scripts and the seed's own code, so a box whose context arrives after this file seeds again. Files
+    only, sorted: a folder's mtime moves with every file written in it (the jobs' status file in
+    `background/`), and the marker holds this list, so a deleted or added script shows as a changed list."""
     folders = [root / "machine/scripts", root / "machine/evals", root / "background"]
     try:
         folders += [p / "scripts" for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(".")]
@@ -1170,11 +1171,10 @@ def _scanned_scripts(root: Path) -> list[str]:
     found = [str(root / "context/src/context/memory/code_seed.py")]
     for folder in folders:
         try:
-            found.append(str(folder))
             found += [str(p) for p in folder.iterdir() if p.suffix in (".py", ".sh") and p.is_file()]
         except OSError:
             continue
-    return found
+    return sorted(found)
 
 
 def _embedder_up() -> bool:
@@ -1205,9 +1205,13 @@ def script_pages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """
     state = pronis_home("state") / "memory"
     marker = state / SCRIPT_PAGES_MARKER
-    seeded = marker.stat().st_mtime if marker.is_file() else -1
-    if marker.is_file() and not _newer(_scanned_scripts(root), seeded):
-        return []
+    scanned = _scanned_scripts(root)
+    listing = "\n".join(scanned) + "\n"
+    try:
+        if marker.read_text() == listing and not _newer(scanned, marker.stat().st_mtime):
+            return []
+    except OSError:
+        pass
     cli = pronis_env("PRONIS_MEMORY_CLI") or str(root / "context" / ".venv" / "bin" / "pronis-memory")
     if not os.access(cli, os.X_OK):
         return []
@@ -1218,9 +1222,11 @@ def script_pages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     state.mkdir(parents=True, exist_ok=True)
     started = state / (SCRIPT_PAGES_MARKER + ".started")
     field = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(box_paths.shared(root, "memoryfield"))
-    # The marker takes the time the seed began, so a script saved while it ran is seeded next tick.
-    command = ["sh", "-c", 'touch "$1" && "$2" seed && mv "$1" "$3"', "sh", str(started), cli, str(marker)]
+    # The marker takes the time the seed began, so a script saved while it ran is seeded next tick,
+    # and the list it seeded, so a script deleted or added since is seeded too.
+    command = ["sh", "-c", '"$2" seed && mv "$1" "$3"', "sh", str(started), cli, str(marker)]
     try:
+        started.write_text(listing)
         _spawn_script_seed(command, {"PRONIS_MEMORYFIELD_ROOT": field})
     except (OSError, subprocess.TimeoutExpired) as exc:
         return [f"memoryfield: the script pages seed did not start ({exc}), retried next tick"]

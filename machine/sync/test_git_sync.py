@@ -2257,8 +2257,9 @@ def test_the_script_pages_wait_for_the_embedder_and_never_fail_the_pass(tmp_path
 
 
 def test_the_script_pages_are_written_again_for_a_deleted_script_and_a_newer_seed(tmp_path, monkeypatch):
-    """A deleted script changes only its folder; and pronis can arrive before the context that
-    knows script pages, whose old seed succeeds without writing any."""
+    """A deleted script leaves no newer file, only a shorter list; a status file written in a script
+    folder is no script; and pronis can arrive before the context that knows script pages, whose old
+    seed succeeds without writing any."""
     root, script, marker, _ = _script_pages_box(tmp_path, monkeypatch)
     seed_code = root / "context/src/context/memory/code_seed.py"
     seed_code.parent.mkdir(parents=True)
@@ -2268,10 +2269,12 @@ def test_the_script_pages_are_written_again_for_a_deleted_script_and_a_newer_see
         os.utime(path, (old, old))
     assert git_sync.script_pages_stale(root) and git_sync.script_pages_stale(root) == []
 
+    (root / "background" / "jobs_status.json").write_text("{}")
+    os.utime(root / "background", (marker.stat().st_mtime + 5,) * 2)
+    assert git_sync.script_pages_stale(root) == [], "a folder written to is no changed script"
+
     script.unlink()
-    os.utime(script.parent, (marker.stat().st_mtime + 5,) * 2)
-    assert git_sync.script_pages_stale(root)
-    os.utime(script.parent, (old, old))
+    assert git_sync.script_pages_stale(root), "the deleted script's page goes"
     assert git_sync.script_pages_stale(root) == []
 
     os.utime(seed_code, (marker.stat().st_mtime + 5,) * 2)

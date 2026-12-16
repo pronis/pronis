@@ -1194,7 +1194,9 @@ if [ "$DRY" = 1 ]; then
   echo "   would: $SEED   (when the embedder answers on :18706)"
 elif [ -x "$(checkout context)/.venv/bin/pronis-memory" ] \
      && curl -fsS -m 3 http://127.0.0.1:18706/health >/dev/null 2>&1; then
-  run "$SEED"
+  # A seed still running elsewhere on the box (the daily sync's) is waited for, then given up on:
+  # the sync seeds again next tick, so the install goes on.
+  run "$SEED || echo 'WARNING: the memoryfield seed did not finish; the daily sync tries again'"
 else
   note "skill pages not seeded — the embedder is not up (or context has no venv yet)."
   note "after starting the stack:  $SEED"
