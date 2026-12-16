@@ -1223,10 +1223,11 @@ def script_pages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     started = state / (SCRIPT_PAGES_MARKER + ".started")
     field = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(box_paths.shared(root, "memoryfield"))
     # The marker takes the time the seed began, so a script saved while it ran is seeded next tick,
-    # and the list it seeded, so a script deleted or added since is seeded too.
-    command = ["sh", "-c", '"$2" seed && mv "$1" "$3"', "sh", str(started), cli, str(marker)]
+    # and the list it seeded, so a script deleted or added since is seeded too. Written inside the
+    # unit: a tick refused because a seed still runs must not stamp that seed with its own list.
+    command = ["sh", "-c", 'printf %s "$4" > "$1" && "$2" seed && mv "$1" "$3"', "sh", str(started), cli,
+               str(marker), listing]
     try:
-        started.write_text(listing)
         _spawn_script_seed(command, {"PRONIS_MEMORYFIELD_ROOT": field})
     except (OSError, subprocess.TimeoutExpired) as exc:
         return [f"memoryfield: the script pages seed did not start ({exc}), retried next tick"]

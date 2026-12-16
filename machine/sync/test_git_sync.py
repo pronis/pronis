@@ -2302,6 +2302,8 @@ def test_the_script_pages_seed_outlives_the_tick_and_a_second_one_is_refused(tmp
     monkeypatch.setattr(git_sync.subprocess, "run", systemd_run)
 
     [first], [second] = git_sync.script_pages_stale(root), git_sync.script_pages_stale(root)
+    assert not marker.with_name(marker.name + ".started").exists(), \
+        "a refused tick stamps no list on the seed still running"
 
     assert calls[0][0] == "systemd-run" and f"--unit={git_sync.SCRIPT_SEED_UNIT}" in calls[0]
     assert f"--setenv=PRONIS_MEMORYFIELD_ROOT={tmp_path / 'field'}" in calls[0]
