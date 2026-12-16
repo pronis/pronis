@@ -160,6 +160,11 @@ exit 0""")
     # XDG_CONFIG_HOME symlinks this test's units into the owner's live systemd
     # instead of the fake box.
     env.pop("XDG_CONFIG_HOME", None)
+    env.pop("XDG_STATE_HOME", None)
+    # The gate's shared cache can already contain pronis/gate. The observer
+    # preflight must classify this fake home, not the box running the tests.
+    env.pop("XDG_CACHE_HOME", None)
+    env["XDG_RUNTIME_DIR"] = str(tmp_path / "runtime")
     # Nor this box's cockpit tmux socket, which the terminal switch looks for (plan F5).
     env["TMUX_TMPDIR"] = str(tmp_path / "tmux")
     for name in ("PRONIS_VAULT", "PRONIS_VAULTS_FILE", "PRONIS_OBSIDIAN_JSON"):  # the vault step writes under HOME only
@@ -260,7 +265,7 @@ def test_dry_run_prints_every_action_and_executes_none(box: dict) -> None:
     for principal in PRINCIPALS:
         assert f"{tokens / principal}" in out, principal
     assert str(box["home"] / ".config" / "pronis" / "token") in out
-    assert f"would: sh {ROOT}/machine/boot/install.sh" in out
+    assert f"would: sh {ROOT}/machine/boot/install.sh --new-box" in out
     assert 'host = "http://127.0.0.1:18701"' in out
     assert f"would: {ROOT}/machine/doctor/doctor" in out
     assert "bin/pronis-memory seed" in out
@@ -558,6 +563,19 @@ def test_the_push_checks_guard_pronis_on_every_box_and_every_checkout_on_the_own
     assert f"{repos[0]} has its own pre-push hook" in result.stderr
 
 
+def test_fresh_box_observer_handoff_with_the_installers_environment(box: dict) -> None:
+    """The real preflight and unit linker, even in a checkout without addon repos."""
+    env = box["env"]
+    check = ["python3", str(ROOT / "background/observe_timer.py"), "--is-new"]
+    assert subprocess.run(check, env=env).returncode == 0
+    subprocess.run(["sh", str(ROOT / "machine/boot/install.sh"), "--new-box"], env=env, check=True)
+    units = box["home"] / ".config/systemd/user"
+    assert (units / "pronis.target").resolve(strict=True) == UNITS / "pronis.target"
+    assert (units / "pronis.target.wants/pronis-observe.timer").resolve(strict=True) == UNITS / "pronis-observe.timer"
+    assert (box["home"] / ".local/state/pronis/observe-timer").read_text().strip() == "trial"
+    assert subprocess.run(check, env=env).returncode != 0
+
+
 def test_real_run_installs_the_whole_box_then_says_unchanged(
     box: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -601,10 +619,12 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     assert is_analytics_enabled(load_config(config).analytics) is False
 
     units = box["home"] / ".config" / "systemd" / "user"
-    # Plus the cockpit tabs' OOM drop-in (install.sh's OOM_DROPIN), the one folder it writes beside the links.
+    # A new box also gets a single target dependency, never an unconditional Wants on upgrades.
     assert sorted(p.name for p in units.iterdir()) == sorted(
-        [p.name for p in UNITS.iterdir() if not p.name.startswith(".")] + ["tmux-spawn-.scope.d"]
+        [p.name for p in UNITS.iterdir() if not p.name.startswith(".")]
+        + ["tmux-spawn-.scope.d", "pronis.target.wants"]
     )
+    assert (units / "pronis.target.wants/pronis-observe.timer").resolve() == UNITS / "pronis-observe.timer"
 
     calls = box["calls"].read_text(encoding="utf-8").splitlines()
     # EvolveJarvis alone carries `--extra server`: without it `jarvis serve`

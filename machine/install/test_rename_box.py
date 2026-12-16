@@ -344,3 +344,16 @@ def test_an_old_link_a_person_s_unit_still_names_stays_and_is_said(home):
     assert any("hai-tuwunel.service" in l and "poweroff-note.service" in l for l in said), said
     assert (dropin / "hai-notifications.conf").read_text() == "[Unit]\nAfter=hai-surface.service\n"
     assert all(p.name != "hai-surface.service" for p in rename_box.old_links(home))
+
+
+def test_cleanup_only_removes_relative_schedule_aliases_made_by_boot_install(home):
+    units = rename_box.user_units(home)
+    private = {"hai-scheduler.service": "../mine/pronis-scheduler.service",
+               "hai-observe.timer": str(home / "private/hai-observe.timer")}
+    for name, target in private.items():
+        (units / name).symlink_to(target)
+    (units / "hai-scheduler.timer").symlink_to("pronis-scheduler.timer")
+    rename_box.remove_old_links(home)
+    assert not (units / "hai-scheduler.timer").is_symlink()
+    for name, target in private.items():
+        assert os.readlink(units / name) == target

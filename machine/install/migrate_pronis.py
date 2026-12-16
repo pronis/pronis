@@ -42,7 +42,9 @@ if str(ROOT) not in sys.path:
 
 from machine import box_paths  # noqa: E402 — stdlib: install.sh runs this on python3
 
-#: (parent under HOME, folder name stem): each box folder `<parent>/hai` that becomes `<parent>/pronis`.
+#: The folder name and unit prefix setup must also recognise before migration runs.
+LEGACY_NAME = "hai"
+#: Parents under HOME where the box folder becomes `<parent>/pronis`.
 FOLDERS = (".config", ".local/state", ".local/share", ".cache")
 
 #: The units that hold state in those folders, in stop order (the gateway owns `anneal/memory.db`);
@@ -67,7 +69,7 @@ def _journal(home: Path) -> Path:
 
 
 def _pairs(home: Path) -> list[tuple[Path, Path]]:
-    return [(home / parent / "hai", home / parent / "pronis") for parent in FOLDERS]
+    return [(home / parent / LEGACY_NAME, home / parent / "pronis") for parent in FOLDERS]
 
 
 def _is_link_to(old: Path, new: Path) -> bool:
@@ -180,7 +182,7 @@ def _start(home: Path, held: list[str], systemctl: Systemctl, journal: Path | No
     units = home / ".config" / "systemd" / "user"
     failed, waiting = [], []
     for old in reversed(held):
-        new = old if old.startswith("pronis") else "pronis" + old.removeprefix("hai")
+        new = old if old.startswith("pronis") else "pronis" + old.removeprefix(LEGACY_NAME)
         if old.startswith("pronis"):  # the second pass holds units that already have their pronis names
             if systemctl("start", old) != 0:
                 failed.append(old)

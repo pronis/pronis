@@ -56,6 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sync"))
 import git_sync  # noqa: E402 — the one resolver of the remote a box syncs with
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
+from background import observe_timer  # noqa: E402
 import trust  # noqa: E402
 
 DEFAULT_RUN: Callable = subprocess.run
@@ -337,6 +338,8 @@ STOP_ORDER: tuple[str, ...] = (
     "pronis-senses-watchdog.service",
     "pronis-senses-machine.service",
     "pronis-senses-dbus-notify.service",
+    "pronis-observe.timer",
+    "pronis-observe.service",
     "pronis-scheduler.timer",
     "pronis-tiiny-login.timer",
     "pronis-night-light.service",
@@ -401,7 +404,10 @@ def stop_commands() -> list[list[str]]:
     is still watching would be recorded as legitimately empty and there would
     be nothing left to restore.
     """
-    commands = [["systemctl", "--user", "stop", unit] for unit in STOP_ORDER]
+    # Before handoff those names can belong to the owner, not to this installation.
+    adopted = observe_timer.phase() in ("trial", "verified")
+    commands = [["systemctl", "--user", "stop", unit] for unit in STOP_ORDER
+                if adopted or unit not in (observe_timer.TIMER, observe_timer.SERVICE)]
     # Then the target itself: by now it reaches only a box's own units, made PartOf it by a
     # drop-in and absent from STOP_ORDER (README.md, "A unit of your own").
     commands.append(["systemctl", "--user", "stop", "pronis.target"])
@@ -508,7 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"pronis — {NAME} composition control")
     parser.add_argument(
         "command",
-        choices=["status", "start", "stop", "restart", "up", "down", "trust", "update", "setup"],
+        choices=["status", "start", "stop", "restart", "up", "down", "trust", "update", "setup", "observe-timer"],
         nargs="?",
         default="status",
     )
@@ -523,6 +529,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     command = ALIASES.get(args.command, args.command)
 
+    if command == "observe-timer":
+        if args.dry_run:
+            print("would: schedule independent snapshots after the next normal reboot")
+            return 0
+        try:
+            return observe_timer.adopt(DEFAULT_ROOT / "background/jobs.toml")
+        except (OSError, ValueError, subprocess.TimeoutExpired, trust.JobManifestError) as exc:
+            print(f"observe: could not opt in: {exc}", file=sys.stderr)
+            return 1
     if command == "trust":
         return cmd_trust(args.action)
     if command == "update":
@@ -538,6 +553,10 @@ def main(argv: list[str] | None = None) -> int:
 
     rows = collect()
     print(render(rows))
+    try:
+        print("observe: " + observe_timer.status(DEFAULT_ROOT / "background/jobs.toml"))
+    except (OSError, ValueError, subprocess.TimeoutExpired, trust.JobManifestError) as exc:
+        print(f"observe: status unavailable: {exc}")
     suggestion = scientist_suggestion()
     if suggestion:
         print(suggestion)

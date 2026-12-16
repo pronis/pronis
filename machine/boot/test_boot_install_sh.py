@@ -14,8 +14,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "machine" / "boot" / "install.sh"
 
+sys.path.insert(0, str(ROOT))
+from machine.install.migrate_pronis import LEGACY_NAME  # noqa: E402
 
-def _run(tmp_path: Path) -> Path:
+
+def _run(tmp_path: Path, *args: str) -> Path:
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     fakebin = tmp_path / "bin"
@@ -29,7 +32,7 @@ def _run(tmp_path: Path) -> Path:
     env.pop("XDG_CONFIG_HOME", None)
     env.pop("XDG_DATA_HOME", None)
     result = subprocess.run(
-        ["sh", str(INSTALL)], env=env, capture_output=True, text=True, timeout=60
+        ["sh", str(INSTALL), *args], env=env, capture_output=True, text=True, timeout=60
     )
     assert result.returncode == 0, result.stderr
     return home
@@ -186,3 +189,120 @@ def test_an_alias_line_links_the_unit_under_its_second_name(tmp_path: Path) -> N
         assert os.readlink(dest / name) == "pronis-x.service", name
     assert sorted(p.name for p in dest.iterdir() if p.is_symlink()) == [
         "other-x.service", "other-y.service", "pronis-llama-server.service", "pronis-plain.service", "pronis-x.service"]
+
+
+def test_install_keeps_scheduler_and_observer_masks_and_local_units(tmp_path):
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    for unit in ("pronis-scheduler.timer", "pronis-observe.service"):
+        (units / unit).symlink_to("/dev/null")
+    for unit in ("pronis-scheduler.service", "pronis-observe.timer"):
+        (units / unit).write_text("local")
+    _run(tmp_path)
+    for unit in ("pronis-scheduler.timer", "pronis-observe.service"):
+        assert os.readlink(units / unit) == "/dev/null"
+    for unit in ("pronis-scheduler.service", "pronis-observe.timer"):
+        assert (units / unit).read_text() == "local"
+    assert not (units / "pronis.target.wants/pronis-observe.timer").exists()
+
+
+def test_only_first_setup_connects_the_observer_to_the_target(tmp_path):
+    home = _run(tmp_path, "--new-box")
+    timer = home / ".config/systemd/user/pronis.target.wants/pronis-observe.timer"
+    assert timer.resolve() == ROOT / "machine/boot/units/pronis-observe.timer"
+    state = home / ".local/state/pronis/observe-timer"
+    assert state.read_text().strip() == "trial"
+    timer.unlink()
+    (tmp_path / "bin/systemctl").unlink()
+    (tmp_path / "bin").rmdir()
+    _run(tmp_path)
+    assert not timer.exists() and state.read_text().strip() == "trial"
+
+
+def test_full_setup_decides_before_it_writes_box_state(tmp_path):
+    script = (ROOT / "machine/install/install.sh").read_text()
+    assert "--is-new" in script and script.index("--is-new") < script.index(" --bridge\n")
+    assert 'run "sh $ROOT/machine/boot/install.sh$OBSERVER_SETUP"' in script
+    # Setup runs on system Python before an engine venv is available.
+    check = [sys.executable, "-ES", str(ROOT / "background/observe_timer.py"), "--is-new"]
+    env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1"}
+    assert subprocess.run(check, env=env).returncode == 0
+    previous = tmp_path / ".local/state/pronis"
+    previous.mkdir(parents=True)
+    (previous / "setup-head").touch()
+    assert subprocess.run(check, env=env).returncode != 0
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    env["HOME"] = str(fresh)
+    assert subprocess.run(check, env=env).returncode == 0
+    units = fresh / ".config/systemd/user"
+    units.mkdir(parents=True)
+    for unit in ("pronis-scheduler.timer", "pronis-scheduler.service", "pronis-observe.timer", "pronis-observe.service"):
+        (units / unit).symlink_to(ROOT / "machine/boot/units" / unit)
+    assert subprocess.run([*check[:-1], "--new-box"], env=env).returncode == 0
+    assert (fresh / ".local/state/pronis/observe-timer").read_text().strip() == "trial"
+
+
+def test_relocated_scheduler_links_are_repaired_but_custom_links_survive(tmp_path):
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    old = tmp_path / "old checkout"
+    link = tmp_path / "home/.local/share/pronis/root"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(old)  # the timer is dangling; the service file still exists
+    shipped = old / "machine/boot/units"
+    shipped.mkdir(parents=True)
+    (shipped / "pronis-scheduler.service").touch()
+    for unit in ("pronis-scheduler.service", "pronis-scheduler.timer", "pronis-observe.timer"):
+        (units / unit).symlink_to(shipped / unit)
+    custom = tmp_path / "custom/machine/boot/units/pronis-observe.service"
+    (units / custom.name).symlink_to(custom)
+    _run(tmp_path)
+    for unit in ("pronis-scheduler.service", "pronis-scheduler.timer", "pronis-observe.timer"):
+        assert (units / unit).resolve() == ROOT / "machine/boot/units" / unit
+    assert (units / custom.name).readlink() == custom
+
+
+def test_old_target_proves_the_previous_checkout_after_sync_moved_root(tmp_path):
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    old = tmp_path / "gone/machine/boot/units"
+    for unit in ("pronis.target", "pronis-scheduler.timer"):
+        (units / unit).symlink_to(old / unit)
+    link = tmp_path / "home/.local/share/pronis/root"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(ROOT)
+    _run(tmp_path)
+    assert (units / "pronis-scheduler.timer").resolve() == ROOT / "machine/boot/units/pronis-scheduler.timer"
+
+
+def test_private_legacy_schedules_survive_setup_without_a_parallel_unit(tmp_path):
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    private = tmp_path / "private/machine/boot/units"
+    private.mkdir(parents=True)
+    links = {f"{LEGACY_NAME}-scheduler.service": private / f"{LEGACY_NAME}-scheduler.service",
+             f"{LEGACY_NAME}-scheduler.timer": private / "pronis-scheduler.timer",
+             f"{LEGACY_NAME}-observe.service": private / f"{LEGACY_NAME}-observe.service",
+             f"{LEGACY_NAME}-observe.timer": Path("../custom.timer")}
+    (private / f"{LEGACY_NAME}-scheduler.service").touch()
+    for name, target in links.items():
+        (units / name).symlink_to(target)
+    _run(tmp_path)
+    for name, target in links.items():
+        assert (units / name).readlink() == target
+        assert not os.path.lexists(units / name.replace(f"{LEGACY_NAME}-", "pronis-"))
+
+
+def test_legacy_links_from_the_previous_install_still_become_relative_aliases(tmp_path):
+    units = tmp_path / "home/.config/systemd/user"
+    units.mkdir(parents=True)
+    old = tmp_path / "gone/machine/boot/units"
+    (units / "pronis.target").symlink_to(old / "pronis.target")
+    (units / f"{LEGACY_NAME}-scheduler.timer").symlink_to(old / f"{LEGACY_NAME}-scheduler.timer")
+    (units / f"{LEGACY_NAME}-scheduler.service").symlink_to(old / "pronis-scheduler.service")
+    _run(tmp_path)
+    for kind in ("timer", "service"):
+        name = f"pronis-scheduler.{kind}"
+        assert os.readlink(units / f"{LEGACY_NAME}-scheduler.{kind}") == name
+        assert (units / name).resolve() == ROOT / "machine/boot/units" / name

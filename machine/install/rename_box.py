@@ -284,7 +284,16 @@ def old_links(home: Path | None = None) -> list[Path]:
     if not units.is_dir():
         return []
     named = named_by_person(home)
-    found = [p for p in sorted(units.iterdir()) if _own_link(p) and p.name not in named]
+    found = []
+    for link in sorted(units.iterdir()):
+        if link.name in named or not _own_link(link):
+            continue
+        # boot/install.sh turns proven schedule links into relative aliases.
+        # Do not undo its decision to keep a private link with a matching basename.
+        if link.name in {"hai-scheduler.timer", "hai-scheduler.service", "hai-observe.timer", "hai-observe.service"}:
+            if os.readlink(link) != _new_name(link.name):
+                continue
+        found.append(link)
     for folder in sorted(units.glob("*.wants")):
         if folder.is_dir() and not folder.is_symlink() and not folder.name.startswith("hai"):
             found += [p for p in sorted(folder.iterdir()) if _own_link(p) and os.path.lexists(folder / _new_name(p.name))]

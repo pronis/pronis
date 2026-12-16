@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the Pronis cockpit snapshot every five minutes
+PartOf=pronis.target
+ConditionPathExists=%h/.local/state/pronis/observe-timer
+
+[Timer]
+OnActiveSec=60
+OnUnitActiveSec=300
+Unit=pronis-observe.service
+
+[Install]
+WantedBy=pronis.target

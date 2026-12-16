@@ -508,7 +508,17 @@ def test_star_import_resolves_every_name_in___all__():
 # stop_commands
 
 
-def test_stop_commands_is_every_unit_in_reverse_order():
+def test_down_leaves_unadopted_observer_names_to_the_owner(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for phase in ("legacy", "waiting", "blocked"):
+        monkeypatch.setattr(pronis_cli.observe_timer, "phase", lambda p=phase: p)
+        units = [c[-1] for c in pronis_cli.stop_commands() if c[0] == "systemctl"]
+        assert "pronis-observe.timer" not in units and "pronis-observe.service" not in units
+        assert "pronis-scheduler.timer" in units and units[-1] == "pronis.target"
+
+
+def test_stop_commands_is_every_unit_in_reverse_order(monkeypatch):
+    monkeypatch.setattr(pronis_cli.observe_timer, "phase", lambda: "trial")
     commands = pronis_cli.stop_commands()
     units = [c[-1] for c in commands if c[0] == "systemctl"]
     assert units, "stop issues no systemctl calls at all"
@@ -592,6 +602,7 @@ def test_stop_dry_run_executes_nothing(monkeypatch, capsys):
 
 
 def test_stop_stops_units_in_reverse_order(monkeypatch):
+    monkeypatch.setattr(pronis_cli.observe_timer, "phase", lambda: "verified")
     monkeypatch.setattr(pronis_cli, "live_terminal_sessions", lambda **kwargs: 0)
     monkeypatch.setattr(pronis_cli, "collect", lambda **kwargs: [])
     run, calls = _fake_run_stop()
@@ -854,3 +865,54 @@ def test_a_core_unit_whose_program_is_missing_still_degrades_the_box():
     gateway = next(row for row in rows if row["name"] == "gateway")
     assert gateway["state"] == "failed"
     assert pronis_cli.degraded(rows)
+
+
+def test_status_offers_the_observer_choice_but_only_the_explicit_command_adopts(tmp_path, monkeypatch, capsys):
+    from background import observe_timer
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(pronis_cli, "collect", lambda: [])
+    monkeypatch.setattr(pronis_cli, "scientist_suggestion", lambda: None)
+    calls = []
+    monkeypatch.setattr(observe_timer, "adopt", lambda manifest: calls.append(manifest) or 0)
+    assert pronis_cli.main(["status"]) == 0
+    assert "pronis observe-timer" in capsys.readouterr().out
+    assert pronis_cli.main(["observe-timer", "--dry-run"]) == 0
+    assert not calls
+    assert pronis_cli.main(["observe-timer"]) == 0
+    assert calls == [pronis_cli.DEFAULT_ROOT / "background/jobs.toml"]
+
+
+def test_status_distinguishes_current_units_and_job_from_prior_verification(tmp_path, monkeypatch, capsys):
+    from background import observe_timer
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    manifest = tmp_path / "background/jobs.toml"
+    manifest.parent.mkdir()
+    manifest.write_text((pronis_cli.DEFAULT_ROOT / "background/jobs.toml").read_text())
+    monkeypatch.setattr(pronis_cli, "DEFAULT_ROOT", tmp_path)
+    monkeypatch.setattr(pronis_cli, "collect", lambda: [])
+    monkeypatch.setattr(pronis_cli, "scientist_suggestion", lambda: None)
+    observe_timer._record("verified")
+    timer = {"UnitFileState": "disabled", "ActiveState": "inactive", "LoadState": "loaded"}
+    service = {"Result": "exit-code", "ActiveState": "failed", "LoadState": "loaded", "UnitFileState": "linked"}
+    props = {observe_timer.TIMER: timer, observe_timer.SERVICE: service}
+    monkeypatch.setattr(observe_timer, "_show", props.__getitem__)
+    pronis_cli.main(["status"])
+    line = capsys.readouterr().out
+    assert "disabled" in line and "inactive" in line and "exit-code" in line and "off" in line
+    timer.update(UnitFileState="enabled", ActiveState="active")
+    service.update(Result="success", ActiveState="inactive")
+    assert pronis_cli.main(["status"]) == 0
+    line = capsys.readouterr().out
+    assert "enabled" in line and "active" in line and "success" in line and "verified" in line
+    for setting in ("enabled = false", 'entrypoint = "private.py"'):
+        manifest.with_name("jobs.local.toml").write_text(f"[jobs.observe]\n{setting}\n")
+        pronis_cli.main(["status"])
+        line = capsys.readouterr().out
+        assert "off" in line and "success" not in line
+    manifest.with_name("jobs.local.toml").unlink()
+    service.update(UnitFileState="masked", LoadState="masked")
+    pronis_cli.main(["status"])
+    line = capsys.readouterr().out
+    assert "masked" in line and "off" in line

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs the pronis systemd --user units and (re)loads the manager. No sudo:
 # these are user units, per RULES.md ("no sudo" — this repo carries none).
-# Does not enable or start anything by itself — that's the owner's call, made
-# explicit below rather than folded into "install".
+# Never starts anything. The full install on a new account also wires the
+# snapshot timer into pronis.target; only starting that target arms it.
 set -eu
 UNITS_DIR="$(cd "$(dirname "$0")/units" && pwd -P)"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
@@ -11,20 +11,47 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 # same each sync pass). Swapped in by rename, so it is never missing meanwhile.
 SHARE="$HOME/.local/share/pronis"
 LINK="$SHARE/root"
+# Remember the installer’s former absolute paths before replacing either link.
+# Sync may already have moved root; the old target still identifies its sibling units.
+DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+OLD_ROOT=$(readlink "$LINK" || :)
+OLD_TARGET=$(readlink "$DEST/pronis.target" || :)
+OLD_HAI_TARGET=$(readlink "$DEST/hai.target" || :)
+NEW_BOX=0
+if [ "${1:-}" = --new-box ] && [ ! -e "$LINK" ] && [ ! -L "$LINK" ]; then NEW_BOX=1; fi
 mkdir -p "$(dirname "$LINK")"
 # A real directory there (a unit once wrote into the missing link) is moved aside, never deleted.
 if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then mv "$LINK" "$LINK.stale.$$"; fi
 ln -sfn "$ROOT" "$LINK.$$"
 mv -Tf "$LINK.$$" "$LINK"
-DEST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$DEST"
+# A private schedule may be a dangling link too. Only repair exact links to
+# this checkout, an installer-proven previous checkout, or our relative alias.
+managed_schedule() {
+  [ -e "$1" ] || [ -L "$1" ] || return 0
+  previous=$(readlink "$1") || return 1
+  case "$previous" in
+    "$name") [ "$1" = "$old" ] ;;
+    /*/machine/boot/units/"$name"|/*/machine/boot/units/"${1##*/}")
+      dir=${previous%/*}
+      [ "$dir" = "$UNITS_DIR" ] || [ "$dir" = "$OLD_ROOT/machine/boot/units" ] ||
+        [ "$dir/pronis.target" = "$OLD_TARGET" ] || [ "$dir/hai.target" = "$OLD_HAI_TARGET" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 # Each unit is linked by its own name. Where this box still has the unit's old name, that name first becomes a relative
 # link to the new one: systemd then takes a service running under it for the new unit, so nothing starts twice; setup
 # removes the old links right after (machine/install/rename_box.py).
 for unit in "$UNITS_DIR"/*; do
-  ln -sfn "$unit" "$DEST/$(basename "$unit")"
   name="$(basename "$unit")"
   old="$DEST/hai${name#pronis}"
+  # Linking a newly shipped timer is not consent to unmask it or replace a local schedule.
+  case "$name" in
+    pronis-scheduler.*|pronis-observe.*)
+      managed_schedule "$DEST/$name" && managed_schedule "$old" || continue ;;
+  esac
+  ln -sfn "$unit" "$DEST/$name"
   if [ -L "$old" ]; then ln -sfn "$name" "$old"; fi
 done
 # An `Alias=` line in [Install] names the unit a second way (a rename keeps the old name
@@ -76,6 +103,11 @@ done
 rm -f "$DEST/pronis.target.wants/pronis-llama-server.service"
 # D.67: the same for the embedder, which pronis.target used to want directly.
 rm -f "$DEST/pronis.target.wants/pronis-llama-embed.service"
+if [ "$NEW_BOX" = 1 ]; then
+  python3 "$ROOT/background/observe_timer.py" --new-box || echo "observe: check schedule with pronis status"
+elif [ ! -e "$HOME/.local/state/pronis/observe-timer" ]; then
+  echo "observe: keeping the shared runner; opt in with 'pronis observe-timer' after setup"
+fi
 systemctl --user daemon-reload
 
 # The desktop's notification name. Two packaged files in /usr/share/dbus-1/
