@@ -1159,15 +1159,18 @@ EMBEDDER_HEALTH = "http://127.0.0.1:18706/health"
 
 
 def _scanned_scripts(root: Path) -> list[str]:
-    """The scripts `pronis-memory seed` writes a page from (context's `code_seed.discover_repo_scripts`)."""
+    """What `pronis-memory seed` writes the script pages from (context's `code_seed.discover_repo_scripts`):
+    the scripts, their folders (a deleted script changes only its folder), and the seed's own code, so a
+    box whose context arrives after this file seeds again."""
     folders = [root / "machine/scripts", root / "machine/evals", root / "background"]
     try:
         folders += [p / "scripts" for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(".")]
     except OSError:
         return []
-    found: list[str] = []
+    found = [str(root / "context/src/context/memory/code_seed.py")]
     for folder in folders:
         try:
+            found.append(str(folder))
             found += [str(p) for p in folder.iterdir() if p.suffix in (".py", ".sh") and p.is_file()]
         except OSError:
             continue

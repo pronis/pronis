@@ -2256,6 +2256,28 @@ def test_the_script_pages_wait_for_the_embedder_and_never_fail_the_pass(tmp_path
     assert not ran.exists() and not marker.exists()
 
 
+def test_the_script_pages_are_written_again_for_a_deleted_script_and_a_newer_seed(tmp_path, monkeypatch):
+    """A deleted script changes only its folder; and pronis can arrive before the context that
+    knows script pages, whose old seed succeeds without writing any."""
+    root, script, marker, _ = _script_pages_box(tmp_path, monkeypatch)
+    seed_code = root / "context/src/context/memory/code_seed.py"
+    seed_code.parent.mkdir(parents=True)
+    seed_code.write_text("")
+    old = time.time() - 60
+    for path in (seed_code, script, script.parent, root / "background"):
+        os.utime(path, (old, old))
+    assert git_sync.script_pages_stale(root) and git_sync.script_pages_stale(root) == []
+
+    script.unlink()
+    os.utime(script.parent, (marker.stat().st_mtime + 5,) * 2)
+    assert git_sync.script_pages_stale(root)
+    os.utime(script.parent, (old, old))
+    assert git_sync.script_pages_stale(root) == []
+
+    os.utime(seed_code, (marker.stat().st_mtime + 5,) * 2)
+    assert git_sync.script_pages_stale(root)
+
+
 def test_a_box_without_the_memory_cli_starts_no_seed(tmp_path, monkeypatch):
     root, _, _, _ = _script_pages_box(tmp_path, monkeypatch)
     monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "absent"))

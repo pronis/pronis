@@ -3234,6 +3234,8 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Rejected.** A third search tool beside `docs` and `vault_find`: the model picks between two similar tools badly, and one query that returns both labelled answers keeps the choice out of its hands. A model call to judge whether a question repeats or a chat tool could answer it: a call per approval, wrong in both directions; a behaviour that must hold is code, not a model judgement. Notes on the approval card: the card is what the owner approves, so text beside it changes what he reads. A code check that "a chat tool could do this": no list of such tasks is complete, so the description names the tools and the check stays a prompt line. Keeping the earlier answer in the approvals log: it keeps about 500 characters and no task or folder.
 
+**Generated pages and two boxes.** One owner's boxes share the generated pages over Syncthing, so a seed writes only what changed and deletes only the pages its own box wrote; it used to delete and rewrite all of them, which a nightly seed would have turned into each box erasing the other's. An answer that holds personal data is never stored, because the engine marks a talk from a tool's success and the stored answer returns as a refusal.
+
 **Known limit.** The earlier answer can be stale: it states its age and offers `again`. A note is data, not instruction, and may be wrong; the brief says so and the documentation outranks it. `search --floored` and `read` are new commands of `pronis-memory`: a box with a newer pronis than context loses the notes (said in the reply) until context updates.
 
 **Who:** the owner, 2026-12-16 (the plan's decisions); the answer store's shape is suggested by Claude.

@@ -42,7 +42,7 @@ This store belongs to the machine and is separate from the one your own Claude C
 
 ### Memoryfield
 
-These are pages the agents write for themselves, one fact or one thing per page, found by meaning rather than by exact words. What a person or an agent learned goes to the shared `memoryfield` repository, which every machine pulls. Pages generated from one machine's own setup (a page per installed skill or script) stay on that machine.
+These are pages the agents write for themselves, one fact or one thing per page, found by meaning rather than by exact words. What a person or an agent learned goes to the shared `memoryfield` repository, which every machine pulls. Pages generated from one machine's own setup (a page per installed skill or script) never go there: they stay with you, on your own machines (Syncthing carries them between two of yours), and each machine removes only the ones it wrote.
 
 To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu entry of that name). It has three folders: `shared` (pages every machine gets), `this-box` (pages about this machine only) and `skills` (the skill packages agents can load).
 
