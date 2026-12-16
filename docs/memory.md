@@ -46,6 +46,10 @@ These are pages the agents write for themselves, one fact or one thing per page,
 
 To read them, open the **Memoryfield** vault in Obsidian (there is an app-menu entry of that name). It has three folders: `shared` (pages every machine gets), `this-box` (pages about this machine only) and `skills` (the skill packages agents can load).
 
+#### Script pages are generated
+
+The page for each of your scripts is written from the script itself, never by hand. `pronis-memory seed` reads the docstring of each Python script (or the opening comment block of a shell script) in `machine/scripts`, `machine/evals`, `background/` and every sidecar's `scripts/` folder, and the same for the scripts in `~/.claude/scripts` that the built-in list of known tools does not describe. It only reads the text: it never imports or runs a script. A script with no docstring, a syntax error or text that is not UTF-8 gets a page saying it is undocumented, and the seed goes on. So a script's description is kept true by editing its docstring, and a page is not edited after it is written. After a pull that changes a script, the daily sync starts the seed again on its own (in the background, once the embedder answers; its log is `~/.local/state/pronis/memory/script-pages-seed.log`), and `pronis-memory seed` run by hand does the same. Talk finds these pages as agent's notes (see "How something works" in the Talk page).
+
 #### What belongs on a page
 
 A shared page reaches every Pronis box, including the boxes of other people who run it, so it holds only what is true on any box: a measured number with the hardware it was measured on, a seam where the code behaves differently from its docs, an incident and its cause. Three kinds of knowledge go elsewhere.

@@ -362,9 +362,9 @@ def lane_environment(cell: Path, *, setup: bool):
     coder = _coder()
     real_pages, real_search = coder.PAGES, coder._memory_search
 
-    def search(query, top_k):
+    def search(query, top_k, **options):
         with mock.patch.object(coder, "PAGES", real_pages):
-            return real_search(query, top_k)
+            return real_search(query, top_k, **options)
 
     patches = {
         "USAGE": cell / "usage",

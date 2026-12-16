@@ -1123,7 +1123,8 @@ def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> lis
     return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + scripts_stale(root, dry_run)
             + engine_copies_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
-            + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
+            + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run)
+            + script_pages_stale(root, dry_run))
 
 
 def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
@@ -1150,6 +1151,72 @@ def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         tail = (done.stderr or done.stdout).strip().splitlines()
         return ["personas: compose failed, retried next tick" + (f" ({tail[-1][:200]})" if tail else "")]
     return ["personas: recomposed from machine/alignment"]
+
+
+SCRIPT_PAGES_MARKER = "script-pages-seeded"
+EMBEDDER_HEALTH = "http://127.0.0.1:18706/health"
+
+
+def _scanned_scripts(root: Path) -> list[str]:
+    """The scripts `pronis-memory seed` writes a page from (context's `code_seed.discover_repo_scripts`)."""
+    folders = [root / "machine/scripts", root / "machine/evals", root / "background"]
+    try:
+        folders += [p / "scripts" for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(".")]
+    except OSError:
+        return []
+    found: list[str] = []
+    for folder in folders:
+        try:
+            found += [str(p) for p in folder.iterdir() if p.suffix in (".py", ".sh") and p.is_file()]
+        except OSError:
+            continue
+    return found
+
+
+def _embedder_up() -> bool:
+    try:
+        with urllib.request.urlopen(EMBEDDER_HEALTH, timeout=3):
+            return True
+    except OSError:
+        return False
+
+
+def script_pages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Write the memoryfield's script pages again when a pull changed a script they describe; one line.
+
+    The pages come from each script's own docstring, so a pull that edits one leaves its page
+    stale until something seeds. Detached and under `flock -n`: the pass never waits on the
+    embedder, and a second seed (this one, install.sh, the cockpit's) is refused, not stacked.
+    The marker moves only when the seed succeeded, so a failure is tried again next tick; its
+    output goes to the log named in the line. A box with no marker was never seeded here.
+    """
+    state = pronis_home("state") / "memory"
+    marker = state / SCRIPT_PAGES_MARKER
+    seeded = marker.stat().st_mtime if marker.is_file() else -1
+    if marker.is_file() and not _newer(_scanned_scripts(root), seeded):
+        return []
+    cli = pronis_env("PRONIS_MEMORY_CLI") or str(root / "context" / ".venv" / "bin" / "pronis-memory")
+    if not os.access(cli, os.X_OK):
+        return []
+    if dry_run:
+        return ["memoryfield: would write the script pages again"]
+    if not _embedder_up():
+        return ["memoryfield: script pages pending, the embedder is not up (retried next tick)"]
+    state.mkdir(parents=True, exist_ok=True)
+    log = state / "script-pages-seed.log"
+    started = state / (SCRIPT_PAGES_MARKER + ".started")
+    field = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(box_paths.shared(root, "memoryfield"))
+    # The marker takes the time the seed began, so a script saved while it ran is seeded next tick.
+    command = 'touch "$1" && "$2" seed && mv "$1" "$3"'
+    try:
+        subprocess.Popen(
+            ["flock", "-n", str(state / "script-pages-seed.lock"), "sh", "-c", command, "sh",
+             str(started), cli, str(marker)],
+            env={**os.environ, "PRONIS_MEMORYFIELD_ROOT": field}, stdin=subprocess.DEVNULL,
+            stdout=open(log, "ab"), stderr=subprocess.STDOUT, start_new_session=True)
+    except OSError as exc:
+        return [f"memoryfield: the script pages seed did not start ({exc}), retried next tick"]
+    return [f"memoryfield: script pages being written again (log {log})"]
 
 
 def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:

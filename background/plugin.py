@@ -62,7 +62,7 @@ from machine import notify
 from machine.name import NAME
 from machine.system import docs
 
-from . import coder, trust
+from . import coder, talk_lookup, trust
 from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
 from .setup_log_tool import SetupLogTool  # noqa: F401 - importing it registers `setup_log`
@@ -630,11 +630,15 @@ class DocsTool(BaseTool):
                 " anything here works (Talk, terminals, Claude Code, omp, models, memory,"
                 " research, sharing, setup). Give `query`; to read one page whole, give"
                 " `page` with a page name a result showed, such as docs/terminal.md. Answer from"
-                " the pages, never from your training, and name the page."
+                " the pages, never from your training, and name the page. The same query also"
+                " searches the agent's notes, what earlier agents learned on this box, each"
+                " labelled with the date it was written and listed after the documentation; where"
+                " a note and the documentation disagree, the documentation wins. `page` also"
+                " opens one note whole, by the id a result showed."
             ),
             parameters={"type": "object", "properties": {
                 "query": {"type": "string", "description": "What to look for, in plain words."},
-                "page": {"type": "string", "description": "Optional: one page to read whole."}}},
+                "page": {"type": "string", "description": "Optional: one page, or one note id, to read whole."}}},
             category="knowledge",
         )
 
@@ -642,6 +646,9 @@ class DocsTool(BaseTool):
         query = str(params.get("query") or "").strip()
         page = str(params.get("page") or "").strip()
         if page:
+            if docs.resolve(page) is None and talk_lookup.NOTE_ID.fullmatch(page) and talk_lookup.owners_talk():
+                ok, text = talk_lookup.read_note(page)
+                return ToolResult(tool_name=self.tool_id, content=text, success=ok)
             return ToolResult(tool_name=self.tool_id, content=docs.page_text(page), success=True)
         if not query:
             return _fail(self.tool_id, "Give `query`, or `page` to read one page.")
@@ -650,10 +657,13 @@ class DocsTool(BaseTool):
         except (OSError, sqlite3.Error) as exc:
             return _fail(self.tool_id, f"the documentation could not be read: {exc}")
         if not hits:
-            return ToolResult(tool_name=self.tool_id, success=True, content=(
-                "No page matches. The pages: " + ", ".join(docs.pages())))
-        return ToolResult(tool_name=self.tool_id, success=True, content="\n\n".join(
-            f"[{hit['page']}, {hit['heading']}]\n{hit['text'][:docs.SECTION_LIMIT]}" for hit in hits))
+            shown = "No page matches. The pages: " + ", ".join(docs.pages())
+        else:
+            shown = "\n\n".join(
+                f"[documentation, {hit['page']}, {hit['heading']}]\n{hit['text'][:docs.SECTION_LIMIT]}" for hit in hits)
+        if talk_lookup.owners_talk():
+            shown += "\n\n" + talk_lookup.notes_section(query)
+        return ToolResult(tool_name=self.tool_id, success=True, content=shown)
 
 
 #: A tab's first reply comes after the surface has built the terminal, not after the
@@ -792,9 +802,10 @@ _HEADLESS = (
     "You run headless for an assistant that will relay your answer to the owner: nobody"
     " can answer a question from you. "
 )
+_TASK_MARK = "\n\nThe task:\n"
 _ANSWER = (
     " Your last message is the whole answer, in the language of the task, under 800 words. Say"
-    " plainly what you could not find or read.\n\nThe task:\n"
+    " plainly what you could not find or read." + _TASK_MARK
 )
 ASK_BRIEF = _HEADLESS + (
     "You can read files (Read, Grep, Glob) in this folder and below it only, and cannot edit"
@@ -814,14 +825,18 @@ ACT_BRIEF = _HEADLESS + (
 ) + _ANSWER
 
 
-def run_ask(task: str, cwd: Path, *, runner: Stoppable, act: bool = False) -> coder.StepResult:
+def run_ask(task: str, cwd: Path, *, runner: Stoppable, act: bool = False, notes: str = "") -> coder.StepResult:
     """One headless Claude Code run on the `[roles] ask` tier, through `run_tier`: reading only,
     or with full access for `act`."""
     catalogue = coder.load_catalogue()
     if not catalogue.ask:
         raise coder.CoderError("no tier is set for it: tiers.toml [roles] ask is empty")
     soul = SOUL.read_text(encoding="utf-8").strip() + "\n\n" if SOUL.is_file() else ""
-    prompt = soul + (ACT_BRIEF if act else ASK_BRIEF) + task
+    brief = ACT_BRIEF if act else ASK_BRIEF
+    if notes:
+        # Between the brief and the task, so the prompt still ends with the task as approved.
+        brief = brief[: -len(_TASK_MARK)] + "\n\n" + notes + _TASK_MARK
+    prompt = soul + brief + task
     return coder.run_tier(catalogue.tier(catalogue.ask), prompt, cwd=cwd,
                           session_dir=SESSION_DIR, read_only=not act, unsafe=act, max_time_s=ASK_MAX_S,
                           runner=runner)
@@ -940,7 +955,9 @@ class CodeTool(BaseTool):
                 " its answer in this same call, within ten minutes: use it for a question to"
                 " look into or files to read and sum up, when nobody needs to watch it or carry"
                 " on the conversation in a tab. It reads only inside `cwd` (any folder, not only"
-                " a repository), so give the folder that holds what it must read."
+                " a repository), so give the folder that holds what it must read. Asked the same"
+                " question in the same folder again within a day, it returns the earlier answer"
+                " without running; set `again` to true to run it afresh."
                 + (
                     f" `{ACT}` is the same run with full access to this computer: it runs commands,"
                     " edits files and reaches the web. Use it to find out what is running or why it"
@@ -954,7 +971,10 @@ class CodeTool(BaseTool):
                     " owner can watch it and talk to it."
                     if options else ""
                 )
-                + " To find why something is broken when `system_status` does not say, give"
+                + " Not for what a tool of its own answers: use `recent_commits` for the git"
+                " history, `mail` for mail, `myst_status` for Mysterium, `vault_find` for the"
+                " owner's notes and `docs` for how this system works."
+                " To find why something is broken when `system_status` does not say, give"
                 " one level asking the agent to find the cause and report it, changing"
                 " nothing. A fix, or a change to the interface, is work for a stronger model:"
                 " propose a cloud runner with the fix as its task and start it only once the"
@@ -980,6 +1000,12 @@ class CodeTool(BaseTool):
                         "type": "string",
                         "enum": ["lane", ASK, *([ACT] if acts else []), *(o["key"] for o in options)],
                         "description": "Who does the work; `lane` when omitted.",
+                    },
+                    "again": {
+                        "type": "boolean",
+                        "description": (
+                            f"`{ASK}` only: run it although the same question was answered in this"
+                            " folder within a day."),
                     },
                 },
                 "required": ["levels", "cwd"],
@@ -1014,7 +1040,9 @@ class CodeTool(BaseTool):
         elif runner_key not in ("lane", ASK, ACT) and runner_key not in (o["key"] for o in options):
             why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
         elif not cwd.is_dir():
-            why = f"{cwd} is not a directory on this box. {_repositories_line()}{self._places_line()}"
+            named = talk_lookup.repositories_named(f"{' '.join(levels)} {params.get('cwd') or ''}", repositories())
+            hint = f" The task or path names {', '.join(named)}: that is probably the folder meant." if named else ""
+            why = f"{cwd} is not a directory on this box.{hint} {_repositories_line()}{self._places_line()}"
         elif runner_key == "lane":
             try:
                 coder.git(cwd, "rev-parse", "--show-toplevel")
@@ -1023,6 +1051,8 @@ class CodeTool(BaseTool):
                     f"{cwd} is not inside a git repository; the code tool only works in a worktree"
                     f" of one. {_repositories_line()}"
                 )
+        elif runner_key == ASK and not params.get("again"):
+            why = talk_lookup.earlier(_task(levels), cwd)
         return why, levels, runner_key, cwd, options
 
     def execute(self, **params: Any) -> ToolResult:
@@ -1076,8 +1106,14 @@ class CodeTool(BaseTool):
         # After the owner's approval, from tools that person is already allowed.
         if talk_scope.asker() and not act:
             task = _guest_context() + task
+        extra: dict[str, Any] = {"act": True} if act else {}
+        stored = task
+        if not act and not talk_scope.asker():
+            notes = talk_lookup.notes_for_run(task)
+            if notes:
+                extra["notes"] = notes
         try:
-            step = self._ask(task, cwd, runner=runner, **({"act": True} if act else {}))
+            step = self._ask(task, cwd, runner=runner, **extra)
         except coder.CoderError as exc:
             return _fail(self.tool_id, f"the headless Claude Code run did not answer: {exc}")
         text = step.text.strip()
@@ -1087,6 +1123,8 @@ class CodeTool(BaseTool):
             return _fail(self.tool_id, (
                 f"the headless Claude Code run in {cwd} failed (exit {step.exit_code})"
                 + (f"; what it said: {text}" if text else "; it said nothing")))
+        if not act and text:
+            talk_lookup.remember(stored, cwd, text)
         return ToolResult(tool_name=self.tool_id, success=True, content=(
             f"Claude Code's answer, {'with full access from' if act else 'read-only in'} {cwd} ({step.seconds:.0f} s). This is its"
             f" finished answer:\n{text or '(it wrote nothing)'}"))

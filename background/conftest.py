@@ -21,6 +21,9 @@ import coder  # noqa: E402
 import runner  # noqa: E402
 import trust  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from background import talk_lookup  # noqa: E402 — package-relative, so plugin.py and this share one module
+
 
 @pytest.fixture(autouse=True)
 def runs_elsewhere(tmp_path, monkeypatch):
@@ -50,6 +53,8 @@ def runs_elsewhere(tmp_path, monkeypatch):
     patch(coder, "PRONIS_MEMORY", tmp_path / "no-pronis-memory")
     patch(coder, "PRONIS_RESEARCH", tmp_path / "no-pronis-research")
     patch(coder, "PAGES", tmp_path / "pages")
+    # The answers an `ask` run gave are the owner's own and carry his questions' text.
+    monkeypatch.setattr(talk_lookup, "ANSWERS", tmp_path / "ask-answers.json")
 
     def no_context(path, *args, **kwargs):
         raise RuntimeError(f"the suite reaches no live context ({path})")
