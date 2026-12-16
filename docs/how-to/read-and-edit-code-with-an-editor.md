@@ -31,7 +31,7 @@ The folder path in the terminal's heading (`~/Documents/GitHub/...`) is a link: 
 When an agent prints a path, such as `src/app.py:12` or `~/notes/plan.md`, hold **Ctrl** and click it. The file opens in your editor at that line. A plain click does nothing, so you can still select text.
 
 - A path broken across two lines of the terminal is not recognised; widen the terminal (the **⛶** button) and the line usually fits.
-- Only files inside your home folder open. A refusal is shown in the grey chip beside the heading.
+- Only files inside your home folder open. A refusal is shown in the grey chip in the heading.
 
 ## 4. Start an agent from Zed and see it in the cockpit
 
