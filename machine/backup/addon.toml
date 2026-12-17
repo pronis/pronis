@@ -1,0 +1,32 @@
+id = "backup"
+core_api = 1
+name = "Backup & Recovery"
+description = "Back up selected folders and exports to encrypted storage. Test recovery before allowing automatic backups."
+slots = ["surface", "security", "machine"]
+tier = "community"
+docs = "recovery.md"
+
+[[panels]]
+id = "backup"
+category = "Trust and spend"
+html = "panel.html"
+css = "panel.css"
+js = "panel.js"
+
+[[pages]]
+id = "backup-recovery"
+title = "Backup & Recovery"
+blurb = "Choose what matters, check a backup and recover without the original computer."
+file = "recovery.md"
+hub = "the-box"
+panels = ["backup"]
+
+[setup]
+steps = "setup_steps.py"
+
+[surface]
+handlers = ["pronis_recovery.handlers"]
+
+
+[units]
+files = ["units/pronis-backup.timer", "units/pronis-backup.service", "units/pronis-backup@.service"]
