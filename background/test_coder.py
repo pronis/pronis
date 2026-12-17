@@ -3646,6 +3646,34 @@ def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_it
     assert [p.get("role") for p in result.planning] == [None, "plan-from-notes"]
 
 
+def test_a_plan_without_a_check_from_a_later_try_is_still_asked_for_one(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 41's order (2026-12-16): the first planner run was stopped, the plan written from its reading
+    # was a tool call in text, and the second planner run's plan named no check.
+    replies = iter(["Let me read a few more files first.", "drop", "keep"])
+
+    def answer(plan: str) -> str:
+        reply = next(replies)
+        return json.dumps({k: v for k, v in json.loads(plan).items() if k != "check"}) if reply == "drop" else (
+            plan if reply == "keep" else reply)
+
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=answer)
+    assert len(planned) == 3 and len(asked) == 3
+    assert "names no top-level" in asked[2][1]
+    assert result.ok and result.check == "true", result.as_dict()
+
+
+def test_a_plan_written_as_a_tool_call_is_asked_for_once_more(tmp_path: Path, monkeypatch) -> None:
+    # Lane run 41 (2026-12-16): the plan written from the planner's reading was a tool call in text, and a
+    # second planner run of 67 minutes went into the plan that one short call could have given.
+    replies = iter(["Let me read CMakeLists.txt.<tool_call>\n<function=read>\n<parameter=path>", "keep"])
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND,
+                                              answer=lambda plan: plan if next(replies) == "keep" else
+                                              "Let me read CMakeLists.txt.<tool_call>\n<function=read>")
+    assert len(planned) == 1 and len(asked) == 2
+    assert asked[1][1].endswith(coder.NO_TOOLS_NOW)
+    assert result.ok and [t.title for t in result.tasks] == ["swap"], result.as_dict()
+
+
 def test_an_omp_planner_that_read_nothing_still_ends_the_lane_at_once(tmp_path: Path, monkeypatch) -> None:
     # Only failed calls: the box was unreachable, and there is no reading to plan from.
     result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=None, answer=lambda plan: plan)
@@ -4033,6 +4061,32 @@ def test_a_tasks_size_scales_its_attempts_minutes_and_tool_calls(tmp_path: Path,
     coder._run_task(plan[0], 1, result, goal="g", cwd=root, catalogue=cat, check=None, run=run)
     assert len(plan[0].attempts) == attempts
     assert seen == [(minutes, calls)] * attempts
+
+
+def test_the_clean_up_has_a_small_tasks_minutes(tmp_path: Path) -> None:
+    # Lane run 41 (2026-12-16): after three small tasks the local model's clean-up ran the tier's whole six
+    # hours, on whether a shader was compiled with -g, and was cut off.
+    root = repo(tmp_path)
+    plan = {"check": "true", "tasks": [{"title": "t", "tier": "haiku", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(prompt[:20])
+        return "wrote a.txt"
+
+    claude = fake_claude(plan, act=act)
+    timeouts: list[float] = []
+
+    def runner(argv, **kwargs):
+        out = claude(argv, **kwargs)
+        timeouts.append(kwargs.get("timeout"))
+        return out
+
+    cat = catalogue()
+    cat = dataclasses.replace(cat, tiers={**cat.tiers, **{name: dataclasses.replace(cat.tiers[name], max_time_s=3600)
+                                                          for name in ("haiku", cat.cleanup)}})
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=cat, runner=runner)
+    by_role = dict(zip([role for role, _ in claude.calls], timeouts))
+    assert result.cleanup and by_role["task"] == 3600 and by_role["cleanup"] == 3600 * cat.sizes["small"]
 
 
 def test_a_task_for_a_local_model_names_its_files_and_no_more_than_its_tier_takes(tmp_path: Path) -> None:

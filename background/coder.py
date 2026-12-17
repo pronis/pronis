@@ -2386,7 +2386,9 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
                      " open (git, curl, pip and uv work), and on loopback only hai-context and the lane's"
                      " gate answer; nothing else on this machine is reachable. Install tools and libraries"
                      " with `micromamba create -y -p <folder> -c conda-forge <packages>` (programs then in"
-                     " `<folder>/bin`), or pip and uv. Look a library's documentation up with the context7"
+                     # Lane run 41's setup script ran `micromamba` and failed on a box without it.
+                     " `<folder>/bin`), or pip and uv. `micromamba` is this sandbox's own: a setup script you"
+                     " leave for people downloads it when it is missing. Look a library's documentation up with the context7"
                      " tools and anything else with `web_search`, and read a page or an API's JSON by giving"
                      " `read` its URL, instead of guessing URLs with curl. "
                      + CRASH_ADVICE)
@@ -3084,6 +3086,11 @@ def submodule_note(look: dict) -> str:
     return (f" Its submodules {said}, so their folders are empty; the agents cannot run git, so a task"
             f" that needs one clones it at the commit the project pins ({look.get('pins', '')}, URLs in .gitmodules).")
 
+
+#: A reply written as a tool call (Qwen's own call format, as text) by a model that has no tools.
+TOOL_CALL_TEXT = re.compile(r"<tool_call>|<function=")
+NO_TOOLS_NOW = ("\n\nYour last reply was a tool call, and you have no tools now. Reply with the answer itself, "
+                "from what is above.")
 
 PLAN_FROM_NOTES_PROMPT = """{prompt}
 
@@ -3911,7 +3918,13 @@ def orchestrate(
         """`tier`'s model with no tool loop (through hai-context), to write an answer from what an
         omp run of it read before it was stopped."""
         writer = Tier(tier.name, "ctx", tier.model.removeprefix(f"{LOCAL_PROVIDER}/"), tier.use_for)
-        return run_tier(writer, prompt, cwd=cwd, session_dir=session_dir, max_time_s=max_time_s, read_only=True)
+        step = run_tier(writer, prompt, cwd=cwd, session_dir=session_dir, max_time_s=max_time_s, read_only=True)
+        if step.ok and TOOL_CALL_TEXT.search(step.text):
+            # Lane run 41's plan came back as a tool call in text, and a whole planner run (67 minutes) went
+            # into a second plan; asking once more costs one short call.
+            step = run_tier(writer, prompt + NO_TOOLS_NOW, cwd=cwd, session_dir=session_dir, max_time_s=max_time_s,
+                            read_only=True)
+        return step
 
     tier_records = tier_selection.load_records(USAGE)
     tiers_text = "\n".join(
@@ -3975,7 +3988,9 @@ def orchestrate(
         (session_dir / "look.json").write_text(json.dumps(result.look, indent=2), encoding="utf-8")
     looked_for = look_note(result.look)
     unchecked: tuple[list[TaskRecord], str] | None = None
-    for attempt in range(0 if plan is not None else 2):
+    tries = 0 if plan is not None else 2
+    while tries:
+        tries -= 1
         prompt = PLANNER_PROMPT.format(
             context=planner_context(planner_limits, max_time_s, web) + (f"\n\n{looked_for}" if looked_for else ""),
             tiers=tiers_text, max_tasks=catalogue.max_tasks, **check_lines(check), **plan_size_lines(catalogue, max_time_s),
@@ -4004,8 +4019,9 @@ def orchestrate(
         try:
             result.tasks = parse_plan(step.text, catalogue, offered)
             plan_text = step.text
-            if attempt == 0 and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
-                unchecked, result.tasks = (result.tasks, plan_text), []
+            if unchecked is None and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
+                # One more try, whichever try this plan came from (lane run 41's was its second).
+                unchecked, result.tasks, tries = (result.tasks, plan_text), [], tries + 1
                 continue
             break
         except CoderError as err:
@@ -4020,8 +4036,9 @@ def orchestrate(
         try:
             result.tasks = parse_plan(written.text, catalogue, offered)
             plan_text = written.text
-            if attempt == 0 and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
-                unchecked, result.tasks = (result.tasks, plan_text), []
+            if unchecked is None and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
+                # One more try, whichever try this plan came from (lane run 41's was its second).
+                unchecked, result.tasks, tries = (result.tasks, plan_text), [], tries + 1
                 continue
             break
         except CoderError as err:
@@ -4083,7 +4100,9 @@ def orchestrate(
         context = agent_context(cleanup.runner, catalogue.tests, check, prepared,
                                 budget=agent_budget(cleanup, catalogue.monitor, max_time_s), web=web,
                                 helper=cleanup.helper)
-        step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
+        # Tidying gets a small task's limits: lane run 41's local clean-up ran the tier's whole six hours.
+        step = run(catalogue.cleanup, sized=catalogue.sized("small") if "small" in catalogue.sizes else None,
+                   prompt=CLEANUP_PROMPT.format(
             base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build"),
             follow_ups="".join(f"\nThe reviewer of task {n} accepted it and left these for you to fix:\n{t.follow_ups}\n"
                                for n, t in enumerate(result.tasks, 1) if t.status == "done" and t.follow_ups)))
