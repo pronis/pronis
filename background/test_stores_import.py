@@ -202,8 +202,9 @@ def test_facts_merge_without_duplicates(tmp_path):
     a, stores = _box(tmp_path, "a")
     b, _ = _box(tmp_path, "b")
     mine = {"text": "shared", "source": "x", "created_at": 1.0, "trust": "t"}
-    theirs = {"text": "only a", "source": "x", "created_at": 2.0, "trust": "t"}
-    (a / "memory_facts.jsonl").write_text(json.dumps(mine) + "\n" + json.dumps(theirs) + "\n")
+    # A fact may hold U+2028, which JSON leaves as it is: still one line of the file.
+    theirs = {"text": "only\u2028a", "source": "x", "created_at": 2.0, "trust": "t"}
+    (a / "memory_facts.jsonl").write_text("".join(json.dumps(f, ensure_ascii=False) + "\n" for f in (mine, theirs)))
     # No trailing newline on B's last line: the append must still start a new line.
     (b / "memory_facts.jsonl").write_text(json.dumps(mine))
     _publish(a, stores, "boxa")
@@ -211,7 +212,7 @@ def test_facts_merge_without_duplicates(tmp_path):
     proc = _run("stores_import.py", b, stores)
     assert proc.returncode == 0, proc.stderr
     assert "facts +1" in proc.stdout
-    got = [json.loads(ln) for ln in (b / "memory_facts.jsonl").read_text().splitlines()]
+    got = [json.loads(ln) for ln in (b / "memory_facts.jsonl").read_text().split("\n") if ln]
     assert got == [mine, theirs]
     assert "facts +0" in _run("stores_import.py", b, stores).stdout
 

@@ -170,14 +170,14 @@ def _facts_key(line: str) -> tuple:
 
 
 def _import_facts(src: Path, dest: Path) -> int:
-    lines = [ln for ln in src.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    lines = [ln for ln in src.read_text(encoding="utf-8").split("\n") if ln.strip()]
     keyed = [(_facts_key(ln), ln) for ln in lines]  # parse all first: a bad line rejects the file
     archived = stores.review.archived_texts()
     with open(dest.with_name(dest.name + ".lock"), "a+b") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
         try:
             have_text = dest.read_text(encoding="utf-8") if dest.exists() else ""
-            seen = {_facts_key(ln) for ln in have_text.splitlines() if ln.strip()}
+            seen = {_facts_key(ln) for ln in have_text.split("\n") if ln.strip()}
             new = []
             for key, ln in keyed:
                 if key not in seen and key[0] not in archived:
