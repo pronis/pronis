@@ -1,49 +1,20 @@
-"""Private terminal only. No secret prompts, shell commands or path selection by the cockpit."""
+"""Private owner files and portable recovery instructions."""
 
-import json
 import os
 import re
 import secrets
 import time
 from datetime import datetime, timezone
 
-from . import clues, desk, routes
+from . import desk
 from .policy import require
 
 
-def create(path, data):
-    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
+def create(path, data, *, dir_fd=None):
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=dir_fd), "w") as f:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-
-
-def setup(ask):
-    with desk.locked() as state:
-        require(desk.approved(state), "Accept the current plan in the private desk first.")
-        file = desk.root() / "routes.json"
-        require(not os.path.lexists(file), "Routes exist. Keep the old file; review changes privately.")
-        plan = desk.report(state)
-        names = ["primary", "second"][:plan["copies"]]
-        spec: dict = {"sources": {}}
-        for number in plan["required"]:
-            data = state["answers"]["sets"][number - 1]
-            label = "SQLite file" if data["method"] == "sqlite" else "curated folder"
-            title = f"Set {number}, device {data['device']}: {data['kind']} ({data['method']})"
-            spec["sources"][str(number)] = str(routes.clean(ask(f"{title}. Absolute path to the {label}: ")))
-        for name in names:
-            spec[name] = str(routes.clean(ask(f"{name.title()}: existing private destination directory: ")))
-        missing = [desk.root() / (n + ".key") for n in names if not os.path.lexists(desk.root() / (n + ".key"))]
-        if missing:
-            require(not state.get("repos"), "Recover missing passwords from the offline kit. Do not regenerate.")
-            require(ask("Generate new independent random passwords for missing key files? Type GENERATE: ") == "GENERATE",
-                    "Cancelled. No passwords were generated.")
-            for path in missing:
-                create(path, secrets.token_urlsafe(48) + "\n")
-        routes.preview(state, proposed=spec)
-        require(ask("Save these paths privately? Type SAVE: ") == "SAVE", "Routes not saved. Keep the key files.")
-        create(file, json.dumps(spec, indent=2) + "\n")
-        return "Routes saved. Copy and verify the .key files offline separately. Then use ready."
 
 
 def attest(state, recipe):
@@ -52,17 +23,16 @@ def attest(state, recipe):
     desk.store(state)
 
 
-def ready(ask):
-    with desk.locked() as state:
-        recipe = routes.preview(state)
-        require(ask("Verified access to independent offline copies of all repository passwords? Type OFFLINE: ") == "OFFLINE",
-                "Deployment held. Verify offline access first.")
-        attest(state, recipe)
-        return "Owner confirmation saved. Run review to inspect the proposed deployment."
-
-
 def _utc(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def fallback(number, prior):
+    if not prior:
+        return "; no earlier point recorded"
+    check = "restored and compared" if prior["restored"] else "metadata only"
+    return (f"; restore set {number} separately from `{prior['snapshot']}` · data {_utc(prior['effective'])}"
+            f" · older set: {check}")
 
 
 def kit():
@@ -81,8 +51,12 @@ def kit():
         for name, snapshot in state["snapshots"].items():
             require(name in ("primary", "second") and re.fullmatch("[0-9a-f]{64}", snapshot))
             record = state["proof"] if name == "primary" else state["secondary"]
-            lines.extend([f"## {name.title()} · captured {_utc(record['captured'])}", "",
+            previous = state.get("lastRestored", {}).get(name)
+            restored = name in record.get("verified", []) if name == "primary" else record.get("restored")
+            lines.extend([f"## {name.title()} · captured {_utc(record['captured'])}",
+                          "Restored and compared." if restored else "This generation: metadata only.",
                           f"Snapshot: `{snapshot}`", f"Last full check of this destination: {_utc(record['full'])}.",
+                          f"Last byte-checked snapshot: `{previous}`" if previous else "Check your previous recovery card.",
                           "Storage location: ______   Pairing / mount instructions: ______",
                           "Independent credential retrieval: ______   Physical custody checked: ______", ""])
         second = desk.secondary_status(state, time.time())
@@ -100,6 +74,12 @@ def kit():
         for number, item in enumerate(x["sets"], 1):
             covered = number in plan["required"]
             scope = item["method"] if covered else "NOT CAPTURED — arrange separate recovery"
+            if str(number) in state["proof"].get("missing", []):
+                prior = state.get("coverage", {}).get(str(number))
+                scope = "NOT in latest primary" + fallback(number, prior)
+            if str(number) in second.get("missing", []):
+                prior = second.get("coverage", {}).get(str(number))
+                scope += "; NOT in latest second copy" + fallback(number, prior)
             lines.append(f"- Set {number} · device {item['device']} · {item['kind']} · {item['loss']}: {scope}. Details: ______")
         for i in range(1, len(x["devices"]) + 1):
             if not any(x["sets"][k - 1]["device"] == i for k in plan["required"]):
@@ -108,8 +88,13 @@ def kit():
                       "Isolate the old machine. Recover access to storage and the independent password first.",
                       "Install trusted Restic. Set REPO to the directory containing config, KEY to its private password file,",
                       "and ID to the chosen full snapshot ID from before the incident. Stop on errors; try the other copy.",
-                      "Never initialise, repair or restore over originals.", "", "```sh", "umask 077",
+                      "Never initialise, repair or restore over originals. List the numbered sets before restoring.",
+                      "Use a new empty directory for each ID. For missing sets or deleted files, repeat with an older ID.",
+                      "Replace these example paths and ID. Use primary.key for primary, second.key for second if present.",
+                      "Never paste a password. Run each line separately and stop if a check fails.",
+                      "", "```sh", "umask 077", f'REPO="/mounted/backup/{client}"', 'KEY="/separate/private/primary.key"',
                       'restic -r "$REPO" -p "$KEY" snapshots', 'restic -r "$REPO" -p "$KEY" check --read-data',
+                      'ID="chosen-snapshot-id"', 'restic -r "$REPO" -p "$KEY" ls "$ID"',
                       'OUT=$(mktemp -d "$HOME/recovery.XXXXXXXX") || exit 1',
                       'restic -r "$REPO" -p "$KEY" restore "$ID" --target "$OUT" --verify', "```", "",
                       "Check numbered folders. Test database.sqlite using SQLite integrity_check on a copy.",
@@ -119,16 +104,3 @@ def kit():
         path = desk.root() / ("recovery-" + secrets.token_hex(8) + ".md")
         create(path, "\n".join(lines))
         return {"kit": str(path)}
-
-
-def document(ask):
-    revision = desk.request({"action": "status"})["revision"]
-    path = routes.clean(ask("One non-sensitive Markdown document (absolute path, 64 KiB maximum): "))
-    require(path.suffix.lower() == ".md" and path.is_file() and path.stat().st_size <= 65536,
-            "Choose one small regular Markdown file.")
-    require(ask("Read once, replace document hints and pause automation? Type READ: ") == "READ", "Cancelled.")
-    rows = clues.collect(["brief"], path)
-    require(not any(row["kind"] == "unavailable" for row in rows), "Cannot safely read this file.")
-    selected = [dict(source="document", kind=row["kind"]) for row in rows]
-    result = desk.request({"action": "clues", "revision": revision}, selected=selected)
-    return {"hints": result["hints"]}

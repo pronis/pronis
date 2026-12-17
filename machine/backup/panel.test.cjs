@@ -24,8 +24,8 @@ click("Open privately");
 assert.equal(sent.at(-1).type, "backup.request");
 receive(view);
 click("Access");
-assert(visible("multisig"));
-assert(visible("quorum"));
+assert(!visible("multisig"));
+assert(!visible("quorum"));
 click("Review plan");
 assert.equal(sent.at(-1).action, "status");
 click("Press again · Review plan");
@@ -33,7 +33,7 @@ assert.deepEqual(sent.at(-1).answers, view.answers);
 assert.equal(sent.at(-1).revision, view.revision);
 receive(view);
 click("Risks");
-assert(visible("quorum"));
+assert(!visible("quorum"));
 click("Hide");
 receive(view);
 assert(!visible("multisig") && !visible("quorum"));
@@ -55,12 +55,11 @@ receive({...view, proof: {captured: 250, checked: 260, full: 100, verified: [], 
   hints: [{source: "storage", kind: "scratch", free: 12}]});
 assert(visible("metadata only") && visible("Second copy") && visible("due"));
 assert(!visible("2 files restored"));
-click("Clues");
-assert(visible("12 GiB") && visible("backup configuration"));
+assert(!visible("Clues"));
 click("Access");
-assert(visible("crypto wallet") && visible("shared signing"));
+assert(!visible("wallet") && visible("unchanged"));
 click("Risks");
-assert(visible(view.plan.recommendation));
+assert(!visible("€"));
 click("Runbook");
 assert(visible("setup") && visible("kit"));
 
@@ -105,7 +104,7 @@ receive(one);
 click("Risks");
 assert(visible("1 copy") && !visible("1 copies"));
 assert(visible("1 automatic data set.") && !visible("1 automatic data sets"));
-for (const name of ["Lost device", "Site loss", "Accidental deletion", "Ransomware", "Accounts and wallets", "If you cannot act"]) assert(visible(name));
+for (const name of ["Lost device", "Site loss", "Accidental deletion", "Ransomware", "Account access", "If you cannot act"]) assert(visible(name));
 assert(visible("No independent offsite copy") && visible("Next decision"));
 const decisions = root.all().filter(n => n.tag === "select");
 assert.equal(decisions.length, Object.keys(one.plan.risks).length);
@@ -137,3 +136,13 @@ click("Hide");
 click("Open privately");
 receive(one);
 assert(!visible("Open local setup"));
+
+
+click("Hide");
+click("Open privately");
+receive({...check, coverage: {2: {snapshot: "a".repeat(64), missing: true, restored: true, effective: 100, due: 200}},
+  secondary: {...check.secondary, missing: ["2"], coverage: {2: {snapshot: "b".repeat(64), effective: 100, restored: false}}},
+  alerts: ["partial", "second-partial", "automation-interrupted"]});
+assert(visible("Set 2 · missing from second") && visible("bbbbbbbbbbbb · metadata only"));
+assert(visible("Set 2 · missing") && visible("aaaaaaaa") && visible("reconnect"));
+assert(visible("Pause automation") && visible("restart"));

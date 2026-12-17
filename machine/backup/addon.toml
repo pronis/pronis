@@ -1,7 +1,7 @@
 id = "backup"
 core_api = 1
 name = "Backup & Recovery"
-description = "Plan for missing devices, check encrypted backups and rehearse a restore. Only the owner can approve a plan or install its independent timer."
+description = "Back up selected folders and exports to encrypted storage. Test recovery before allowing automatic backups."
 slots = ["surface", "security", "machine"]
 tier = "community"
 docs = "recovery.md"
@@ -26,3 +26,7 @@ steps = "setup_steps.py"
 
 [surface]
 handlers = ["pronis_recovery.handlers"]
+
+
+[units]
+files = ["units/pronis-backup.timer", "units/pronis-backup.service", "units/pronis-backup@.service"]

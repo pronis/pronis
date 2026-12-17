@@ -1,7 +1,7 @@
 // One private socket reply. Nothing in page storage, logs, clipboard or generated markup.
 const root = document.getElementById("backup-desk");
 const socket = window.pronisSeam.socket;
-const pages = ["Status", "Clues", "Devices", "Data", "Storage", "Access", "Risks", "Runbook"];
+const pages = ["Status", "Devices", "Data", "Storage", "Access", "Risks", "Runbook"];
 let open = false, view, draft, choices, dirty, page, after, note;
 
 function el(tag, text = "", cls = "") {
@@ -53,39 +53,11 @@ function hide(message = "Only open on a private screen. Hide before sharing.") {
 function nav(name) {
   return button(name, () => render(name), name === page ? "br-current" : "");
 }
-function check(label, on, change) {
-  const wrap = el("label", "", "br-option"), input = el("input");
-  input.type = "checkbox";
-  input.checked = on;
-  input.onchange = () => change(input.checked);
-  wrap.append(input, el("span", label));
-  return wrap;
-}
-const labels = {
-  software: "software · self-custody app", hardware: "hardware · physical signing device",
-  multisig: "multisig · shared signing", exchange: "exchange · provider holds funds",
-  account: "critical account · email or password manager", disk: "one usable disk",
-  "two-disks": "two independent disks", "remote-space": "paired offsite storage",
-};
 function field(row, key, [title, ...options], decision = false) {
-  const many = ["wallets", "gear"].includes(key);
-  const wrap = el(many ? "fieldset" : "label", "", "br-field");
-  wrap.append(el(many ? "legend" : "span", title));
+  const wrap = el("label", "", "br-field");
+  wrap.append(el("span", title));
   function update(value) { row[key] = value; if (!decision) dirty = true; }
-  if (many) {
-    const group = el("div", "", "br-flex");
-    for (const item of options) group.append(check(labels[item] || item, row[key]?.includes(item), on => {
-      const previous = row[key] || [];
-      const exclusive = v => v === "none" || v === "skip";
-      const selected = on ? (exclusive(item) ? [item] : [...previous.filter(v => !exclusive(v)), item]) : previous.filter(v => v !== item);
-      update(selected);
-      if (key === "wallets") {
-        draft.checks = Object.fromEntries(Object.entries(draft.checks).filter(([k]) => selected.includes(k)));
-      }
-      render(page);
-    }));
-    wrap.append(group);
-  } else {
+  {
     const numeric = typeof options[0] === "number";
     const node = el(numeric ? "input" : "select");
     if (numeric) {
@@ -117,26 +89,8 @@ function fields(row, spec) {
   for (const [key, choices] of Object.entries(spec)) group.append(field(row, key, choices));
   return group;
 }
-function hints() {
-  const box = card("Unverified clues", "No permission implied. Match device numbers yourself. Similar devices can appear twice.");
-  view.hints.forEach((v, i) => box.append(el("p", `${i+1} · ${v.source} / ${v.kind}${v.tool ? ` · ${v.tool}` : ""}${v.free == null ? "" : ` · ${v.free} GiB free`}${v.online == null ? "" : v.online ? " · online" : " · offline"}`)));
-  return box;
-}
-function clues() {
-  const box = card("Read once", "Optional. No scan. Use document in the owner terminal to select one Markdown file, or save an excerpt in backup/brief.md under private state. No secrets. Only categories survive.");
-  const consent = new Set();
-  for (const [key, label] of [["brief", "Read brief.md (64 KiB max)"], ["folders", "Check for Pictures, Documents and Videos"], ["storage", "Check free space on the home volume"],
-    ["arrangements", "Check for known backup configuration folders only"],
-    ["peers", "Read existing Tailscale peer status, including offline nodes"]]) {
-    box.append(check(label, false, on => on ? consent.add(key) : consent.delete(key)));
-  }
-  box.append(el("p", "Replacing clues clears matches, approvals and automation. Select none to clear hints."),
-    arm("Replace clues", () => dirty ? warnDraft() : send("clues", {consent: [...consent]})));
-  root.append(box, hints(), nav("Devices"));
-}
 function inventory(devices) {
   const key = devices ? "devices" : "sets", rows = draft[key], title = devices ? "Device" : "Set";
-  if (devices && view.hints.length) root.append(hints());
   root.append(el("p", devices ? "Choose iPhone/iPad or Android where known. Include absent devices and other owners with permission. Check photos, local files, contacts, messages and authenticator access separately." :
     "One set per handoff. Files = curated folder; SQLite = one database; export = fresh app or device export. Manual and rebuild leave a gap."));
   if (!devices) root.append(el("p", draft.devices.map((d,i) => `${i+1} · ${d.kind || "?"}`).join(" / ")));
@@ -149,10 +103,7 @@ function inventory(devices) {
     }));
     root.append(box);
   });
-  root.append(button(`Add ${title.toLowerCase()}`, () => { rows.push(devices ? {clue: 0} : {}); dirty = true; render(page); }), nav(devices ? "Data" : "Storage"));
-}
-function readiness() {
-  return Object.fromEntries(Object.entries(view.schema.checks).filter(([k]) => draft.wallets?.includes(k)));
+  root.append(button(`Add ${title.toLowerCase()}`, () => { rows.push({}); dirty = true; render(page); }), nav(devices ? "Data" : "Storage"));
 }
 function storageSpec() {
   const schema = view.schema;
@@ -164,7 +115,6 @@ function review() {
     ...draft.devices.map((d,i) => ["Devices", `Device ${i+1}`, d, schema.devices]),
     ...draft.sets.map((s,i) => ["Data", `Set ${i+1}`, s, schema.sets]),
     ["Storage", "Storage", draft, storageSpec()], ["Access", "Access", draft, schema.access],
-    ["Access", "Private check", draft.checks, readiness()],
   ];
   for (const [section, title, row, spec] of sections) {
     for (const [key, [question, low, high]] of Object.entries(spec)) {
@@ -214,7 +164,7 @@ function decisionGroups(plan) {
     }
     send("decide", {choices}, "Status");
   }
-  const overview = card("Your decisions", "Accept means you understand the remaining loss. Defer holds the whole plan. Saving pauses automation; it never installs or starts anything.");
+  const overview = card("Your decisions", "Accept means you understand the remaining loss. Defer holds the whole plan. Changing decisions pauses automation; it never installs or starts anything.");
   overview.append(counts, button("Next decision", jump));
   root.append(overview);
   const groups = [
@@ -223,15 +173,12 @@ function decisionGroups(plan) {
       "A second destination is planned. Check its location yourself. A remote host costs more; a rotated disk needs regular trips.", "Storage"],
     ["deletion", "Accidental deletion", "Older snapshots can help after capture. Keep them separate from sync and allow space for history.", "Storage"],
     ["ransomware", "Ransomware", "Encryption alone cannot stop deletion. Disconnect a copy or have the server retain protected versions. This means more upkeep.", "Storage"],
-    ["lockout", "Accounts and wallets", "File backups cannot restore access by themselves. Test independent recovery offline. Keep the extra kit secure.", "Access"],
+    ["lockout", "Account access", "File backups cannot restore access by themselves. Test independent recovery offline. Keep the extra kit secure.", "Access"],
     ["succession", "If you cannot act", "A trusted helper needs instructions and permission. Balance access against privacy; rehearse together.", "Access"],
   ];
   for (const [key, title, action, section] of groups) {
     const box = card(title, action);
     if (plan.losses[key]) box.append(el("p", `Still exposed · ${plan.losses[key]}`));
-    if (key === "lockout") {
-      for (const [kind, text] of Object.entries(plan.private)) box.append(el("p", `${kind} · ${text}`));
-    }
     for (const [id, text] of Object.entries(plan.risks)) {
       if (consequence(id) !== key) continue;
       const label = field(choices, id, [text, "accept", "defer"], true);
@@ -250,12 +197,8 @@ function risks() {
   const plan = view.plan;
   if (dirty || !plan.losses) { root.append(card("Review required", "Finish the interview through Access first."), nav("Access")); return; }
   const top = card(`${plan.capacity} GiB per destination · ${plan.copies} ${plan.copies === 1 ? "copy" : "copies"}`,
-    `About €${plan.estimate} up front + €${plan.monthly}/month. Planning estimates, not quotes. 30 days of changes + 25% margin, no automatic deletion.`);
-  top.append(el("p", goals(view)), el("strong", "Suggested approach"), el("p", plan.recommendation));
-  const alternatives = el("details");
-  alternatives.append(el("summary", "Compare costs and alternatives"));
-  plan.options.forEach(text => alternatives.append(el("p", text)));
-  top.append(alternatives, arm("Suggest a drill locally", () => send("advice")),
+    "Capacity check uses your hard limits plus 1 GiB. Keep space for growth. No automatic deletion.");
+  top.append(el("p", goals(view)), arm("Suggest a drill locally", () => send("advice")),
     el("small", "Sends counts and loss window only to the local model. It can only pick a scenario."));
   root.append(top);
   for (const text of plan.blocks) root.append(el("p", text, "br-note"));
@@ -283,8 +226,15 @@ function status() {
   if (proof.checked) {
     const verified = proof.verified.includes("primary");
     box.append(el("p", `Primary · captured ${date(proof.captured)} · ${verified ? "restored and compared" : "metadata only"}`));
+    for (const [destination, id] of Object.entries(view.lastRestored || {})) {
+      box.append(el("p", `Last restore check · ${destination} · ${id.slice(0,12)}`));
+    }
     if (proof.full) box.append(el("p", `Last full check ${date(proof.full)}`));
     for (const [id, count] of Object.entries(proof.sets)) box.append(el("p", `Set ${id} · ${count} ${count === 1 ? "file" : "files"} captured`));
+    for (const [id, row] of Object.entries(view.coverage || {})) {
+      box.append(card(`Set ${id} · ${row.missing ? "missing · last available" : "captured"}`,
+        `Data as of ${date(row.effective)} · due ${date(row.due)} · ${row.restored ? "restore checked" : "metadata only"} · ${row.snapshot.slice(0,12)}`));
+    }
     const second = view.secondary;
     if (second?.checked) {
       const copy = second.clockInvalid ? card("Second copy · Check clock", "Future timestamps. Age and deadline unknown.") :
@@ -293,18 +243,35 @@ function status() {
       for (const [id, at] of Object.entries(second.exports || {})) copy.append(el("p", `Set ${id} · oldest export ${date(at)}`));
       copy.append(el("p", `${second.restored ? "Restored and compared" : "Checked metadata only"} · last full check ${date(second.full)}`));
       for (const [id, count] of Object.entries(second.sets)) copy.append(el("p", `Set ${id} · ${count} ${count === 1 ? "file" : "files"} at capture`));
+      for (const id of second.missing || []) {
+        const row = second.coverage?.[id];
+        const previous = row ? `Use the older snapshot from ${date(row.effective)} · ${row.snapshot.slice(0,12)} · ${row.restored ? "restore checked" : "metadata only"}` : "No earlier coverage recorded.";
+        copy.append(el("p", `Set ${id} · missing from second copy. ${previous}`));
+      }
       if (view.answers.second === "rotation") copy.append(el("p", "Primary runs continue while this disk is away. Reconnect, choose Review rotation refresh in local setup, then return it offsite."));
       box.append(copy);
     }
-    for (const [id, at] of Object.entries(proof.exports || {})) box.append(el("p", `Set ${id} · oldest export file ${date(at)}`));
+    for (const [id, at] of Object.entries(proof.exports || {})) box.append(el("p", `Set ${id} · handoff date ${date(at)}`));
     for (const [key, at] of Object.entries(view.evidence)) box.append(el("p", `${key} · ${date(at)}`));
     const ticket = view.evidenceTicket;
     if (ticket && second?.checked) box.append(arm("I checked this copy is offsite", () => send("away", {proof: ticket})));
     if (ticket) box.append(arm("I tested recovery and app imports", () => send("drill", {proof: ticket})));
   }
-  for (const alert of view.alerts) box.append(el("p", alert.replaceAll("-", " "), "br-note"));
-  if (view.scheduled) box.append(arm("Pause automation", () => send("pause")));
-  root.append(box, nav(view.approved ? "Runbook" : view.answers ? "Risks" : "Clues"));
+  const help = {
+    "automation-interrupted": "Backups stopped after changes. Review, verify and restart in setup or pause to dismiss.",
+    "review-legacy-timer": "Retire the old recovery timer before using this version. See offline help.",
+    "partial": "Incomplete coverage · reconnect missing sources and refresh exports. Use older snapshots for missing sets.",
+    "second-retry-held": "Second check failed repeatedly. Check the server before the next primary generation.",
+    "retry-held": "Retries stopped. Check storage and credentials. Pause and verify again in setup.",
+    "verification-pending": "A snapshot may exist but is not proven. Keep storage connected for the next check.",
+    "drift": "Check the original destination, mount and permissions. Reconnect the approved disk for automatic retry.",
+    "export-stale": "Refresh the complete export. Use setup to confirm newly transferred files with old dates.",
+    "capacity": "Check free space on the backup disk and this computer. Do not delete the last good copy.",
+    "owner-drill-due": "Try an independent restore, then record it above.",
+  };
+  for (const alert of view.alerts) box.append(el("p", help[alert] || alert.replaceAll("-", " "), "br-note"));
+  if (view.scheduled || view.alerts.includes("automation-interrupted")) box.append(arm("Pause automation", () => send("pause")));
+  root.append(box, nav(view.approved ? "Runbook" : view.answers ? "Risks" : "Devices"));
 }
 function render(name) {
   page = name;
@@ -314,20 +281,18 @@ function render(name) {
   note.setAttribute("role", "status");
   root.replaceChildren(bar, note);
   if (page === "Status") status();
-  if (page === "Clues") clues();
   if (page === "Devices" || page === "Data") inventory(page === "Devices");
   if (page === "Storage") root.append(fields(draft, storageSpec()), nav("Access"));
-  if (page === "Access") root.append(card("Private recovery", "Never enter secrets. No wallet files are sought. Keep them out of handoffs. Skip is a complete answer."),
+  if (page === "Access") root.append(card("Private recovery", "Never enter secrets. Keep credentials outside handoffs."),
     fields(draft, view.schema.access),
-    fields(draft.checks, readiness()),
-    el("p", "Review saves this interview locally and clears old approvals and automation."),
+    el("p", "Saving changes interrupts automation until you approve, verify and restart. An unchanged plan keeps running."),
     arm("Review plan", review, "br-main"));
   if (page === "Risks") risks();
   if (page === "Runbook") {
     root.append(card("1 · Prepare privately", `Required sets: ${view.plan.required?.join(", ") || "not selected"}. Attach your disks and prepare exports. Open setup on the owner desktop to choose folders, protect passwords and check free space.`));
     root.append(view.approved ? openGuide() : nav("Risks"));
     root.append(card("2 · Verify", "Approve the exact backup in the desktop window. Review the restore result and save the private kit away from this device. Test app imports independently."),
-      card("3 · Keep checking", "Installing files does not start the timer. Activation is a separate choice. Refresh Status after setup and wait for an automatic backup. The timer survives switching this panel off. Open ? for offline recovery and the optional terminal route."));
+      card("3 · Keep checking", "Allow automatic backups separately. Wait for a recorded automatic backup. Closing the cockpit does not stop the timer. Switching off the addon stops its units; Pause revokes consent. Open ? for offline recovery."));
   }
 }
 socket.on("backup.read", data => {
@@ -339,7 +304,7 @@ socket.on("backup.read", data => {
   if (data.launch) { note.textContent = data.launch; return; }
   if (data.error || data.advice) { note.textContent = data.error || `${data.scenario} · ${data.advice}`; return; }
   view = data;
-  draft = JSON.parse(JSON.stringify(view.answers || {devices: [{clue: 0}], sets: [{device: 1}], checks: {}}));
+  draft = JSON.parse(JSON.stringify(view.answers || {devices: [{}], sets: [{device: 1}]}));
   choices = {...view.choices}; dirty = false;
   render(after || "Status");
 });

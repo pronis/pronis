@@ -26,7 +26,7 @@
 
 [addons.backup]
 name = "Backup & Recovery"
-description = "Plan for missing devices, check encrypted backups and rehearse a restore. Only the owner can approve a plan or install its independent timer."
+description = "Back up selected folders and exports to encrypted storage. Test recovery before allowing automatic backups."
 repo = "pronis"
 dir = "pronis"
 path = "machine/backup"
@@ -35,7 +35,7 @@ default = false
 art = "backup.webp"
 stability = "experimental"
 uses = ["Restic and owner-paired storage for execution; user systemd for unattended checks"]
-warning = "Runs only after separate owner setup. An armed timer keeps working after the panel is switched off. Pause it separately."
+warning = "Closing the cockpit does not stop backups. Switching off the addon stops its units. Pause first to revoke permission across re-enables."
 
 [addons.money]
 name    = "Bank statements"

@@ -6,12 +6,14 @@ import hashlib
 import json
 import os
 import secrets
+import re
+import shutil
 import stat
 import tempfile
 import time
 from pathlib import Path
 
-from . import clues, lifecycle, policy
+from . import lifecycle, policy
 from .policy import require
 
 
@@ -30,17 +32,47 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def store(state):
+def store(state, filename="desk-v2.json"):
     with tempfile.NamedTemporaryFile(dir=root(), delete=False) as out:
         out.write(json.dumps(state, sort_keys=True).encode())
         out.flush()
         os.fsync(out.fileno())
-    os.replace(out.name, root() / "state.json")
+    os.replace(out.name, root() / filename)
     fd = os.open(root(), os.O_DIRECTORY)
     try:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def reap(expected=None):
+    # No glob, no owner restores. A replaced directory is not ours to erase.
+    receipt = root() / "scratch.json"
+    if not os.path.lexists(receipt):
+        return
+    private(root(), True)
+    private(receipt)
+    with receipt.open("rb") as record:
+        try:
+            fcntl.flock(record, fcntl.LOCK_EX if expected else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Busy from exc
+        if receipt.exists() and os.path.samestat(receipt.stat(), os.fstat(record.fileno())):
+            _discard(receipt, json.load(record), expected)
+
+
+def _discard(receipt, recorded, expected):
+    name, device, inode = recorded
+    if expected and name != expected:
+        return
+    require(re.fullmatch(r"run-[a-z0-9_]{8}", name), "Check interrupted scratch state.")
+    path = root() / name
+    if os.path.lexists(path):
+        private(path, True)
+        info = path.stat()
+        require((info.st_dev, info.st_ino) == (device, inode), "Scratch directory changed. Inspect it privately.")
+        shutil.rmtree(path)
+    receipt.unlink()
 
 
 class Busy(BlockingIOError):
@@ -59,22 +91,38 @@ def locked():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise Busy from exc
-        path = base / "state.json"
+        reap()
+        path = base / "desk-v2.json"
+        old = base / "state.json"
+        if not os.path.lexists(path) and os.path.lexists(old):
+            private(old)
+            # Both versions take this lock. The old timer can only read
+            # state.json; it must never inherit new execution permission.
+            os.replace(old, path)
         if os.path.lexists(path):
             private(path)
-            yield json.loads(path.read_bytes())
+            state = json.loads(path.read_bytes())
+            if "wallets" in state.get("answers", {}) or state.get("hints"):
+                # Never reinterpret old decisions as consent. Preserve repository
+                # locations and recovery references, not the retired interview.
+                state = {k: v for k, v in state.items() if k in (
+                    "client", "repos", "snapshots", "summaries", "second_summaries", "paused", "schedule")}
+                state.update(revision=secrets.token_hex(16), choices={},
+                             interrupted=bool(state.pop("schedule", None)), legacy=True)
+                store(state)
+            yield state
         else:
-            yield {"revision": "", "hints": [], "choices": {}}
+            yield {"revision": "", "choices": {}}
 
 
 def report(state):
     if "answers" in state:
-        return policy.plan(state["answers"], state["hints"])
+        return policy.plan(state["answers"])
     return {}
 
 
 def review_id(state, plan):
-    return digest([state["answers"], state["hints"], plan])
+    return digest([state["answers"], plan])
 
 
 def approved(state):
@@ -96,7 +144,9 @@ def secondary_status(state, now):
     exports = record.get("exports", {})
     unknown = any(str(i) in record.get("sets", {}) and item["method"] == "export" and str(i) not in exports
                   for i, item in enumerate(state["answers"]["sets"], 1))
-    times = [record["captured"], *exports.values()]
+    fallback = [record["coverage"][n]["effective"] for n in record.get("missing", [])
+                if n in record.get("coverage", {})]
+    times = [record["captured"], *exports.values(), *fallback]
     invalid = any(at > now for at in (*times, record["checked"], record["full"]))
     oldest = min(times)
     hours = policy.goals(state["answers"])["offsiteHours"]
@@ -107,12 +157,24 @@ def secondary_status(state, now):
                 ageHours=None if uncertain else int((now - oldest) // 3600))
 
 
-def view(state):
-    result = {k: state[k] for k in ("revision", "hints", "answers", "choices") if k in state}
+def view(state) -> dict:
+    result = {k: state[k] for k in ("revision", "answers", "choices") if k in state}
     proof = state.get("proof", {})
     now = time.time()
     secondary = secondary_status(state, now)
-    alerts = []
+    alerts = ["automation-interrupted"] if state.get("interrupted") else []
+    if state.get("second_pending", {}).get("attempts", 0) >= 3:
+        alerts.append("second-retry-held")
+    if state.get("pending"):
+        result["attempt"] = digest(state["pending"])
+        alerts.append("retry-held" if state["pending"]["attempts"] >= 3 else "verification-pending")
+    if state.get("legacy"):
+        alerts.append("review-legacy-timer")
+    missing = set(proof.get("missing", [])) | set(state.get("unavailable", []))
+    if missing:
+        alerts.append("partial")
+    result["coverage"] = {n: dict(row, missing=n in missing, due=row["effective"] + state["answers"]["rpo"] * 3600)
+                          for n, row in state.get("coverage", {}).items()}
     if not proof:
         alerts.append("not-proven")
     else:
@@ -126,6 +188,8 @@ def view(state):
         if proof["checked"] - proof["captured"] > 3600 * state["answers"]["rto"]:
             alerts.append("check-exceeds-recovery-goal")
         if secondary:
+            if secondary.get("missing"):
+                alerts.append("second-partial")
             if state["second_origin"] != state["snapshots"]["primary"]:
                 alerts.append("second-behind")
             if secondary["freshnessUnknown"]:
@@ -140,7 +204,8 @@ def view(state):
                 alerts.append("second-full-check-due")
             if state.get("second_failure"):
                 alerts.append("second-refresh-failed")
-        elif "second" not in proof["verified"] or state.get("away", 0) < proof["checked"]:
+        elif state["answers"]["second"] != "none" and (
+                "second" not in proof["verified"] or state.get("away", 0) < proof["checked"]):
             alerts.append("offsite-unconfirmed")
         if now - proof.get("full", proof["checked"]) >= 30 * 86400:
             alerts.append("full-check-due")
@@ -157,10 +222,11 @@ def view(state):
         alerts.append(state["failure"])
     evidence = [state["revision"], proof, state.get("snapshots"), state.get("second_generation"),
                 state.get("second_origin"), state.get("secondary")]
-    valid = (proof and not state.get("failure") and not state.get("second_failure")
+    valid = (proof and not missing and not state.get("failure") and not state.get("second_failure")
              and not secondary.get("clockInvalid") and not secondary.get("freshnessUnknown"))
     token = digest(evidence) if valid else None
     result["secondary"] = secondary
+    result["lastRestored"] = state.get("lastRestored", {})
     armable = (proof and "primary" in proof["verified"] and not state.get("second_failure")
                and not {"stale", "export-stale", "second-behind", "second-overdue", "primary-clock-invalid"}.intersection(alerts))
     arm_token = token
@@ -178,7 +244,7 @@ def view(state):
                 proof=proof, alerts=alerts, evidenceTicket=token, arm=arm_token if armable else None, scheduled=bool(state.get("schedule")))
 
 
-def request(message, *, selected=None):
+def request(message):
     with locked() as state:
         action = message.get("action")
         if action == "status":
@@ -192,6 +258,8 @@ def request(message, *, selected=None):
             store(state)
             return view(state)
         if action == "pause":
+            state.pop("interrupted", None)
+            state.pop("request", None)
             state["paused"] = True
             # Revoke any previously displayed approval, even on a repeated pause.
             state["pauseEpoch"] = secrets.token_hex(16)
@@ -204,26 +272,22 @@ def request(message, *, selected=None):
             choices = message.get("choices")
             require(plan and isinstance(choices, dict) and choices.keys() == plan["risks"].keys() and
                     all(v in ("accept", "defer") for v in choices.values()), "Answer each risk separately.")
+            if choices == state["choices"] and state.get("review") == review_id(state, plan):
+                return view(state)
             state.update(choices=choices, review=review_id(state, plan))
         elif action == "plan":
+            if state.get("answers") and digest(message.get("answers")) == digest(state["answers"]):
+                return view(state)
             state["answers"] = message.get("answers")
-            policy.plan(state["answers"], state["hints"])
+            policy.plan(state["answers"])
             state.update(choices={}, review=None)
-        elif action == "clues":
-            if selected is None:
-                state["hints"] = clues.collect(message.get("consent"), root() / "brief.md")
-            else:
-                retained = [v for v in state["hints"] if v["source"] != "document"]
-                require(len(retained) + len(selected) <= 100, "Clear older clues first.")
-                state["hints"] = retained + selected
-            state.update(choices={}, review=None)
-            for row in state.get("answers", {}).get("devices", []):
-                row["clue"] = 0
         else:
             raise ValueError("Unknown action.")
+        if state.get("schedule"):
+            state["interrupted"] = True
         state["revision"] = secrets.token_hex(16)
-        for k in ("proof", "deployment", "schedule", "failure", "away", "drill", "heartbeat",
-                  "secondary", "second_origin", "second_generation", "second_failure", "paused", "pauseEpoch", "prepared", "automatic", "automaticCheck"):
+        for k in ("proof", "deployment", "schedule", "request", "pending", "handoffs", "coverage", "unavailable", "second_pending", "lastRestored", "failure", "away", "drill", "heartbeat",
+                  "secondary", "second_origin", "second_generation", "second_failure", "pauseEpoch", "prepared", "automatic", "automaticCheck"):
             state.pop(k, None)
         store(state)
         return view(state)

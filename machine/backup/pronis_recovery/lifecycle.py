@@ -2,21 +2,24 @@
 
 import os
 import re
+import stat
 import subprocess
 import time
 from pathlib import Path
 
-TIMER = "pronis-recovery.timer"
-SERVICE = "pronis-recovery.service"
+TIMER = "pronis-backup.timer"
+SERVICE = "pronis-backup.service"
+JOB = "pronis-backup@.service"
+UNITS = Path(__file__).resolve().parents[1] / "units"
 
 
-def manager(*args):
+def manager(*args, timeout=3):
     runtime = f"/run/user/{os.getuid()}"
     if os.environ.get("XDG_RUNTIME_DIR") != runtime or not (Path(runtime) / "systemd/private").is_socket():
         raise OSError("No local user manager")
     return subprocess.run(["/usr/bin/systemctl", "--user", "--no-pager", "--no-ask-password", *args],
                           env={"XDG_RUNTIME_DIR": runtime, "HOME": str(Path.home()), "PATH": "/usr/bin"},
-                          check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=3, text=True).stdout
+                          check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, text=True).stdout
 
 
 def show_unit(name):
@@ -25,30 +28,55 @@ def show_unit(name):
     return dict(line.split("=", 1) for line in manager("show", "--all", "-p", properties, name).splitlines() if "=" in line)
 
 
-def installed():
-    from . import desk, worker
+def links():
+    return Path.home() / ".config/systemd/user"
 
-    folder = Path.home().resolve() / ".config/systemd/user"
+
+def installed():
     try:
-        for name, content in ((TIMER, worker.TIMER), (SERVICE, worker.SERVICE)):
-            path = folder / name
-            desk.private(path)
-            if path.read_bytes() != content.encode():
+        checkout = Path.home() / ".local/share/pronis/root/machine/backup"
+        if checkout.resolve(strict=True) != UNITS.parent:
+            return False
+        for name in (TIMER, SERVICE, JOB):
+            link = links() / name
+            if not link.is_symlink() or link.resolve(strict=True) != UNITS / name:
                 return False
         return True
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):
         return False
 
 
+def trusted_policy(name, paths):
+    if paths == "":
+        return True
+    vendor = Path("/usr/lib/systemd/user/service.d/10-timeout-abort.conf")
+    if name not in (SERVICE, JOB) or paths != str(vendor):
+        return False
+    try:
+        info = vendor.lstat()
+        if info.st_uid != 0 or info.st_mode != (stat.S_IFREG | 0o644) or info.st_size > 4096:
+            return False
+        # Permit only Fedora's stop-timeout policy, never extra directives.
+        lines = (line.strip() for line in vendor.read_bytes().split(b"\n"))
+        return [s for s in lines if s and not s.startswith((b"#", b";"))] == [
+            b"[Service]", b"TimeoutStopFailureMode=abort"]
+    except OSError:
+        return False
+
+
+def loaded(name, row):
+    return (row.get("LoadState") == "loaded" and trusted_policy(name, row.get("DropInPaths")) and
+            row.get("NeedDaemonReload") == "no" and
+            row.get("FragmentPath") in {str(links() / name), str(UNITS / name)})
+
+
 def observe(*, require_recent=False):
-    folder = Path.home().resolve() / ".config/systemd/user"
     try:
         timer, service = show_unit(TIMER), show_unit(SERVICE)
         for name, values in ((TIMER, timer), (SERVICE, service)):
             if not values or values.get("LoadState") != "loaded":
                 return "unknown", False
-            if (values.get("FragmentPath") != str(folder / name) or values.get("DropInPaths") != "" or
-                    values.get("NeedDaemonReload") != "no"):
+            if not loaded(name, values):
                 return "changed", False
         if timer.get("Triggers") != SERVICE:
             return "changed", False
@@ -57,7 +85,7 @@ def observe(*, require_recent=False):
         if (timer["ActiveState"] == "failed" or service.get("ActiveState") == "failed" or
                 service["Result"] != "success"):
             return "failed", False
-        if timer.get("ActiveState") != "active" or timer.get("UnitFileState") != "enabled":
+        if timer.get("ActiveState") != "active" or timer.get("UnitFileState") not in ("linked", "enabled", "static"):
             return "inactive", False
         invocation = os.environ.get("INVOCATION_ID", "")
         stamp = int(timer.get("LastTriggerUSecMonotonic", "0"))
@@ -77,7 +105,7 @@ def describe(state, approved, alerts, now):
     armed = bool(state.get("schedule"))
     fresh = bool(proof and 0 <= now - proof["checked"] and
                  0 <= now - proof.get("full", 0) <= 30 * 86400 and
-                 not {"stale", "export-stale", "full-check-due"}.intersection(alerts))
+                 not {"partial", "stale", "export-stale", "full-check-due"}.intersection(alerts))
     files = installed()
     last = state.get("automatic")
     timer = observe(require_recent=bool(last))[0] if files else "unknown"
@@ -88,7 +116,7 @@ def describe(state, approved, alerts, now):
         return dict(result, stage=stage, next=action)
 
     if not state.get("answers"):
-        return show("not planned", "Start with Clues or add your devices by hand.")
+        return show("not planned", "Add the devices and data you need to recover.")
     if not approved:
         return show("planned", "Resolve blockers and check every outstanding decision in Risks.")
     if state.get("failure"):
@@ -103,19 +131,20 @@ def describe(state, approved, alerts, now):
         return show("paused", "No automatic captures. Recheck the plan and proof before restarting.")
     if not armed:
         return show("verified", "A restore succeeded. Save a recovery kit and choose whether to automate.")
-    from . import worker
-    if not worker.runtime_matches():
-        alerts.append("runtime-changed")
-        return show("at risk", "Worker files missing or changed. Review the installation privately.")
     if not files or timer in ("changed", "failed"):
         return show("at risk", "Check for changed automation files or a failed service before restarting.")
     if timer in ("unknown", "unconfirmed"):
         return show("degraded", "Cannot verify the local timer. Sign in on the owner desktop and refresh.")
     if timer == "inactive":
-        return show("awaiting activation", "Review the timer in local setup. It is not both running and enabled.")
+        return show("awaiting activation", "Review the timer in local setup. Reapply the addon before approving.")
     if not last:
         return show("awaiting first run", "Timer active. Wait for a due automatic backup, then refresh.")
     if (alerts or not 0 <= now - last <= state["answers"]["rpo"] * 3600 or
             not 0 <= now - state.get("automaticCheck", 0) < 1800):
         return show("degraded", "Check the warnings and the last automatic run. Repeat the restore drill if due.")
     return show("operational", "Keep testing recovery and reviewing the remaining risks.")
+
+
+def start_job(unit):
+    # Type=oneshot: systemd owns the process even if the caller goes away.
+    manager("start", unit, timeout=86460)

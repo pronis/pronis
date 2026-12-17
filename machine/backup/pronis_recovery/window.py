@@ -34,7 +34,7 @@ class Flow(ABC):
         plan = self.guide.plan
         self.paths = {}
         self.page("1   Review the approved plan", "Stay on a private screen. Only this local window handles paths. "
-                  "Closing stops setup, not an already completed action.\n\n" +
+                  "Closing setup does not cancel a backup or restore check already sent to the system.\n\n" +
                   "\n".join(text for text, _ in self.guide.inputs.values()) +
                   f"\nAllow {plan['capacity']} GiB per destination.\n\n{plan['losses']['site']}\n\n"
                   "Restic encrypts your copies. Plan approval alone cannot start a backup or timer.")
@@ -46,6 +46,11 @@ class Flow(ABC):
                        "The plan changed. Reopen from the cockpit.")
         if current["proof"]:
             self.result(current)
+        elif current.get("attempt"):
+            self.page("Interrupted verification", "Keep the original storage attached to retry the existing snapshot. "
+                      "No successful restore has been recorded for it.")
+            self.button("retry-proof", "Review and retry verification", self.offline)
+            self.retry_options(current)
         elif not assistant.software():
             self.page("Restic is missing", "On Fedora, ask the system to install Restic and dependencies from your "
                       "configured signed package repositories. This requires network access and system approval. "
@@ -125,24 +130,48 @@ class Flow(ABC):
         return self.guide.review()
 
     def review(self, review):
+        if review.get("legacy"):
+            self.page("Review earlier setup", review["summary"] + "\n\nRetire the old recovery timer first. "
+                      "Check the same disks and passwords. Reconnect these locations only if you recognise them. "
+                      "This checks existing repository IDs; a new restore test is still required.")
+            self.button("adopt", "I retired the old timer · check repositories", lambda: self.task(
+                        "Verifying storage", lambda: self.guide.adopt(review["ticket"], True), lambda _: self.resume()))
+            return
         self.page("5   Approve a real backup and restore", review["summary"] +
                   "\n\nCreate only missing client repositories. Append encrypted snapshots, read the data, "
                   "restore to a new temporary directory and compare each file. This can take hours. "
-                  "Keep disks connected. The timer remains off until a separate decision.")
+                  "Keep disks connected. Automatic backup requires a separate decision.")
         self.button("prove", "Back up and verify now", lambda: self.task("Backing up and checking restores",
                     lambda: self.guide.prove(review["ticket"], True), self.result), True)
 
+        self.handoffs(lambda: self.review(review))
+
+    def handoffs(self, back):
+        def confirm(number):
+            path = self.guide.saved()["sources"][number]
+            self.page("Confirm a new export", f"Set {number} · {path}\n\nOnly continue if you just made a complete "
+                      "export. Old photo dates can stay. This records the time and checksums, not a backup. "
+                      "Do not refresh the date of an old transfer. Coverage changes only after the next backup.")
+            self.button("back", "Cancel", back)
+            self.button("confirm-export", "I just exported this complete set", lambda: self.task(
+                        "Checking export", lambda: self.guide.handoff(number, True), lambda _: back()))
+
+        for number in self.guide.exports:
+            self.button("handoff-" + number, f"New export with older files · Set {number}…", lambda n=number: confirm(n))
+
     def result(self, view):
         life, proof = view["lifecycle"], view["proof"]
-        verified = ", ".join(proof["verified"]) or "metadata only on latest capture"
+        verified = ("Restored and compared: " + ", ".join(proof["verified"])) if proof["verified"] else "metadata only"
+        skipped = "".join(f"Set {i} missing · use an older recovery point.\n" for i in proof.get("missing", []))
         when = datetime.fromtimestamp(proof["checked"]).strftime("%Y-%m-%d %H:%M")
         warnings = ", ".join(item.replace("-", " ") for item in view["alerts"])
         self.page(f"Recovery · {life['stage']}",
-                  f"Last complete check: {when}. Restored and compared: {verified}.\n"
+                  f"Latest primary check: {when} · {verified}.\n{skipped}"
                   f"{life['next']}\n{warnings}\n\nByte checks cannot prove app imports or physical custody. "
                   "Review those in Status. Save the private recovery card away from this device.")
         self.button("kit", "Create and show recovery kit", lambda: self.task("Preparing your private card",
                     self.guide.kit, self.show_kit), True)
+        self.handoffs(self.resume)
         if view.get("refresh") and view["answers"]["second"] == "rotation":
             self.button("rotation", "Review rotation refresh…", lambda: self.rotation(view))
         if view["scheduled"]:
@@ -152,13 +181,27 @@ class Flow(ABC):
                 self.button("automation", "Review optional automation…", lambda: self.automation(view["arm"]))
             self.button("retry-proof", "Review another backup…", self.offline)
 
+            self.retry_options(view)
+
+    def retry_options(self, view):
+        def explain_retry():
+            self.page("Set aside this attempt?", "We will not delete any snapshots. Keep your older recovery card. "
+                      "The next approved backup will capture current data rather than retry this check. "
+                      "A damaged repository still needs independent attention.")
+            self.button("back", "Cancel", self.resume)
+            self.button("keep-history", "Set aside and keep history", lambda: self.task("Recording your choice",
+                        lambda: self.guide.set_aside(view["attempt"]), lambda _: self.resume()))
+
+        if view.get("attempt") and not view["scheduled"]:
+            self.button("set-aside", "Cannot verify this generation?", explain_retry)
+
     def rotation(self, view):
         self.page("Refresh the rotated disk", "Reconnect the paired disk. This will copy the last primary "
                   "snapshot, not newer edits, and check a temporary restore. Offsite custody is cleared even on failure. "
                   "Return the verified disk to another site before recording custody in Status.")
         self.button("back", "Back without copying", self.resume)
         self.button("refresh-copy", "Refresh and verify the second copy", lambda: self.task("Checking the second copy",
-                    lambda: worker.refresh(view["refresh"]), self.result))
+                    lambda: self.guide.submit("refresh", view["refresh"]), self.result))
 
     def show_kit(self, path):
         self.page("Private recovery kit", f"Saved: {path}\nPrint or copy it separately from the password files. "
@@ -166,22 +209,12 @@ class Flow(ABC):
         self.button("back", "Back to status", self.resume, True)
 
     def automation(self, ticket):
-        self.page("6   Optional automation", "Install the private worker and a service and timer for your login. "
-                  "This step does not enable them. A second approval lets the user manager check every 15 minutes "
-                  "and back up when due, even with the panel closed. Sleep and logout can interrupt it. "
-                  "No files will be overwritten.\n\n" + worker.TIMER + "\n" + worker.SERVICE)
+        self.page("6   Allow automatic backups?", "The addon checks every 15 minutes. Allow it to capture the "
+                  "verified sets when due without the cockpit or a model. Sleep and logout can delay a run. "
+                  "Disable the addon to stop its units; turning it on resumes permission. Pause in Status to revoke. "
+                  "Wait for an automatic backup before relying on this schedule.")
         self.button("back", "Stay manual", self.resume)
-        self.button("install-units", "Install files only", lambda: self.task("Checking proof and installing private files",
-                    lambda: self.guide.install_units(ticket, True), lambda _: self.activation(ticket)))
-
-    def activation(self, ticket):
-        self.page("7   Start automatic backups?", "The files are installed, not armed. "
-                  "Approving will reload your user manager, enable and start the recovery timer, and allow scheduled "
-                  "backups after checking activation. A retry can clear the failed state of these two units. "
-                  "This persists even if you disable the panel. Pause from Status. "
-                  "Wait for an automatic backup before relying on the schedule.")
-        self.button("back", "Keep automation off", self.resume)
-        self.button("activate", "Enable and start my timer", lambda: self.task("Checking timer activation",
+        self.button("activate", "Allow automatic backups", lambda: self.task("Checking the timer and restore proof",
                     lambda: self.guide.activate(ticket, True), lambda _: self.resume()))
 
 

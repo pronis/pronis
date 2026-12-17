@@ -13,34 +13,68 @@ from . import desk
 from .policy import require
 
 
-def _raise(error):
-    raise error
+MAX_FILES = 100000
+METADATA = {".DS_Store", ".directory", "Thumbs.db"}
+
+
+def curated(name, info):
+    require(info.st_uid == os.getuid() and not info.st_mode & 0o002 and
+            (not info.st_mode & 0o020 or info.st_gid == os.getgid()),
+            "Use owner-controlled sources, not shared writable folders.")
+    require(not name.startswith(".") and name.lower() not in {"id_rsa", "id_ed25519", "wallet.dat", "passwords"}
+            and not name.lower().endswith((".key", ".pem", ".p12", ".kdbx")),
+            "Leave hidden files, keys and credentials outside the handoff.")
+
+
+def entries(path, relative=Path(), parent=None, expected=None):
+    # fwalk assembles all siblings before yielding, including empty folders.
+    require(len(relative.parts) <= 128, "Split this deeply nested set.")
+    fd = os.open(path, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    try:
+        start = os.fstat(fd)
+        require(expected is None or os.path.samestat(start, expected), "A folder changed during capture.")
+        with os.scandir(fd) as children:
+            for entry in children:
+                info = entry.stat(follow_symlinks=False)
+                folder = stat.S_ISDIR(info.st_mode)
+                require(info.st_dev == start.st_dev and (folder or
+                        (stat.S_ISREG(info.st_mode) and info.st_nlink == 1)),
+                        "Curate a handoff without links, mounts or special files.")
+                if not folder and entry.name in METADATA:
+                    continue
+                curated(entry.name, info)
+                item = relative / entry.name
+                yield fd, item, folder
+                if folder:
+                    yield from entries(entry.name, item, fd, info)
+        require(os.fstat(fd).st_ctime_ns == start.st_ctime_ns, "A folder changed during capture.")
+    finally:
+        os.close(fd)
 
 
 def tree(source, target=None, fresh=None, limit=None):
     manifest, size, oldest = {}, 0, time.time()
-    device = source.stat().st_dev
-    for folder, dirs, files, parent in os.fwalk(source, onerror=_raise):
-        relative = Path(folder).relative_to(source)
-        for name in dirs + files:
-            info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-            require(not name.startswith(".") and info.st_dev == device and info.st_uid == os.getuid()
-                    and not info.st_mode & 0o022 and (stat.S_ISDIR(info.st_mode) or
-                    (stat.S_ISREG(info.st_mode) and info.st_nlink == 1)),
-                    "Curate a handoff without hidden entries, links, mounts, shared or special files.")
-        if target is not None and relative.parts:
-            (target / relative).mkdir(mode=0o700)
-        for name in files:
-            label = str(relative / name)
+    name_bytes = 0
+    with contextlib.closing(entries(source)) as items:
+        for count, (parent, item, folder) in enumerate(items, 1):
+            name_bytes += len(os.fsencode(item))
+            require(count <= MAX_FILES and name_bytes <= 32 * 1024 * 1024,
+                    "Too many files or long names. Split this set into smaller folders.")
+            if folder:
+                if target:
+                    (target / item).mkdir(mode=0o700)
+                continue
+            name, label = item.name, str(item)
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
             with os.fdopen(fd, "rb") as src, contextlib.ExitStack() as stack:
                 before = os.fstat(fd)
+                curated(name, before)
                 require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_uid == os.getuid())
                 require(limit is None or size + before.st_size <= limit, "Set exceeds size estimate. Review capacity.")
                 oldest = min(oldest, before.st_mtime)
                 if fresh is not None:
                     require(before.st_size > 0, "An export file is empty.")
-                    require(0 <= time.time() - before.st_mtime <= fresh, "Refresh the entire export first.")
+                    require(before.st_mtime <= time.time(), "Check the export clock.")
                 out = stack.enter_context((target / label).open("xb")) if target else None
                 checksum = hashlib.sha256()
                 start = size
@@ -70,11 +104,16 @@ def verify(source):
     return tree(source)
 
 
-def take(source, stage, method, hours, *, limit=None):
+def take(source, stage, method, hours, *, limit=None, handoff=None):
     stage.mkdir(mode=0o700)  # Only clean up a directory this call created.
     try:
         if method != "sqlite":
-            return tree(source, stage, hours * 3600 if method == "export" else None, limit)
+            result = tree(source, stage, method if method == "export" else None, limit)
+            if method == "export":
+                if handoff and result["hash"] == handoff["hash"]:
+                    result["exported"] = max(handoff["at"], result["exported"])
+                require(0 <= time.time() - result["exported"] <= hours * 3600, "Refresh the complete export first.")
+            return result
         return sqlite_copy(source, stage, limit)
     except BaseException:
         shutil.rmtree(stage)

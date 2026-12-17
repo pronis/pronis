@@ -7,9 +7,10 @@ import secrets
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
-from . import desk, lifecycle, owner, routes, worker
+from . import capture, desk, lifecycle, owner, routes, worker
 from .policy import require
 
 child = None
@@ -35,20 +36,11 @@ def launch(message):
         return {"launch": "Look for Recovery setup on this desktop. Refresh Status after changes. If no window appears, check GTK 3 and the desktop session."}
 
 
-def system_binary():
-    path = Path("/usr/bin/restic")
-    if not os.path.lexists(path):
-        return False
-    info = path.lstat()
-    require(path.is_file() and not path.is_symlink() and info.st_uid == 0 and not info.st_mode & 0o022
-            and os.access(path, os.X_OK), "Ask an administrator to verify the system Restic installation.")
-    return True
-
-
 def software():
-    require(routes.binary() == Path("/usr/bin/restic"),
-            "This machine has a private pinned Restic. Keep the pin and use the owner terminal instead.")
-    return system_binary()
+    if not os.path.lexists("/usr/bin/restic"):
+        return False
+    routes.binary()
+    return True
 
 
 class Guide:
@@ -57,11 +49,15 @@ class Guide:
     def __init__(self):
         with desk.locked() as state:
             self.revision = state["revision"]
+            self.initial = state.get("firstMapping")
             self.check(state)
             self.plan = desk.report(state)
             self.inputs = {}
+            self.exports = []
             for i in self.plan["required"]:
                 item = state["answers"]["sets"][i - 1]
+                if item["method"] == "export":
+                    self.exports.append(str(i))
                 what = f"Set {i} · Device {item['device']} · {item['kind']} · {item['method']}"
                 self.inputs[str(i)] = (what, "file" if item["method"] == "sqlite" else "folder")
             for name in ("primary", "second")[:self.plan["copies"]]:
@@ -73,11 +69,14 @@ class Guide:
                 "Current plan not approved or changed. Reopen from the private desk.")
 
     def saved(self):
-        path = desk.root() / "routes.json"
+        path = routes.mapping(self.revision, self.initial)
         if not os.path.lexists(path):
             return None
         desk.private(path)
-        return json.loads(path.read_bytes())
+        spec = json.loads(path.read_bytes())
+        if set(spec["sources"]) | (set(spec) - {"sources"}) != self.inputs.keys():
+            return None
+        return spec
 
     def inspect(self, spec):
         with desk.locked() as state:
@@ -103,13 +102,34 @@ class Guide:
                     owner.create(desk.root() / (name + ".key"), secrets.token_urlsafe(48) + "\n")
             complete = routes.preview(state, proposed=spec)
             require(all(complete["keys"].values()), "Password generation incomplete. Retry.")
-            owner.create(desk.root() / "routes.json", json.dumps(spec, indent=2) + "\n")
+            self.initial = state.setdefault("firstMapping", self.revision)
+            desk.store(state)
+            path = routes.mapping(self.revision, self.initial)
+            if os.path.lexists(path):
+                path = desk.root() / f"routes-{self.revision}.json"
+            owner.create(path, json.dumps(spec, indent=2) + "\n")
+
+    def handoff(self, number, consent):
+        with desk.locked() as state:
+            self.check(state)
+            require(consent is True and number in self.inputs and number.isdigit())
+            row = state["answers"]["sets"][int(number) - 1]
+            require(row["method"] == "export")
+            recipe = state.get("deployment") or routes.preview(state)
+            path = routes.clean(recipe["spec"]["sources"][number])
+            require(routes.volume(path) == recipe["markers"][number])
+            routes.validate_source(path, row["method"])
+            stamp = int(time.time())
+            summary = capture.tree(path, fresh=True, limit=row["gib"] * routes.GIB)
+            state.setdefault("handoffs", {})[number] = dict(at=stamp, hash=summary["hash"])
+            desk.store(state)
 
     def confirm_offline(self, ticket, confirmed):
         with desk.locked() as state:
             self.check(state)
             recipe = routes.preview(state)
             require(confirmed and ticket == desk.digest(recipe), "Verify current offline passwords first.")
+            state.setdefault("firstMapping", self.revision)
             owner.attest(state, recipe)
 
     def copy_keys(self, destination, ticket):
@@ -126,13 +146,17 @@ class Guide:
                     marker[0] != routes.volume(desk.root())[0],
                     "Choose a private folder on a separate encrypted local disk with Unix permissions.")
             folder = target / ("Recovery-keys-" + secrets.token_hex(6))
-            folder.mkdir(mode=0o700)
+            with routes.attached(target, marker) as fd:
+                os.mkdir(folder.name, mode=0o700, dir_fd=fd)
+                os.fsync(fd)
             desk.private(folder, True)
             for name, fingerprint in recipe["keys"].items():
                 file = name + ".key"
                 data = (desk.root() / file).read_bytes()
                 require(hashlib.sha256(data.strip()).hexdigest() == fingerprint, "Password changed. Review again.")
-                owner.create(folder / file, data.decode("ascii"))
+                with routes.attached(folder, marker) as fd:
+                    owner.create(file, data.decode("ascii"), dir_fd=fd)
+                    os.fsync(fd)
                 desk.private(folder / file)
                 require((folder / file).read_bytes() == data, "Key copy failed. Keep the originals and retry.")
             return folder
@@ -148,36 +172,16 @@ class Guide:
                        cwd="/", stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=900)
         require(software(), "System Restic not available. Ask the administrator for the signed distribution package.")
 
-    def _activation_consent(self, state, ticket, consent):
-        self.check(state)
-        require(consent is True and ticket and ticket == desk.view(state)["arm"] and not state.get("schedule"),
-                "Review a fresh proof and approve activation separately.")
-        require(lifecycle.installed(), "Review and install the two timer files first.")
-        require(worker.runtime_matches(), "Worker files changed. Review the installation before activation.")
-
     def activate(self, ticket, consent):
+        # The addon owns the timer. This choice grants permission to an
+        # already running schedule; it never installs or enables another.
         with desk.locked() as state:
-            self._activation_consent(state, ticket, consent)
+            self.check(state)
+            require(consent is True and ticket and ticket == desk.view(state)["arm"] and not state.get("schedule"),
+                    "Review a fresh proof and approve activation separately.")
             worker.validate_arm(state, ticket)
-        # A persistent timer may start the worker synchronously. It must see
-        # the unarmed state, not a held lock or provisional authorization.
-        lifecycle.manager("daemon-reload")
-        mode, _ = lifecycle.observe()
-        if mode == "failed":
-            # Only these two verified units, on an explicit activation request.
-            with desk.locked() as state:
-                self._activation_consent(state, ticket, consent)
-            lifecycle.manager("reset-failed", lifecycle.SERVICE, lifecycle.TIMER)
-            mode, _ = lifecycle.observe()
-        require(mode in ("active", "inactive"), "Unexpected local unit settings. Check for overrides or a failed service.")
-        if mode != "active":
-            with desk.locked() as state:
-                self._activation_consent(state, ticket, consent)
-            lifecycle.manager("enable", "--now", lifecycle.TIMER)
-        with desk.locked() as state:
-            self._activation_consent(state, ticket, consent)
-            worker.validate_arm(state, ticket)
-            require(lifecycle.observe()[0] == "active", "Timer not confirmed active. Check the user manager before retrying.")
+            require(lifecycle.installed() and lifecycle.observe()[0] == "active",
+                    "Check the addon links and active timer. Reapply the addon before retrying.")
             worker.authorize(state)
 
     def review(self):
@@ -187,21 +191,56 @@ class Guide:
             recipe = worker.reviewed(state)
         proposal = self.inspect(recipe["spec"])
         require(proposal["ticket"] == desk.digest(recipe), "Storage changed. Review mappings again.")
+        proposal["legacy"] = desk.request({"action": "status"})["alerts"].count("review-legacy-timer")
         return proposal
+
+    def set_aside(self, attempt):
+        with desk.locked() as state:
+            self.check(state)
+            require(not state.get("schedule") and state.get("pending") and attempt == desk.digest(state["pending"]),
+                    "Pause and check the current attempt first.")
+            del state["pending"]
+            state["failure"] = "new-proof-required"
+            desk.store(state)
+
+    def adopt(self, ticket, consent):
+        """The former marker used device letters; rebind only the same unlocked repositories."""
+        with desk.locked() as state:
+            self.check(state)
+            recipe = worker.reviewed(state)
+            require(consent is True and state.get("legacy") and ticket == desk.digest(recipe))
+            for name, repo in state.get("repos", {}).items():
+                require(name in recipe["keys"], "Recreate the original destination layout first.")
+                path = Path(recipe["spec"][name]) / state["client"]
+                require(str(path) == repo["path"] and routes.destination(path) == recipe["markers"][name]
+                        and worker.identity(worker.Repository(path, recipe["markers"][name]), name) == repo["id"], "Original repository not found.")
+                repo["marker"] = recipe["markers"][name]
+            del state["legacy"]
+            desk.store(state)
 
     def prove(self, ticket, consent):
         require(consent is True and ticket == self.review()["ticket"], "Review the current backup first.")
-        return worker.prove(ticket)
+        return self.submit("proof", ticket)
+
+    def submit(self, action, ticket):
+        nonce = secrets.token_hex(16)
+        unit = f"pronis-backup@{nonce}.service"
+        with desk.locked() as state:
+            self.check(state)
+            require(lifecycle.installed() and lifecycle.loaded(lifecycle.JOB, lifecycle.show_unit(unit)),
+                    "Reapply the addon and check your login manager. No inline backup was started.")
+            state["request"] = dict(action=action, nonce=nonce, ticket=ticket, expires=time.time() + 300)
+            desk.store(state)
+        try:
+            lifecycle.start_job(unit)
+        finally:
+            with desk.locked() as state:
+                if state.get("request", {}).get("nonce") == nonce:
+                    del state["request"]
+                    desk.store(state)
+        return desk.request({"action": "status"})
 
     def kit(self):
         with desk.locked() as state:
             self.check(state)
         return Path(owner.kit()["kit"])
-
-    def install_units(self, ticket, consent):
-        with desk.locked() as state:
-            self.check(state)
-            require(consent is True and software() and not state.get("schedule"),
-                    "Review before installing. Pause an existing schedule first.")
-            worker.validate_arm(state, ticket)
-            worker.install_files()
