@@ -25,6 +25,7 @@ class SetupLogTool(BaseTool):
     """The output of the last setup (install.sh) runs and sync passes on this computer."""
 
     tool_id = "setup_log"
+    group = "This computer"
 
     def __init__(self, *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
         self._run = run

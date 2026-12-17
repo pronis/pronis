@@ -259,6 +259,7 @@ class NotifyTool(BaseTool):
     """Say something on every surface the owner has open, outside the reply."""
 
     tool_id = "notify"
+    group = "This computer"
 
     def __init__(self, *, notify: Callable[..., None] = send) -> None:
         self._notify = notify
@@ -323,6 +324,7 @@ class SystemStatusTool(BaseTool):
     """
 
     tool_id = "system_status"
+    group = "This computer"
 
     @property
     def spec(self) -> ToolSpec:
@@ -399,6 +401,7 @@ class TabMessagesTool(BaseTool):
     """
 
     tool_id = "tab_messages"
+    group = "Coding"
 
     @property
     def spec(self) -> ToolSpec:
@@ -460,6 +463,7 @@ class ChatMessagesTool(BaseTool):
     `web_search`, `research` and `code` for the rest of the turn."""
 
     tool_id = "chat_messages"
+    group = "Day and messages"
     is_local = True
     output_taint = frozenset({TaintLabel.CHAT})
 
@@ -509,6 +513,7 @@ class RecentCommitsTool(BaseTool):
     """
 
     tool_id = "recent_commits"
+    group = "Coding"
 
     @property
     def spec(self) -> ToolSpec:
@@ -565,6 +570,7 @@ class GitSyncTool(BaseTool):
     """
 
     tool_id = "git_sync"
+    group = "This computer"
 
     @property
     def spec(self) -> ToolSpec:
@@ -619,6 +625,7 @@ class DocsTool(BaseTool):
     """
 
     tool_id = "docs"
+    group = "This computer"
 
     @property
     def spec(self) -> ToolSpec:
@@ -909,6 +916,7 @@ class CodeTool(BaseTool):
     """Start a coding run: one omp process per level, graded as each lands."""
 
     tool_id = "code"
+    group = "Coding"
 
     def __init__(
         self, *, run: Callable[..., None] = run_plan,
@@ -1213,6 +1221,7 @@ class LearnTool(BaseTool):
     """Learn a capability: research a skill, then find and sandbox-test a repository."""
 
     tool_id = "learn"
+    group = "Coding"
 
     def __init__(self, *, run: Callable[..., None] = run_learn) -> None:
         self._run = run
@@ -1280,6 +1289,7 @@ class TodayTool(BaseTool):
     """
 
     tool_id = "today"
+    group = "Day and messages"
     is_local = False
     # The owner's agenda and tasks are his, like a note: the talk that read
     # them asks before anything leaves the box and stays on the local model (D.130).
@@ -1350,6 +1360,7 @@ class MailTool(BaseTool):
     external sinks. Drafting stays `imap_draft`."""
 
     tool_id = "mail"
+    group = "Day and messages"
     is_local = False
 
     def __init__(self, *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
