@@ -1142,6 +1142,13 @@ def jobs_renamed(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     overlay = root / "background/jobs.local.toml"
     if not overlay.is_file():
         return []
+    try:
+        return _rename_jobs_in(overlay, dry_run)
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        return [f"jobs: {overlay.name} left as it is, a renamed job's settings were not carried over: {exc}"]
+
+
+def _rename_jobs_in(overlay: Path, dry_run: bool) -> list[str]:
     with open(overlay.with_name(overlay.name + ".lock"), "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         before = text = overlay.read_text(encoding="utf-8")

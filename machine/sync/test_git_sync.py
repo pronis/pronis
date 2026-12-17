@@ -2637,6 +2637,18 @@ def test_a_box_with_settings_under_both_ids_is_told_and_left_alone(tmp_path):
     assert git_sync.jobs_renamed(tmp_path / "no-box") == []
 
 
+def test_an_overlay_the_rename_cannot_read_is_reported_and_the_pass_goes_on(tmp_path):
+    overlay = tmp_path / "background/jobs.local.toml"
+    overlay.parent.mkdir()
+    broken = OVERLAY_BEFORE_RENAME + "\n[jobs.chat-text\n"
+    overlay.write_text(broken)
+    [line] = git_sync.jobs_renamed(tmp_path)
+    assert "left as it is" in line
+    assert overlay.read_text() == broken
+    overlay.write_bytes(b"\xff[jobs.chat-text]\n")
+    assert "left as it is" in git_sync.jobs_renamed(tmp_path)[0]
+
+
 def test_every_renamed_job_names_a_job_the_manifest_ships():
     shipped = tomllib.loads((git_sync.ROOT / "background/jobs.toml").read_text())["jobs"]
     assert git_sync.JOB_RENAMES
