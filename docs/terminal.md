@@ -84,9 +84,9 @@ Every launcher you start opens a tab in the third row, and any number can run at
 
 A tab is a tmux session on a private tmux server that belongs to the cockpit, not to the page. Closing the page, reloading it or losing the connection only detaches from the session. The program inside keeps running, and the tab reappears with its scrollback the next time the page opens.
 
-A tab's label shows what the program inside says it is doing (Claude Code writes its current task there), and a marker for agents: **working**, **waiting** for you, or **done**. A notification about a waiting agent opens the cockpit straight on that tab.
+A tab's label shows what the program inside says it is doing (Claude Code writes its current task there), and a marker for agents and setup runs: **working**, **waiting** for you, or **done**. A notification about a waiting agent opens the cockpit straight on that tab.
 
-The marker is a small dot before the label, and it comes from the agent's own hooks. A tab with no state has no dot.
+The marker is a small dot before the label, and it comes from the agent's own hooks. An **install** tab has the same dot without hooks: violet for as long as setup runs, even through a download that prints nothing, amber while it asks for your OpenRouter key, then green, or red if it failed. A tab with no state has no dot.
 
 - **Violet** is working. A turn that ends while a background subagent is still running stays violet; the tab turns done when the last subagent stops. A conversation being compacted is violet too, even after its turn ended; when the compaction ends, the tab goes back to the dot it had, so a finish you already looked at stays dim.
 - **Amber with a glow** is waiting for you, even while a background subagent of that agent keeps working. It is the only dot that glows, because it is the only state that wants you. It turns violet again within a second or two of your answer, given in the terminal or on the approval card, however long the approved command then runs; if you cancel the question with Escape, it turns green.

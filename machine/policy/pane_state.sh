@@ -23,7 +23,7 @@ fi
 # hooks firing at once cannot lose a count. surface's shutdown.py counts the
 # fresh files; SessionStart empties the directory (a new process has none).
 bg="${PRONIS_SUBAGENT_DIR:-$HOME/.local/state/pronis/subagents}/$TMUX_PANE"
-printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${PRONIS_PANE_STATE_LOG:-$HOME/.local/state/pronis/pane_state.log}" 2>/dev/null
+printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" 2>/dev/null >> "${PRONIS_PANE_STATE_LOG:-$HOME/.local/state/pronis/pane_state.log}"
 # A subagent started and not stopped, within surface's SUBAGENT_MAX_S (4 h),
 # so one whose stop never came cannot hold the tab for good.
 running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }

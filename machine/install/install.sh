@@ -680,6 +680,8 @@ elif [ "$DRY" = 1 ]; then
   echo "   would: prompt for the OpenRouter key and write $CLOUD_CRED (mode 0400)"
 elif [ -t 0 ]; then
   run "mkdir -p $CLOUD_CRED_DIR && chmod 700 $CLOUD_CRED_DIR"
+  # The cockpit's tab shows amber while this waits for an answer, violet again after it.
+  sh "$ROOT/machine/policy/pane_state.sh" waiting </dev/null
   # The only write in this script that does not go through run(): run() prints
   # the command it executes, and this one carries the key.
   printf '   OpenRouter API key (paste, or press enter to skip — input is hidden): '
@@ -688,6 +690,7 @@ elif [ -t 0 ]; then
   IFS= read -r CLOUD_KEY || CLOUD_KEY=""
   stty echo 2>/dev/null || true
   trap - INT
+  sh "$ROOT/machine/policy/pane_state.sh" working </dev/null
   echo
   # rm first: a 0400 file cannot be truncated even by its owner, and the only
   # file that reaches here is an empty placeholder from an earlier run.
