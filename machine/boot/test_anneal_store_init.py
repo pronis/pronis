@@ -1,4 +1,4 @@
-"""The composition's anneal store, created by hai-gateway.service, must let the dream wrap it.
+"""The composition's anneal store, created by pronis-gateway.service, must let the dream wrap it.
 
 anneal-memory 1.0 made `init` create a store that only a session holding the consolidate
 baton may wrap; the gateway serves with no session id, so on a new box every nightly wrap

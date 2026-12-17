@@ -1,11 +1,11 @@
-"""A/B: the same work with and without hai-context in front of the model.
+"""A/B: the same work with and without context in front of the model.
 
 The question this answers is "what does the context layer actually buy",
 measured on task outcomes rather than on latency and byte counts. Two arms,
 same model, same prompts:
 
   **direct** — llama-server's own OpenAI endpoint (`:18703`).
-  **proxy**  — the same server reached through hai-context (`:18701`), which
+  **proxy**  — the same server reached through context (`:18701`), which
                authenticates, records the exchange, and on an upstream
                context-length refusal squeezes every oversized tool result
                into an artifact preview and retries once (B1/B3).
@@ -14,7 +14,7 @@ Two kinds of probe, because they answer different halves of the question.
 
 The **graded tasks** (`tasks.py` — sycophancy, pushback, user-fact recall) are
 short prompts that fit any window. They cannot show the proxy doing anything
-useful, and that is the point: every rewrite hai-context can apply to a request
+useful, and that is the point: every rewrite context can apply to a request
 is opt-in and off by default (`instruction_tier`, `doubleshot`,
 `concept_sources`), so on a short prompt the proxy is a recording pass-through
 and both arms must score the same. A difference here is a regression, not a
@@ -37,7 +37,7 @@ answered the middle probe with the digest string itself. That is the honest
 shape of the feature, not a defect to paper over: offering a tool to a client
 that never said it could run one would produce a tool call nobody answers.
 
-stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+stdlib only (RULES.md: pronis python is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def needle_messages(position: str, filler_lines: int = DEFAULT_FILLER_LINES) -> 
     """A tool result far past the window, with the needle at `head` or `middle`.
 
     The shape is a real agent turn — assistant tool call, tool result, user
-    question — because that is the only shape hai-context's compaction acts on:
+    question — because that is the only shape context's compaction acts on:
     `squeeze_tool_messages` touches `role: "tool"` messages and nothing else.
     """
     lines = [FILLER.format(n=n) for n in range(filler_lines)]
@@ -245,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     arms = {
         # The direct arm presents the backend's own key (llama-key.sh), never a
-        # principal token: that one is hai-context's business only.
+        # principal token: that one is context's business only.
         "direct": ChatEndpoint(
             base_url=args.direct, model=args.model, api_key=backend_key(), timeout=300.0
         ),

@@ -53,7 +53,7 @@ def test_an_arm_cut_by_the_owner_taking_the_box_is_void_and_stops_the_run(tmp_pa
     class Cut(Fake):
         def run(self, repo, prompt):
             seen.append((self.arm, repo, prompt))
-            # qwen-code's real last words when hai-context's box lane cut it (2026-12-02).
+            # qwen-code's real last words when context's box lane cut it (2026-12-02).
             return CandidateResult(cost_usd=0.0, turns=1, stdout="exit 1\n[API Error: 503 service unavailable: "
                                    "the owner needs the box now; retry in a minute]")
 

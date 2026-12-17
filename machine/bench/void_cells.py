@@ -7,7 +7,7 @@ again (run K, 2026-11-19, a classify job: 0 cache hits on every call, against 22
 in clean cells). Or other callers held the box for a quarter of its clock or more (`other_held_s`,
 twice over, as the box rests as long as each call worked): it waited at the box's gate, so its
 clock measured the queue (run M, 2026-11-20). Such a cell measures the box's other load, not the model.
-A cell is cut when hai-context cut one of its calls for the owner's own request (`owner_first`): the
+A cell is cut when context cut one of its calls for the owner's own request (`owner_first`): the
 agent read the refusal as the end and stopped (run R, 2026-11-28: three cells ended after 20 s to
 9 minutes). A cut cell is voided whatever its result, so the reruns favour no outcome.
 A cell is unloaded when the box answered one of its calls 404 "is not loaded": its model was swapped

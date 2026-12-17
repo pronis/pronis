@@ -45,10 +45,10 @@ NO_ADDONS = pytest.param(None, marks=pytest.mark.skip(reason="the catalogue list
 
 
 def test_the_scanner_catches_an_import(tmp_path):
-    (tmp_path / "core.py").write_text("import hai_demo.plugin\nfrom os import path\n")
-    (tmp_path / "rel.py").write_text("from . import hai_other\n")
+    (tmp_path / "core.py").write_text("import demo_pkg.plugin\nfrom os import path\n")
+    (tmp_path / "rel.py").write_text("from . import other_pkg\n")
     found = imported_tops([tmp_path])
-    assert found == {"hai_demo": [tmp_path / "core.py"], "os": [tmp_path / "core.py"]}
+    assert found == {"demo_pkg": [tmp_path / "core.py"], "os": [tmp_path / "core.py"]}
 
 
 def test_the_scanner_sees_the_real_core():

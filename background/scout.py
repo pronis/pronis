@@ -73,7 +73,7 @@ def _now() -> datetime:
 def github_search(query: str, token: str | None) -> list[dict]:
     url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode(
         {"q": query, "sort": "stars", "per_page": 30})
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "hai-os-scout"}
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "pronis-scout"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as answer:
@@ -89,7 +89,7 @@ def keep(rows: list[dict], now: datetime, *, min_stars: int, max_age_days: int) 
 
 
 def ask_critic(prompt: str, run_id: str) -> str:
-    """One completion through hai-context, escalated to the pinned reasoning model."""
+    """One completion through context, escalated to the pinned reasoning model."""
     token = pronis_env("PRONIS_TOKEN")
     if token is None:
         raise KeyError("PRONIS_TOKEN")

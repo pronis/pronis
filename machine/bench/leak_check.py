@@ -68,7 +68,7 @@ def check(tasks: list[dict], kinds: tuple[str, ...], root: Path) -> list[tuple[s
         repo = Path(task["repo"])
         words = new_identifiers(repo, task["start_sha"], task["golden_commit"])
         date = _git(repo, "log", "-1", "--format=%cI", task["start_sha"]).decode().strip()
-        with tempfile.TemporaryDirectory(prefix="hai-bench-leak-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="pronis-bench-leak-") as tmp:
             for kind in kinds:
                 folder = mounts.build(kind, date, Path(tmp) / kind, root)
                 rows.append((task["golden_commit"][:7], kind, len(words), hits(folder, words)))

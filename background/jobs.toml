@@ -1,6 +1,6 @@
 # BG3: the job manifest `runner.py` reads. Registering a job here — even one
 # whose entrypoint needs real dependencies `background/`'s stdlib-only
-# environment can never hold, like hai-voice's onnx-asr — never touches
+# environment can never hold, like voice's onnx-asr — never touches
 # runner.py or duplicates BG1's gate-calls (dream_tick.check_gates,
 # trust.daily_budget_mode). `repo` is a name resolved under
 # `~/Documents/GitHub/` or an absolute/`~`-rooted path; `entrypoint` is
@@ -27,7 +27,7 @@ gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
 model = "ctx-any-local"
 
 # The anneal wrap, hourly and not gated on presence: the engine records episodes
-# while the owner works too. hai-context compresses it under its `wrap` cloud
+# while the owner works too. context compresses it under its `wrap` cloud
 # purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
 [jobs.dream-wrap]
 description = "Every hour, rewrites the anneal-memory file one day of episodes at a time (up to seven days a run), on the free OpenRouter model, writing into the composition's anneal store."
@@ -38,7 +38,7 @@ trigger = "idle"
 gates = ["soft-budget"]
 min_interval = "1h"
 
-# voice-transcribe is not registered: hai-voice's transcribe_queue.py takes
+# voice-transcribe is not registered: voice's transcribe_queue.py takes
 # no manifest-suppliable input today (`run_job` invokes an entrypoint as
 # `subprocess.run([python, script])`, no args, no env) and hard-requires a
 # vault, exiting with "no vault: pass --vault or set PRONIS_TEXTING_VAULT"
@@ -60,6 +60,8 @@ gates = ["afk", "battery", "soft-budget"]
 # status page is least useful when it is stale — an AFK or budget gate would
 # stop it exactly while the box is idle and the page is the only thing looking.
 [jobs.observe]
+# Inert on existing boxes until the owner opts in and the old boot is gone.
+independent_timer = "pronis-observe.timer"
 description = "Writes one read-only JSON snapshot of what this box holds, which the cockpit's status page reads; costs no tokens."
 enabled = true
 repo = "~/.local/share/pronis/root"
@@ -67,7 +69,7 @@ entrypoint = "background/observe.py"
 trigger = "idle"
 gates = []
 
-# D.97: every HAI OS markdown file into the engine's KnowledgeStore, so the
+# D.97: every Pronis markdown file into the engine's KnowledgeStore, so the
 # cockpit's agent can search the docs. Each box indexes its own checkout (git
 # carries the files; stores.py never ships these rows), and the pipeline skips
 # an unchanged file, so a run where nothing changed reads the files and writes
@@ -105,7 +107,7 @@ trigger = "idle"
 gates = []
 
 # Shared skills (docs/learning.md): a skill another box's owner chose to share
-# reaches this box's hai-memoryfield through git_sync, and this offers it as a
+# reaches this box's memoryfield through git_sync, and this offers it as a
 # pending card in the evening review. It installs nothing, so it ships on; turning
 # it off in the Background panel is this box's way to stop the offers.
 [jobs.offer-shared-skills]
@@ -147,12 +149,12 @@ entrypoint = "scripts/calendar_mirror.py"
 trigger = "idle"
 min_interval = "15m"
 
-# The Morning page's evening Work list (hai-surface `brief.work`): one local-model
+# The Morning page's evening Work list (surface `brief.work`): one local-model
 # summary per repository committed to today, kept in the day's brief cache. The page
 # only reads that cache. Start time and frequency are set in the Background panel.
 # Gates: `afk` and `battery`. `afk` because the local model takes the CPU for about a
 # minute, competing with the cockpit while the owner types (2026-10-14); the list waits
-# until he steps away. No `soft-budget`: hai-context's `own-local` costs no tokens
+# until he steps away. No `soft-budget`: context's `own-local` costs no tokens
 # against the cloud caps. `battery`: waking the local model drains a laptop.
 # `model` (the picker; `PRONIS_JOB_MODEL` in the script) is `ctx-any-local`: whichever local
 # model is loaded, the inference box's first, with the local tuning brief sends.
@@ -167,7 +169,7 @@ start = "16:55"
 min_interval = "1h"
 model = "ctx-any-local"
 
-# The Morning page's week review (hai-surface `week.py`, `scripts/week_review.py`): a look back
+# The Morning page's week review (surface `week.py`, `scripts/week_review.py`): a look back
 # at the last finished work week from its five journal notes, shown by the page's Week button.
 # Kept per week, so every run after the week's first asks the model nothing. Gate: `battery`
 # only, like morning-brief: the inference box's model costs this laptop nothing. `model`
@@ -183,7 +185,7 @@ start = "06:00"
 min_interval = "6h"
 model = "ctx-any-local"
 
-# The Morning page's "How you chatted" (hai-surface `brief.py` part `conduct`,
+# The Morning page's "How you chatted" (surface `brief.py` part `conduct`,
 # `scripts/chat_review.py`): the inference box's model reads today's bridged chats in the
 # evening and keeps only its final text, for seven days. It reads nothing unless the owner
 # ticked it under that button; a run after the text is written is a no-op (the day cache).
@@ -247,23 +249,42 @@ model = "ctx-any-local"
 # Off by default on every box: it restarts a node other people's sessions run through (owner,
 # 2026-11-30: "why doesn't the mysterium service update itself? turn that on").
 [jobs.myst-update]
-description = "Daily, pulls the newest image of the Mysterium node's Docker container; when it is newer, recreates the container with the same settings, checks its services come up Running and puts the old one back if not. Does nothing on a box without the node."
+description = "From 9:00, when a new Mysterium node release has been public for 3 hours, has a model review its changes for security once (with a web search for reports of trouble), and only if it looks safe installs that exact version and recreates the container with the same settings, putting the old one back if its services do not come up. If the review holds it back, nothing changes and the reasons are posted. Does nothing on a box without the node."
 enabled = false
 repo = "~/.local/share/pronis/root"
 entrypoint = "background/myst_update.py"
+change_check = ["--check"]
+start = "09:00"
+trigger = "idle"
+gates = ["change"]
+kind = "research"
+min_interval = "1d"
+
+# Off by default: the text it empties cannot be brought back. It was an hourly loop inside
+# context that no panel showed (owner, 2026-12-15). `count` names the variable the panel's
+# number sets and `count_words` what is written around it;
+# `warns` makes switching it on and Run now take a second press (surface jobs.py).
+[jobs.chat-text]
+description = "Once a day, empties the full text of requests to models and their replies older than the number of days it keeps, so the chat log stops growing by up to half a gigabyte a day. When, who, the model and the token counts stay, and so do your Talk conversations. The emptied text cannot be brought back. Costs no tokens."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/chat_text.py"
 trigger = "idle"
 gates = []
 min_interval = "1d"
+warns = "This empties the text of model calls older than {count} days, and it cannot be brought back."
+count = "PRONIS_CHAT_TEXT_DAYS"
+count_words = { before = "keeps", after = "days of text", default = "7", help = "how many days the full text is kept; empty is its default, 7" }
 
 # Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
 # them; the Background panel shows each with its timer's last and next fire and its last
 # result, and Run now starts the service. git sync stays on systemd rather than in a runner
-# pass: it restarts units, hai-scheduler among them, and would end the pass it ran in.
+# pass: it restarts units, pronis-scheduler among them, and would end the pass it ran in.
 # A box's own timers (a website deploy) go in its jobs.local.toml the same way, through the
 # panel's "Not in this list" Add. `machine/boot/units/*.timer` must each be named here
 # (background/test_runner.py), pronis-scheduler.timer excepted: it is the runner itself.
 # `every` is the timer's shipped period, and naming it lets the panel switch the timer off
-# and pick another period on this box (hai-surface jobs.py `_save_timer`, a systemd drop-in).
+# and pick another period on this box (surface jobs.py `_save_timer`, a systemd drop-in).
 [jobs.git-sync]
 description = "Pulls and pushes every Pronis checkout with the git server, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
 timer = "pronis-git-sync.timer"

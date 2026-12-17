@@ -1,6 +1,6 @@
 # Calendars and the Morning links
 
-The Morning page shows your calendar next to the day's tasks, with a row of links under the clock and a drawer beside it. Everything below belongs to core, except the drawer's **Events** and **News** tabs, the **Sources** and **Instructions** links and the Prospects panel. Those come from the prospects addon (`hai-prospects`) while it is enabled; without it the drawer has the Calendar tab alone.
+The Morning page shows your calendar next to the day's tasks, with a row of links under the clock and a drawer beside it. Everything below belongs to core, except the drawer's **Events** and **News** tabs, the **Sources** and **Instructions** links and the Prospects panel. Those come from the prospects addon (`prospects`) while it is enabled; without it the drawer has the Calendar tab alone.
 
 ## Links under the clock
 
@@ -14,7 +14,7 @@ Only `http`, `https` and `obsidian` links are drawn. With the prospects addon en
 
 ## The Morning drawer
 
-On the Morning page a drawer beside the clock holds the **Calendar** tab, and **Events** and **News** tabs when the prospects addon is enabled. The clock and greeting stay visible next to it. The **Calendar** link under the greeting opens the drawer on its tab; the clock's own click still re-runs the morning.
+On the Morning page a drawer beside the clock holds the **Calendar** tab, and **Events** and **News** tabs when the prospects addon is enabled. The clock and greeting stay visible next to it. Its buttons are stacked under the day picker (in a row under the clock when the panel is narrow); while the drawer is open its tabs take their place, and × closes it and brings them back. The **Calendar** link under the greeting opens the drawer on its tab; the clock's own click still re-runs the morning.
 
 - **Calendar**: the next 14 days from every Thunderbird calendar it can read, with accepted suggestions among them and their clashes. Clicking an event opens its details in the reader (where, the meeting link, the organizer, your answer, the description), as on the Agenda panel; an accepted suggestion's title links to its page instead.
 
@@ -73,4 +73,4 @@ The cloud `ctx-*` tiers (`ctx-flash`, `ctx-coder`, `ctx-reasoner`) do not work f
 
 **Copying a calendar into another.** GMX refused to subscribe to a Google secret address (on 2026-11-02). The choices are kept per box, in `calendars.json`. Boxes set up before the **Copy into** choice carried `PRONIS_CALENDAR_MIRROR_*` variables in `background/jobs.local.toml`. A box still carrying them is moved over on its first run: the pairing is written onto the source calendar, so it shows as chosen on Home, and the copies already made are kept as they are. After that the variables are ignored and can be deleted.
 
-**Picking the model for a job.** A job declares its `model` in `background/jobs.toml` (the shipped default; the picker writes a per-machine override to `background/jobs.local.toml`), and the picker lists the tiers of `background/tiers.toml`. The runner hands the pick to the job as `PRONIS_JOB_MODEL`. A background job talks to hai-context as the `scheduler`, which may not drive a cloud model.
+**Picking the model for a job.** A job declares its `model` in `background/jobs.toml` (the shipped default; the picker writes a per-machine override to `background/jobs.local.toml`), and the picker lists the tiers of `background/tiers.toml`. The runner hands the pick to the job as `PRONIS_JOB_MODEL`. A background job talks to context as the `scheduler`, which may not drive a cloud model.

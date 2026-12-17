@@ -1,7 +1,7 @@
 [Unit]
-Description=HAI OS senses ingest daemon (hai-senses, :18702)
+Description=Pronis senses ingest daemon (senses, :18702)
 ConditionPathExists=%h/.config/pronis/token
-PartOf=hai.target
+PartOf=pronis.target
 
 [Service]
 Type=exec
@@ -11,5 +11,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-Alias=hai-senses.service
-WantedBy=hai.target
+WantedBy=pronis.target

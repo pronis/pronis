@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 
 SELF_CHANGE = Path(__file__).resolve().parent
-SKILL = SELF_CHANGE / "hai-self-change" / "SKILL.md"
-SCRIPT = SELF_CHANGE / "hai-self-change" / "scripts" / "propose-change.py"
-# R5's budget for a SKILL.md (hai-research `skills.SKILL_TOKEN_BUDGET`), read the
+SKILL = SELF_CHANGE / "pronis-self-change" / "SKILL.md"
+SCRIPT = SELF_CHANGE / "pronis-self-change" / "scripts" / "propose-change.py"
+# R5's budget for a SKILL.md (research `skills.SKILL_TOKEN_BUDGET`), read the
 # same way (chars/4) — copied, not imported: RULES.md keeps this repo on stdlib.
 SKILL_TOKEN_BUDGET = 2500
 
@@ -99,7 +99,7 @@ def test_a_missing_gate_or_observable_is_rejected_by_name():
         ("weakens-gate", {"change": "skip the conductor-check while the suite is red"}),
         ("no-patches-row", {"repo": "~/.local/share/pronis/root/EvolveJarvis"}),
         ("pipe-in-field", {"title": "cache | embed"}),
-        ("bad-repo", {"repo": "hai-context"}),
+        ("bad-repo", {"repo": "context"}),
         ("missing-field", {"title": "  "}),
     ],
 )
@@ -142,7 +142,7 @@ def test_an_engine_change_carrying_a_patches_row_is_accepted():
 @needs_conductor
 def test_the_line_lands_parked_under_the_notes_top_heading(tmp_path):
     note = tmp_path / "Conductor.md"
-    note.write_text("### HAI OS week\n- [ ] ~/x | t | p\n")
+    note.write_text("### pronis week\n- [ ] ~/x | t | p\n")
     line = pc.propose(**OK)
     pc.append_parked_line(note, line)
     assert note.read_text().splitlines()[1] == line
@@ -168,7 +168,7 @@ def test_the_skill_is_within_r5s_budget_and_its_script_carries_a_self_check():
     raw = SKILL.read_text()
     used = math.ceil(len(raw) / 4)
     assert used <= SKILL_TOKEN_BUDGET, f"~{used} tokens, budget {SKILL_TOKEN_BUDGET}"
-    assert raw.startswith("---\n") and "\nname: hai-self-change\n" in raw
+    assert raw.startswith("---\n") and "\nname: pronis-self-change\n" in raw
     # R5's static gate refuses a script that never names its own check.
     assert "# self-check:" in SCRIPT.read_text()
 

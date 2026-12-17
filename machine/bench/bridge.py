@@ -1,7 +1,7 @@
 """Named loopback ports into a sandbox that has no network of its own.
 
 `--unshare-net` is all or nothing, and an agent that must call two local services
-(hai-context for the model, the gateway for its gate) used to get the host's whole
+(context for the model, the gateway for its gate) used to get the host's whole
 network instead: the internet by IP, and every loopback service that answers
 without a credential (plans/2026-10-22-local-model-hardening.md, F1). This hands
 it exactly the ports it names and nothing else.
@@ -88,7 +88,7 @@ def port_bridge(ports: Sequence[int]) -> Generator[Path]:
     # The runtime dir when there is one: private to the user, and short, since a socket
     # path over 107 bytes cannot be bound at all.
     runtime = os.environ.get("XDG_RUNTIME_DIR")
-    with tempfile.TemporaryDirectory(prefix="hai-bridge-", dir=runtime or None) as root:
+    with tempfile.TemporaryDirectory(prefix="pronis-bridge-", dir=runtime or None) as root:
         listeners = []
         try:
             for port in ports:

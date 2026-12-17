@@ -3148,7 +3148,7 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Date:** 2026-12-11 · **Files:** plan `docs/plans/2026-12-11-best-model-routing.md`; to come: context `src/context/{route,sorter,modeltier}.py`, surface `choices.py`, `gateway.py`, `clearance.py`, `machine/evals/routing_battery.py`
 
-**Decision.** A new pick, **best**, chooses the model per Talk turn (later per job). A sorter names what the turn is, out of a fixed list: one of the five kinds (D.84), `light` or `heavy`, and whether an image comes in. Code then picks among the models cleared for that kind (D.150) and reachable now, by an order per kind and weight that the owner applies in `capabilities.json` (`prefer`), proposed by a test battery; with none applied, light takes the smallest cleared model already loaded and heavy the largest. Cloud is a setting in the Local model panel (`never`, `fallback`, `ranked`; default `fallback`: only when no local model is cleared, or a heavy turn of a kind the local fleet measures under the bar), never while privacy mode is on, in a talk that read notes (D.129) or in a secret talk. Privacy mode ships on on a new box. The pick is resolved once at the start of a turn and kept for the talk unless the kind changes or the weight rises, and the answer says why it went where it did.
+**Decision.** A new pick, **best**, chooses the model per Talk turn (later per job). A sorter names what the turn is, out of a fixed list: one of the five kinds (D.84), `light` or `heavy`, and whether an image comes in. Code then picks among the models cleared for that kind (D.150) and reachable now, by an order per kind and weight that the owner applies in `capabilities.json` (`prefer`), proposed by a test battery that ranks quality before speed until a model is too slow to use (owner, 2026-12-12); with none applied, size stands in for quality: light takes the largest cleared model already loaded, so the turn never waits for a load, and heavy the largest. (Until 2026-12-12 light took the smallest loaded one; the owner overruled it.) Cloud is a setting in the Local model panel (`never`, `fallback`, `ranked`; default `fallback`: only when no local model is cleared, or a heavy turn of a kind the local fleet measures under the bar), never while privacy mode is on, in a talk that read notes (D.129) or in a secret talk. Privacy mode ships on on a new box. The pick is resolved once at the start of a turn and kept for the talk unless the kind changes or the weight rises, and the answer says why it went where it did.
 
 **Amends D.150.** D.150 rejected a model call that estimates how much intelligence a task needs. The sorter does not: it names the kind and the size of the job from a fixed list, its answer is checked by code, an unreadable answer counts as `human, heavy`, and which model answers stays a measured table. The sorter itself is chosen by the battery among rules in code, nearest neighbour on the embedder already running, dedicated router models and small chat models, and runs on the laptop, never on the Tiiny, whose single KV slot a side call would evict.
 
@@ -3194,7 +3194,53 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Known limit.** A request the owner starts himself from a principal outside the list (an omp profile written by hand, hai-research asked from a terminal) now waits behind him as background until it sends `x-pronis-priority: owner`. On a box whose surface checkout predates the profile's mark, his omp terminal is background until its next sync.
 
-## D.204 — A goal in an empty repository looks for a project to build on before it plans
+## D.204 — A scheduled model job waits out the owner's own work instead of failing behind it
+
+**Decision.** Before a gated job that calls a model starts, the runner asks context (`GET /v1/guests/queue` as `scheduler`, one `owner_holds` flag per model, never a login) whether the owner's own requests hold the model the job would use: the box's when one is listed, else this card's. While they do, the job is skipped as `model-box` and asked again next pass. A job cut at its time limit while he holds the model is recorded `waited`, not `failed`, and is left out of the failure notice. When context cannot say, the job runs as before.
+
+**Why.** On 2026-12-14 a two-hour Red Team scan (owner priority since `c392169`, D.203's list) held the Tiiny with back-to-back calls. Under his `background_wait` `absolute`, a background call waits until he has been quiet for two minutes, which a scan never is. prospect-event got six calls in three hours and morning-brief none in an hour; both were killed at their caps and read FAILED, though neither was broken. The owner chose this of three options.
+
+**Rejected.** Letting the morning brief's few calls ahead of the scan: each would evict the scan's ~121K-token prefix from the box's single KV slot, about 190 s to refill. Doing nothing: the panel would keep reporting a working job as failed whenever he runs a long job of his own.
+
+**Known limit.** A job's model is assumed local: a job switched to a cloud tier in the Background panel also waits while the owner holds the box. The check is asked at start and at the cut, not between, so a job that started on a free box still waits behind him until its limit, then reads `waited`.
+
+## D.205 — Core watches the computer and keeps the alerts; the Desktop senses addon plugs desktop watching into it
+
+**Date:** 2026-12-15 · **Extends:** D.157 · **Files:** senses `src/senses/health.py`, `src/senses/checks/`, `adapters/machine.py`; surface `cockpit/checks.js`, `src/surface/health.py`; pronis `machine/notify.py`, `machine/system/space.py`; plan `docs/plans/2026-12-15-desktop-senses.md`
+
+**Decision.** One engine in senses runs checks, keeps their history, learns what is usual and raises alerts. It is core, with the checks every computer needs (disk, memory, heat, Pronis's services) and the Desktop senses panel. Watching the desktop and security stay in the addon and will hand their checks to the same engine. Code detects and decides; a model may later sort and explain alerts, once one is measured good enough, and never closes one. Disk, memory and heat use fixed limits. Only figures with no natural limit, such as network use, will be compared with what is usual.
+
+**Why.** On 2026-12-15 the owner's disk was 93% full and the low-memory killer had closed programs on 21 of 25 days, and nothing had told them: machine events were capped below the level that notifies, and nothing read the disk. A computer that is always nearly full would learn that this is normal, hence the fixed limits. The owner chose core for the engine and the addon for the watching.
+
+**The tab behind an alert.** A memory or heat alert names the Claude Code tab that uses the most, and leads to it with a message typed in, unsent. Sending it unasked is a switch per check, off by default, since it acts on its own: critical only, each tab once per half hour, with a notice each time. The message is fixed text and one figure; a process name or a path is chosen by whatever runs, so neither ever enters it.
+
+**Rejected.** A monitoring stack (Netdata, Prometheus with Alertmanager): a second store, a second alert path and a second page to keep secure, for a handful of figures `/proc` already gives. A model deciding what is an alert: no local model measured so far sorts well enough on the CPU, and an alert must work with every model off. A timer that cleans caches by itself: deleting stays two presses by a person.
+
+**Network, and a computer's own checks.** Delay and loss are measured to the router and to one outside address, so an alert can say whose fault it is. "Far above usual" is a figure of its own (a value divided by what is usual at that hour), so the same rules judge it and nothing can alert while it is still learning. A Mysterium node shares the computer's network, so its visitors' traffic is read from the network devices it makes for them (`myst0`, `myst1`, …) and taken out. A speed test is the only way to see a slower line, but it uses data and a company's server: once a day, off by default. What only one computer has is an entry in its own `senses.json`, never code here: a command there is an argument list without a shell, and the panel can switch it and move its limits but never write one.
+
+**Known limit.** The limits are starting guesses, to be tuned on the first weeks of history. An AMD graphics chip is not read, and a connection that only has IPv6 reads as "not available".
+
+**What an addon brings.** Checks, as Python modules named in a `[senses]` table, loaded into the same runner and kept apart from the core ones: a module that fails costs only itself. Uncommon events are checks with a yes/no figure, so holding, notices and Expected work for them unchanged. Expected is also how a thing joins what is known, so there is no second list to approve. Watching window switches and files is off by default and each app's notifications have a switch, messages off except from work apps: the owner had been warned of too much watching.
+
+**Who:** the owner, 2026-12-15 (core and addon split, first alerts); the limits and the storage are suggested by Claude.
+
+## D.206 — Talk looks in the memoryfield and at its own earlier answers before it sends an agent
+
+**Date:** 2026-12-16 · **Files:** `background/talk_lookup.py`, `background/plugin.py` (`DocsTool`, `CodeTool`, `run_ask`), `background/coder.py` (`memory_read`), context `memory/mcp_server.py` (`read`, `search --floored`), `memory/code_seed.py`, `machine/sync/git_sync.py` (`script_pages_stale`) · **Plan:** `docs/plans/2026-12-16-talk-lookup.md`
+
+**Decision.** The `docs` tool also searches the memoryfield: documentation sections first, then up to three agent's notes, each labelled with its date, documentation winning on disagreement; `page` opens one note whole. A repeated `ask` question in the same folder within a day returns its earlier answer before any approval card, and `again: true` runs it afresh. An `ask` run starts with up to three matching notes, marked as reference data. A wrong folder names the repositories the task or path mentions. The `code` description names the tools to use instead. Script pages are generated from each script's docstring, and `git_sync` seeds again after a pull that changed one.
+
+**Why.** Talk sent a Claude Code run to find what a note already said, and sent the same read-only question twice; each cost an approval card and minutes. Notes and answers were on the box but nothing looked there.
+
+**Rejected.** A third search tool beside `docs` and `vault_find`: the model picks between two similar tools badly, and one query that returns both labelled answers keeps the choice out of its hands. A model call to judge whether a question repeats or a chat tool could answer it: a call per approval, wrong in both directions; a behaviour that must hold is code, not a model judgement. Notes on the approval card: the card is what the owner approves, so text beside it changes what he reads. A code check that "a chat tool could do this": no list of such tasks is complete, so the description names the tools and the check stays a prompt line. Keeping the earlier answer in the approvals log: it keeps about 500 characters and no task or folder.
+
+**Generated pages and two boxes.** One owner's boxes share the generated pages over Syncthing, so a seed writes only what changed and deletes only the pages its own box wrote; it used to delete and rewrite all of them, which a nightly seed would have turned into each box erasing the other's. An answer that holds personal data is never stored, because the engine marks a talk from a tool's success and the stored answer returns as a refusal.
+
+**Known limit.** The earlier answer can be stale: it states its age and offers `again`. A note is data, not instruction, and may be wrong; the brief says so and the documentation outranks it. `search --floored` and `read` are new commands of `pronis-memory`: a box with a newer pronis than context loses the notes (said in the reply) until context updates.
+
+**Who:** the owner, 2026-12-16 (the plan's decisions); the answer store's shape is suggested by Claude.
+
+## D.207 — A goal in an empty repository looks for a project to build on before it plans
 
 **Date:** 2026-12-04 · **Files:** `background/coder.py` (`is_empty_start`, `look_first`, `parse_look`, `check_look`, `start_from`, `look_note`), `background/skills/look-first/SKILL.md`, `background/tiers.toml` (`[look]`), `docs/coding-lane.md` ("Looking first"), `docs/plans/2026-12-04-lane-look-first.md`
 

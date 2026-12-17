@@ -59,7 +59,7 @@ def test_token_reaches_the_page_not_the_command_line(tmp_path: Path) -> None:
     argv, runtime = run(tmp_path, "/opt/brave.com/brave/brave")
     assert TOKEN not in argv
     page = Path(argv.strip())
-    assert page.parent == runtime / "hai"
+    assert page.parent == runtime / "pronis"
     assert f'location.replace("{URL}/?token={TOKEN}")' in page.read_text()
     assert page.stat().st_mode & 0o777 == 0o600
 
@@ -67,7 +67,7 @@ def test_token_reaches_the_page_not_the_command_line(tmp_path: Path) -> None:
 def test_a_snap_browser_that_cannot_read_the_runtime_dir_keeps_the_url(tmp_path: Path) -> None:
     argv, runtime = run(tmp_path, "env BAMF_DESKTOP_FILE_HINT=x /snap/bin/firefox")
     assert argv.strip() == f"{URL}/?token={TOKEN}"
-    assert not (runtime / "hai").exists()
+    assert not (runtime / "pronis").exists()
 
 
 # The page opens on the model the cockpit picked, which the engine's own default

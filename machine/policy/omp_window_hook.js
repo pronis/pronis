@@ -1,9 +1,9 @@
 /**
- * Keeps omp's context window for the `hai` provider equal to what hai-context
+ * Keeps omp's context window for the `hai` provider equal to what context
  * reports for the model now running (`GET /v1/window`), so the status bar and
  * compaction follow a switch of the model behind `any-local`.
  *
- * Loaded with `--hook` by omp-hai. omp's own model discovery reads a window
+ * Loaded with `--hook` by omp-door. omp's own model discovery reads a window
  * once at launch and caches it, so it cannot follow a switch; the models file
  * only carries the start value. Any failure leaves the model as it is.
  */
@@ -11,11 +11,11 @@
 const PROVIDER = "hai";
 const FETCH_TIMEOUT_MS = 2_000;
 
-/** The window hai-context reports for `model`, or null when it cannot say. */
+/** The window context reports for `model`, or null when it cannot say. */
 async function windowFor(model) {
-  const token = process.env.PRONIS_TOKEN ?? process.env.HAI_TOKEN;
+  const token = process.env.PRONIS_TOKEN;
   if (!token) return null;
-  const base = model.baseUrl || `${(process.env.PRONIS_CONTEXT_URL ?? process.env.HAI_CONTEXT_URL) || "http://127.0.0.1:18701"}/v1`;
+  const base = model.baseUrl || `${process.env.PRONIS_CONTEXT_URL || "http://127.0.0.1:18701"}/v1`;
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/window?model=${encodeURIComponent(model.id)}`, {
       headers: { authorization: `Bearer ${token}` },
@@ -23,7 +23,7 @@ async function windowFor(model) {
     });
     if (!res.ok) return null;
     const { window, source } = await res.json();
-    // "configured" is hai-context's one fallback number, not the model's: the catalogue knows better.
+    // "configured" is context's one fallback number, not the model's: the catalogue knows better.
     if (source === "configured") return null;
     return Number.isInteger(window) && window > 0 ? window : null;
   } catch {
@@ -49,7 +49,7 @@ async function follow(pi, ctx) {
     const window = await windowFor(active);
     if (window === null || window === active.contextWindow) return;
     const models = ctx.modelRegistry.getAll().filter((m) => m.provider === PROVIDER);
-    // Same values as the provider's entry in omp-hai-models.yml: this config
+    // Same values as the provider's entry in omp-door-models.yml: this config
     // replaces that entry, and the API key is the env var's name.
     pi.registerProvider(PROVIDER, {
       baseUrl: active.baseUrl, apiKey: "PRONIS_TOKEN", api: active.api, authHeader: true,

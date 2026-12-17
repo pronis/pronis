@@ -5,6 +5,8 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 ## Build
 
 - Look before you build: the memoryfield, this repo, then the web. What exists is used or forked, never rebuilt; name what you found.
+- Pronis is a system for everyone who runs it. A request told through the owner's own case (his film, his app, tonight) is one instance of a need others have: name that need, then build the standing mechanism that meets it, which works again next time and after a restart, with a place in the interface where any person finds it and switches it. His case is one setting of it, never a one-off script or code keyed to his names.
+- General means the whole need, not more options: a person with another desktop, app or habit can use it as it is. Something only his box can use stays in his box's config, and is said to be that when it is handed over.
 - One copy of each mechanism: code that already does part of the job (a picker, a merge, a loader) is extended and its callers moved onto it, never a second version beside it.
 - Change only what was asked: the smallest diff at the cause, in the code every caller goes through. No speculative option, file or abstraction.
 - What can be plain code is plain code; a model may oversee a run, never be needed for it to work.
@@ -13,9 +15,10 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - A choice or a number someone else could set differently (a limit, a size, a timeout, a number of tries, a threshold, an hour) is a setting with a safe default, never a constant; only mechanism, such as a protocol's fixed value, stays in code.
 - Nothing personal in a tracked file: no hostname, username, home path, key or real name, except the owner's own name (D.177). A list of people or their ids is the owner's config, read when needed; the code holds only the mechanism.
 - A change to the machine lands in the repository's setup, idempotent, so another box gets it by re-running it: `machine/install/install.sh` in Pronis, the README's setup steps in a project without such a script.
-- Model calls and agent runs go through hai-context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
+- Model calls and agent runs go through context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
 - An AI the system runs is told its context and its limits in its prompt: where it runs, what it can reach, what it cannot do (network, installs, tools), and how to check its work. A limit it finds by failing costs its whole budget.
 - A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.
+- A tool offered to a model carries its domain in its description (what the thing is, what its numbers mean, what not to do), never a per-person prompt; better still, its output reads its own numbers (owner, 2026-12-14).
 - Work a small local model carries is cut by code into small steps: each distinct item judged once and cached, against a fixed list it must pick from, its answer checked by code; group and overall steps read numbers the code computed, never compute them. A length or count is asked as a number, never "more" or "short". One document that fits the model's window is handed whole, never split into halves merged blind.
 - A pipeline handed off runs to its end unattended: a step that fails retries or is marked for review, and the run goes on; a person reviews the result, never a step.
 - Nothing is fragile: every dependency (a model, a service, a box, the network, a restart) fails sometimes, so a call across a process boundary has a timeout and retries a passing failure after a wait, and a failure that stays is shown where the person looks, never left silent or for them to retry.
@@ -31,5 +34,5 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `CLAUDE.md` impor
 - Done is seen, not predicted: the gate passes, the unit serving the change is restarted, and what the owner sees is looked at on the running system.
 - A step a person must run is documented in the same change.
 - What a person sees is explained in the same change: the panel's `?` page (`docs/*.md`, named in `library.py`), and `docs/pronis.html` for a new system. A change its page does not describe is not done.
-- A new documentation page names its hub in `surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; hai-surface's `tests/test_library.py` fails either half.
+- A new documentation page names its hub in `surface/src/surface/library.py` (`hub=`; a how-to joins the `HOW_TO` group instead) and the hub links it; surface's `tests/test_library.py` fails either half.
 - The intent outlives the code: why goes in the commit or `DECISIONS.md`.

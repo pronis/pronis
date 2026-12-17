@@ -16,7 +16,10 @@ PY="$PWD/engine/.venv/bin/python"
 # Prose is one line per paragraph, never hard-wrapped: prettier owns Markdown layout (.prettierrc.json).
 # A task sandbox mounts ~/.npm read-only; npx then caches under $TMPDIR.
 [ -w "$HOME/.npm/_cacache" ] || export npm_config_cache="${TMPDIR:-/tmp}/npm"
-npx -y prettier@3.9.10 --check --log-level warn "**/*.md"
+# git names the files: prettier never reads .git/info/exclude, where a box keeps its private addons'
+# checkouts, and errors on a symlink named explicitly.
+git ls-files -co --exclude-standard -- '*.md' | while IFS= read -r f; do [ -L "$f" ] || printf '%s\0' "$f"; done |
+  xargs -0 -r npx -y prettier@3.9.10 --check --log-level warn
 dirs=""
 for d in machine background memory; do [ -d "$d" ] && dirs="$dirs $d"; done
 if [ -z "$dirs" ]; then echo "OK: no python dirs yet — nothing to gate"; exit 0; fi
@@ -66,7 +69,7 @@ done)
 if [ -n "$dirty" ]; then
   echo "FAIL: the gate left the tree dirty — $(printf '%s\n' "$dirty" | head -3 | tr '\n' ' ')"; exit 1
 fi
-# The test budget (hai-memoryfield rules/slow-tests.md): .test-budget seconds, else TEST_BUDGET_SECONDS, else 300; a gate run in the background is past the hook that times a foreground one.
+# The test budget (memoryfield rules/slow-tests.md): .test-budget seconds, else TEST_BUDGET_SECONDS, else 300; a gate run in the background is past the hook that times a foreground one.
 took=$(( $(date +%s) - gate_t0 ))
 budget=$(cat .test-budget 2>/dev/null || true); case $budget in '' | *[!0-9]*) budget=${TEST_BUDGET_SECONDS:-300} ;; esac
 [ "$took" -le "$budget" ] || echo "WARN: this gate took ${took}s, past this repo's ${budget}s test budget: read ~/.claude/rules/slow-tests.md and fix its speed in this task"

@@ -1,9 +1,9 @@
 """How long one of the owner's model boxes was serving someone else while a coding agent ran.
 
-hai-context's gate puts a lane's calls behind everyone's who is not a background job, and cuts
+context's gate puts a lane's calls behind everyone's who is not a background job, and cuts
 the one running when the owner's arrives (`context/src/context/gate.py`). An agent's time limit
 is for its own work, so `coder.run_step` gives this time back (2026-12-15: a red-team scan may
-hold the box for hours). Read from hai-context's record of calls, read-only: the agent's own
+hold the box for hours). Read from context's record of calls, read-only: the agent's own
 session shows only a slow reply, whatever made it slow.
 """
 

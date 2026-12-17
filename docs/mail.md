@@ -27,7 +27,7 @@ A new, empty chat in OpenJarvis shows three cards under its greeting: **Mail**, 
 
 The Data Sources page marks each card with how far it can be trusted. **Tested** means it has run live on a Pronis box (Email (IMAP), Upload and Hacker News). **Beta** means its code is complete and tested, but it has not yet run live here. **Needs your own app** means you must first register an app with that service (Slack, Notion, Spotify, Strava, Dropbox, and the Google cards on a box with no Google app). Cards that cannot work are not shown: iMessage and the Apple apps on Linux or Windows, and WhatsApp and Outlook, whose cards ask for a different login than the connector uses.
 
-Every connected account syncs on its own: once when the engine starts, and again five minutes after each round ends, one account at a time, fetching only what changed since its last sync. **Sync Now** and **Re-sync** on a card still start one at once. The interval is `connector_sync_minutes` under `[server]` in `~/.openjarvis/config.toml`; `0` turns automatic syncing off.
+Every connected account syncs on its own: once when the engine starts, and again five minutes after each round ends, one account at a time, fetching only what changed since its last sync. **Sync Now** and **Re-sync** on a card still start one at once. The interval is `connector_sync_minutes` under `[server]` in `~/.openjarvis/config.toml`; `0` turns automatic syncing off. For an IMAP account, a message the engine already stored is not downloaded again: the sync remembers which message number became which stored mail (`imap.uids.json` beside the account's credentials), and asks the server only for the Message-ID of one it has no record of. The mail list and the mail watch, which read the newest messages every few minutes, download each message once per engine run and afterwards ask only whether it was read or starred.
 
 ## How the mail is ordered
 
@@ -81,7 +81,7 @@ Whether you read a message comes from Thunderbird's own index of the folder, whi
 
 ## Technical details
 
-**The page.** The code lives in `hai-surface`: `src/surface/morning.py` reads the mail, the "Morning brief, mail" addon (`addons/morning/morning/mail_rank.py`) orders it, and `cockpit/morning.js` draws the panel. With that addon off, the Morning page shows no mail. The decision behind it is D.70 in `DECISIONS.md`.
+**The page.** The code lives in `surface`: `src/surface/morning.py` reads the mail, the "Morning brief, mail" addon (`addons/morning/morning/mail_rank.py`) orders it, and `cockpit/morning.js` draws the panel. With that addon off, the Morning page shows no mail. The decision behind it is D.70 in `DECISIONS.md`.
 
 **Where the mail comes from.** The engine's credentials file is under `~/.openjarvis/connectors/`.
 

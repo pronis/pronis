@@ -1,4 +1,4 @@
-"""``hai-doctor`` — the verbatim state of every part of the composition.
+"""``doctor`` — the verbatim state of every part of the composition.
 
 Every other status surface summarises: ``pronis status`` (D4) answers "is the
 unit up", the installer answers "did it install". This one answers "what did
@@ -21,7 +21,7 @@ The doctor's own token (principal ``doctor``) is read in-process and sent as a
 bearer to 127.0.0.1 only. It is never printed, never written to the JSON twin,
 and never passed on a command line (Spec 2 rule 5).
 
-stdlib only (RULES.md: hai-os python is stdlib + openjarvis + pytest).
+stdlib only (RULES.md: python in the composition is stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -48,6 +48,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
 import vault_paths  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from machine import box_paths  # noqa: E402
 
 # The vault row's target: its path is the box's config (`background/vault_paths.py`), never a literal.
 VAULT = "@vault"
@@ -62,16 +64,17 @@ DEFAULT_TOKEN_FILE = pronis_home("config") / "token"
 # the pre-migration shape and stays readable, so an already-installed box still works.
 DEFAULT_TOKEN_DIR = pronis_home("config") / "tokens"
 # The engine; the pre-migration shared secret authenticates as this one, and it is the
-# only principal hai-context lets drive the cloud escalation lane.
+# only principal context lets drive the cloud escalation lane.
 GATEWAY = "gateway"
 DOCTOR = "doctor"
 BODY_CHARS = 160
 # The bound T12 argues for. 1000 unacked is ~4 h of this box's measured arrival
 # rate (138 events in 36 min) with nothing draining at all, while a live drain
-# clears it in ~31 s (32 rows per 1 s poll, hai-senses channel.py:35-36). An
+# clears it in ~31 s (32 rows per 1 s poll, senses channel.py:35-36). An
 # hour-old head is three orders of magnitude past that poll. Neither number is
 # the control on its own: depth alone reds a burst, an old head alone reds one
 # poison row retrying while the rest of the queue drains fine.
+QUEUE_TARGET = "~/.local/state/pronis/senses/queue.db"
 QUEUE_DEPTH_LIMIT = 1000
 QUEUE_STALL_S = 3600.0
 
@@ -150,7 +153,7 @@ PARTS: tuple[Part, ...] = (
          unit="pronis-context.service", auth=True),
     Part("senses :18702", "http", "http://127.0.0.1:18702/healthz",
          unit="pronis-senses.service", strict=False, auth=True),
-    Part("senses queue", "queue", "~/.local/state/hai-senses/queue.db",
+    Part("senses queue", "queue", QUEUE_TARGET,
          note="the reported condition is growth without a reader, never raw size: "
               "depth AND a head that has sat unread ($PRONIS_SENSES_QUEUE overrides)"),
     # No port: a WebKit window. It crash-looped unseen on a box where every row here read up (2026-12-08).
@@ -181,7 +184,7 @@ PARTS: tuple[Part, ...] = (
               "composition calls it yet"),
     # The cockpit's agent tabs (Claude Code, omp and their variants), which Talk's `code`
     # tool also opens: each program found on the PATH a tab gets and answering
-    # `--version`. hai-surface runs the check, since its table and PATH are the tabs' own.
+    # `--version`. surface runs the check, since its table and PATH are the tabs' own.
     Part("agent launchers", "command", "~/.local/share/pronis/root/surface/.venv/bin/python",
          args=("-m", "surface.terminals.records", "--check"), timeout=15.0,
          # Exit 3: only programs never installed, optional companions; one installed and failing is impaired.
@@ -358,6 +361,8 @@ def probe_queue(
     """
     now = time.time() if now is None else now
     path = Path(pronis_env("PRONIS_SENSES_QUEUE") or target).expanduser()
+    if target == QUEUE_TARGET and not pronis_env("PRONIS_SENSES_QUEUE"):  # the table's own path: pick per file, old name before the move
+        path = box_paths.service("state", "senses", "hai-senses", "queue.db")
     if not path.exists():
         return Result(ABSENT, f"{path}: no such path")
     # The -wal is where growth shows first: 4.1 MB of this box's 4.4 MB is WAL.
@@ -416,9 +421,6 @@ def probe_unit(unit: str, *, systemctl: str = "systemctl", timeout: float = 5.0)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return Result(IMPAIRED, f"{unit}: systemctl failed — {type(exc).__name__}: {exc}")
     state = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
-    if not state.get("UnitFileState") and unit.startswith("pronis"):
-        # A box that has not run setup loads the units only by their old names (rename plan R3).
-        return probe_unit("hai" + unit.removeprefix("pronis"), systemctl=systemctl, timeout=timeout)
     detail = f"{unit}: {state.get('ActiveState', '?')} ({state.get('SubState', '?')}), {state.get('UnitFileState') or 'not installed'}"
     if state.get("UnitFileState", "").startswith("masked"):
         return Result(ABSENT, f"{detail}: turned off on this box", off=True)
@@ -459,10 +461,6 @@ def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Re
 
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
     switch = Path(part.off_switch).expanduser() if part.off_switch else None
-    if switch is not None and not switch.exists():
-        # A box that has not run setup's folder move holds the drop-in folder under the old name; either is the switch.
-        old = switch.parents[1] / switch.parent.name.replace("pronis-", "hai-", 1) / switch.name
-        switch = old if old.exists() else switch
     if switch is not None and switch.exists():
         # Probing would start what the owner turned off (a socket-activated model).
         return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
@@ -512,7 +510,7 @@ def resolve(parts: tuple[Part, ...] = PARTS, table: dict[str, tuple[str, str]] |
 
 def _addons(root: Path = REPO_ROOT):
     """machine/addons/addons.py, loaded by path, or None where it is absent."""
-    spec = importlib.util.spec_from_file_location("hai_addons", root / "machine/addons/addons.py")
+    spec = importlib.util.spec_from_file_location("pronis_addons", root / "machine/addons/addons.py")
     if not spec or not (root / "machine/addons/addons.py").is_file():
         return None
     addons = importlib.util.module_from_spec(spec)
@@ -521,7 +519,7 @@ def _addons(root: Path = REPO_ROOT):
 
 
 def _target(target: str) -> str:
-    """An `@addon:` target as the path of that addon's checkout: plain name, else the old `hai-` one."""
+    """An `@addon:` target as the path of that addon's checkout: the folder under the addons root."""
     if not target.startswith(ADDON):
         return target
     folder, _, rest = target.removeprefix(ADDON).partition("/")
@@ -576,7 +574,7 @@ def render(rows: list[dict], *, color: bool = False, width: int = 100) -> str:
 
     counts = {status: sum(row["status"] == status for row in rows) for status in STYLE}
     summary = ", ".join(f"{n} {status}" for status, n in counts.items() if n)
-    lines = [paint("1", f"hai-doctor  {len(rows)} parts: {summary}" if rows else "hai-doctor  no parts"), ""]
+    lines = [paint("1", f"doctor  {len(rows)} parts: {summary}" if rows else "doctor  no parts"), ""]
     home = str(Path.home())
     name_w = max((len(row["name"]) for row in rows), default=0)
     lead = name_w + 16  # "  ● " + name + "  " + status:8 + "  "
@@ -629,7 +627,7 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
     """Red lines, in table order. With no ``--require``, every wired part must be
     up, or missing (an optional program never installed) — an unwired part is never a failure, nothing calls it yet, so absent is
     its correct state. With ``--require``, exactly the named parts are judged
-    (substring match), which is how hai-smoke asserts its own scope green without
+    (substring match), which is how smoke asserts its own scope green without
     demanding parts it never started."""
     names = [name.strip() for name in (require or []) if name.strip()]
     if names:
@@ -641,7 +639,7 @@ def failures(rows: list[dict], require: list[str] | None = None) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="hai-doctor — verbatim state of the composition")
+    parser = argparse.ArgumentParser(description="doctor — verbatim state of the composition")
     default_json = Path(pronis_env("PRONIS_DOCTOR_JSON") or DEFAULT_JSON)
     parser.add_argument("--json", dest="json_path", default=str(default_json),
                         help=f"JSON twin path (default: {DEFAULT_JSON}; $PRONIS_DOCTOR_JSON overrides)")

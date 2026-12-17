@@ -11,7 +11,7 @@ succeeded, and whether the first one is a right pick.
 Only cases whose right tools all leave the accounts unchanged run: a case that
 could add an event, write a draft, move, bin or save a file is skipped (`WRITES`),
 so a run never touches the owner's mail, calendar or Drive beyond reading. A chat
-check reads statuses only (hai-os CLAUDE.md): nothing here prints or stores a reply
+check reads statuses only (pronis CLAUDE.md): nothing here prints or stores a reply
 or a tool result, only tool names, success flags, reply length and timings. The
 `evals` token is read in-process (`chat_turn.py`), so no long-term memory is written.
 
@@ -19,6 +19,9 @@ Exit code: the number of cases where a tool call failed (the model could not use
 the tool). A wrong first pick is reported, not counted: the owner's engine offers
 tools the staff app does not (`today` answers "what's on my calendar today").
 Run it when the model box is idle: every case evicts its cache for anyone else.
+
+First run (2026-11-24, a 35B-A3B on a model box, about 29 tools offered): 2 to 3.5 minutes
+a case; a search for something that does not exist is retried 5 to 7 times, 7 to 9 minutes.
 """
 
 from __future__ import annotations

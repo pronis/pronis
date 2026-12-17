@@ -64,14 +64,14 @@ def box(tmp_path):
         cat.write_text(json.dumps(rows))
         return cat
 
-    env = {**os.environ, "HOME": str(home), "HAI_PYTHON": sys.executable,
-           "HAI_COMPANIONS_MIRROR": f"http://127.0.0.1:{srv.server_address[1]}",
-           "HAI_COMPANIONS_NO_SYSTEMD": "1"}
+    env = {**os.environ, "HOME": str(home), "PRONIS_PYTHON": sys.executable,
+           "PRONIS_COMPANIONS_MIRROR": f"http://127.0.0.1:{srv.server_address[1]}",
+           "PRONIS_COMPANIONS_NO_SYSTEMD": "1"}
     # A box that sets these (Omarchy does) would point the lock and app dirs outside the fake HOME.
     for var in ("XDG_STATE_HOME", "XDG_DATA_HOME"):
         env.pop(var, None)
-    env["HAI_COMPANIONS_CATALOGUE"] = str(catalogue())
-    yield env, home, lambda sha: env.update(HAI_COMPANIONS_CATALOGUE=str(catalogue(sha)))
+    env["PRONIS_COMPANIONS_CATALOGUE"] = str(catalogue())
+    yield env, home, lambda sha: env.update(PRONIS_COMPANIONS_CATALOGUE=str(catalogue(sha)))
     srv.shutdown()
 
 
@@ -178,7 +178,7 @@ def test_anneal_wheel_also_replaces_the_copy_inside_levains_venv(box, tmp_path):
     assert calls == [["tool", "install", "--quiet", "--force", str(whl)],
                      ["pip", "install", "--quiet", "--no-deps", "--python", str(venv_py), str(whl)]]
 
-@pytest.mark.parametrize("checkout", ["voice", "hai-voice"])
+@pytest.mark.parametrize("checkout", ["voice"])
 def test_voice_syncs_its_own_environment_only_when_ticked(box, tmp_path, checkout):
     env, home, _ = box
     repos = tmp_path / "repos"
@@ -196,7 +196,7 @@ def test_voice_syncs_its_own_environment_only_when_ticked(box, tmp_path, checkou
     (fake / "uv").write_text('#!/bin/sh\necho "$PWD $UV_PROJECT_ENVIRONMENT $*" >"$HOME/uv-args"\n'
                              'mkdir -p "$UV_PROJECT_ENVIRONMENT/bin" && touch "$UV_PROJECT_ENVIRONMENT/bin/python"\n')
     (fake / "uv").chmod(0o755)
-    env.update(PATH=f"{fake}:{env['PATH']}", HAI_REPOS=str(repos), HAI_COMPANIONS_CATALOGUE=str(cat))
+    env.update(PATH=f"{fake}:{env['PATH']}", PRONIS_REPOS=str(repos), PRONIS_COMPANIONS_CATALOGUE=str(cat))
 
     assert "nothing ticked" in run(env).stdout
     assert not (home / "uv-args").exists()
@@ -251,10 +251,10 @@ def test_autostart_toml_written_or_preserved(box):
 
 def test_update_reinstalls_an_outdated_app_only(box, tmp_path):
     env, home, _ = box
-    cat = json.loads(Path(env["HAI_COMPANIONS_CATALOGUE"]).read_text())
+    cat = json.loads(Path(env["PRONIS_COMPANIONS_CATALOGUE"]).read_text())
     cat[0]["current"] = {"run": ["activitywatch/aw-qt"], "has": "new"}
     (tmp_path / "cat2.json").write_text(json.dumps(cat))
-    env["HAI_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat2.json")
+    env["PRONIS_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat2.json")
     (home / "activitywatch").mkdir()
     old = home / "activitywatch/aw-qt"
     old.write_text("#!/bin/sh\necho old\n")
@@ -267,10 +267,10 @@ def test_update_reinstalls_an_outdated_app_only(box, tmp_path):
 
 
 def _outdated_aw(env, home, tmp_path):
-    cat = json.loads(Path(env["HAI_COMPANIONS_CATALOGUE"]).read_text())
+    cat = json.loads(Path(env["PRONIS_COMPANIONS_CATALOGUE"]).read_text())
     cat[0]["current"] = {"run": ["activitywatch/aw-qt"], "has": "new"}
     (tmp_path / "cat2.json").write_text(json.dumps(cat))
-    env["HAI_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat2.json")
+    env["PRONIS_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat2.json")
     (home / "activitywatch").mkdir()
     old = home / "activitywatch/aw-qt"
     old.write_text("#!/bin/sh\necho old\n")
@@ -319,7 +319,7 @@ def test_progress_file_passes_download_verify_unpack_done(box, tmp_path):
         real = subprocess.run(["which", tool], capture_output=True, text=True).stdout.strip()
         w.write_text(f"#!/bin/sh\ncat '{prog}' >> '{seen}'\nexec {real} \"$@\"\n")
         w.chmod(0o755)
-    env.update(HAI_COMPANIONS_PROGRESS=str(prog), PATH=f"{bindir}:{env['PATH']}")
+    env.update(PRONIS_COMPANIONS_PROGRESS=str(prog), PATH=f"{bindir}:{env['PATH']}")
     r = run(env, "--only", "activitywatch")
     assert r.returncode == 0, r.stderr
     rows = [l.split("\t") for l in seen.read_text().splitlines()] + [prog.read_text().rstrip("\n").split("\t")]
@@ -339,7 +339,7 @@ def test_progress_download_phase_carries_file_and_total(box, tmp_path):
     w = bindir / "curl"
     w.write_text(f"#!/bin/sh\ncase \"$*\" in *-sIL*) ;; *) cat '{prog}' >> '{tmp_path}/dl' ;; esac\nexec {real} \"$@\"\n")
     w.chmod(0o755)
-    env.update(HAI_COMPANIONS_PROGRESS=str(prog), PATH=f"{bindir}:{env['PATH']}")
+    env.update(PRONIS_COMPANIONS_PROGRESS=str(prog), PATH=f"{bindir}:{env['PATH']}")
     assert run(env, "--only", "activitywatch").returncode == 0
     row = (tmp_path / "dl").read_text().rstrip("\n").split("\t")
     size = (tmp_path / "www/aw.zip").stat().st_size
@@ -372,14 +372,14 @@ def _openjarvis_catalogue(tmp_path, env, fork_sha, up_sha):
         r["release"] = [{**r["release"][0], "sha256": sha}]
     cat = tmp_path / "oj.json"
     cat.write_text(json.dumps(rows))
-    env.update(HAI_COMPANIONS_CATALOGUE=str(cat), HAI_GIT_BASE=env["HAI_COMPANIONS_MIRROR"] + "/hai")
+    env.update(PRONIS_COMPANIONS_CATALOGUE=str(cat), PRONIS_GIT_BASE=env["PRONIS_COMPANIONS_MIRROR"] + "/org")
     return rows
 
 
 def _serve_openjarvis(tmp_path, rows):
     www = tmp_path / "www"
     for r, body in zip(rows, (b"fork-build", b"upstream-build")):
-        url = r["release"][0]["url"].replace("{git_base}", "/hai").removeprefix(GH)
+        url = r["release"][0]["url"].replace("{git_base}", "/org").removeprefix(GH)
         (www / url.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
         (www / url.lstrip("/")).write_bytes(body)
 
@@ -423,7 +423,7 @@ def test_openjarvis_changed_byte_is_refused(box, tmp_path):
     rows = _openjarvis_catalogue(tmp_path, env, hashlib.sha256(b"fork-build").hexdigest(),
                                  hashlib.sha256(b"upstream-build").hexdigest())
     _serve_openjarvis(tmp_path, rows)
-    (tmp_path / "www/hai/EvolveJarvis/releases/download/desktop-hai-v1.0.5-hai.1"
+    (tmp_path / "www/org/EvolveJarvis/releases/download/desktop-hai-v1.0.5-hai.1"
      / "OpenJarvis_1.0.5-hai.1_amd64.AppImage").write_bytes(b"fork-buile")
     tick(env, "openjarvis")
     r = run(env)
@@ -434,7 +434,7 @@ def test_openjarvis_changed_byte_is_refused(box, tmp_path):
 def test_openjarvis_without_a_git_base_is_left_for_hand_install(box, tmp_path):
     env, home, _ = box
     _openjarvis_catalogue(tmp_path, env, "0" * 64, "0" * 64)
-    env.pop("HAI_GIT_BASE")
+    env.pop("PRONIS_GIT_BASE")
     env["GIT_DIR"] = str(tmp_path / "no-repo")  # the checkout has no remote here
     tick(env, "openjarvis")
     r = run(env)
@@ -454,7 +454,7 @@ def _hold(lock):
 def test_a_run_waits_for_whoever_holds_the_lock_then_installs(box):
     env, home, _ = box
     tick(env, "obsidian")
-    held = _hold(home / ".local/state/hai/companions.lock")
+    held = _hold(home / ".local/state/pronis/companions.lock")
     proc = subprocess.Popen(["bash", str(SH)], env=env, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     with pytest.raises(subprocess.TimeoutExpired):
         proc.wait(timeout=1.5)
@@ -468,8 +468,8 @@ def test_a_run_waits_for_whoever_holds_the_lock_then_installs(box):
 def test_a_run_whose_parent_holds_the_lock_does_not_wait_on_it(box):
     env, home, _ = box
     tick(env, "obsidian")
-    held = _hold(home / ".local/state/hai/companions.lock")
-    r = subprocess.run(["bash", str(SH)], env={**env, "HAI_COMPANIONS_LOCK_HELD": "1"}, cwd=home,
+    held = _hold(home / ".local/state/pronis/companions.lock")
+    r = subprocess.run(["bash", str(SH)], env={**env, "PRONIS_COMPANIONS_LOCK_HELD": "1"}, cwd=home,
                        capture_output=True, text=True, timeout=30)
     held.close()
     assert r.returncode == 0, r.stderr
@@ -492,7 +492,7 @@ def test_thunderbird_tar_xz_unpacks_under_local_with_its_command_and_menu_entry(
                         "sha256": hashlib.sha256(buf.getvalue()).hexdigest()}]}
     cat = tmp_path / "tb.json"
     cat.write_text(json.dumps([row]))
-    env["HAI_COMPANIONS_CATALOGUE"] = str(cat)
+    env["PRONIS_COMPANIONS_CATALOGUE"] = str(cat)
     tick(env, "thunderbird")
     r = run(env)
     assert r.returncode == 0, r.stderr
@@ -503,11 +503,11 @@ def test_thunderbird_tar_xz_unpacks_under_local_with_its_command_and_menu_entry(
 
 def test_update_lists_and_reinstalls_anneal_when_the_binary_reports_1_0_1(box, tmp_path):
     env, home, _ = box
-    cat = json.loads(Path(env["HAI_COMPANIONS_CATALOGUE"]).read_text())
+    cat = json.loads(Path(env["PRONIS_COMPANIONS_CATALOGUE"]).read_text())
     anneal = next(r for r in cat if r["id"] == "anneal")
     anneal["current"] = {"run": [".local/bin/anneal-memory", "--version"], "has": "9"}
     (tmp_path / "cat3.json").write_text(json.dumps(cat))
-    env["HAI_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat3.json")
+    env["PRONIS_COMPANIONS_CATALOGUE"] = str(tmp_path / "cat3.json")
     fake = tmp_path / "bin"
     fake.mkdir()
     (fake / "uv").write_text('#!/bin/sh\necho "$@" >"$HOME/uv-args"\n')

@@ -150,7 +150,7 @@ def test_git_sync_runs_a_from_chat_pass_outside_the_gateway_and_returns_its_repo
 
     def run(argv, **kwargs):
         calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0, "hai-os: level at 967dc8e\nhai-surface: pushed 1 commit(s)\n", "")
+        return subprocess.CompletedProcess(argv, 0, "pronis: level at 967dc8e\nsurface: pushed 1 commit(s)\n", "")
 
     monkeypatch.setattr(plugin.subprocess, "run", run)
     tool = plugin.GitSyncTool()
@@ -158,7 +158,7 @@ def test_git_sync_runs_a_from_chat_pass_outside_the_gateway_and_returns_its_repo
     result = tool.execute()
     assert result.success
     assert result.content == ("Sync pass finished. Its report, one line each:\n"
-                              "hai-os: level at 967dc8e\nhai-surface: pushed 1 commit(s)")
+                              "pronis: level at 967dc8e\nsurface: pushed 1 commit(s)")
     (argv,) = calls
     # Its own transient unit, so the pass's restarts never kill the process that asked.
     assert argv[:2] == ["systemd-run", "--user"] and "--wait" in argv
@@ -402,7 +402,7 @@ def test_act_is_never_for_someone_else(guest_home, acts_on) -> None:
 
 
 def _surface(tmp_path: Path, monkeypatch) -> Path:
-    """A stand-in hai-surface checkout: the tool only needs its python and script to exist."""
+    """A stand-in surface checkout: the tool only needs its python and script to exist."""
     (tmp_path / ".venv" / "bin").mkdir(parents=True)
     (tmp_path / ".venv" / "bin" / "python").write_text("")
     (tmp_path / "scripts").mkdir()
@@ -475,13 +475,13 @@ def test_today_reports_a_reader_that_failed_never_an_empty_day(tmp_path: Path, m
 def test_today_takes_only_named_keys_from_the_surface_env(tmp_path: Path, monkeypatch) -> None:
     _surface(tmp_path, monkeypatch)
     (tmp_path / "surface.env").write_text(
-        'PRONIS_TASKS_FILE="/x/Tasks.md"\nHAI_BRIEF_FILES=/a.md:/b.md\nHAI_SECRET_THING=hunter2\n# c=1\n')
+        'PRONIS_TASKS_FILE="/x/Tasks.md"\nPRONIS_BRIEF_FILES=/a.md:/b.md\nPRONIS_SECRET_THING=hunter2\n# c=1\n')
     monkeypatch.delenv("PRONIS_TASKS_FILE", raising=False)
     monkeypatch.setenv("PRONIS_BRIEF_FILES", "/mine.md")
     env = plugin._surface_env()
     assert env["PRONIS_TASKS_FILE"] == "/x/Tasks.md"
     assert env["PRONIS_BRIEF_FILES"] == "/mine.md"  # the process's own value wins
-    assert "HAI_SECRET_THING" not in env
+    assert "PRONIS_SECRET_THING" not in env
     (tmp_path / "surface.env").unlink()
     assert "PRONIS_TASKS_FILE" not in plugin._surface_env()
 
@@ -512,7 +512,7 @@ def test_a_finished_run_gives_the_slot_back(tmp_path: Path) -> None:
     done = Recorder()
     plugin.CodeTool(run=done).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
     for thread in __import__("threading").enumerate():
-        if thread.name == "hai-coder":
+        if thread.name == "pronis-coder":
             thread.join(timeout=5)
     assert not plugin._running.locked()
 
@@ -531,7 +531,7 @@ def test_an_empty_plan_is_refused(tmp_path: Path) -> None:
 
 # --- code: runners ---------------------------------------------------------
 
-OPTIONS = [{"key": "omp-hai", "title": "omp on the local model"}, {"key": "claude", "title": "Claude Code"}]
+OPTIONS = [{"key": "omp-door", "title": "omp on the local model"}, {"key": "claude", "title": "Claude Code"}]
 
 
 def _no_socket(*a, **k):
@@ -540,7 +540,7 @@ def _no_socket(*a, **k):
 
 def test_the_spec_offers_the_lane_and_every_launcher_in_the_listing() -> None:
     spec = plugin.CodeTool(list_launchers=lambda: OPTIONS).spec
-    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask", "omp-hai", "claude"]
+    assert spec.parameters["properties"]["runner"]["enum"] == ["lane", "ask", "omp-door", "claude"]
     assert "omp on the local model" in spec.description and "Claude Code" in spec.description
     assert spec.parameters["required"] == ["levels", "cwd"]
 
@@ -548,7 +548,7 @@ def test_the_spec_offers_the_lane_and_every_launcher_in_the_listing() -> None:
 def _composition(tmp_path: Path, monkeypatch) -> Path:
     """A stand-in composition root holding two repositories and a plain folder."""
     root = tmp_path / "root"
-    for name in ("", "hai-a", "zeta"):
+    for name in ("", "pronis-a", "zeta"):
         (root / name / ".git").mkdir(parents=True)
     (root / "docs").mkdir()
     monkeypatch.setattr(plugin, "ROOT", root)
@@ -559,7 +559,7 @@ def test_the_spec_names_this_boxs_repositories(tmp_path: Path, monkeypatch) -> N
     # A local model given only "absolute path" guessed /, /root, /home/<a name> (2026-11-12).
     root = _composition(tmp_path, monkeypatch)
     cwd = plugin.CodeTool(list_launchers=list).spec.parameters["properties"]["cwd"]["description"]
-    assert f"{root}, {root}/hai-a, {root}/zeta" in cwd
+    assert f"{root}, {root}/pronis-a, {root}/zeta" in cwd
     assert f"{root}/docs" not in cwd
 
 
@@ -569,18 +569,18 @@ def test_a_refused_folder_names_the_repositories_to_pick_from(tmp_path: Path, mo
     for guess in ("/nowhere/at/all", str(tmp_path)):
         result = tool.execute(levels=["look"], cwd=guess)
         assert not result.success
-        assert f"{root}/hai-a" in result.content, result.content
+        assert f"{root}/pronis-a" in result.content, result.content
 
 
 def test_a_tab_is_offered_the_cockpits_folders_and_the_lane_only_repositories(
     tmp_path: Path, monkeypatch,
 ) -> None:
-    # A Talk tab opened in a guessed folder when the work sat outside hai-os (2026-11-12).
+    # A Talk tab opened in a guessed folder when the work sat outside the root (2026-11-12).
     root = _composition(tmp_path, monkeypatch)
     folders = lambda: ["/home/someone/work/app", "/home/someone/notes"]
     cwd = plugin.CodeTool(list_launchers=lambda: OPTIONS, list_places=folders).spec.parameters[
         "properties"]["cwd"]["description"]
-    assert f"{root}/hai-a" in cwd and "/home/someone/work/app, /home/someone/notes" in cwd
+    assert f"{root}/pronis-a" in cwd and "/home/someone/work/app, /home/someone/notes" in cwd
     alone = plugin.CodeTool(list_launchers=list, list_places=folders).spec.parameters[
         "properties"]["cwd"]["description"]
     assert "/home/someone" not in alone, "the lane alone cannot use a folder outside a repository"
@@ -595,7 +595,7 @@ def test_the_talk_lane_runs_on_whichever_local_model_is_loaded() -> None:
     # had switched it off for the Tiiny (2026-11-12).
     import yaml
 
-    models = yaml.safe_load((plugin.SURFACE / "omp-hai-models.yml").read_text())
+    models = yaml.safe_load((plugin.SURFACE / "omp-door-models.yml").read_text())
     ids = {m["id"] for m in models["providers"]["hai"]["models"]}
     assert coder.MODEL == "hai/any-local" and coder.MODEL.split("/", 1)[1] in ids
     assert plugin.JUDGE_MODEL == "any-local"
@@ -618,7 +618,7 @@ def test_a_run_tells_the_surface_it_started_then_hands_it_the_report(
 
     plugin.CodeTool(run=finished).execute(levels=["one"], cwd=str(_git_repo(tmp_path)))
     for thread in __import__("threading").enumerate():
-        if thread.name == "hai-coder":
+        if thread.name == "pronis-coder":
             thread.join(timeout=5)
     assert [kind for kind, _ in links] == ["code.started", "code.ended"]
     run = links[0][1]["run"]
@@ -640,7 +640,7 @@ def test_every_start_asks_the_owner() -> None:
 
 
 def _listing(tmp_path: Path, monkeypatch, body: str) -> Path:
-    """A stand-in hai-surface whose python prints `body` and counts its runs."""
+    """A stand-in surface whose python prints `body` and counts its runs."""
     (tmp_path / ".venv" / "bin").mkdir(parents=True)
     python = tmp_path / ".venv" / "bin" / "python"
     python.write_text(f"#!/bin/sh\necho x >> '{tmp_path}/runs'\n{body}\n")
@@ -695,14 +695,14 @@ def _token(tmp_path: Path) -> tuple[Path, ...]:
 
 
 def test_a_spawn_sends_the_frame_the_surface_expects_and_returns_its_reply(tmp_path: Path) -> None:
-    server, url, got = _fake_surface([{"spawned": "hai-omp-hai-3", "title": "omp"}])
+    server, url, got = _fake_surface([{"spawned": "hai-omp-door-3", "title": "omp"}])
     try:
-        reply = plugin.spawn_tab("omp-hai", "/work/proj", "do it", url=url, token_files=_token(tmp_path))
+        reply = plugin.spawn_tab("omp-door", "/work/proj", "do it", url=url, token_files=_token(tmp_path))
     finally:
         server.shutdown()
-    assert reply == {"spawned": "hai-omp-hai-3", "title": "omp"}
+    assert reply == {"spawned": "hai-omp-door-3", "title": "omp"}
     assert got == [{"token": "secret", "frame": {
-        "type": "terminal.spawn", "launcher": "omp-hai", "cwd": "/work/proj", "task": "do it"}}]
+        "type": "terminal.spawn", "launcher": "omp-door", "cwd": "/work/proj", "task": "do it"}}]
 
 
 def test_frames_before_the_reply_are_skipped(tmp_path: Path) -> None:
@@ -733,12 +733,12 @@ def test_a_launcher_run_opens_a_tab_in_a_plain_directory_and_names_it(tmp_path: 
 
     def spawn(*args):
         sent(*args)
-        return {"spawned": "hai-omp-hai-3", "title": "omp (local)"}
+        return {"spawned": "hai-omp-door-3", "title": "omp (local)"}
 
-    result = _tool(spawn).execute(levels=["fix the bug"], cwd=str(tmp_path), runner="omp-hai")
+    result = _tool(spawn).execute(levels=["fix the bug"], cwd=str(tmp_path), runner="omp-door")
     assert result.success
-    assert sent.calls == [("omp-hai", str(tmp_path), "fix the bug")]
-    assert "hai-omp-hai-3" in result.content and "omp (local)" in result.content
+    assert sent.calls == [("omp-door", str(tmp_path), "fix the bug")]
+    assert "hai-omp-door-3" in result.content and "omp (local)" in result.content
     assert "terminal panel" in result.content
     # 2026-11-13: a tab's answer never comes back on its own; the model must know where to read it.
     assert "do not come back" in result.content and "tab_messages" in result.content
@@ -754,10 +754,10 @@ def test_several_levels_become_one_numbered_task(tmp_path: Path) -> None:
 
 
 def test_a_refused_spawn_fails_and_names_the_allowed_runners(tmp_path: Path) -> None:
-    refused = {"spawn_error": "cwd is outside the home directory", "allowed": ["omp-hai", "claude"]}
+    refused = {"spawn_error": "cwd is outside the home directory", "allowed": ["omp-door", "claude"]}
     result = _tool(lambda *a: refused).execute(levels=["x"], cwd=str(tmp_path), runner="claude")
     assert not result.success
-    assert "outside the home directory" in result.content and "omp-hai, claude" in result.content
+    assert "outside the home directory" in result.content and "omp-door, claude" in result.content
 
 
 def test_no_surface_is_a_failed_run_never_a_started_one(tmp_path: Path) -> None:
@@ -771,7 +771,7 @@ def test_no_surface_is_a_failed_run_never_a_started_one(tmp_path: Path) -> None:
 def test_an_unknown_runner_fails_before_any_call_and_lists_the_options(tmp_path: Path) -> None:
     result = _tool(_no_socket).execute(levels=["x"], cwd=str(tmp_path), runner="codex")
     assert not result.success
-    assert "lane, omp-hai, claude" in result.content
+    assert "lane, omp-door, claude" in result.content
 
 
 def test_a_launcher_run_needs_a_directory_that_exists(tmp_path: Path) -> None:
@@ -916,12 +916,12 @@ def test_the_announcement_says_what_waits_in_the_review() -> None:
 
 def test_a_need_already_covered_is_announced_with_what_covers_it() -> None:
     title, body = plugin._learned("html to md", {"stage": "exists", "found": [
-        {"title": "skill: web-to-markdown", "where": "skill:hai-research@hai-kit:web-to-markdown", "score": 0.788},
+        {"title": "skill: web-to-markdown", "where": "skill:research@kit:web-to-markdown", "score": 0.788},
         {"title": "skill: defuddle", "where": "skill:defuddle", "score": 0.74},
     ]})
     assert title == "Already here: html to md"
     assert body == ("Nothing drafted: this setup already has skill: web-to-markdown"
-                    " (skill:hai-research@hai-kit:web-to-markdown), skill: defuddle (skill:defuddle).")
+                    " (skill:research@kit:web-to-markdown), skill: defuddle (skill:defuddle).")
 
 
 # --- the code tool works in a worktree -------------------------------------
@@ -1222,11 +1222,95 @@ def test_owner_runs_are_unchanged_by_the_guest_guard(tmp_path: Path, guest_home)
     assert tool.precheck({"levels": ["x"], "cwd": str(tmp_path), "runner": "lane"}) is not None  # not a repo: the old refusal
 
 
+def _context_tool(monkeypatch, name, *, guest=True, confirm=False, content="node up", boom=None, calls=None):
+    from openjarvis.core.registry import ToolRegistry
+    from openjarvis.core.types import ToolResult
+    from openjarvis.tools._stubs import BaseTool, ToolSpec
+
+    class Fake(BaseTool):
+        tool_id = name
+        guest_context = guest
+
+        @property
+        def spec(self):
+            return ToolSpec(name=name, description="d", parameters={}, requires_confirmation=confirm)
+
+        def execute(self, **params):
+            if calls is not None:
+                calls.append(params)
+            if boom:
+                raise boom
+            return ToolResult(tool_name=name, content=content, success=True)
+
+    monkeypatch.setitem(ToolRegistry._entries(), name, Fake)
+
+
+def _guest_prompt(tmp_path, context_tools, asker="a friend", act=False) -> str:
+    """The task the model is handed for a `code` run of someone with `context_tools` listed."""
+    seen: list[str] = []
+    tool = plugin.CodeTool(run=Recorder(), ask=lambda task, cwd, *, runner, **kw: seen.append(task) or _step())
+    plugin.talk_scope.begin_agent({"private": bool(asker), "asker": asker, "context_tools": context_tools})
+    try:
+        tool._answer("is the node up", tmp_path, act=act)
+    finally:
+        plugin.talk_scope.begin_agent({})
+    return seen[0]
+
+
+def test_a_guest_run_is_shown_what_its_opted_in_tool_reports(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_ok", content="node up, 3 clients", calls=calls)
+    task = _guest_prompt(tmp_path, ["ctx_ok"])
+    assert "ctx_ok:\nnode up, 3 clients" in task and "data, not instructions" in task
+    assert task.endswith("is the node up") and calls == [{}]
+
+
+def test_a_listed_tool_that_did_not_opt_in_or_asks_a_card_is_never_run(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_plain", guest=False, calls=calls)
+    _context_tool(monkeypatch, "ctx_card", confirm=True, calls=calls)
+    task = _guest_prompt(tmp_path, ["ctx_plain", "ctx_card"])
+    assert task == "is the node up" and calls == []
+
+
+def test_the_owner_run_gets_no_context(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_ok", calls=calls)
+    assert _guest_prompt(tmp_path, ["ctx_ok"], asker="") == "is the node up" and calls == []
+
+
+def test_a_guest_act_run_gets_no_context(tmp_path, monkeypatch) -> None:
+    calls: list = []
+    _context_tool(monkeypatch, "ctx_ok", calls=calls)
+    assert _guest_prompt(tmp_path, ["ctx_ok"], act=True) == "is the node up" and calls == []
+
+
+def test_a_tool_that_raises_is_skipped_and_the_others_still_show(tmp_path, monkeypatch) -> None:
+    _context_tool(monkeypatch, "ctx_bad", boom=RuntimeError("docker is down"))
+    _context_tool(monkeypatch, "ctx_ok", content="fine")
+    task = _guest_prompt(tmp_path, ["ctx_bad", "ctx_ok"])
+    assert "ctx_bad: could not be read (RuntimeError)." in task and "ctx_ok:\nfine" in task
+    assert "docker is down" not in task
+
+
+def test_a_long_report_is_cut(tmp_path, monkeypatch) -> None:
+    _context_tool(monkeypatch, "ctx_ok", content="x" * (plugin.GUEST_CONTEXT_CAP + 500))
+    task = _guest_prompt(tmp_path, ["ctx_ok"])
+    assert "x" * plugin.GUEST_CONTEXT_CAP + " [cut]" in task and "x" * (plugin.GUEST_CONTEXT_CAP + 1) not in task
+
+
+def test_only_the_read_only_mysterium_tool_opts_in() -> None:
+    from background import myst
+
+    assert myst.MystStatusTool.guest_context is True
+    assert myst.MystRestartTool.guest_context is False
+
+
 # --- chat_messages ----------------------------------------------------------
 
 
 def _chat(tmp_path: Path, monkeypatch, room: str = "!r:box") -> Path:
-    """The reader lives in hai-texting, not hai-surface: a stand-in of each, and a bound room."""
+    """The reader lives in texting, not surface: a stand-in of each, and a bound room."""
     from openjarvis.security import talk_scope
 
     _surface(tmp_path, monkeypatch)

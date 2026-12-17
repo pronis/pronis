@@ -220,7 +220,7 @@ def test_the_sandboxed_level_still_carries_the_gate(tmp_path: Path) -> None:
     ]
 
 
-def test_every_omp_level_follows_the_window_hai_context_measures(tmp_path: Path) -> None:
+def test_every_omp_level_follows_the_window_context_measures(tmp_path: Path) -> None:
     # The catalogue's any-local says 32768 for the laptop's model; on the Tiiny's 131072 a lane
     # agent compacted at 8 and 16 minutes into its first task, and the summary invented files.
     assert f"--hook={coder.SANDBOX_POLICY}/omp_window_hook.js" in sandboxed(tmp_path)
@@ -299,7 +299,7 @@ def test_the_sandbox_hands_the_child_named_variables_and_nothing_else(
     assert "--clearenv" in argv
     handed = {argv[i + 1] for i, a in enumerate(argv) if a == "--setenv"}
     assert "PRONIS_TOKEN" in handed
-    # Since D.43 the cloud models are reached through hai-context, so the child has no
+    # Since D.43 the cloud models are reached through context, so the child has no
     # business holding the cloud key: it could only be used to go around the meter.
     assert "OPENROUTER_API_KEY" not in handed
     assert "CONTEXT7_API_KEY" not in handed, "the parent's other secrets crossed the boundary"
@@ -320,7 +320,7 @@ def test_the_sandbox_carries_the_catalogue_and_none_of_the_owners_profile(
 
 
 def test_a_run_with_the_internet_gets_the_tabs_documentation_server(tmp_path: Path) -> None:
-    # The omp-hai tab looks a library up through context7; a lane or bench run with the web had no such tool.
+    # The omp-door tab looks a library up through context7; a lane or bench run with the web had no such tool.
     root = coder.sandbox_profile(tmp_path / "home", web=True)
     servers = json.loads((root / "profiles" / coder.PROFILE / "agent" / "mcp.json").read_text())["mcpServers"]
     assert servers["context7"]["url"] == "https://mcp.context7.com/mcp"
@@ -360,17 +360,17 @@ def test_a_session_file_is_read_a_line_at_a_time(tmp_path: Path) -> None:
 
 
 def test_every_omp_run_is_told_the_local_models_measured_limits(tmp_path: Path) -> None:
-    # omp appends the profile's APPEND_SYSTEM.md to its system prompt; the omp-hai Talk tab reads
+    # omp appends the profile's APPEND_SYSTEM.md to its system prompt; the omp-door Talk tab reads
     # the same template, linked by install.sh, so one text reaches every path.
     root = coder.sandbox_profile(tmp_path / "home")
     told = (root / "profiles" / coder.PROFILE / "agent" / "APPEND_SYSTEM.md").read_text()
-    shipped = (coder.REPO / "surface" / "omp-hai-APPEND_SYSTEM.md").read_text()
+    shipped = (coder.REPO / "surface" / "omp-door-APPEND_SYSTEM.md").read_text()
     assert told == shipped
     for said in ("hai/any-local", "hai/box/", "not verified", "1 of 10", "assumed", "read its answer before you edit",
                  "agent `scout`"):  # the one subagent a helper profile leaves on
         assert said in told
     install = (coder.REPO / "machine" / "install" / "install.sh").read_text()
-    assert "omp-hai-APPEND_SYSTEM.md" in install
+    assert "omp-door-APPEND_SYSTEM.md" in install
 
 
 def test_a_tier_with_a_helper_may_ask_that_one_cloud_model_and_no_other(tmp_path: Path) -> None:
@@ -412,12 +412,12 @@ def test_the_sandbox_routes_by_the_shipped_catalogue_not_a_stale_installed_one(
     monkeypatch.setenv("HOME", str(tmp_path / "owner"))
     root = coder.sandbox_profile(tmp_path / "home")
     copied = (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
-    shipped = (coder.REPO / "surface" / "omp-hai-models.yml").read_text()
+    shipped = (coder.REPO / "surface" / "omp-door-models.yml").read_text()
     assert copied.replace("x-pronis-priority: background", "x-pronis-priority: owner") == shipped
 
 
 def test_the_shipped_qwen_has_room_to_think_and_still_answer() -> None:
-    template = (coder.REPO / "surface" / "omp-hai-models.yml").read_text()
+    template = (coder.REPO / "surface" / "omp-door-models.yml").read_text()
     block = template.split("- id: qwen/qwen3.8-27b", 1)[1].split("- id:", 1)[0]
     cap = int(re.search(r"maxTokens:\s*(\d+)", block).group(1))
     assert cap >= 32768, "a plan's thinking alone ran past 8192 tokens"
@@ -467,14 +467,14 @@ def test_the_run_has_no_network_but_its_model_and_its_gate(tmp_path: Path, monke
     split = argv.index("--", argv.index("--chdir"))
     assert argv[split + 1 : split + 4] == [BRIDGE_PYTHON, "-I", SANDBOX_BRIDGE_CODE]
     ports = argv[split + 5 : argv.index("--", split + 1)]
-    assert ports == ["8000", "18701"], "the gate and hai-context, from the profile's own baseUrl"
+    assert ports == ["8000", "18701"], "the gate and context, from the profile's own baseUrl"
 
 
 def test_bridged_ports_refuse_a_route_that_leaves_loopback(tmp_path: Path, monkeypatch) -> None:
     agent = tmp_path / "profiles" / coder.PROFILE / "agent"
     agent.mkdir(parents=True)
     catalogue = agent / "models.yml"
-    shipped = Path(coder.__file__).parent.parent / "surface" / "omp-hai-models.yml"
+    shipped = Path(coder.__file__).parent.parent / "surface" / "omp-door-models.yml"
     catalogue.write_text(shipped.read_text(encoding="utf-8"))
     monkeypatch.setenv("PRONIS_POLICY_URL", "http://127.0.0.1:8000")
     assert coder.bridged_ports(tmp_path) == (8000, 18701)
@@ -763,7 +763,7 @@ def test_an_omp_tier_off_the_local_provider_is_refused(tmp_path: Path) -> None:
         coder.run_tier(tier, "x", cwd=tmp_path, session_dir=tmp_path, runner=None)
 
 
-def test_every_omp_tier_is_on_the_provider_that_goes_through_hai_context() -> None:
+def test_every_omp_tier_is_on_the_provider_that_goes_through_context() -> None:
     for tier in coder.load_catalogue().offered():
         if tier.runner == "omp":
             assert tier.model.split("/", 1)[0] == coder.LOCAL_PROVIDER, tier.name
@@ -784,7 +784,7 @@ def test_every_tier_model_is_one_the_shipped_omp_profile_can_reach() -> None:
     fails inside omp on a fresh box. The template diverged once already: it shipped
     no openrouter provider at all while `openrouter-coder` was an offered tier."""
     template = (
-        Path(__file__).resolve().parent.parent / "surface" / "omp-hai-models.yml"
+        Path(__file__).resolve().parent.parent / "surface" / "omp-door-models.yml"
     ).read_text()
     served = {
         line.split("- id:", 1)[1].strip()
@@ -838,7 +838,7 @@ def test_a_local_omp_tier_codes_with_thinking_off_unless_it_names_a_level(tmp_pa
     shipped = coder.load_catalogue().tiers
     assert (shipped["any-local"].thinking, shipped["tiiny"].thinking, shipped["tiiny-think"].thinking) == ("off", "off", "high")
     import yaml  # omp parses the catalogue as YAML; so does the check
-    models = yaml.safe_load((coder.REPO / "surface" / "omp-hai-models.yml").read_text())["providers"]["hai"]["models"]
+    models = yaml.safe_load((coder.REPO / "surface" / "omp-door-models.yml").read_text())["providers"]["hai"]["models"]
     entry = next(m for m in models if m["id"] == "any-local")
     # omp sends no thinking field at all for a model it does not mark `reasoning`; the name
     # `any-local` tells it nothing (seen on the wire: `--thinking=high` sent none, 2026-11-17).
@@ -911,7 +911,7 @@ def test_an_omp_tier_model_table_lands_in_its_models_entry(tmp_path: Path) -> No
 
 
 @pytest.mark.parametrize("job", [None, "bench-x"])
-def test_every_omp_run_asks_hai_context_to_wait_as_background(tmp_path: Path, monkeypatch, job) -> None:
+def test_every_omp_run_asks_context_to_wait_as_background(tmp_path: Path, monkeypatch, job) -> None:
     # A scheduled run's omp calls reached the Tiiny as the owner's, ahead of a guest (2026-11-13);
     # a run started by hand did too, and interleaved with the owner's own job (2026-12-09).
     models = lambda root: (root / "profiles" / coder.PROFILE / "agent" / "models.yml").read_text()
@@ -1185,7 +1185,7 @@ def test_a_run_is_recorded_where_the_panel_reads_it(tmp_path: Path) -> None:
 
 
 def test_an_omp_run_is_recorded_as_already_fenced(tmp_path: Path) -> None:
-    """Since D.43 an `omp` tier reaches its model through hai-context.
+    """Since D.43 an `omp` tier reaches its model through context.
 
     Its cost is a cloud-ledger row as well, so the panel adds it once: the flag
     is what tells the two apart, and without it every such run is charged twice.
@@ -1363,7 +1363,7 @@ def test_each_task_is_its_own_agent_its_own_commit_then_a_cleanup(tmp_path: Path
     second = [c for c in runner.calls if c[0] == "task"]
     assert len(second) == 2
     assert result.cost_usd == pytest.approx(0.6)
-    # Every tier here is `claude`, which hai-context's ledger never sees.
+    # Every tier here is `claude`, which context's ledger never sees.
     assert result.unfenced_cost_usd == pytest.approx(0.6)
     assert (tmp_path / "s" / "plan.json").exists()
 
@@ -2328,7 +2328,7 @@ def test_the_lane_tier_with_any_locals_limits_has_its_reply_cap() -> None:
     # Lane run 13 (2026-12-05) on tiiny-helped, whose limits are any-local's (D.182), lost whole-file
     # writes cut at omp's 4096 tokens: any-local's cap had gone to 16384 and this tier's had not.
     tier = coder.load_catalogue(coder.TIERS).tier("tiiny-helped")
-    entry = (coder.REPO / "hai-surface" / "omp-hai-models.yml").read_text().split("- id: any-local\n")[1].split("- id:")[0]
+    entry = (coder.REPO / "surface" / "omp-door-models.yml").read_text().split("- id: any-local\n")[1].split("- id:")[0]
     cap = re.search(r"\n\s+maxTokens: (\d+)\n", entry)
     assert cap and tier.omp_model.get("maxTokens") == int(cap.group(1)) == 16384
 
@@ -2866,7 +2866,7 @@ def test_a_ctx_run_on_a_larger_window_shows_a_file_the_32k_sizes_only_name(
     assert "too long to show" not in seen["prompt"] and "x = 1" in seen["prompt"]
 
 
-def test_a_window_hai_context_cannot_give_or_only_guesses_small_keeps_the_32k_sizes() -> None:
+def test_a_window_context_cannot_give_or_only_guesses_small_keeps_the_32k_sizes() -> None:
     def refused(path, *args, **kwargs):
         raise RuntimeError("answered 404")
 
@@ -2961,7 +2961,7 @@ def test_the_catalogue_finds_staged_curated_and_plugin_skills_and_the_first_root
 
 
 def test_the_catalogue_reads_the_claude_profile_the_setting_names(tmp_path: Path, monkeypatch) -> None:
-    profile, plugin = tmp_path / "claude-hai", tmp_path / "plugin"
+    profile, plugin = tmp_path / "claude-shared", tmp_path / "plugin"
     skill(profile / "skills", "foo", "profile text")
     skill(plugin / "skills", "bar", "plugin text")
     (profile / "plugins").mkdir()
@@ -2982,7 +2982,7 @@ def test_the_catalogue_reads_the_claude_profile_the_setting_names(tmp_path: Path
 
 
 def test_a_plugin_the_folder_or_a_parent_switches_on_is_switched_off(tmp_path: Path, monkeypatch) -> None:
-    # hai-os's own `.claude/settings.json` loads dev; every claude run there read "not isolated".
+    # the repo's own `.claude/settings.json` loads dev; every claude run there read "not isolated".
     monkeypatch.setattr(coder, "INSTALLED_PLUGINS", tmp_path / "none.json")
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"dev@kit": True}}))
@@ -3007,9 +3007,9 @@ def test_a_skill_the_learning_chain_installed_beside_curated_ones_is_still_draft
 
 
 def fake_memory(tmp_path: Path, monkeypatch, answers: dict[str, list[dict]]) -> Path:
-    """An executable standing in for `hai-memory search`: answers by query prefix, logs each query."""
+    """An executable standing in for `pronis-memory search`: answers by query prefix, logs each query."""
     log = tmp_path / "queries.log"
-    script = tmp_path / "fake-hai-memory"
+    script = tmp_path / "fake-pronis-memory"
     script.write_text(
         f"#!{sys.executable}\nimport json, sys\nq = sys.argv[2]\n"
         f"open({str(log)!r}, 'a').write(q + '\\n')\n"
@@ -3144,7 +3144,7 @@ def test_a_draft_that_fails_leaves_the_task_to_run_without_a_skill(tmp_path: Pat
 
 def test_a_drafted_skill_is_run_as_a_trial_straight_away(tmp_path: Path, monkeypatch) -> None:
     staged = tmp_path / "drafts"
-    script = tmp_path / "fake-hai-research"
+    script = tmp_path / "fake-pronis-research"
     script.write_text(
         f"#!{sys.executable}\nimport json, pathlib, sys\n"
         f"p = pathlib.Path({str(staged)!r}) / 'new-thing' / 'SKILL.md'\n"
@@ -3632,7 +3632,7 @@ def test_an_omp_planner_that_read_but_never_planned_has_its_plan_written_from_it
     result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=lambda plan: plan)
     assert len(planned) == 1 and len(asked) == 1
     model, prompt = asked[0]
-    # The same model, through hai-context with no tool loop, shown what it read and said.
+    # The same model, through context with no tool loop, shown what it read and said.
     assert model == "any-local"
     assert prompt.startswith("You are the planner")
     assert f'read {{"path": "src/server.py"}}:\n{FOUND}' in prompt
@@ -4129,16 +4129,15 @@ def test_a_plan_without_a_size_is_medium_and_an_unknown_size_is_refused() -> Non
     assert coder.load_catalogue().sizes == {"small": 0.5, "medium": 1.0, "large": 1.5}
 
 
-@pytest.mark.parametrize("have", ["PRONIS_TOKEN", "HAI_TOKEN"])
-def test_an_omp_child_gets_both_token_spellings_whichever_the_parent_had(monkeypatch, have) -> None:
-    for name in ("PRONIS_TOKEN", "HAI_TOKEN", "PRONIS_POLICY_URL", "HAI_POLICY_URL"):
+def test_an_omp_child_gets_the_pronis_token_and_gate_url(monkeypatch) -> None:
+    for name in ("PRONIS_TOKEN", "PRONIS_POLICY_URL"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv(have, "tok")
-    monkeypatch.setenv(have.replace("TOKEN", "POLICY_URL"), "http://127.0.0.1:9")
+    monkeypatch.setenv("PRONIS_TOKEN", "tok")
+    monkeypatch.setenv("PRONIS_POLICY_URL", "http://127.0.0.1:9")
     env = coder._env()
-    assert env["PRONIS_TOKEN"] == env["HAI_TOKEN"] == "tok"
-    assert env["PRONIS_POLICY_URL"] == env["HAI_POLICY_URL"] == "http://127.0.0.1:9"
-    assert coder.omp_env({}) == {}
+    assert env["PRONIS_TOKEN"] == "tok"
+    assert env["PRONIS_POLICY_URL"] == "http://127.0.0.1:9"
+    assert "HAI_TOKEN" not in env and "HAI_POLICY_URL" not in env
 
 
 def test_the_denied_secret_list_holds_both_token_spellings(monkeypatch) -> None:

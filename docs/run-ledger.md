@@ -29,7 +29,7 @@ The **total** line sums the tokens and cost of the rows on screen. It is not you
 
 Rows from the coding lane, research and jobs appear within about five seconds of the run starting or ending, however it was started.
 
-While any of these is `running`, the sync job does not restart the services it runs through: it waits for a later pass rather than cut it off.
+While any of these is `running`, the sync job does not restart the services it runs through: it waits for a later pass rather than cut it off. The cockpit's server is held only by a run that lives inside it: a coding lane started as its own service keeps running through a cockpit restart, so it holds only the services it calls.
 
 ## What it keeps, and for how long
 

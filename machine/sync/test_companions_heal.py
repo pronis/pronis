@@ -23,7 +23,7 @@ def row(app, *, installed=False, chosen=True, outdated=False, sudo=False):
 @pytest.fixture
 def box(tmp_path, monkeypatch):
     """A root with a companions.py to exist, state and lock in tmp, and the box 'up' (pronis.target started)."""
-    root = tmp_path / "hai-os"
+    root = tmp_path / "pronis"
     (root / "machine/install").mkdir(parents=True)
     (root / "machine/install/companions.py").write_text("")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
@@ -195,7 +195,7 @@ def _script(root: Path, body: str) -> None:
 def test_heal_one_reports_the_scripts_own_failure_line(box):
     root, rows = box
     rows.append(row("obsidian"))
-    _script(root, 'echo "hai-companions: FAIL — obsidian: checksum mismatch" >&2; exit 1\n')
+    _script(root, 'echo "companions: FAIL — obsidian: checksum mismatch" >&2; exit 1\n')
     assert git_sync._heal_one(root, "obsidian", dict(os.environ)) == "checksum mismatch"
 
 
@@ -227,6 +227,6 @@ def test_restart_stale_runs_the_heal_after_addons_stale_and_before_the_restarts(
 
 def test_the_default_lock_is_the_one_companions_sh_takes(box):
     sh = (Path(git_sync.__file__).parents[1] / "install/companions.sh").read_text()
-    assert 'hai/companions.lock' in sh
+    assert 'pronis/companions.lock' in sh
     assert git_sync.companions_lock_path().name == "companions.lock"
-    assert git_sync.companions_lock_path().parent.name == "hai"
+    assert git_sync.companions_lock_path().parent.name == "pronis"

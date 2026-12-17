@@ -1,4 +1,4 @@
-"""tiiny_bench sends every answer through hai-context, so it waits in the box's queue (D.127)."""
+"""tiiny_bench sends every answer through context, so it waits in the box's queue (D.127)."""
 
 import json
 import sys
@@ -24,7 +24,7 @@ class FakeBox:
         return {"status": 200, "body": "{}"}
 
 
-def test_load_and_put_back_ask_their_answers_of_hai_context_never_of_the_box(monkeypatch):
+def test_load_and_put_back_ask_their_answers_of_context_never_of_the_box(monkeypatch):
     asked: list[str] = []
 
     def chat(model: str, body: dict, timeout: float = 600.0):

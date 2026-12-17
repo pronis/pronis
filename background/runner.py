@@ -3,7 +3,7 @@
 BG1 (dream-tick, registered inline in `dream.toml`) is one hardcoded job;
 BG2 (`dream_tick.check_gates`, `trust.daily_budget_mode`) is the gate
 substrate it calls. Nothing let a second job — one whose entrypoint needs
-real dependencies (hai-voice V2's onnx-asr) that `background/`'s
+real dependencies (voice V2's onnx-asr) that `background/`'s
 stdlib-only environment can never hold even in principle — reuse that
 substrate without copying its gate-calls inline.
 
@@ -16,7 +16,7 @@ subprocess-invokes the entrypoint inside the job's own repo and venv — it
 never imports the job's code, so the job's real dependencies never touch
 this environment.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ from dream_tick import (
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from background import observe_timer  # noqa: E402
 from machine import notify  # noqa: E402
 from machine.doctor.doctor import (  # noqa: E402
     DEFAULT_TOKEN_DIR,
@@ -81,7 +82,7 @@ KNOWN_TRIGGERS = frozenset({"idle", "event"})
 
 # The sidecars are peers of background/ inside the composition root since the
 # 2026-09-08 relocation, and dream.toml's gates name them by directory
-# ("hai-senses:adapters/dream_gate.sh"). Derived from this file rather than
+# ("senses:adapters/dream_gate.sh"). Derived from this file rather than
 # written as a home path, so it cannot point at the pre-relocation copies still
 # on disk as a rollback (DECISIONS.md B.15).
 DEFAULT_REPOS_BASE = Path(__file__).resolve().parent.parent
@@ -130,7 +131,7 @@ class Job:
     #: for a job that calls no model, or one that has not been taught to read it.
     model: str = ""
     #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-pronis-kind` so
-    #: hai-context serves them only from a model cleared for it. Empty sends none.
+    #: context serves them only from a model cleared for it. Empty sends none.
     kind: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
     #: `jobs.local.toml` (`[jobs.<id>.env]`) for a setting that differs per box,
@@ -319,7 +320,7 @@ def coding_sessions(
     return None if panes is None else len(panes)
 
 
-#: hai-context's own token meter (README: "The token meter"), env-overridable
+#: context's own token meter (README: "The token meter"), env-overridable
 #: the way `machine/doctor` overrides its own endpoints and token file.
 DEFAULT_TOKEN_METER_URL = "http://127.0.0.1:18701/v1/tokens/spent"
 TOKEN_METER_URL = pronis_env("PRONIS_CONTEXT_URL", DEFAULT_TOKEN_METER_URL)
@@ -333,16 +334,16 @@ TOKEN_DIR = Path(pronis_env("PRONIS_TOKEN_DIR") or DEFAULT_TOKEN_DIR)
 GATED_ENV = "PRONIS_RUNNER_JOB"
 #: One line per job run for the cockpit's run ledger: `running` when the
 #: entrypoint starts, then `done` or `failed` under the same id (the reader keeps
-#: the last line per id). hai-surface's `runs.py` names this path.
+#: the last line per id). surface's `runs.py` names this path.
 JOB_RUNS = pronis_home("state") / "jobs" / "runs.jsonl"
 #: The run id handed to the entrypoint, so a coder or research run it starts
-#: records the job as its parent (`coder.record_run`, hai-research's `cmd_ask`).
+#: records the job as its parent (`coder.record_run`, research's `cmd_ask`).
 PARENT_ENV = "PRONIS_RUN_PARENT"
 #: The job's picked tier name (`Job.model`), set only when the manifest names one.
 MODEL_ENV = "PRONIS_JOB_MODEL"
 #: The job's `kind`, which `dream_ports.ask_model` sends as `x-pronis-kind`.
 KIND_ENV = "PRONIS_RUNNER_KIND"
-#: hai-context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
+#: context's kind vocabulary (`identity.KINDS`, D.84): a job may name one of these.
 JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 #: A file the child may write what it did into. A run that leaves text there is
 #: announced as finished on Activity, quietly; one that leaves it empty did
@@ -350,8 +351,8 @@ JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 REPORT_ENV = "PRONIS_JOB_REPORT"
 #: Read off the module per call, so the suite's conftest can replace it.
 NOTIFY = notify.send
-#: This job runner's own principal. It reads hai-context's meter and nothing else,
-#: so it never needs — and never gets — the gateway's cloud escalation authority.
+#: This job runner's own principal. It reads context's meters, and the `chat-text` job has
+#: it empty old chat text, so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
 
 # Resolved per call, never bound at import: a test injects its own (mirrors
@@ -363,7 +364,7 @@ DEFAULT_URLOPEN: Callable = urllib.request.urlopen
 def _read_meter(
     url: str, key: str, label: str, *, urlopen: Callable | None, timeout: float
 ) -> float:
-    """GET one of hai-context's meters and pull `key` out of the body.
+    """GET one of context's meters and pull `key` out of the body.
 
     Both budget readers fail closed the same way -- unknown spend must read as
     "spent everything", never as "spent nothing" -- so any failure (no token,
@@ -415,6 +416,34 @@ def read_cloud_spent_today(*, urlopen: Callable | None = None, timeout: float = 
     )
 
 
+#: Whether the owner holds each model (`owner_holds`, counts only), beside the meters.
+QUEUE_URL = TOKEN_METER_URL.removesuffix("/v1/tokens/spent") + "/v1/guests/queue"
+
+
+def owner_holds_model(*, urlopen: Callable | None = None, timeout: float = 2.0) -> bool | None:
+    """Whether a model job's calls would wait behind the owner's own: context's flag for the
+    model box (`any-local` goes to a box first), or for this card when no box is listed.
+    None when context cannot say (down, or from before the flag): the job runs as it always did,
+    since holding every model job on an unanswered read would stop them all on such a box."""
+    token = token_for(read_tokens(TOKEN_DIR, TOKEN_FILE), SCHEDULER)
+    if token is None:
+        return None
+    request = urllib.request.Request(QUEUE_URL, method="GET")
+    request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with (urlopen or DEFAULT_URLOPEN)(request, timeout=timeout) as response:
+            body = json.loads(response.read())
+        gates = list(body["boxes"].values()) or [body["card"]]
+        return any(bool(g["owner_holds"]) for g in gates)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:  # HTTPError is an OSError
+        print(f"model box: {QUEUE_URL} did not say ({type(exc).__name__}), not holding jobs", file=sys.stderr)
+        return None
+
+
+class Starved(subprocess.CalledProcessError):
+    """A model job cut at its timeout while the owner held the model: it waited, it did not fail."""
+
+
 @dataclass
 class GatePorts:
     """BG2's gates as callables — the same `bool | None` contract `DreamPorts`
@@ -441,6 +470,8 @@ class GatePorts:
     #: job tolerates beside it; None is no limit.
     coding_sessions: Callable[[], int | None] = lambda: 0
     max_coding_sessions: int | None = None
+    #: Whether the owner's own calls hold the model a job would use (`owner_holds_model`).
+    owner_holds_model: Callable[[], bool | None] = lambda: False
 
 
 def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> GatePorts:
@@ -471,6 +502,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         daily_usd=caps_for(adapters.dial, read_overrides(dream_toml_path)).per_day_usd,
         coding_sessions=coding_sessions,
         max_coding_sessions=adapters.max_coding_sessions,
+        owner_holds_model=owner_holds_model,
     )
 
 
@@ -537,6 +569,10 @@ def check_job_gates(
             raise TickBlocked(
                 "min-interval", f"last ran {elapsed} ago, floor is {job.min_interval}"
             )
+    # A model job started behind the owner's own calls waits for all of them under his
+    # `background_wait` `absolute`: a two-hour scan held two jobs to their kill (2026-12-14).
+    if wanted and job.model and ports.owner_holds_model() is True:
+        raise TickBlocked("model-box", "your own work holds the model; asked again next pass")
     # Last, not first: the change gate stamps its marker when it answers yes, so
     # asking it ahead of a gate that then says no spends the change on a run that
     # never happens, and the next pass, with the owner finally away, finds
@@ -602,17 +638,19 @@ def run_job(
         if on_blocked is not None:
             on_blocked(blocked.gate)
         return False
-    _launch(job)
+    _launch(job, ports.owner_holds_model if job.gates else None)
     return True
 
 
-def _launch(job: Job) -> None:
+def _launch(job: Job, owner_holds: Callable[[], bool | None] | None = None) -> None:
     """Subprocess the job's entrypoint and record the run, as `run_job` does once
-    its gates say yes and as `--run` does without asking them."""
+    its gates say yes and as `--run` does without asking them. A model job cut at its
+    timeout while `owner_holds` says the owner holds the model is recorded `waited` and
+    raised as `Starved`."""
     started = datetime.now(UTC)
     run_id = f"{job.id}-{started.strftime('%Y%m%dT%H%M%S%f')}"
     row = {"id": run_id, "job": job.id, "at": started.isoformat(), "status": "running"}
-    fd, report_name = tempfile.mkstemp(prefix=f"hai-job-{job.id}-", suffix=".txt")
+    fd, report_name = tempfile.mkstemp(prefix=f"pronis-job-{job.id}-", suffix=".txt")
     os.close(fd)
     report = Path(report_name)
     env = {**os.environ, **dict(job.env), GATED_ENV: job.id, PARENT_ENV: run_id, REPORT_ENV: str(report)}
@@ -640,6 +678,11 @@ def _launch(job: Job) -> None:
             code = child.wait(timeout=job.timeout.total_seconds())
         except subprocess.TimeoutExpired:
             _kill_group(child)
+            if job.model and owner_holds is not None and owner_holds() is True:
+                status = "waited"
+                print(f"{job.id}: cut after {job.timeout}, waiting behind your own work on the model",
+                      file=sys.stderr)
+                raise Starved(124, argv) from None
             print(f"{job.id}: killed after {job.timeout}", file=sys.stderr)
             raise subprocess.CalledProcessError(124, argv) from None
         except BaseException:
@@ -822,12 +865,18 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> 
     panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
     whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
     failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
-    judged = set(statuses)
+    # A skipped turn ran nothing, so it says nothing about whether the job works.
+    judged = {job_id for job_id, status in statuses.items() if not status.startswith("skipped")}
     store = manifest.with_name(FAILING_STORE)
     try:
         for job_id, entry in load_jobs_table(manifest).items():
             timer = entry.get("timer")
             if not (isinstance(timer, str) and timer.endswith(".timer")):
+                continue
+            if job_id == "observe" and entry.get("observer_status") == observe_timer.DISABLED:
+                # Neither a stale runner row nor the unit's previous failure is a new failure.
+                failing.discard(job_id)
+                judged.add(job_id)
                 continue
             result = UNIT_RESULT(timer.removesuffix(".timer") + ".service")
             if result is None:
@@ -903,6 +952,12 @@ def run_all(
         )
         try:
             ran = run_job(job, ports, last_run=last_run.get(job.id), now=now, on_blocked=on_blocked)
+        except Starved:
+            # Unstamped: the next pass asks again, and its gate holds it while he still works.
+            results[job.id] = False
+            if skip_reasons is not None:
+                skip_reasons[job.id] = "model-box"
+            continue
         except subprocess.CalledProcessError as failed:
             results[job.id] = False
             failures[job.id] = failed
@@ -926,6 +981,16 @@ def run_now(manifest: Path, job_id: str) -> int:
     """The owner asked for this job by name: no gates, and the run counts toward
     its `min_interval` floor so the next scheduled pass does not repeat it at once.
     The pass's status store is left alone: it describes the runner's own looks."""
+    if job_id == "observe" and observe_timer.owns():
+        # Surface dispatches runner.py --run. Join systemd's start job, never spawn a second writer.
+        try:
+            if not observe_timer.stock(manifest):
+                print("observe: disabled or customized; not starting the service", file=sys.stderr)
+                return 2
+            return subprocess.run(["systemctl", "--user", "start", observe_timer.SERVICE]).returncode
+        except (OSError, ValueError, JobManifestError) as exc:
+            print(f"observe: {exc}", file=sys.stderr)
+            return 1
     try:
         job = next((j for j in load_jobs(manifest) if j.id == job_id), None)
     except JobManifestError as bad_manifest:

@@ -30,7 +30,7 @@ def _write(provenance: Provenance, target: Target, **kw: object) -> MemoryWrite:
         text="reply in short sentences",
         provenance=provenance,
         target=target,
-        loaded_artefacts=("SOUL.md", "skill:hai-research"),
+        loaded_artefacts=("SOUL.md", "skill:research"),
         **kw,  # type: ignore[arg-type]
     )
 
@@ -82,7 +82,7 @@ def test_staged_proposal_expires_and_names_what_was_loaded(policy: MemoryPolicy)
         policy.guard(_write(Provenance.MODEL_INFERRED, Target.PRINCIPLE))
     proposal = policy.staged[0]
     assert proposal.expires_at - proposal.staged_at == timedelta(days=SUPPRESSION_DAYS)
-    assert proposal.loaded_artefacts == ("SOUL.md", "skill:hai-research")
+    assert proposal.loaded_artefacts == ("SOUL.md", "skill:research")
     assert not hasattr(proposal, "cause")
     assert proposal.active(proposal.staged_at) is True
     assert proposal.active(proposal.expires_at) is False

@@ -195,7 +195,7 @@ def test_closing_the_bridge_ends_its_threads(servers):
 
 @needs_pasta
 def test_a_bridged_allowlisted_sandbox_reaches_its_ports_and_not_the_rest_of_the_loopback(tmp_path, servers):
-    # An agent given the web still reaches hai-context through the bridge, and still not ActivityWatch.
+    # An agent given the web still reaches context through the bridge, and still not ActivityWatch.
     bridged, unbridged = servers
     probe = (
         "import socket, sys, urllib.request\n"

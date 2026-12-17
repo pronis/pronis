@@ -11,11 +11,11 @@
 | `machine/contracts/` | tests that hold one repo to another's contract |
 | `machine/bench/`, `machine/evals/` | the agent sandbox (`sandbox.py`) and measurements |
 | `machine/sync/` | `git_sync` and the Syncthing setup between boxes |
-| `machine/system/`, `machine/doctor/` | the system map, the all-gates run, `hai-doctor` |
+| `machine/system/`, `machine/doctor/` | the system map, the all-gates run, `doctor` |
 | `background/` | the dream tick, the observer, the trust dial, the coding lane |
 | `memory/` | the instruction-grade memory policy |
 | `docs/` | documentation for people and agents: six subject hubs (`messaging.md`, `talk-and-models.md`, `memory-and-learning.md`, `agents-and-coding.md`, `your-day.md`, `the-box.md`), each linking its pages; tutorials; how-tos; `ARCHITECTURE.md` |
-| `.hai-shared/` | state carried between boxes, one writer per file (its hostname) |
+| `.pronis-shared/` (`.hai-shared` on a box that has not moved it) | state carried between boxes, one writer per file (its hostname) |
 | `memoryfield/` | learned pages and the `kit` plugin marketplace, its own repo, a private repository in the `pronis` GitHub organisation |
 | `surface/` | everything the owner sees and touches: the AG-UI gateway, the cockpit page and its panels (Messages included), the avatar, the native window |
 | `context/` | every model call: the proxy on `:18701`, the memory tiers, the cloud fence and its ledger |

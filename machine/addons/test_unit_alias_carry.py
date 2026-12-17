@@ -1,4 +1,4 @@
-"""`addons.apply` carries a unit an addon renamed (hai-* to pronis-*, the old name kept as an `Alias=`).
+"""`addons.apply` carries a unit an addon renamed (hai-* to pronis-*) on a box that skipped the releases between.
 
 A box holds ABSOLUTE links named hai-* in ~/.config/systemd/user, which systemd loads as a second unit beside
 the new name: one WhatsApp bridge or one Tuwunel would then run twice on one session. The fake `systemctl`
@@ -80,6 +80,9 @@ elif cmd == "stop":
     active -= {n for n in active if ident(n) == ident(rest[0])}
     save()
 elif cmd == "start":
+    if set(rest) & set(os.environ.get("FAKE_START_FAILS", "").split()):
+        print("Unit not found.", file=sys.stderr)
+        sys.exit(5)
     active.update(rest)
     save()
 elif cmd == "link":
@@ -116,13 +119,12 @@ class Box:
         self.units = []
         for stem in SHIPPED:
             new = f"pronis-{stem}.service" if "@" not in stem else f"pronis-{stem}.service"
-            old = new.replace("pronis-", "hai-", 1)
             if stem.endswith("@"):
-                new, old = "pronis-bridge@.service", "hai-bridge@.service"
+                new = "pronis-bridge@.service"
             path = self.root / "texting/units" / new
-            path.write_text(f"[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=hai.target\nAlias={old}\n")
+            path.write_text("[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=pronis.target\n")
             self.units.append(str(path))
-        self.contrib = {"units": self.units, "addons": [], "missing": []}
+        self.contrib = {"units": self.units, "addons": [], "missing": [], "broken": {}}
 
     def old_install(self, off=()):
         """The box before the rename: absolute links named hai-*, each also in the target's wants folder."""
@@ -273,7 +275,7 @@ def test_a_fresh_box_links_the_new_names_and_stops_nothing(box):
     assert box.apply() == []
     assert not [c for c in box.calls() if c.startswith(("stop", "start"))]
     assert (box.base / "pronis-tuwunel.service").is_symlink()
-    assert link(box, "hai-tuwunel.service") == "pronis-tuwunel.service"
+    assert not [p for p in box.base.glob("hai-*")]  # no old name is made where there was none
     assert box.active() == set() and box.violations() == ""
 
 
@@ -290,15 +292,38 @@ def test_the_old_template_file_gone_is_repointed_not_left_dangling(box):
 
 
 def test_a_manifest_still_on_the_old_names_behaves_as_before(box):
-    """new root, old units (the pin has not moved): no Alias= lines, so no pair, no stop, no link rename."""
+    """new root, old units (the pin has not moved): no new name, so no pair, no stop, no link rename."""
     old = box.root / "texting/units/hai-tuwunel.service"
     old.write_text("[Service]\nExecStart=/bin/true\n")
-    box.contrib = {"units": [str(old)], "addons": [], "missing": []}
+    box.contrib = {"units": [str(old)], "addons": [], "missing": [], "broken": {}}
     box.set_active({"hai-tuwunel.service"})
     assert box.apply() == []
     assert box.active() == {"hai-tuwunel.service"}
     assert not [c for c in box.calls() if c.startswith(("stop", "start"))]
     assert (box.base / "hai-tuwunel.service").resolve() == old.resolve()
+
+
+def test_a_unit_whose_old_link_is_gone_is_still_stopped_first(box):
+    """A stop that failed leaves the unit running while setup goes on and removes its dangling link."""
+    box.old_install()
+    for p in [*box.base.glob("hai-*"), *box.wants.glob("hai-*")]:
+        if not p.is_dir():
+            p.unlink()
+    assert box.apply() == []
+    assert box.active() == NEW_ACTIVE and box.violations() == ""
+
+
+def test_setup_then_leaves_no_old_name_behind(box):
+    """The whole crossing: the addons' units move, then rename_box removes every old link, instances included."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "install"))
+    import rename_box
+    box.old_install()
+    (box.base / "pronis.target").write_text("[Unit]\n")
+    assert box.apply() == []
+    rename_box.run(box.home, reload=lambda: None)
+    assert not [p for p in [*box.base.glob("*"), *box.base.glob("*.wants/*")] if p.name.startswith("hai")]
+    assert {p.name for p in (box.base / "pronis.target.wants").iterdir()} == NEW_ACTIVE
+    assert box.active() == NEW_ACTIVE and box.violations() == ""
 
 
 @pytest.mark.skipif(not SYSTEMD.exists(), reason="no systemd to load units")
@@ -322,3 +347,18 @@ def test_systemd_loads_each_unit_once(box, tmp_path, pulled):
     loaded = {line.split("Unit ", 1)[1].rstrip(":") for line in done.stdout.splitlines()
               if line.strip().startswith(("→ Unit ", "-> Unit ")) and line.split("Unit ", 1)[1].startswith(("hai-", "pronis-"))}
     assert loaded == set(NEW_ACTIVE), (done.returncode, done.stderr[-2000:], done.stdout[:500])
+
+
+def test_a_held_unit_no_addon_ships_any_more_is_dropped_not_failed_forever(box, monkeypatch):
+    """The laptop on 2026-12-13: the move journal of 2026-12-11 still held pronis-cinny-other, which texting
+    no longer ships; its start failed on every setup run ("failed to start, run setup again") and the journal
+    was never cleared, so the move it guards never finished either."""
+    retired = "pronis-cinny-other.service"
+    box.contrib["units"] = [u for u in box.units if Path(u).name != retired]
+    journal = addons._held_path()
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text(json.dumps([retired, "pronis-tuwunel.service", "pronis-bridge@whatsapp.service"]))
+    monkeypatch.setenv("FAKE_START_FAILS", retired)
+    assert box.apply() == []
+    assert box.active() == {"pronis-tuwunel.service", "pronis-bridge@whatsapp.service"}
+    assert not journal.exists()

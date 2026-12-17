@@ -43,7 +43,7 @@ Check that no other rule opens it to `autogroup:shared` (friends you share the d
    ```
 
 3. Start it now and at every login: `systemctl --user enable --now pronis-rpc-worker.service`.
-4. Check it listens: `journalctl --user -u hai-rpc-worker -n 20` shows the address and the memory it offers.
+4. Check it listens: `journalctl --user -u pronis-rpc-worker -n 20` shows the address and the memory it offers.
 
 ## On the head laptop
 

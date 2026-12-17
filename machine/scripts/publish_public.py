@@ -5,7 +5,7 @@ never in a tracked file: ~/.config/pronis/publish/ (base-rules.txt applied every
 name-rules.txt where repos.toml says names=true, rename-<repo>.txt for file names, mailmap, drop-<repo>.txt, repos.toml).
 
     publish_public.py --check-push < pre-push lines
-    publish_public.py --check-main < pre-push lines   (hai-os only)
+    publish_public.py --check-main < pre-push lines   (pronis only)
 """
 
 from __future__ import annotations
@@ -20,9 +20,8 @@ from pathlib import Path
 
 
 def pronis_home(kind: str) -> Path:
-    """A copy of `home()` in the engine's openjarvis/core/pronis.py: `<base>/pronis` if it exists, else `<base>/hai`."""
-    base = Path.home() / {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}[kind]
-    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+    """A copy of `home()` in the engine's openjarvis/core/pronis.py: `<base>/pronis`."""
+    return Path.home() / {"config": ".config", "state": ".local/state", "share": ".local/share", "cache": ".cache"}[kind] / "pronis"
 
 ROOT = Path(__file__).resolve().parents[2]
 CONF = pronis_home("config") / "publish"
@@ -138,6 +137,12 @@ def outgoing(repo: Path, lines: list[str], published: str | None = None) -> list
     return out
 
 
+def spellings(name: str) -> list[str]:
+    """The repository's name, then the one the owner's rules were written under before the rename: a check that
+    refuses reads both, so a rule file nobody renamed keeps guarding the push."""
+    return [name, {"pronis": "hai-os", "engine": "EvolveJarvis"}.get(name, f"hai-{name}")]
+
+
 def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF, remote: str | None = None) -> list[str]:
     """One line per refusal for the outgoing commits: where the value sits and which rule line it matches,
     so the reason is one look away, but never the matched value itself (the output can land in a log)."""
@@ -145,13 +150,14 @@ def check_push(lines: list[str], repo: Path = Path("."), conf: Path = CONF, remo
         return []
     top = Path(subprocess.run(["git", "-C", repo, "rev-parse", "--show-toplevel"],
                               capture_output=True, check=True, text=True).stdout.strip())
-    name = "hai-os" if top == ROOT else top.name
-    spec = (tomllib.loads((conf / "repos.toml").read_text()) if (conf / "repos.toml").exists() else {}).get(name, {})
+    names = spellings("pronis" if top == ROOT else top.name)
+    repos = tomllib.loads((conf / "repos.toml").read_text()) if (conf / "repos.toml").exists() else {}
+    spec = next((repos[n] for n in names if n in repos), {})
     pats = patterns(conf / "base-rules.txt")
     if spec.get("names", True) and (conf / "name-rules.txt").exists():
         pats += patterns(conf / "name-rules.txt")
-    drop = conf / f"drop-{name}.txt"
-    entries = [l.strip() for l in drop.read_text().splitlines() if l.strip() and not l.startswith("#")] if drop.exists() else []
+    entries = [l.strip() for n in names if (drop := conf / f"drop-{n}.txt").exists()
+               for l in drop.read_text().splitlines() if l.strip() and not l.startswith("#")]
     msgs = set()
     for revs in outgoing(repo, lines, remote):
         hits = scan(repo, pats, revs, conf)

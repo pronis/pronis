@@ -21,7 +21,7 @@ def test_dry_run_lists_every_step_and_creates_nothing(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     steps = [line for line in result.stdout.splitlines() if line.startswith("would run:")]
     assert len(steps) >= 12
-    for needle in ("SHA256SUMS", "install.sh", "hai-doctor", "model-backend.sh", "vm_probe.py", "overlay"):
+    for needle in ("SHA256SUMS", "install.sh", "doctor", "model-backend.sh", "vm_probe.py", "overlay"):
         assert any(needle in s for s in steps), needle
     assert "https://github.com/pronis/pronis.git" in result.stdout
     assert not work.exists()

@@ -11,15 +11,16 @@ machine/bench/report.md
 # State the two boxes share and git never should: the record of which terminals
 # were open with omp's per-tab transcripts, and each box's published snapshot.
 # Syncthing carries it; every file under it is written by exactly one box.
-.hai-shared/
-background/jobs_last_run.json
+.hai-shared
+.pronis-shared/
+background/jobs_*.json
 background/jobs_last_run.json.lock
-background/jobs_status.json
 # Per-session leftovers: Claude Code handoff notes, Playwright MCP console logs,
 # and the memoryfield writer's lock.
 .claude/handoffs/
 .playwright-mcp/
 .hai-memoryfield.lock
+.memoryfield.lock
 # The owner's dial, caps and dream knobs over the tracked dream.toml (D.59):
 # his, not the composition's. Syncthing carries it between his boxes.
 background/dream.local.toml
@@ -33,10 +34,10 @@ background/jobs.local.toml.lock
 
 # The sidecar repos live inside this one since 2026-09-08 — one directory, one
 # Syncthing folder, one zip — but each keeps its own `.git` and its own history.
-# Ignored here so they never count as content of hai-os: this repo tracks the
+# Ignored here so they never count as content of this repo: it tracks the
 # composition, not the components.
 /engine/
-# Every sidecar and every installed addon (hai-money, hai-prospects, ...).
+# Every sidecar and every installed addon (money, prospects, ...).
 /hai-*/
 # The same checkouts under their GitHub names (D.180), and their old names, now links that `/hai-*/` does not match.
 /hai-*

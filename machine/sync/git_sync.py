@@ -26,10 +26,12 @@ What it will do, per repository, on the branch that is already checked out:
 
 What it will never do, because an unattended process doing any of it is how
 work disappears: resolve a conflict, rebase, reset (save `held_back`'s
-`--keep` onto a server that already holds every local change), checkout a
+`--keep` onto a server that already holds every local change, and HEAD's copy
+of a tracked file .gitignore names, which a build rewrites), checkout a
 different branch, stash, or force a push. A conflict — an incoming change to a file
 edited here, or a merge that would not apply cleanly — is the one case that
-needs a person: it is left untouched and notified at once. Every other skip is
+needs a person: it is left untouched and notified, a merge at once and an edit after
+two hours, since an agent at work commits its own. Every other skip is
 routine or clears by itself, and is heard about only if it keeps repeating
 (T12, see `machine/notify.py`): a server asleep, a rejected push, a fetch that
 failed or an operation in progress goes through `notify.notice()` with an hour
@@ -40,7 +42,7 @@ knows his boxes had diverged.
 tracks the OpenJarvis upstream and the box works on `evolve`. A sync that
 assumed `main` would fight the upstream fast-forward described in RULES.md.
 
-Run it from a timer (`machine/sync/hai-git-sync.timer`) or by hand:
+Run it from a timer (`machine/sync/pronis-git-sync.timer`) or by hand:
 
     machine/sync/git_sync.py            # sync every repo it finds
     machine/sync/git_sync.py --dry-run  # say what it would do, change nothing
@@ -73,7 +75,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
-from machine import notify  # noqa: E402 — needs ROOT on sys.path first
+import migrate_pronis  # noqa: E402
+from machine import box_paths, notify  # noqa: E402 — needs ROOT on sys.path first
 from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
@@ -87,7 +90,7 @@ def remote_of(repo: Path) -> str | None:
 
 
 def pick_remote(names: list[str]) -> str | None:
-    """`remote_of` for a checkout whose remote names are already known (haictl reads them through its own runner)."""
+    """`remote_of` for a checkout whose remote names are already known (pronis_cli reads them through its own runner)."""
     return "origin" if "origin" in names else None
 
 
@@ -118,7 +121,7 @@ def ensure_root_link(root: Path = ROOT) -> str | None:
 
 
 def heal_link_failures() -> list[str]:
-    """Start again each failed `hai-*` unit that failed before the root link existed.
+    """Start again each failed `pronis-*` unit that failed before the root link existed.
 
     A box that pulled the link and the units naming it in one pass had those units
     restarted by the old code onto a missing path. The unit's `ExecStartPre` or this
@@ -129,8 +132,7 @@ def heal_link_failures() -> list[str]:
         made = root_link().lstat().st_mtime
     except FileNotFoundError:
         return []
-    # A box that ran setup since the rename lists its units by the pronis name.
-    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "hai-*", "pronis-*")
+    listed = systemctl("list-units", "--state=failed", "--plain", "--no-legend", "pronis-*")
     failed = [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
     healed = []
     for unit in failed:
@@ -150,13 +152,15 @@ def heal_link_failures() -> list[str]:
 #: Held under the root's `.git` for a whole pass, and by install.sh for its
 #: repositories step: two fetches into one checkout at once fail with
 #: `cannot lock ref` (2026-10-31, an install run during a timer pass).
-LOCK = "hai-git-sync.lock"
+LOCK = "git-sync.lock"
+#: The lock's name before the rename: a pass or an install still running the old code holds this one, so both are taken.
+OLD_LOCK = "hai-git-sync.lock"
 #: Held by whichever pass is restarting units; a second one waits for it (`restart_stale`).
 RESTART_LOCK = "restart.lock"
 
 
 #: The only repositories a box pushes: the shared pages. Code leaves a box by hand (D.185).
-PUSHED = ("hai-memoryfield", "memoryfield")
+PUSHED = ("memoryfield",)
 #: Within those, the only folder that leaves a box by itself: rules, hooks and skills beside it run on
 #: every box, so they reach the server through a pull request, like code (D.185).
 PAGES = "pages/"
@@ -214,6 +218,7 @@ def held_back(repo: Path, rname: str, branch: str, behind: str, ahead: str, dry_
 #: matched here (level, fast-forwarded, pushed, no remote, a dry-run
 #: "would ...") is routine and never notifies.
 NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
+    ("behind and uncommitted edits to", "edits"),
     ("needs a person", "conflict"),
     # git refusing a pull over an untracked file the incoming commits add.
     ("would be overwritten", "conflict"),
@@ -239,6 +244,9 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
 #: heard only when they outlast this; a conflict is heard at once.
 TRANSIENT = {"busy", "fetch-failed", "push-failed", "held"}
 GRACE_S = 3600.0
+#: An uncommitted edit in the way of an update is mostly an agent at work, and gone once it commits:
+#: the notice and the setup card wait this long (owner, 2026-12-15).
+EDITS_GRACE_S = 2 * 3600.0
 
 
 def notice_reason(report: str) -> str | None:
@@ -288,7 +296,7 @@ def repos(root: Path = ROOT) -> list[Path]:
 
 
 #: Checkouts every instance should have beside the composition root, cloned from
-#: the same server as hai-os when absent. The shared memoryfield (D.52) is the
+#: the same server as pronis when absent. The shared memoryfield (D.52) is the
 #: one repository a box gains after it was set up, so without this a second box
 #: would need a hand-run clone or a reinstall to ever see it. It also carries the
 #: owner's skills (D.56): `~/.claude/skills` links into it, and Syncthing brings
@@ -305,13 +313,13 @@ def clone_missing(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     """
     remote = remote_of(root)
     url = git(root, "remote", "get-url", remote, check=False) if remote else ""
-    server = url.removesuffix("/hai-os.git").removesuffix("/pronis.git")
+    server = url.removesuffix("/pronis.git")
     if server == url:
         return []
     reports = []
     for name in CLONED:
         target = root / name
-        # A box that has not renamed its folders still holds the checkout under the old name.
+        # A box that skipped the folder move holds it as `hai-<name>`; a second clone would strand its unpushed pages.
         if target.exists() or (root / f"hai-{name}").exists():
             continue
         source = f"{server}/{companions.repo_name(name, server)}.git"
@@ -337,9 +345,12 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
                     ("senses", "src/"), (".", "background/")),
     "pronis-context": (("context", "src/"), ("context", "uv.lock")),
     "pronis-senses": (("senses", "src/"), ("senses", "uv.lock")),
-    "pronis-senses-activitywatch": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
-    "pronis-senses-dbus-notify": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
-    "pronis-senses-watchdog": (("senses-sources", "adapters/"), ("senses", "uv.lock")),
+    "pronis-senses-activitywatch": (("senses-sources", "adapters/"), ("senses-sources", "desktop_senses/"),
+                    ("senses", "uv.lock")),
+    "pronis-senses-dbus-notify": (("senses-sources", "adapters/"), ("senses-sources", "desktop_senses/"),
+                    ("senses", "uv.lock")),
+    "pronis-senses-watchdog": (("senses-sources", "adapters/"), ("senses-sources", "desktop_senses/"),
+                    ("senses", "uv.lock")),
     "pronis-senses-machine": (("senses", "adapters/"), ("senses", "src/")),
     "pronis-surface": (("surface", "src/"), ("surface", "uv.lock"),
                     ("surface", "terminal.tmux.conf"),
@@ -350,8 +361,8 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
     # copy polls the token-gated data/ without a token, so the board goes stale.
     "pronis-window": tuple(("surface", f"window/{m}.py") for m in (
-        "window", "hai_window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "pages", "placement",
-        "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
+        "window", "cards", "cinnamon", "hypr", "kde", "kwin", "messages", "music", "name", "pages", "placement",
+        "pick_path", "pronis_env", "shared", "tray")) + (("surface", "cockpit/snapshot.js"),),
     # An addon's unit (the voice addon's): the engines it runs are core's checkout, its own unit
     # file is an `addons.py inputs` entry, not a path under machine/boot/units.
     "pronis-wake": (("voice", "src/"), ("voice", "uv.lock")),
@@ -367,15 +378,15 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
 EXTRAS = {"engine": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
 
-#: hai-voice's engines live in their own environment, restated from install.sh's
-#: step 3: `uv sync` prunes what the groups it is given do not name (hai-voice
+#: voice's engines live in their own environment, restated from install.sh's
+#: step 3: `uv sync` prunes what the groups it is given do not name (voice
 #: README, "Run a live session").
 ENVIRONMENTS = {"voice": (".venv-live", ("--group", "live", "--group", "stt"))}
 
 #: The Playwright version whose headless Chromium the engine's browser tools last got,
 #: restated from install.sh's step 3. Neither a missing extra nor a new browser build
 #: changes a file git_sync watches, so this stamp is what catches a box up.
-BROWSER_STAMP = ".venv/.hai-browser"
+BROWSER_STAMP = ".venv/.browser"
 
 #: The engine's compiled extension, restated from install.sh's step 3. `uv sync`
 #: never rebuilds it, so a change under `rust/` would otherwise leave the old
@@ -385,7 +396,14 @@ RUST_CRATE = "rust/crates/openjarvis-python/Cargo.toml"
 #: build. A mismatch is what makes the build stale — not a change since the unit
 #: started — so a box that pulled Rust changes before this check existed, or
 #: whose last build failed, is still caught up.
-RUST_STAMP = ".venv/.hai-rust-build"
+RUST_STAMP = ".venv/.rust-build"
+
+
+def _read_stamp(repo: Path, stamp: str) -> str:
+    """A stamp's text; one an install or pass from before the rename wrote (`.venv/.hai-<name>`) counts until the new one exists."""
+    new = repo / stamp
+    return (new if new.exists() else new.with_name(".hai-" + new.name.lstrip("."))).read_text().strip()
+
 #: In a sidecar's venv: the engine `src/` tree its copy of openjarvis was installed from.
 ENGINE_STAMP = ".pronis-engine-src"
 
@@ -393,12 +411,12 @@ ENGINE_STAMP = ".pronis-engine-src"
 #: a coding run the gateway's `code` tool started. The restart waits a tick.
 BUSY_PROGRAMS = ("omp", "claude")
 
-#: How long after a guest's last answer hai-context counts as in use (`guest_chatting`).
+#: How long after a guest's last answer context counts as in use (`guest_chatting`).
 GUEST_QUIET = timedelta(minutes=5)
 GUEST_QUEUE_URL = "http://127.0.0.1:18701/v1/guests/queue"
 
-#: The units an `@jarvis` turn runs through: hai-surface runs it, the engine streams it and
-#: hai-context carries its model calls. A restart of any of them cuts the turn off.
+#: The units an `@jarvis` turn runs through: surface runs it, the engine streams it and
+#: context carries its model calls. A restart of any of them cuts the turn off.
 JARVIS_UNITS = ("pronis-surface", "pronis-gateway", "pronis-context")
 #: A hit seen longer ago than this no longer defers a restart, so a row a crash left `running`
 #: cannot hold the units on old code forever.
@@ -407,7 +425,7 @@ JARVIS_TURN_MAX = timedelta(minutes=15)
 #: row not updated for this long is a tick that died, which the next tick takes over.
 AGENT_TICK_STALE = timedelta(minutes=10)
 
-#: The run ledgers git_sync reads, under `$XDG_STATE_HOME/hai` (hai-surface's `runs.SOURCES`,
+#: The run ledgers git_sync reads, under `$XDG_STATE_HOME/pronis` (surface's `runs.SOURCES`,
 #: restated: this file imports nothing from a sidecar). A `running` row whose process is still
 #: the one it recorded is work in flight.
 LEDGERS = {
@@ -416,7 +434,7 @@ LEDGERS = {
     # The messages addon's bridge installs; a state path, so core imports nothing of the addon.
     "bridge": "bridges/runs.jsonl",
     "job": "jobs/runs.jsonl",
-    # hai-surface's `runs.TALK_TURNS`: kept for this file alone, not one of `SOURCES`.
+    # surface's `runs.TALK_TURNS`: kept for this file alone, not one of `SOURCES`.
     "talk": "talk/turns.jsonl",
 }
 
@@ -425,10 +443,11 @@ LEDGERS = {
 #: a new unit needs a decision here (test_git_sync checks both sets are the same).
 UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
     # A research run, a coding goal and a bridge install (the messages addon, a QR or login the owner
-    # is in the middle of) run in hai-surface's cgroup; the first two call hai-context between steps.
-    "pronis-surface": (("ledger_running", "a research run is live", "research"),
-                    ("ledger_running", "a coding goal is running", "goal"),
-                    ("ledger_running", "a bridge install is running", "bridge"),
+    # is in the middle of) run in surface's cgroup; the first two call context between steps.
+    # Held only while the run lives in surface's cgroup: a lane started as its own unit outlives it.
+    "pronis-surface": (("ledger_running", "a research run is live", "research", "pronis-surface"),
+                    ("ledger_running", "a coding goal is running", "goal", "pronis-surface"),
+                    ("ledger_running", "a bridge install is running", "bridge", "pronis-surface"),
                     ("talk_turn_running", "a Talk turn is running"),
                     ("jarvis_turn_running", "an @jarvis turn is running"),
                     ("brief_writing", "a Morning page text is being written")),
@@ -456,7 +475,7 @@ UNIT_HOLDERS: dict[str, tuple[tuple[str, ...], ...]] = {
     "pronis-senses-machine": (),
     # A static file server.
     "pronis-cockpit": (),
-    # Their callers come through hai-context, which holds for every call in flight.
+    # Their callers come through context, which holds for every call in flight.
     "pronis-llama-server": (),
     "pronis-llama-embed": (),
 }
@@ -472,7 +491,7 @@ def systemctl(*args: str) -> subprocess.CompletedProcess:
 
 
 #: A model bench (`machine/scripts/tiiny_night.sh`, a split's launcher) runs in a transient
-#: user unit named this way. Its lane calls hai-context between steps and its omp tools go
+#: user unit named this way. Its lane calls context between steps and its omp tools go
 #: through the gateway's gate, so restarting either voids the cell (split4, 2026-11-13).
 BENCH_UNITS = "tiiny-*.service"
 
@@ -481,25 +500,6 @@ def bench_running() -> bool:
     """Whether a `BENCH_UNITS` unit is active; a systemctl that fails reads as none."""
     done = systemctl("list-units", "--state=active", "--no-legend", "--plain", BENCH_UNITS)
     return done.returncode == 0 and bool(done.stdout.strip())
-
-
-def _new_name(unit: str) -> str:
-    """`pronis-x` for `hai-x` (and `pronis.target` for `hai.target`); a name already new stays."""
-    return "pronis" + unit.removeprefix("hai") if unit == "hai" or unit.startswith(("hai-", "hai.")) else unit
-
-
-def live_unit(unit: str) -> str:
-    """The name systemd knows `unit` by on this box: the new one, unless the box has only the old link.
-
-    A box that has not run setup since the rename has `hai-x` links and no `pronis-x`; asking it for
-    the new name finds no unit. The old spelling goes with the links (plan F7b)."""
-    new = _new_name(unit)
-    stem = new.partition(".")[0]
-    old = "hai" + stem.removeprefix("pronis")
-    here = _user_units()
-    if not any(here.glob(f"{stem}.*")) and any(here.glob(f"{old}.*")):
-        return old + new.removeprefix(stem)
-    return new
 
 
 def unit_started(unit: str) -> int | None:
@@ -511,7 +511,7 @@ def unit_started(unit: str) -> int | None:
     costs a spare restart, one read too late leaves old code running.
     """
     done = systemctl("show", "--timestamp=unix", "-p", "ActiveState", "-p", "ActiveEnterTimestamp",
-                     "-p", "ActiveEnterTimestampMonotonic", live_unit(unit))
+                     "-p", "ActiveEnterTimestampMonotonic", unit)
     fields = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
     stamp = fields.get("ActiveEnterTimestamp", "")
     if fields.get("ActiveState") != "active" or not stamp.startswith("@"):
@@ -526,7 +526,7 @@ def unit_started(unit: str) -> int | None:
 
 def unit_pids(unit: str) -> list[str]:
     """The processes in `unit`'s cgroup; empty when it has none or cannot be read."""
-    group = systemctl("show", "-p", "ControlGroup", "--value", live_unit(unit)).stdout.strip()
+    group = systemctl("show", "-p", "ControlGroup", "--value", unit).stdout.strip()
     try:
         return Path(f"/sys/fs/cgroup{group}/cgroup.procs").read_text().split()
     except OSError:
@@ -569,9 +569,9 @@ def unit_sounding(unit: str) -> bool:
 
 
 def model_queue() -> dict:
-    """hai-context's owner-only `/v1/guests/queue`: each model lane (`card`, `boxes`) and the
-    cloud calls in flight; empty when it cannot be read (hai-context down, no surface token)."""
-    token_dir = Path(pronis_env("HAI_TOKEN_DIR", str(pronis_home("config") / "tokens"))).expanduser()
+    """context's owner-only `/v1/guests/queue`: each model lane (`card`, `boxes`) and the
+    cloud calls in flight; empty when it cannot be read (context down, no surface token)."""
+    token_dir = Path(pronis_env("PRONIS_TOKEN_DIR", str(pronis_home("config") / "tokens"))).expanduser()
     try:
         request = urllib.request.Request(
             GUEST_QUEUE_URL,
@@ -592,7 +592,7 @@ def model_lanes(queue: dict) -> list[dict]:
 
 
 def model_in_flight() -> bool:
-    """Whether a model call that is not a guest's is in flight through hai-context: one of the
+    """Whether a model call that is not a guest's is in flight through context: one of the
     owner's (a chat, a coding or research step), a scheduled job's, or one to the cloud. A
     restart answers it with a 500."""
     queue = model_queue()
@@ -601,9 +601,8 @@ def model_in_flight() -> bool:
 
 
 def _state_home() -> Path:
-    """The state folder under `$XDG_STATE_HOME`: `pronis`, or `hai` on a box whose folder move has not run."""
-    base = Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser()
-    return base / "pronis" if (base / "pronis").exists() else base / "hai"
+    """The state folder under `$XDG_STATE_HOME`."""
+    return Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state").expanduser() / "pronis"
 
 
 def _ledger(lane: str) -> dict[str, dict]:
@@ -635,9 +634,10 @@ def _row_live(row: dict) -> bool:
     return len(live) == len(argv) and all(want in (got, "<question>") for want, got in zip(argv, live))
 
 
-def ledger_running(lane: str) -> bool:
-    """Whether `lane`'s ledger has a run in flight."""
-    return any(_row_live(row) for row in _ledger(lane).values())
+def ledger_running(lane: str, unit: str = "") -> bool:
+    """Whether `lane`'s ledger has a run in flight; with `unit`, only a run inside that unit's
+    cgroup counts, since a restart of the unit cannot cut off one outside it."""
+    return any(_row_live(row) and (not unit or str(row["pid"]) in unit_pids(unit)) for row in _ledger(lane).values())
 
 
 def _package_folders(run: Path) -> list[Path]:
@@ -681,13 +681,13 @@ def coder_leftovers(dry_run: bool = False) -> list[str]:
 
 
 def guest_chatting() -> bool:
-    """Whether a guest is chatting through hai-context's door: a chat queued or running on any
+    """Whether a guest is chatting through context's door: a chat queued or running on any
     model (the owner-only `/v1/guests/queue`), or a `guest_usage` row under `GUEST_QUIET` old
     (read-only; a chat that just ended, or one on a path the queue does not show). A queue that
-    cannot be read (hai-context down) does not count: the unit is not serving anyone then."""
+    cannot be read (context down) does not count: the unit is not serving anyone then."""
     if any(lane.get("running") or lane.get("waiting") for lane in model_lanes(model_queue())):
         return True
-    path = Path(pronis_env("HAI_CONTEXT_DB",
+    path = Path(pronis_env("PRONIS_CONTEXT_DB",
                                str(pronis_home("share") / "context/transcripts.sqlite3"))).expanduser()
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
@@ -704,7 +704,6 @@ def holders(unit: str) -> list[str]:
     """Why `unit` must not restart now: one reason per live piece of work a restart would cut
     off, none when it is free. Probes are looked up by name when called, so a test can stand
     one in."""
-    unit = _new_name(unit)
     found = [reason for probe, reason in (("unit_busy", "a coding run is live"),
                                           ("unit_sounding", "sound is playing"))
              if globals()[probe](unit)]
@@ -713,7 +712,7 @@ def holders(unit: str) -> list[str]:
 
 
 def jarvis_turn_running() -> bool:
-    """Whether an `@jarvis` hit is waiting or running: a `new` or `running` row of hai-surface's
+    """Whether an `@jarvis` hit is waiting or running: a `new` or `running` row of surface's
     `hits.db` (read-only) seen under `JARVIS_TURN_MAX` ago. No store, or one that cannot be read,
     is no turn."""
     path = _state_home() / "jarvis" / "hits.db"
@@ -756,8 +755,8 @@ def approval_pending() -> bool:
 
 
 def brief_writing() -> bool:
-    """Whether a Morning page text is being written in hai-surface: one of its
-    `hai/brief/.<part>.generating` files is locked (`brief._generating`). A chat reading
+    """Whether a Morning page text is being written in surface: one of its
+    `pronis/brief/.<part>.generating` files is locked (`brief._generating`). A chat reading
     keeps nothing until it ends, so a restart mid-way started it over (2026-11-16)."""
     for path in (_state_home() / "brief").glob(".*.generating"):
         try:
@@ -772,7 +771,7 @@ def brief_writing() -> bool:
 
 def talk_turn_running() -> bool:
     """Whether a cockpit Talk turn is in flight and not parked on an approval. It runs in
-    hai-surface, streams from the engine and calls hai-context between tool runs."""
+    surface, streams from the engine and calls context between tool runs."""
     return ledger_running("talk") and not approval_pending()
 
 
@@ -835,7 +834,6 @@ def unit_aliases(unit: Path) -> list[str]:
 
 def _enable_new_unit(root: Path, name: str) -> bool:
     """Link one unit a pull brought and enable it; boot/install.sh is not run by a sync."""
-    # `name` may be the old name, a link in units/ to the renamed file: the unit is linked by its own.
     unit, dest = (root / "machine/boot/units" / name).resolve(), _user_units()
     if not unit.is_file():
         return False
@@ -918,9 +916,9 @@ def _state_dir() -> Path:
 
 
 def companions_lock_path() -> Path:
-    """companions.sh's lock (`HAI_COMPANIONS_LOCK`, else `companions.lock` in the state dir): held by a
+    """companions.sh's lock (`PRONIS_COMPANIONS_LOCK`, else `companions.lock` in the state dir): held by a
     heal worker, by the gateway's Marketplace run and by every hand-run companions.sh while it works."""
-    return Path(pronis_env("HAI_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
+    return Path(pronis_env("PRONIS_COMPANIONS_LOCK") or _state_dir() / "companions.lock")
 
 
 def heal_state_path() -> Path:
@@ -976,7 +974,7 @@ def _needs_heal(row: dict) -> bool:
 
 def _spawn_heal(root: Path, ids: list[str]) -> None:
     """Start the worker in a transient user unit, so it survives this tick."""
-    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "HAI_COMPANIONS_LOCK", "HAI_GIT_BASE", "PRONIS_COMPANIONS_LOCK", "PRONIS_GIT_BASE") if k in os.environ]
+    env = [f"--setenv={k}={os.environ[k]}" for k in ("XDG_STATE_HOME", "PRONIS_COMPANIONS_LOCK", "PRONIS_GIT_BASE") if k in os.environ]
     done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={HEAL_UNIT}", *env, "--",
                            sys.executable, str(root / "machine/sync/git_sync.py"), "--root", str(root),
                            "--heal-companions", *ids], capture_output=True, text=True, timeout=TIMEOUT)
@@ -1063,8 +1061,8 @@ def _heal_one(root: Path, app: str, env: dict) -> str | None:
         return f"timed out after {HEAL_APP_TIMEOUT_S // 60} minutes"
     except OSError as exc:
         return str(exc)[:200]
-    prefix = f"hai-companions: FAIL — {app}: "
-    said = next((line[len(prefix):] for line in reversed(done.stderr.splitlines()) if line.startswith(prefix)), None)
+    prefixes = (f"companions: FAIL — {app}: ", f"hai-companions: FAIL — {app}: ")  # companions.sh before the rename wrote the second
+    said = next((line[len(p):] for line in reversed(done.stderr.splitlines()) for p in prefixes if line.startswith(p)), None)
     if done.returncode:
         return (said or f"companions.sh exited {done.returncode}")[:300]
     try:
@@ -1091,7 +1089,7 @@ def addon_inputs(root: Path = ROOT) -> dict[str, list[str]]:
 
 def env_files(root: Path, unit: str) -> list[str]:
     """The `EnvironmentFile=` paths of the unit's tracked file, `%h` expanded. systemd reads them
-    only at start, so an edit after it (a `HAI_EDITOR` line) leaves the unit on the old values."""
+    only at start, so an edit after it (a `PRONIS_EDITOR` line) leaves the unit on the old values."""
     try:
         text = (root / "machine/boot/units" / f"{unit}.service").read_text()
     except FileNotFoundError:
@@ -1117,18 +1115,17 @@ def shared_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     if dry_run or unit_started("pronis.target") is None:
         return []
     reports = []
-    canonical, live = root / "machine/sync/hai-os.stignore", root / ".stignore"
-    if canonical.is_file() and live.is_file() and live.read_bytes() != canonical.read_bytes():
+    canonical, live = root / "machine/sync/pronis.stignore", root / ".stignore"
+    wanted = box_paths.stignore(root).encode() if canonical.is_file() else b""  # names the shared folder this box has
+    if canonical.is_file() and live.is_file() and live.read_bytes() != wanted:
         tmp = live.with_name(".stignore.tmp")
-        tmp.write_bytes(canonical.read_bytes())
+        tmp.write_bytes(wanted)
         tmp.replace(live)
-        reports.append("syncthing: installed machine/sync/hai-os.stignore")
-    # Once linked it is hai.target's to start; a box without aw-sync is not asked again.
+        reports.append("syncthing: installed machine/sync/pronis.stignore")
+    # Once linked it is pronis.target's to start; a box without aw-sync is not asked again.
     for unit, why in (("pronis-aw-sync", "ActivityWatch shared between boxes"),
                       ("pronis-senses-machine", "the box's vitals reach the senses")):
-        linked = (_user_units() / f"{name}.service" for name in (unit, "hai" + unit.removeprefix("pronis")))
-        if (not any(link.is_symlink() for link in linked)
-                and _enable_new_unit(root, f"{unit}.service")):
+        if not (_user_units() / f"{unit}.service").is_symlink() and _enable_new_unit(root, f"{unit}.service"):
             reports.append(f"{unit}: enabled — {why}")
     return reports
 
@@ -1171,7 +1168,8 @@ def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> lis
     return (addons_stale(root, dry_run) + companions_heal(root, dry_run) + scripts_stale(root, dry_run)
             + engine_copies_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
-            + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run))
+            + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run)
+            + script_pages_stale(root, dry_run))
 
 
 def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
@@ -1198,6 +1196,87 @@ def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         tail = (done.stderr or done.stdout).strip().splitlines()
         return ["personas: compose failed, retried next tick" + (f" ({tail[-1][:200]})" if tail else "")]
     return ["personas: recomposed from machine/alignment"]
+
+
+SCRIPT_PAGES_MARKER = "script-pages-seeded"
+SCRIPT_SEED_UNIT = "pronis-script-pages-seed"
+EMBEDDER_HEALTH = "http://127.0.0.1:18706/health"
+
+
+def _scanned_scripts(root: Path) -> list[str]:
+    """What `pronis-memory seed` writes the script pages from (context's `code_seed.discover_repo_scripts`):
+    the scripts and the seed's own code, so a box whose context arrives after this file seeds again. Files
+    only, sorted: a folder's mtime moves with every file written in it (the jobs' status file in
+    `background/`), and the marker holds this list, so a deleted or added script shows as a changed list."""
+    folders = [root / "machine/scripts", root / "machine/evals", root / "background"]
+    try:
+        folders += [p / "scripts" for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(".")]
+    except OSError:
+        return []
+    found = [str(root / "context/src/context/memory/code_seed.py")]
+    for folder in folders:
+        try:
+            found += [str(p) for p in folder.iterdir() if p.suffix in (".py", ".sh") and p.is_file()]
+        except OSError:
+            continue
+    return sorted(set(found))
+
+
+def _embedder_up() -> bool:
+    try:
+        with urllib.request.urlopen(EMBEDDER_HEALTH, timeout=3):
+            return True
+    except OSError:
+        return False
+
+
+def _spawn_script_seed(command: list[str], env: dict[str, str]) -> None:
+    """Start the seed in a transient user unit: systemd kills what is left in this tick's own unit
+    when the tick ends, so a detached child would die with it. The fixed name refuses a second one."""
+    done = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={SCRIPT_SEED_UNIT}",
+                           "-p", "RuntimeMaxSec=1800", *[f"--setenv={k}={v}" for k, v in env.items()], "--", *command],
+                          capture_output=True, text=True, timeout=TIMEOUT)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip() or f"systemd-run exit {done.returncode}")
+
+
+def script_pages_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Write the memoryfield's script pages again when a pull changed a script they describe; one line.
+
+    The pages come from each script's own docstring, so a pull that edits one leaves its page
+    stale until something seeds. In its own unit: the pass never waits on the embedder. The
+    marker moves only when the seed succeeded, so a failure is tried again next tick. A box
+    with no marker was never seeded here.
+    """
+    state = pronis_home("state") / "memory"
+    marker = state / SCRIPT_PAGES_MARKER
+    scanned = _scanned_scripts(root)
+    listing = "\n".join(scanned) + "\n"
+    try:
+        if marker.read_text() == listing and not _newer(scanned, marker.stat().st_mtime):
+            return []
+    except OSError:
+        pass
+    cli = pronis_env("PRONIS_MEMORY_CLI") or str(root / "context" / ".venv" / "bin" / "pronis-memory")
+    if not os.access(cli, os.X_OK):
+        return []
+    if dry_run:
+        return ["memoryfield: would write the script pages again"]
+    if not _embedder_up():
+        return ["memoryfield: script pages pending, the embedder is not up (retried next tick)"]
+    state.mkdir(parents=True, exist_ok=True)
+    started = state / (SCRIPT_PAGES_MARKER + ".started")
+    field = pronis_env("PRONIS_MEMORYFIELD_ROOT") or str(box_paths.shared(root, "memoryfield"))
+    # The marker takes the time the seed began, so a script saved while it ran is seeded next tick,
+    # and the list it seeded, so a script deleted or added since is seeded too. Written inside the
+    # unit: a tick refused because a seed still runs must not stamp that seed with its own list.
+    command = ["sh", "-c", 'printf %s "$4" > "$1" && "$2" seed && mv "$1" "$3"', "sh", str(started), cli,
+               str(marker), listing]
+    try:
+        _spawn_script_seed(command, {"PRONIS_MEMORYFIELD_ROOT": field})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [f"memoryfield: the script pages seed did not start ({exc}), retried next tick"]
+    return [f"memoryfield: script pages being written again (journalctl --user -u {SCRIPT_SEED_UNIT})"]
 
 
 def browser_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
@@ -1267,7 +1346,7 @@ def engine_copies_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             continue
         (venv / ENGINE_STAMP).write_text(tree + "\n")
         for unit in units:
-            systemctl("try-restart", f"{live_unit(unit)}.service")
+            systemctl("try-restart", f"{unit}.service")
         reports.append(f"{repo.name}: reinstalled the engine it copies")
     return reports
 
@@ -1300,9 +1379,9 @@ def scripts_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             reports.append(f"{name}: {', '.join(missing)} missing, reinstall failed, retried next tick")
             continue
         for unit, pairs in RUNS.items():
-            if any(n == name for n, _ in pairs) and systemctl("is-failed", "--quiet", f"{live_unit(unit)}.service").returncode == 0:
-                systemctl("reset-failed", f"{live_unit(unit)}.service")
-                systemctl("start", f"{live_unit(unit)}.service")
+            if any(n == name for n, _ in pairs) and systemctl("is-failed", "--quiet", f"{unit}.service").returncode == 0:
+                systemctl("reset-failed", f"{unit}.service")
+                systemctl("start", f"{unit}.service")
         reports.append(f"{name}: put back {', '.join(missing)}")
     return reports
 
@@ -1380,7 +1459,7 @@ def _restart_units(root: Path = ROOT, dry_run: bool = False, from_chat: bool = F
             reports.append(f"{unit}: dependencies not synced in {', '.join(unsynced)}, "
                            f"left on its old code")
             continue
-        done = systemctl("try-restart", f"{live_unit(unit)}.service")
+        done = systemctl("try-restart", f"{unit}.service")
         if done.returncode != 0:
             reports.append(f"{unit}: restart failed ({done.stderr.strip()})")
         else:
@@ -1413,7 +1492,7 @@ def _browser_stale(repo: Path) -> bool:
     if not (repo / ".venv").is_dir():
         return False
     try:
-        return (repo / BROWSER_STAMP).read_text().strip() != _browser_version(repo)
+        return _read_stamp(repo, BROWSER_STAMP) != _browser_version(repo)
     except OSError:
         return True
 
@@ -1453,7 +1532,7 @@ def _rust_stale(repo: Path) -> bool:
     if not (repo / ".venv").is_dir() or (tree := _rust_tree(repo)) is None:
         return False
     try:
-        return (repo / RUST_STAMP).read_text().strip() != tree
+        return _read_stamp(repo, RUST_STAMP) != tree
     except OSError:
         return True
 
@@ -1504,6 +1583,44 @@ def changed(repo: Path, *span: str) -> set[str]:
     return set(out.splitlines())
 
 
+def overlapping_edits(repo: Path, branch: str, upstream: str) -> set[str]:
+    """Uncommitted edits to files an incoming commit also changes. Only these can block the pull;
+    anywhere else git carries an edit across untouched."""
+    base = git(repo, "merge-base", branch, upstream)
+    return changed(repo) & changed(repo, base, upstream)
+
+
+def build_output(repo: Path, paths: set[str]) -> set[str]:
+    """The tracked `paths` the repo's .gitignore names: build output committed by mistake, which
+    every build rewrites (the engine's frontend/tsconfig.tsbuildinfo held a box back, 2026-12-14)."""
+    if not paths:
+        return set()
+    return set(git(repo, "check-ignore", "--no-index", "--", *sorted(paths), check=False).splitlines())
+
+
+def clashing_edits(repo: Path, branch: str, upstream: str) -> list[str]:
+    """The overlapping edits a person must settle: build output is not one, since sync() puts
+    HEAD's copy back before pulling. The setup card reads the same answer (setup_state.py)."""
+    edits = overlapping_edits(repo, branch, upstream)
+    return sorted(edits - build_output(repo, edits))
+
+
+def last_edited(repo: Path, paths: list[str]) -> str:
+    """" (last edited 15 Dec 18:43)" for the newest of `paths`, which tells an edit being made from one
+    left behind; "" when every one was deleted."""
+    times = []
+    for path in paths:
+        with contextlib.suppress(OSError):
+            times.append((repo / path).lstat().st_mtime)
+    return f" (last edited {datetime.fromtimestamp(max(times)):%-d %b %H:%M})" if times else ""
+
+
+def edits_overdue(name: str) -> bool:
+    """Whether the sync has met uncommitted edits in `name`'s way for EDITS_GRACE_S: the clock its notice runs on."""
+    since = notify.first_seen(f"git_sync:{name}:edits")
+    return since is not None and time.time() - since >= EDITS_GRACE_S
+
+
 def track(repo: Path, remote: str, branch: str) -> None:
     """Give the branch its upstream when it has none: a plain `git push` refuses without one and
     `git status` shows no ahead/behind."""
@@ -1519,7 +1636,7 @@ def auto_update() -> bool:
     """Whether this box takes code updates without being asked; read on every call, false when unset
     or unreadable: an update waits for Run setup unless the person ticked "Update automatically"."""
     try:
-        return tomllib.loads(_unmoved(SETTINGS).read_text()).get("auto_update") is True
+        return tomllib.loads(SETTINGS.expanduser().read_text()).get("auto_update") is True
     except (OSError, tomllib.TOMLDecodeError):
         return False
 
@@ -1527,24 +1644,11 @@ def auto_update() -> bool:
 def set_auto_update(on: bool) -> None:
     """The setup card's "Update automatically" tick: this box's one sync setting, written whole
     and renamed into place, so a pass reading it never sees half a file."""
-    path = _unmoved(SETTINGS)
+    path = SETTINGS.expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(f"auto_update = {'true' if on else 'false'}\n")
     tmp.replace(path)
-
-
-def _unmoved(path: Path) -> Path:
-    """`path` expanded; its `pronis` folder swapped for `hai` while only `hai` exists, a box whose
-    folder move (`migrate_pronis.py`) has not run. The old name goes with that step (plan F7b)."""
-    path = path.expanduser()
-    if "pronis" in path.parts:
-        at = path.parts.index("pronis")
-        new = Path(*path.parts[:at + 1])
-        old = new.with_name("hai")
-        if not new.exists() and old.exists():
-            return Path(*path.parts[:at], "hai", *path.parts[at + 1:])
-    return path
 
 
 #: Where install.sh records the root commit it last finished on (`setup_changed`).
@@ -1561,7 +1665,7 @@ def setup_changed(root: Path = ROOT, paths: tuple[str, ...] = SETUP_PATHS) -> li
     with `paths=()`, of every root commit since then. Empty with no stamp (a box set up before
     install.sh wrote one) or one this checkout lacks."""
     try:
-        stamp = _unmoved(SETUP_HEAD).read_text().strip()
+        stamp = SETUP_HEAD.expanduser().read_text().strip()
     except OSError:
         return []
     if not stamp:
@@ -1580,8 +1684,8 @@ SETUP_ATTEMPT = Path("~/.local/state/pronis/setup-attempt")
 BOX_ROOT = Path("~/.local/share/pronis/root")
 #: The cockpit's terminal tabs: each tmux socket its server may run on, newest first, with the session name
 #: of its `install` launcher's tabs there (surface terminals.toml), so a run started here reads as that
-#: launcher's tab. A surface older than the rename (plan F5, D.196) runs `hai` and lists only `hai-` names;
-#: setup ends that server. Both read until R7.
+#: launcher's tab. A cockpit started before the rename (D.196) still runs `hai` with `hai-` names until setup ends
+#: that server, and surface follows it there: an install already running in it must be seen.
 TAB_SOCKETS = {"cockpit": "install", "hai": "hai-install"}
 SETUP_WHERE = f"in an install.sh tab in the cockpit, or journalctl --user -u {SETUP_UNIT} with the cockpit down"
 
@@ -1641,7 +1745,7 @@ def _spawn_setup(root: Path, line: str) -> None:
 def setup_started_for(root: Path) -> bool:
     """Whether `setup_by_itself` already started install.sh for the root's current commit."""
     try:
-        return _unmoved(SETUP_ATTEMPT).read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
+        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
     except OSError:
         return False
 
@@ -1663,9 +1767,9 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     Its last step (`--restart-only`) restarts only the units with nothing running in them; the rest
     wait for a later tick or the cockpit's restart button."""
     head = git(root, "rev-parse", "HEAD")
-    attempt = _unmoved(SETUP_ATTEMPT)
+    attempt = SETUP_ATTEMPT.expanduser()
     titles = "; ".join(pending)
-    box = _unmoved(BOX_ROOT)
+    box = BOX_ROOT.expanduser()
     if box.exists() and box.resolve() != root.resolve():
         return (f"{root.name}: this update changed setup ({titles}): this box runs {box.resolve()}, "
                 "so setup starts by itself only from there")
@@ -1694,7 +1798,7 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
 
 
 #: The report kinds (`notice_reason`) that mean a checkout could not take the commits waiting for it.
-STUCK = {"conflict", "busy", "pull-request"}
+STUCK = {"conflict", "edits", "busy", "pull-request"}
 
 
 def stuck_behind(repo: Path, report: str) -> str:
@@ -1756,13 +1860,15 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
         reason = busy(repo)
         if reason:
             return f"{name}: {behind} behind but {reason}, skipped"
-        # An uncommitted edit only blocks the pull when an incoming commit
-        # touches the same file; anywhere else git carries it across untouched.
-        base = git(repo, "merge-base", branch, f"{rname}/{branch}")
-        clash = sorted(changed(repo) & changed(repo, base, f"{rname}/{branch}"))
+        edits = overlapping_edits(repo, branch, f"{rname}/{branch}")
+        build = build_output(repo, edits)
+        clash = sorted(edits - build)
         if clash:
             return (f"{name}: {behind} behind and uncommitted edits to "
-                    f"{', '.join(clash)} conflict with them — needs a person, skipped")
+                    f"{', '.join(clash)}{last_edited(repo, clash)} conflict with them — needs a person, skipped")
+        if build and not dry_run:
+            # The next build writes it again; only HEAD's copy lets the pull land.
+            git(repo, "checkout", "--", *sorted(build))
         if ahead == "0":
             if dry_run:
                 return f"{name}: would fast-forward {behind} commit(s)"
@@ -1884,9 +1990,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run and not args.restart_only:
         # Kept open for the whole pass; the kernel drops the lock when the process ends.
-        held = open(args.root / ".git" / LOCK, "w")
+        held = [open(args.root / ".git" / name, "w") for name in (LOCK, OLD_LOCK)]
         try:
-            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for each in held:
+                fcntl.flock(each, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             if not args.update:
                 print("another sync or an install is updating the checkouts; this pass is skipped",
@@ -1895,10 +2002,13 @@ def main(argv: list[str] | None = None) -> int:
             # A person pressed Update: they wait for the other pass rather than get nothing.
             print("another sync or an install is updating the checkouts; waiting for it to finish",
                   flush=True)
-            fcntl.flock(held, fcntl.LOCK_EX)
+            for each in held:
+                fcntl.flock(each, fcntl.LOCK_EX)
 
     reports: list[str] = []
     if not args.dry_run:
+        for line in migrate_pronis.bridge(Path.home()):  # before this pass writes anything under `pronis`
+            print(line, flush=True)
         try:
             if linked := ensure_root_link(args.root):
                 print(linked, flush=True)
@@ -1989,6 +2099,8 @@ def main(argv: list[str] | None = None) -> int:
         active_keys.add(key)
         if reason == "conflict":
             notify.notice(key, f"git sync: {name} needs you", report, urgency="critical")
+        elif reason == "edits":
+            notify.notice(key, f"git sync: {name} needs you", report, urgency="critical", grace_s=EDITS_GRACE_S)
         else:
             notify.notice(key, f"git sync: {name} needs a look", report,
                           grace_s=GRACE_S if reason in TRANSIENT else 0.0)
@@ -2002,7 +2114,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.dry_run:
             # The setup card re-checks when the stamp's mtime moves; the commit inside stays install.sh's.
             with contextlib.suppress(OSError):
-                os.utime(_unmoved(SETUP_HEAD))
+                os.utime(SETUP_HEAD.expanduser())
         print("pronis update: done", flush=True)  # the line the person waits for in the Update tab
     return 0
 

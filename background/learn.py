@@ -2,8 +2,8 @@
 
 Two runs, each its own process with an empty context, that share only files:
 
-1. **Skill run.** ``hai-research ask --critic`` researches the need from primary
-   sources, then ``hai-research skill-draft --from-page`` drafts a skill from what
+1. **Skill run.** ``pronis-research ask --critic`` researches the need from primary
+   sources, then ``research skill-draft --from-page`` drafts a skill from what
    that page quoted. The draft is staged, never installed: it waits as a *pending*
    proposal in ``.hai-shared/proposals/`` (its files held in the record), and the
    owner's Approve in the evening review writes it to the agents' library

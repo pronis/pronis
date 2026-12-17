@@ -1,4 +1,4 @@
-"""What a lane's agent waited for the model box, read off hai-context's own record of calls."""
+"""What a lane's agent waited for the model box, read off context's own record of calls."""
 
 import json
 import sqlite3
@@ -18,7 +18,7 @@ def at(offset: float | None) -> str | None:
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    """Files a live box has: its boxes, its sharing rules and hai-context's calls."""
+    """Files a live box has: its boxes, its sharing rules and context's calls."""
     (tmp_path / "boxes.json").write_text(json.dumps({"boxes": {"tiiny": {"url": "http://192.0.2.7"}}}))
     (tmp_path / "sharing.json").write_text(json.dumps({"background_wait": "absolute"}))
     monkeypatch.setenv("PRONIS_BOXES_FILE", str(tmp_path / "boxes.json"))

@@ -6,6 +6,9 @@ It never touches the card: inotify IN_OPEN on the device nodes for the opens, sy
 `power/runtime_status` for the state, an fd scan of /proc for who holds them. NVML or
 `nvidia-smi` would wake a suspended card and hold it awake for ~17 s, which is the
 behaviour this script exists to find (gpu-quiet plan, 2026-10-16).
+
+Reading it: a "resuming" state right after an OPEN of /dev/nvidiactl names the waker. An OPEN
+of the card's /dev/dri render node alone does not wake it.
 """
 
 import ctypes

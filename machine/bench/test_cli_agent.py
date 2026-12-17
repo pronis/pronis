@@ -88,7 +88,7 @@ def test_a_cell_without_the_token_refuses_before_running(tmp_path, monkeypatch):
         CliAgentCandidate("pi", "tiiny").run(tmp_path / "repo", "goal")
 
 
-def test_little_coder_reaches_hai_context_with_the_tiers_settings_and_no_gate_or_probe():
+def test_little_coder_reaches_context_with_the_tiers_settings_and_no_gate_or_probe():
     data = cli_agent.little_coder_models(_tier("tiiny-think"), background=True)
     provider = data["providers"]["hai"]
     (model,) = provider["models"]
@@ -184,7 +184,7 @@ def test_the_relay_passes_a_streamed_reply_on_as_it_arrives():
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class Upstream(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"  # chunked, as hai-context streams
+        protocol_version = "HTTP/1.1"  # chunked, as context streams
 
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))

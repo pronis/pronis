@@ -23,6 +23,7 @@ from openjarvis.core.pronis import env as pronis_env
 import re
 import shutil
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -82,6 +83,49 @@ def _running(info: dict[str, Any] | None) -> bool:
     return bool(info and (info.get("State") or {}).get("Running"))
 
 
+def _ask_node(run: Run, name: str, path: str, field: str) -> Any:
+    """One field of what the node itself reports (tequilapi, inside the container), or None."""
+    done = run(["docker", "exec", name, "wget", "-qO-", f"http://127.0.0.1:4050/node/{path}"], 15)
+    try:
+        return json.loads(done.stdout)[field] if done.returncode == 0 else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def figures(run: Run) -> dict[str, Any]:
+    """The node's state as numbers, for a check of Desktop senses (`--json`, docs/desktop-senses.md).
+    What the node does not say is left out. Raises when Docker itself does not answer: that says
+    nothing about the node."""
+    name = container()
+    done = run(["docker", "inspect", "-f", "{{.State.Running}}", name], 10)
+    if done.returncode != 0 and "no such" not in done.stderr.lower():
+        raise OSError(f"Docker does not answer: {_clean(done.stderr).strip()[:200]}")
+    if done.stdout.strip() != "true":
+        return {"running": False}
+    status = _ask_node(run, name, "monitoring-status", "status")
+    found = {
+        "running": True,
+        "quality": _ask_node(run, name, "provider/quality", "quality"),
+        "online_pct": _ask_node(run, name, "provider/activity-stats", "online_percent"),
+        # "pending" is a node still waiting for its turn, not one that failed.
+        "monitoring": {"success": True, "passed": True, "failed": False}.get(status),
+    }
+    return {key: value for key, value in found.items() if value is not None}
+
+
+def _quality(run: Run, name: str) -> str:
+    score = _ask_node(run, name, "provider/quality", "quality")
+    if not isinstance(score, (int, float)) or isinstance(score, bool):
+        return "Quality score: could not be read"
+    if score < 0.5:
+        band = "under 0.5, the network sends it little or no traffic"
+    elif score < 1.8:
+        band = "0.5 or more, business clients may use it, not yet every consumer"
+    else:
+        band = "1.8 or more, every kind of consumer may use it"
+    return f"Quality score: {score:g} of 3 ({band})"
+
+
 def status_text(run: Run) -> str:
     """The labelled report both tools return; each negative is stated outright."""
     name = container()
@@ -97,6 +141,11 @@ def status_text(run: Run) -> str:
         f"Restart count: {info.get('RestartCount', 'unknown')}",
         f"Image: {(info.get('Config') or {}).get('Image') or 'unknown'}",
     ]
+    if _running(info):
+        ver = run(["docker", "exec", name, "myst", "version"], 15)
+        found = re.search(r"Version:\s*(\S+)", ver.stdout or "") if ver.returncode == 0 else None
+        lines.append(f"Node version: {found.group(1) if found else 'could not be read'}")
+        lines.append(_quality(run, name))
     live = _pings(_log(run, "--since", f"{CLIENT_S}s") or [])
     lines.append(f"Client sessions connected now: {len(live) or 'none'}")
     latest: dict[str, str] = {}
@@ -274,18 +323,27 @@ class MystStatusTool(_MystTool):
     """The Mysterium node's container state, its clients, and what its log says."""
 
     tool_id = "myst_status"
+    guest_context = True  # read only and wallet-free, so a guest's `@claude` run is shown it
 
     @property
     def spec(self) -> ToolSpec:
         return ToolSpec(
             name="myst_status",
             description=(
-                "The state of the Mysterium node (a Docker container) now: whether it is"
-                " running, since when, its restart count and image, the latest status of each"
-                " of its services, how many client sessions are connected, and the errors and"
-                " warnings in its log over the last 30 minutes. Read only. Asked about a past"
-                " moment (why was it interrupted at 8:49), give that time as `at`: the answer"
-                " then also says whether the node was interrupted around it."
+                "The state of this computer's Mysterium node (a Docker container) now. Mysterium is"
+                " a decentralised VPN: the node lets other people's traffic out through this"
+                " internet connection and is paid for it. Reports whether it is running, since"
+                " when, its restart count and image, the latest status of each of its services,"
+                " its version, its quality score, how many client sessions are connected, and"
+                " the errors and warnings in its log over the last 30 minutes. Read only."
+                " The quality score (0 to 3, from Mysterium's quality service) decides how much"
+                " traffic the network sends: from 0.5 business clients may use the node, from"
+                " 1.8 every kind of consumer. It averages four measures: the share of"
+                " connections that succeed (last 2 weeks), measured bandwidth (48 hours),"
+                " latency (7 days) and uptime (24 hours), so after an outage it climbs back over"
+                " days, and a restart never raises it. Asked about a past moment (why was it"
+                " interrupted at 8:49), give that time as `at`: the answer then also says"
+                " whether the node was interrupted around it."
             ),
             parameters={"type": "object", "properties": {"at": {
                 "type": "string",
@@ -328,7 +386,8 @@ class MystRestartTool(_MystTool):
                 "Restart the Mysterium node's Docker container, wait up to 30 seconds for it to"
                 " run again, and return its state. Other people's sessions run through the node"
                 " and drop while it restarts, so the owner is asked to approve every call. Call"
-                " it with no arguments, only after `myst_status` shows a problem."
+                " it with no arguments, only after `myst_status` shows the node stopped or a service"
+                " not Running. A restart never raises a low quality score: it costs uptime."
             ),
             parameters={"type": "object", "properties": {}},
             category="system",
@@ -352,3 +411,19 @@ class MystRestartTool(_MystTool):
 
 
 __all__ = ["MystRestartTool", "MystStatusTool"]
+
+
+def main(argv: list[str]) -> int:
+    if argv != ["--json"]:
+        print("usage: myst.py --json", file=sys.stderr)
+        return 2
+    try:
+        print(json.dumps(figures(_real_run)))
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,8 +1,8 @@
 [Unit]
-Description=HAI OS: night light off in the Plasma activities ~/.config/pronis/night-light.json lists
+Description=Pronis: night light off in the Plasma activities ~/.config/pronis/night-light.json lists
 # Off on every box without that file (machine/boot/night_light.py).
 ConditionPathExists=%h/.config/pronis/night-light.json
-PartOf=hai.target
+PartOf=pronis.target
 
 [Service]
 Type=exec
@@ -11,5 +11,4 @@ Restart=on-failure
 RestartSec=10
 
 [Install]
-Alias=hai-night-light.service
-WantedBy=hai.target
+WantedBy=pronis.target

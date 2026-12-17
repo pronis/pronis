@@ -1,5 +1,5 @@
 """The coding lane's look step: a goal in an empty repository looks for a project to
-build on before the planner runs (docs/coding-lane.md, "Looking first"; D.204).
+build on before the planner runs (docs/coding-lane.md, "Looking first"; D.207).
 
 Nothing here reaches the network: every GitHub answer comes from a fake `http`."""
 

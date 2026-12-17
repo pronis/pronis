@@ -37,8 +37,10 @@ def _info(running: bool = True) -> str:
 
 
 class Docker:
-    def __init__(self, *, running=True, exists=True, log=LOG, restart_code=0, up_after=0):
+    def __init__(self, *, running=True, exists=True, log=LOG, restart_code=0, up_after=0,
+                 quality='{"quality":0.12}'):
         self.running, self.exists, self.log, self.restart_code = running, exists, log, restart_code
+        self.quality = quality
         self.up_after, self.calls, self.inspects = up_after, [], 0
 
     def __call__(self, cmd, timeout):
@@ -51,6 +53,10 @@ class Docker:
             return _done(0, _info(self.running and self.inspects > self.up_after))
         if cmd[1] == "logs":
             return _done(0, self.log)
+        if cmd[1] == "exec" and "wget" in cmd:
+            return _done(0, self.quality) if self.quality else _done(1, "", "wget: connection refused")
+        if cmd[1] == "exec":
+            return _done(0, "Mysterium Node\n  Version: 1.42.0\n")
         if cmd[1] == "restart":
             return _done(self.restart_code, "", "boom" if self.restart_code else "")
         raise AssertionError(cmd)
@@ -72,6 +78,21 @@ def test_running_status_is_parsed_and_labelled() -> None:
     assert "Errors (ERR) in the last 30m: 1" in out and "Warnings (WRN) in the last 30m: 1" in out
     assert "Found cached outbound IP in the log: yes" in out
     assert "\x1b" not in out
+
+
+def test_version_is_reported() -> None:
+    assert "Node version: 1.42.0" in myst.MystStatusTool(run=Docker()).execute().content
+
+
+@pytest.mark.parametrize("answer, line", [
+    ('{"quality":0.12}', "Quality score: 0.12 of 3 (under 0.5, the network sends it little or no traffic)"),
+    ('{"quality":0.5}', "Quality score: 0.5 of 3 (0.5 or more, business clients may use it"),
+    ('{"quality":2.1}', "Quality score: 2.1 of 3 (1.8 or more, every kind of consumer"),
+    ("", "Quality score: could not be read"),
+    ("<html>", "Quality score: could not be read"),
+])
+def test_quality_is_reported(answer, line) -> None:
+    assert line in myst.MystStatusTool(run=Docker(quality=answer)).execute().content
 
 
 def test_addresses_are_redacted() -> None:
@@ -256,3 +277,49 @@ def test_the_last_half_hour_is_read_whole() -> None:
     docker = Docker()
     myst.MystStatusTool(run=docker).execute()
     assert not any("--tail" in c for c in docker.calls)
+
+
+class Node:
+    """A container whose node answers each address of its own as given."""
+
+    def __init__(self, answers=None, running="true\n", error=""):
+        self.answers, self.running, self.error = answers or {}, running, error
+
+    def __call__(self, cmd, timeout):
+        if cmd[1] == "inspect":
+            return _done(1 if self.error else 0, "" if self.error else self.running, self.error)
+        said = self.answers.get(cmd[-1].rpartition("/node/")[2])
+        return _done(0, said) if said else _done(1, "", "wget: connection refused")
+
+
+# As a node of version 1.42 answered on 2026-12-15.
+ANSWERS = {
+    "provider/quality": '{"quality":2.3}', "monitoring-status": '{"status":"success"}',
+    "provider/activity-stats": '{"online_percent":99.65,"active_percent":338.77}',
+}
+
+
+def test_the_figures_a_check_reads() -> None:
+    assert myst.figures(Node(ANSWERS)) == {"running": True, "quality": 2.3, "online_pct": 99.65, "monitoring": True}
+
+
+@pytest.mark.parametrize("status, figure", [("passed", True), ("failed", False), ("pending", None), ("new word", None)])
+def test_only_a_failed_monitoring_reads_as_failed(status, figure) -> None:
+    said = myst.figures(Node({"monitoring-status": json.dumps({"status": status})}))
+    assert said.get("monitoring") is figure
+
+
+def test_a_node_that_is_down_or_silent_is_not_a_node_with_quality_zero() -> None:
+    assert myst.figures(Node(ANSWERS, running="false\n")) == {"running": False}
+    assert myst.figures(Node(error="Error: No such object: myst")) == {"running": False}
+    assert myst.figures(Node()) == {"running": True}
+
+
+def test_docker_not_answering_is_an_error_and_not_a_stopped_node(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(myst, "_real_run", Node(error="Cannot connect to the Docker daemon"))
+    assert myst.main(["--json"]) == 1
+    out, err = capsys.readouterr()
+    assert not out and "Docker does not answer" in err
+    monkeypatch.setattr(myst, "_real_run", Node(ANSWERS))
+    assert myst.main(["--json"]) == 0 and json.loads(capsys.readouterr().out)["quality"] == 2.3
+    assert myst.main([]) == 2

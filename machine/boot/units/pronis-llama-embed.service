@@ -1,14 +1,14 @@
 [Unit]
-Description=HAI OS memoryfield embedder (llama.cpp llama-server, --embeddings)
-# Same skip-cleanly convention as hai-llama-server.service — a fresh box
+Description=Pronis memoryfield embedder (llama.cpp llama-server, --embeddings)
+# Same skip-cleanly convention as pronis-llama-server.service — a fresh box
 # without llama.cpp built yet is silent, not a failure (B5/TIINY.md's recipe).
 # One binary, two instances: this is not the chat model on :18703, it is a
 # second llama-server serving a dedicated embedding GGUF on its own port —
 # `--embeddings` "restrict to only support embedding use case" (llama-server
 # --help), which the chat model must not carry (D.42).
 ConditionPathExists=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server
-PartOf=hai.target
-# Same as hai-llama-server.service (D.63, D.65): hai-llama-embed-proxy.socket owns :18706
+PartOf=pronis.target
+# Same as pronis-llama-server.service (D.63, D.65): pronis-llama-embed-proxy.socket owns :18706
 # and starts this on the first request, the proxy is the only unit requiring it, and it
 # exits after idle (--exit-idle-time), which stops this with it. Nothing wants it at login.
 StopWhenUnneeded=yes
@@ -37,7 +37,7 @@ Environment=LLAMA_EMBED_BACKEND_PORT=18716
 # fix it either: the server opens 4 slots by default and splits the context
 # between them (n_ctx_slot = n_ctx / 4). Hence -b and -ub at the same value (the
 # server forces n_batch = n_ubatch when embeddings are on) and -np 1, the same
-# single-slot shape hai-llama-server.service uses.
+# single-slot shape pronis-llama-server.service uses.
 Environment=LLAMA_EMBED_CTX_SIZE=2048
 # Where it runs is machine/boot/llama-embed.sh's choice (D.67), never this unit's: a
 # drop-in setting `Environment=PRONIS_EMBED_DEVICE=cpu` (or integrated, discrete) overrides
@@ -50,9 +50,9 @@ Environment=LLAMA_EMBED_BIN=%h/Documents/GitHub/llama.cpp/build-vulkan/bin/llama
 # drop-in (surface/models.py): the model unloads after N idle seconds and
 # reloads on the next request; /health answers without waking it.
 Environment=LLAMA_SLEEP_ARGS=
-# The same key as hai-llama-server.service: memoryfield's llamacpp_embedder sends it.
+# The same key as pronis-llama-server.service: memoryfield's llamacpp_embedder sends it.
 Environment=PRONIS_LLAMA_KEY_FILE=%h/.config/pronis/credentials/llama
-# As hai-llama-server.service: a deleted GGUF skips the start rather than restart-looping.
+# As pronis-llama-server.service: a deleted GGUF skips the start rather than restart-looping.
 ExecCondition=/bin/sh -c 'test -f "$LLAMA_EMBED_MODEL"'
 ExecStartPre=/bin/sh %h/.local/share/pronis/root/machine/boot/llama-key.sh
 ExecStart=/bin/sh %h/.local/share/pronis/root/machine/boot/llama-embed.sh
@@ -60,7 +60,6 @@ ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh h
 Restart=on-failure
 RestartSec=2
 
-# No [Install]: hai-llama-embed-proxy.socket starts this, so it is not wanted at login.
+# No [Install]: pronis-llama-embed-proxy.socket starts this, so it is not wanted at login.
 
 [Install]
-Alias=hai-llama-embed.service

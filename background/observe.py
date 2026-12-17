@@ -12,7 +12,7 @@ service, no port: `pronis-scheduler.timer` already fires `runner.py` every five
 minutes, and a static file is readable when every daemon is down, which is
 exactly when a status page has to work.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 
 Secret hygiene, deliberate and load-bearing:
   - `security_events.content_preview` is never read. Those rows are
@@ -23,7 +23,7 @@ Secret hygiene, deliberate and load-bearing:
     exception, decided by the owner 2026-09-08 (DECISIONS.md B.16): the board
     replays what the surface itself recorded, message text included, because
     that thread is the system talking to its owner rather than a third party's.
-  - `queue.db.payload` is never read. hai-senses ingests the owner's private
+  - `queue.db.payload` is never read. senses ingests the owner's private
     vault, so a payload is a path inside it and the payload IS the content.
     Sources, kinds, taints and counts answer "is anything backing up" without
     naming a file.
@@ -38,11 +38,15 @@ Run it: `background/observe.py [--stdout]`. Writes `$PRONIS_SNAPSHOT`, default
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 from openjarvis.core.pronis import env as pronis_env
+import secrets
 import shlex
 import sqlite3
+import stat
 import sys
 import tomllib
 import urllib.error
@@ -56,6 +60,14 @@ from trust import load_jobs_table  # run as a script from background/, which is 
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
+sys.path.insert(0, str(REPO))
+from machine import box_paths  # noqa: E402
+
+
+def _under_home(kind: str, new: str, old: str, name: str) -> Path:
+    """A per-service file under `HOME` (which a test or `PRONIS_HOME_OVERRIDE` moves), under whichever name holds it now."""
+    base = HOME / box_paths._BASES[kind]
+    return box_paths.pick(base / "pronis" / new / name, base / old / name)
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
 DEFAULT_SNAPSHOT = HOME / ".local/state/pronis/snapshot.json"
 #: Where each box leaves its own last snapshot for the others to read. One file
@@ -66,7 +78,7 @@ DEFAULT_SNAPSHOT = HOME / ".local/state/pronis/snapshot.json"
 #: deliberately per-box, and the stores themselves stay there. None of them
 #: crosses: a live SQLite file cannot, without losing whatever sits in its `-wal`
 #: (`~/.levain/.levain/memory.db` is the standing proof of that).
-BOXES = Path(pronis_env("PRONIS_BOXES") or REPO / ".hai-shared" / "boxes")
+BOXES = Path(pronis_env("PRONIS_BOXES") or box_paths.shared(REPO, "boxes"))
 AW_BASE = pronis_env("PRONIS_AW_BASE", "http://127.0.0.1:5600")
 
 #: Long enough to be worth reading, short enough that no row is a document.
@@ -238,7 +250,7 @@ def memory() -> dict:
     field_root = pronis_env("PRONIS_MEMORYFIELD_ROOT")
     pages = Path(field_root) / "pages" if field_root else None
     # Learned pages live in the shared checkout (D.52), under the same default
-    # hai-context's memoryfield.DEFAULT_SHARED_ROOT uses; it counts only once cloned.
+    # context's memoryfield.DEFAULT_SHARED_ROOT uses; it counts only once cloned.
     shared = Path(pronis_env("PRONIS_MEMORYFIELD_SHARED_ROOT") or REPO / "memoryfield")
     shared_pages = shared / "pages" if (shared / ".git").exists() else None
     staged = Path(field_root) / "staged" if field_root else None
@@ -291,8 +303,7 @@ def memory() -> dict:
             # tells the reader nothing they have not just read.
             "without": "Nothing carries over between sessions: every conversation "
                        "starts from an empty history.",
-            # hai_context.* is the name a box that has not run setup still lists (until R7).
-            "wired": bool(anneal_db) and bool({"context.memory.plugin", "hai_context.memory.plugin"} & set(plugins)),
+            "wired": bool(anneal_db) and "context.memory.plugin" in set(plugins),
             "enable": 'add "context.memory.plugin" to [plugins] modules in '
                       "~/.openjarvis/config.toml, and point PRONIS_ANNEAL_MCP_COMMAND at a "
                       "store of this deployment's own (pronis-gateway.service)",
@@ -302,7 +313,7 @@ def memory() -> dict:
             "holds": "pages the agent writes for itself, recalled semantically; the index is disposable",
             "store": field_root or "unset",
             "count": (
-                # rglob by stem, as hai-context's memoryfield.py walks its pages: they sit in category folders.
+                # rglob by stem, as context's memoryfield.py walks its pages: they sit in category folders.
                 len({p.stem for d in (pages, shared_pages) if d and d.is_dir() for p in d.rglob("*.md")})
                 if pages and pages.is_dir() else None
             ),
@@ -563,7 +574,7 @@ def components() -> dict:
 def surface() -> dict:
     """The gateway's own accountability log — what it recorded, and the last words.
 
-    `hai_surface.sessionlog` appends one row per model-visible event under one
+    `surface.sessionlog` appends one row per model-visible event under one
     session id per gateway run, so this is the only store that knows what the
     page itself did before anyone opened it.
 
@@ -575,7 +586,7 @@ def surface() -> dict:
     """
     db = Path(
         pronis_env("PRONIS_SURFACE_SESSION_LOG")
-        or HOME / ".local/state/hai-surface/sessions.db"
+        or _under_home("state", "surface", "hai-surface", "sessions.db")
     )
     # The poll is a STATE_DELTA writing /budget every 30s. Counting around it in
     # SQL keeps this one pass over a file the surface caps at 64 MB.
@@ -710,7 +721,7 @@ def senses() -> dict:
     naming a single file.
     """
     db = Path(
-        pronis_env("PRONIS_SENSES_QUEUE") or HOME / ".local/state/hai-senses/queue.db"
+        pronis_env("PRONIS_SENSES_QUEUE") or _under_home("state", "senses", "hai-senses", "queue.db")
     )
     total, acked, newest = _rows(
         db, "select count(*), coalesce(sum(acked), 0), max(received_at) from events"
@@ -745,7 +756,7 @@ def dial_the_gateway_last_set() -> str | None:
     """
     log = Path(
         pronis_env("PRONIS_SURFACE_SESSION_LOG")
-        or HOME / ".local/state/hai-surface/sessions.db"
+        or _under_home("state", "surface", "hai-surface", "sessions.db")
     )
     try:
         for (payload,) in _rows(
@@ -765,14 +776,13 @@ def context() -> dict:
     """Today's spend against the dial's caps — counted, never estimated.
 
     The proxy publishes the same number at `/v1/tokens/spent`, and that endpoint
-    is not used here for two reasons that both matter: it needs the shared token,
-    and it sums by decoding every stored `response_body`. Reading the two
+    is not used here because it needs the shared token. Reading the two
     structured stores instead keeps this file authenticating to nothing and
     opening no message content, and — the point of a snapshot file — it still
     answers when the proxy is down.
 
     Both paths a token can leave by are counted: `traces.db` for local
-    inference, hai-context's `cloud_calls` ledger for anything that went out.
+    inference, context's `cloud_calls` ledger for anything that went out.
     Both caps come from `trust.py`, the same import `runner.py` uses;
     `TRUST_TABLE` is the preset and `[operator.budget]` in `dream.toml` is
     whatever the owner set from the cockpit over it. `daily_usd` is the one of
@@ -846,6 +856,9 @@ def operator() -> dict:
     rows = []
     for name, spec in sorted(jobs.items()):
         seen = status.get(name) if isinstance(status.get(name), dict) else {}
+        if name == "observe" and "observer_status" in spec:
+            # The runner's last row predates the handoff. Do not pass it off as this timer's result.
+            seen = {"status": spec["observer_status"]}
         rows.append({
             "job": name,
             "trigger": spec.get("trigger") or "?",
@@ -1025,13 +1038,77 @@ def snapshot() -> dict:
     }
 
 
+def _temp_prefix(path: Path) -> str:
+    # BOXES syncs. A missing PID means nothing on a peer or in another PID namespace.
+    # Hash the exact basename, too: no glob syntax, suffix assumptions or NAME_MAX issue.
+    try:
+        namespace = os.readlink("/proc/self/ns/pid")
+    except OSError:
+        return ".pronis-observe-unknown-"
+    key = f"{os.uname().nodename}\0{namespace}\0{path.name}"
+    return f".pronis-observe-{hashlib.sha256(os.fsencode(key)).hexdigest()[:32]}-"
+
+
+def _dead(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False  # a reused PID costs us a leftover, never a live writer
+
+
+def _reap(path: Path, prefix: str) -> None:
+    if prefix == ".pronis-observe-unknown-":
+        return
+    pattern = re.compile(re.escape(prefix) + r"([1-9][0-9]{0,8})-[0-9a-f]{32}\.tmp")
+    try:
+        snapshot = Path(pronis_env("PRONIS_SNAPSHOT") or DEFAULT_SNAPSHOT)
+        outputs = {p.resolve() for p in (snapshot, BOXES / f"{os.uname().nodename}.json", path)}
+        for candidate in path.parent.iterdir():
+            match = pattern.fullmatch(candidate.name)
+            if not match:
+                continue
+            try:
+                info = candidate.lstat()
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                        or info.st_nlink != 1 or candidate.resolve() in outputs):
+                    continue
+                if _dead(int(match[1])) and os.path.samestat(info, candidate.lstat()):
+                    candidate.unlink()
+            except OSError:
+                continue  # permission denied isn't proof of death; another writer may also reap
+    except (OSError, RuntimeError):
+        pass  # cleanup is optional even in a write-only directory or with a symlink loop
+
+
 def _write(path: Path, text: str) -> None:
     """Whole, then moved: the page polls one of these files and the other box
     reads the other, and a half-written one is a parse error at both ends."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
+    try:
+        previous = path.lstat()
+    except FileNotFoundError:
+        previous = None
+    prefix = _temp_prefix(path)
+    _reap(path, prefix)
+    tmp = path.with_name(f"{prefix}{os.getpid()}-{secrets.token_hex(16)}.tmp")
+    # An open reader keeps its descriptor across chmod. Never grant wider access,
+    # even before the first byte; only a new file uses the usual 0666 & ~umask.
+    mode = previous.st_mode & 0o777 if previous and stat.S_ISREG(previous.st_mode) else None
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else mode)
+    created = os.fstat(fd)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            if mode is not None:
+                os.fchmod(fd, mode)  # restore bits a tighter current umask may have removed
+            stream.write(text)
+        tmp.replace(path)
+    finally:
+        try:
+            if os.path.samestat(created, tmp.lstat()):
+                tmp.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def main(argv: list[str]) -> int:

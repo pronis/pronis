@@ -12,7 +12,7 @@ Writes `.hai-shared/stores/<hostname>-{knowledge,documents,sessions}.sql`,
 `<hostname>-facts.jsonl` (a copy of `memory_facts.jsonl`, read under the
 engine's own flock so a half-written line never crosses) and
 `<hostname>-facts-decisions.json` (the owner's review calls on those facts:
-which were reviewed, archived or restored and when, from hai-surface's
+which were reviewed, archived or restored and when, from surface's
 `facts.decisions`, which owns that state). `PRONIS_STORES_DIR`
 overrides the directory. One file per box, named by that box's own hostname
 -- the same single-writer invariant `observe.py` documents for
@@ -30,7 +30,7 @@ hold the content rather than `iterdump()`'s full output, which also carries
 the FTS5 shadow tables -- rebuildable by the engine's own trigger, and the
 bulk of the file.
 
-stdlib only (RULES.md keeps hai-os python on stdlib + openjarvis + pytest).
+stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 
 Run it: `background/stores.py`. Delete a knowledge document on both boxes:
 `background/stores.py forget <doc_id>` (a tombstone, which the import carries).
@@ -51,9 +51,11 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.append(str(REPO))
+from machine import box_paths  # noqa: E402  (OUT below names the shared folder through it)
 HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
 OPENJARVIS_HOME = Path(os.environ.get("OPENJARVIS_HOME") or HOME / ".openjarvis")
-OUT = Path(pronis_env("PRONIS_STORES_DIR") or REPO / ".hai-shared" / "stores")
+OUT = Path(pronis_env("PRONIS_STORES_DIR") or box_paths.shared(REPO, "stores"))
 
 #: (db path, [(table, columns left out)]) for each store this job crosses.
 #: Adding a store is adding a row here, not a second copy of the plumbing below.
@@ -66,7 +68,7 @@ STORES = {
     ),
 }
 FACTS = Path(pronis_env("PRONIS_FACTS_PATH") or OPENJARVIS_HOME / "memory_facts.jsonl")
-# hai-surface's facts module keeps the review state beside the store: point it at the
+# surface's facts module keeps the review state beside the store: point it at the
 # same file, and import it from the composition rather than restate its rules here.
 os.environ["PRONIS_FACTS_PATH"] = str(FACTS)
 sys.path.append(str(REPO / "surface" / "src"))  # an explicit PYTHONPATH wins

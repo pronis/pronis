@@ -1,4 +1,4 @@
-"""hai-doctor against fakes: every status of every probe kind, and the two
+"""doctor against fakes: every status of every probe kind, and the two
 things the output must never contain — a summary, or the shared token."""
 
 from __future__ import annotations
@@ -322,9 +322,9 @@ def test_import_probe_drops_a_stale_cached_module(tmp_path):
 
 
 def senses_queue(tmp_path, rows, name="queue.db"):
-    """A queue db with hai-senses' own schema, from `rows` of (received_at, acked).
+    """A queue db with senses' own schema, from `rows` of (received_at, acked).
 
-    Built with sqlite3 rather than by importing hai_senses: the doctor reads
+    Built with sqlite3 rather than by importing senses: the doctor reads
     this file with no sidecar on sys.path, and the test must too.
     """
     path = tmp_path / name
@@ -406,7 +406,7 @@ def test_queue_a_file_that_is_not_a_queue_is_impaired(tmp_path):
 
 
 def test_queue_env_override_redirects_the_path(tmp_path, monkeypatch):
-    """hai-senses reads $PRONIS_SENSES_QUEUE (config.py:36); the doctor must ask
+    """senses reads $PRONIS_SENSES_QUEUE (config.py:36); the doctor must ask
     about the queue that sidecar is actually writing, not the default one."""
     now = 10_000_000.0
     path = senses_queue(tmp_path, [(now - 7200, 0)] * doctor.QUEUE_DEPTH_LIMIT)
@@ -415,7 +415,7 @@ def test_queue_env_override_redirects_the_path(tmp_path, monkeypatch):
 
 
 def test_queue_row_is_wired_and_reds_the_exit_code(tmp_path, monkeypatch):
-    """A wired row: a queue nothing reads is a failure hai-doctor exits 1 on,
+    """A wired row: a queue nothing reads is a failure doctor exits 1 on,
     which is the whole point of the condition — the day of running that found
     it last time did not have to."""
     now = 10_000_000.0
@@ -487,7 +487,7 @@ def fake_parts() -> list[doctor.Part]:
 def test_render_is_one_line_per_part_with_the_probe_output():
     rows = doctor.collect(fake_parts(), urlopen=urlopen_returning(200, b"ok"))
     lines = doctor.render(rows).splitlines()
-    assert lines[0] == "hai-doctor  2 parts: 1 up, 1 absent"
+    assert lines[0] == "doctor  2 parts: 1 up, 1 absent"
     assert lines[2].split() == ["●", "context", ":18701", "up", "GET", "http://127.0.0.1:18701/healthz", "->", "200", "ok"]
     assert lines[3].split()[:3] == ["○", "voice", "absent"]
     assert "\033[" not in doctor.render(rows)
@@ -589,7 +589,7 @@ def test_anneal_mcp_row_flips_to_impaired_on_a_broken_binary(tmp_path):
 
 
 def test_agent_launchers_row_names_the_program_a_tab_cannot_start(tmp_path, monkeypatch):
-    """The real row, run by hai-surface's own interpreter against a table of our own."""
+    """The real row, run by surface's own interpreter against a table of our own."""
     part = _real_part("agent launchers")
     _skip_unless_present(part.target)
     table = tmp_path / "terminals.toml"
@@ -622,10 +622,10 @@ def system_md_components() -> dict[str, str]:
 
 
 def test_parts_cover_every_daemonless_component_in_system_md():
-    """SYSTEM.md is the map of what the composition is built from; hai-doctor's
+    """SYSTEM.md is the map of what the composition is built from; doctor's
     PARTS is the map of what it asks. Every component with no port there — no
     daemon to probe — must still show up as a wired=False row, the same
-    honesty hai-smoke's own skip line gives it. `hai-os` itself is the root
+    honesty smoke's own skip line gives it. `pronis` itself is the root
     doctor.py lives in, not a part it probes."""
     components = system_md_components()
     # This file parses SYSTEM.md itself rather than importing system_map, so a table
@@ -633,12 +633,11 @@ def test_parts_cover_every_daemonless_component_in_system_md():
     # of nothing. `rules_ports` sat half-dead for a week that way (83d1b52), so the
     # population is asserted before it is used, not merely relied on.
     assert components, "SYSTEM.md parsed to no rows at all — the row regex no longer matches"
-    daemonless = {name for name, port in components.items() if port == "—" and name != "hai-os"}
+    daemonless = {name for name, port in components.items() if port == "—" and name != "pronis"}
     assert daemonless, "SYSTEM.md lists no component without a port — nothing to check"
 
     def normalize(name: str) -> str:
-        name = name.removeprefix("hai-os/")
-        return name.removeprefix("hai-")
+        return name.removeprefix("pronis/")
 
     expected = {normalize(name) for name in daemonless}
     unwired = {part.name for part in doctor.PARTS if not part.wired}
@@ -671,15 +670,6 @@ def test_part_switched_off_on_this_box_is_never_probed_nor_red(tmp_path):
 def test_model_endpoint_reads_the_documented_off_switch():
     part = next(p for p in doctor.PARTS if p.name == "model endpoint")
     assert part.off_switch == "~/.config/systemd/user/pronis-llama-server.service.d/off.conf"
-
-
-def test_the_off_switch_holds_under_the_old_folder_name_too(tmp_path):
-    part = next(p for p in doctor.PARTS if p.name == "model endpoint")
-    old = tmp_path / "hai-llama-server.service.d/off.conf"
-    old.parent.mkdir()
-    old.write_text("")
-    row = doctor.check(replace(part, off_switch=str(tmp_path / "pronis-llama-server.service.d/off.conf")))
-    assert row["off"] is True and str(old) in row["output"]
 
 
 def test_model_endpoint_waits_out_a_cold_load(tmp_path):
@@ -839,15 +829,15 @@ def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
 
 
 def test_entrypoint_is_executable():
-    assert os.access(Path(__file__).with_name("hai-doctor"), os.X_OK)
-    assert os.access(Path(__file__).with_name("hai-smoke"), os.X_OK)
+    assert os.access(Path(__file__).with_name("doctor"), os.X_OK)
+    assert os.access(Path(__file__).with_name("smoke"), os.X_OK)
 
 
 # --- reap.sh: TERM, wait, escalate to KILL ---------------------------------
 
 
 def test_reap_kills_a_process_that_ignores_term():
-    """The leak this guards: hai-smoke's old cleanup() sent one TERM, never
+    """The leak this guards: smoke's old cleanup() sent one TERM, never
     waited, and rm -rf'd the work dir underneath whatever hadn't exited —
     measured live against `jarvis serve`, still alive 202s after the trap."""
     reap_sh = Path(__file__).with_name("reap.sh")
@@ -914,7 +904,7 @@ def test_after_migration_an_unminted_principal_gets_no_token_at_all(tmp_path):
     tokens = doctor.read_tokens(store(tmp_path, gateway="g", doctor="d"), tmp_path / "absent")
 
     assert doctor.token_for(tokens, doctor.DOCTOR) == "d"
-    # Never the gateway's: that one may drive hai-context's cloud escalation lane.
+    # Never the gateway's: that one may drive context's cloud escalation lane.
     assert doctor.token_for(tokens, "scheduler") is None
 
 
@@ -958,7 +948,7 @@ def test_main_sends_the_doctors_own_token_not_the_gateways(tmp_path, monkeypatch
     assert bearers == {"Bearer doctor-secret"}
 
 
-# --- addon rows: [[doctor]] in hai-addon.toml, expected only while the owner's choice says so ----------
+# --- addon rows: [[doctor]] in addon.toml, expected only while the owner's choice says so ----------
 
 
 @pytest.fixture
@@ -969,7 +959,7 @@ def addon_box(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     repos = tmp_path / "repos"
     (repos / "stand-in").mkdir(parents=True)
-    (repos / "stand-in/hai-addon.toml").write_text(
+    (repos / "stand-in/addon.toml").write_text(
         'core_api = 1\nid = "stand-in"\nname = "Stand-in"\ndescription = "Test addon."\n'
         'slots = ["connectors"]\ntier = "supported"\n'
         '[[doctor]]\nname = "chosen :1"\nurl = "http://127.0.0.1:1/v"\nnote = "only when chosen"\n'
@@ -999,16 +989,11 @@ def test_a_box_with_no_addon_rows_has_none_and_core_lists_no_messages_row():
     assert not [p for p in doctor.PARTS if "messages" in p.name or p.kind == "messages"]
 
 
-def test_addon_rows_find_the_checkout_by_its_plain_name_and_by_the_old_one(tmp_path, monkeypatch):
-    # A fresh VM (2026-12-08) clones the addons as research/ and hands/; the rows looked only under
-    # research/ and hands/ and reported them absent. A box not yet renamed holds the old names.
+def test_addon_rows_find_the_checkout_by_its_plain_name(tmp_path, monkeypatch):
+    # A fresh VM (2026-12-08) clones the addons as research/ and hands/; the rows looked only elsewhere and reported them absent.
     monkeypatch.setenv("PRONIS_REPOS", str(tmp_path))
     hands = _real_part("hands")
     assert doctor.check(hands)["status"] == doctor.ABSENT
-    (tmp_path / "hands/src").mkdir(parents=True)
-    assert doctor.check(hands)["status"] == doctor.UP
-    (tmp_path / "hands/src").rmdir()
-    (tmp_path / "hands").rmdir()
     (tmp_path / "hands/src").mkdir(parents=True)
     assert doctor.check(hands)["status"] == doctor.UP
     assert {_real_part(name).target for name in ("texting", "research")} == {"@addon:texting/src", "@addon:research/src"}

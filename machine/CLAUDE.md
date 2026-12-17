@@ -38,11 +38,11 @@ Install, boot and policy for the box. The composition's own rules are in `../CLA
 
 ## Units
 
-- A user unit whose first act is a network call waits for `nmcli -t -g STATE general` to print `connected` (as the messages addon's `hai-bridge@.service`) or retries; it cannot order after the system's `network-online.target`.
+- A user unit whose first act is a network call waits for `nmcli -t -g STATE general` to print `connected` (as the messages addon's `pronis-bridge@.service`) or retries; it cannot order after the system's `network-online.target`.
 - Never `nm-online` for that: it passes at `CONNECTED_LOCAL`, which tailscale0 reaches before Wi-Fi.
 
 ## Checks
 
-- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, a judge's stray plugin, or another job's or a guest's calls on the model box, losing the cell's KV cache or a quarter of its clock to the box's gate (`cells.py` `cache_hit_calls`, `other_calls`, `other_held_s`; `void_cells.py` moves them) make it a void cell, not a model result; its why is read in the tool results it got (`bench/cells.py` over hai-context's exchanges), never its call list alone.
+- A failed lane cell is read for its environment first: skipped tests, an unreachable upstream or gateway, a judge's stray plugin, or another job's or a guest's calls on the model box, losing the cell's KV cache or a quarter of its clock to the box's gate (`cells.py` `cache_hit_calls`, `other_calls`, `other_held_s`; `void_cells.py` moves them) make it a void cell, not a model result; its why is read in the tool results it got (`bench/cells.py` over context's exchanges), never its call list alone.
 
 - A test that fakes a big download writes a sparse file (`truncate -s`), never `head -c … /dev/zero`: `/tmp` is a 7.6 GB tmpfs, and parallel workers writing real GGUF-sized files filled it.

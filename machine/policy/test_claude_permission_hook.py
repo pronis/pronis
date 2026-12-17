@@ -164,18 +164,104 @@ def test_a_prompt_from_a_cockpit_tab_names_it(token_file: Path, socket: str, tab
     assert engine.hits[0][2]["terminal"] == tab
 
 
+#: The last lines of Claude Code 2.1.346's permission dialog, and of its prompt while a call runs.
+DIALOG = " Do you want to proceed?\\n ❯ 1. Yes\\n   2. No\\n tab to amend · ctrl+x r to report unwanted prompt · esc to cancel"
+RUNNING = "● Bash(echo esc to cancel)\\n  Running…\\n─────\\n❯ \\n─────\\n  ⏸ manual mode on · esc to interrupt"
+
+
+@pytest.fixture
+def tab(tmp_path: Path):
+    """A tmux pane drawing whatever `show` gives it, marked waiting as `pane_state.sh` leaves it."""
+    folder = tempfile.mkdtemp(prefix="cph-")  # short: a socket path is capped near 108 bytes
+    server = ["tmux", "-S", f"{folder}/cockpit", "-f", "/dev/null"]
+    screen = tmp_path / "screen"
+
+    class Tab:
+        def tmux(self, *args: str) -> str:
+            return subprocess.run([*server, *args], capture_output=True, text=True, check=True, timeout=5).stdout.strip()
+
+        def show(self, text: str) -> None:
+            screen.write_text(text)
+            self.tmux("respawn-pane", "-k", "-t", "claude-1", f"printf \"$(cat '{screen}')\"; sleep 60")
+
+        def state(self) -> str:
+            return self.tmux("show-options", "-pqv", "-t", "claude-1", "@hai_state")
+
+        def reaches(self, want: str) -> bool:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if self.state() == want:
+                    return True
+                time.sleep(0.02)
+            return False
+
+    made = Tab()
+    try:
+        made.tmux("new-session", "-d", "-s", "claude-1", "-x", "60", "-y", "20", "--", "sleep", "60")
+        made.tmux("set-option", "-p", "-t", "claude-1", "@hai_state", "waiting")
+        made.env = {"TMUX": f"{folder}/cockpit,0,0",
+                    "TMUX_PANE": made.tmux("display-message", "-p", "-t", "claude-1", "#{pane_id}"),
+                    "LC_ALL": "C.UTF-8", "PRONIS_PANE_STATE_LOG": f"{folder}/log"}
+        yield made
+    finally:
+        subprocess.run([*server, "kill-server"], capture_output=True, timeout=5)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is marked in tmux")
+@pytest.mark.parametrize("status", ["approved", "denied"])
+def test_an_answer_on_the_card_ends_the_tabs_wait(token_file: Path, tab, status: str) -> None:
+    """Nothing fires between the answer and the end of the approved call, so the tab
+    stayed orange for as long as the call ran (2026-12-15: two minutes)."""
+    run([{"status": "pending"}, {"status": status}], token_file, path=os.environ["PATH"], tmux=tab.env)
+    assert tab.state() == "working"
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is marked in tmux")
+def test_an_answer_leaves_the_tab_waiting_on_a_sibling_dialog(token_file: Path, tab) -> None:
+    prompt = {**PROMPT, "session_id": "s1", "tool_use_id": "t1"}
+    sibling = token_file.parent / "approvals" / "s1" / "t2"
+    sibling.parent.mkdir(parents=True)
+    sibling.write_text("r2")
+    run([{"status": "approved"}], token_file, path=os.environ["PATH"], tmux=tab.env, prompt=prompt)
+    assert tab.state() == "waiting"
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="the tab is marked in tmux")
+def test_a_dialog_answered_in_the_terminal_ends_the_tabs_wait(token_file: Path, tab) -> None:
+    """Claude Code (2.1.346) neither kills this hook nor fires another on a Yes typed in
+    the terminal: the dialog leaving the screen is the only sign. Back on screen (a
+    second dialog, or the transcript view closed), the tab waits again."""
+    engine = Engine([{"status": "pending"}])
+    proc = start(engine.url, token_file, wait_s=30, path=os.environ["PATH"], tmux=tab.env)
+    try:
+        time.sleep(0.3)  # no dialog drawn yet: nothing to conclude from its absence
+        assert tab.state() == "waiting"
+        tab.show(DIALOG)
+        time.sleep(0.5)
+        assert tab.state() == "waiting"
+        tab.show(RUNNING)
+        assert tab.reaches("working")
+        tab.show(DIALOG)
+        assert tab.reaches("waiting")
+    finally:
+        proc.kill()
+        proc.wait()
+        engine.server.shutdown()
+
+
 def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path) -> None:
     """The card would otherwise show `matrix_send.py <room> <file>`: a path, not the message."""
     note = tmp_path / "msg.txt"
     note.write_text("Hello Nelson, here is the guide.\n")
     send = {**PROMPT, "cwd": str(tmp_path), "tool_input": {
-        "command": f"python scripts/matrix_send.py '!room:hai' {note.name} guide.html"}}
+        "command": f"python scripts/matrix_send.py '!room:example' {note.name} guide.html"}}
     # HOME has no Matrix token, so the room name stays unresolved and nothing live is asked.
     _, engine = run([{"status": "approved"}], token_file, prompt=send,
                     tmux={"HOME": str(tmp_path)})
     said = engine.hits[0][2]["preview"]
     assert said.startswith("Messages\n")  # the messaging add-on's name, from the catalogue
-    assert "!room:hai" in said and "Hello Nelson, here is the guide." in said
+    assert "!room:example" in said and "Hello Nelson, here is the guide." in said
     assert "guide.html" in said
 
     # A command that only reads the script is no send, and the card says what it does instead.
@@ -190,7 +276,7 @@ def test_a_chat_send_shows_its_text_on_the_card(token_file: Path, tmp_path: Path
 def test_a_command_an_addon_claims_shows_the_addon_name(token_file: Path, tmp_path: Path) -> None:
     catalogue = tmp_path / "catalogue.toml"
     catalogue.write_text(
-        '[addons.shots]\nrepo = "hai-shots"\ncommit = ""\ndir = "hai-shots"\ndefault = false\n'
+        '[addons.shots]\nrepo = "shots"\ncommit = ""\ndir = "shots"\ndefault = false\n'
         'name = "Screenshots"\ncommands = ["chromium.* --screenshot"]\n')
     shot = {**PROMPT, "tool_input": {
         "command": "chromium --headless --screenshot=/tmp/a.png https://example.com",
@@ -307,7 +393,7 @@ def test_an_announced_question_marks_its_session_until_the_sweep(
 
 
 class Surface:
-    """hai-surface's socket, enough of it: a snapshot on connect, then every frame kept."""
+    """surface's socket, enough of it: a snapshot on connect, then every frame kept."""
 
     def __init__(self) -> None:
         from websockets.sync.server import serve
@@ -448,3 +534,30 @@ def test_a_sweep_with_nothing_parked_asks_nobody(token_file: Path, tmp_path: Pat
         assert engine.hits == []
     finally:
         engine.server.shutdown()
+
+
+def test_an_interrupt_a_new_prompt_or_a_session_end_retires_what_esc_left_behind(
+    token_file: Path, tmp_path: Path,
+) -> None:
+    """Esc on a dialog runs Interrupt and no Stop hook; the next prompt, or the session ending, says it is gone too."""
+    for event_name in ("Interrupt", "UserPromptSubmit", "SessionEnd"):
+        state = tmp_path / event_name / "s1"
+        state.mkdir(parents=True)
+        (state / "toolu_01").write_text("r1")
+        engine = Engine([{"status": "pending"}])
+        try:
+            sweep(engine.url, token_file, tmp_path / event_name,
+                  {"hook_event_name": event_name, "session_id": "s1"})
+            assert "POST /v1/approvals/r1/withdraw" in engine.paths(), event_name
+            assert list(state.iterdir()) == [], event_name
+        finally:
+            engine.server.shutdown()
+
+
+def test_the_cockpit_hooks_sweep_on_a_new_prompt_and_at_session_end() -> None:
+    hooks = json.loads((HOOK.parent / "claude_hooks.json").read_text())["hooks"]
+    for event_name in ("Stop", "Interrupt", "UserPromptSubmit", "SessionEnd"):
+        commands = [h["command"] for entry in hooks.get(event_name, []) for h in entry["hooks"]]
+        assert any("claude_permission_hook.py" in c and "--sweep" in c for c in commands), (
+            f"{event_name} does not sweep: a question cancelled with Esc stays open on the phone"
+        )

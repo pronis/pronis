@@ -2,8 +2,8 @@
 
 The bench's `agent` variant runs bare omp on one tier. This runs another harness on the
 same tier instead, so a plan can compare harnesses with the model held fixed: same model
-through hai-context, same window, same thinking switch and sampling (read from the tier's
-`omp_model` table), same bwrap sandbox with only hai-context's port bridged in, same
+through context, same window, same thinking switch and sampling (read from the tier's
+`omp_model` table), same bwrap sandbox with only context's port bridged in, same
 locked `.venv`, and the same prompt (the task alone, as the bare omp agent gets it).
 
 Each harness is installed by hand into its own npm prefix under `HARNESS_DIR`
@@ -32,7 +32,7 @@ from sandbox import bwrap_argv, pasta_problem, run_group
 
 #: Where each harness's npm prefix lives on this box.
 HARNESS_DIR = Path(pronis_env("PRONIS_HARNESS_DIR") or pronis_home("share") / "harnesses").expanduser()
-#: hai-context, the only port a cell reaches.
+#: context, the only port a cell reaches.
 CONTEXT_PORT = 18701
 CONTEXT_URL = f"http://127.0.0.1:{CONTEXT_PORT}/v1"
 SANDBOX_HARNESS = "/opt/harness"
@@ -50,7 +50,7 @@ DEFAULT_MAX_TOKENS = 4096
 def _model_id(model: str) -> str:
     provider, _, model_id = model.partition("/")
     if provider != "hai" or not model_id:
-        raise ValueError(f"an outside harness reaches hai-context only, so its tier names a hai/ model, not {model!r}")
+        raise ValueError(f"an outside harness reaches context only, so its tier names a hai/ model, not {model!r}")
     return model_id
 
 
@@ -80,7 +80,7 @@ def qwen_settings(tier, *, background: bool, max_time_s: int) -> dict:
         generation["customHeaders"] = {"x-pronis-priority": "background"}
     model_id = _model_id(tier.model)
     return {
-        "modelProviders": {"openai": [{"id": model_id, "name": f"{model_id} through hai-context",
+        "modelProviders": {"openai": [{"id": model_id, "name": f"{model_id} through context",
                                        "baseUrl": CONTEXT_URL, "envKey": "PRONIS_TOKEN",
                                        "generationConfig": generation}]},
         "security": {"auth": {"selectedType": "openai"}},
@@ -183,7 +183,7 @@ class CliAgentCandidate:
     harness: str
     tier: str
     label: str = "cli"
-    #: The internet through pasta, hai-context still bridged (`coder.WEB_EGRESS`); off, no network at all.
+    #: The internet through pasta, context still bridged (`coder.WEB_EGRESS`); off, no network at all.
     web: bool = False
 
     @property

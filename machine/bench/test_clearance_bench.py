@@ -1,7 +1,7 @@
 """clearance_bench: cost from measured rows, the queue's unit and plans, and a run that always puts the box back.
 
-Nothing here reaches hai-context, the Tiiny or systemd: `systemd-run` is a recording stub on PATH,
-the box and hai-context are monkeypatched, and the plan subprocess is faked.
+Nothing here reaches context, the Tiiny or systemd: `systemd-run` is a recording stub on PATH,
+the box and context are monkeypatched, and the plan subprocess is faked.
 """
 
 import json
@@ -41,7 +41,7 @@ def results(tmp_path) -> Path:
 @pytest.fixture
 def taskset(tmp_path) -> Path:
     path = tmp_path / "taskset.json"
-    path.write_text(json.dumps({"kept": [{"turn_id": f"t{i}", "repo": "hai-context"} for i in range(5)]}))
+    path.write_text(json.dumps({"kept": [{"turn_id": f"t{i}", "repo": "context"} for i in range(5)]}))
     return path
 
 
@@ -51,7 +51,7 @@ def state(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("PRONIS_TOKENS_DIR", str(tmp_path / "tokens"))
     (tmp_path / "tokens").mkdir(exist_ok=True)
     (tmp_path / "tokens" / "surface").write_text(SECRET + "\n")
-    return tmp_path / "state" / "hai" / "bench"
+    return tmp_path / "state" / "pronis" / "bench"
 
 
 @pytest.fixture
@@ -155,7 +155,7 @@ def test_list_names_each_runs_state(state, monkeypatch):
 
 
 class Fakes:
-    """The box, hai-context and the plan subprocess, recording what `run` did."""
+    """The box, context and the plan subprocess, recording what `run` did."""
 
     def __init__(self, monkeypatch, snapshots, plan_code=0):
         self.calls, self.snapshots, self.declared, self.tokens = [], list(snapshots), [], []

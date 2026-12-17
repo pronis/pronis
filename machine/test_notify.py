@@ -90,11 +90,11 @@ def test_a_failing_send_does_not_raise_and_reports_not_sent(state_file):
 
 def test_clear_resolved_drops_a_key_not_reported_this_run(state_file):
     fake = Recorder()
-    notify.notice("git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
+    notify.notice("git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
     notify.clear_resolved(set(), prefix="git_sync:", state_file=state_file)
     # The condition resolved and was pruned, so its next sighting is new again.
     fired = notify.notice(
-        "git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
+        "git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
     )
     assert fired is True
     assert len(fake.calls) == 2
@@ -112,10 +112,10 @@ def test_clear_resolved_never_touches_another_prefix(state_file):
 
 def test_clear_resolved_keeps_a_key_still_active(state_file):
     fake = Recorder()
-    notify.notice("git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
-    notify.clear_resolved({"git_sync:hai-surface:dirty"}, prefix="git_sync:", state_file=state_file)
+    notify.notice("git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1000.0)
+    notify.clear_resolved({"git_sync:surface:dirty"}, prefix="git_sync:", state_file=state_file)
     fired = notify.notice(
-        "git_sync:hai-surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
+        "git_sync:surface:dirty", "t", "b", state_file=state_file, send=fake, now=1001.0
     )
     assert fired is False  # still the same, unresolved condition — still suppressed
 
@@ -254,3 +254,22 @@ def test_concurrent_notices_from_two_processes_all_land(state_file):
     ]
     assert [p.wait(timeout=60) for p in procs] == [0, 0]
     assert len(json.loads(state_file.read_text())) == 50
+
+
+def test_a_program_that_cannot_import_this_sends_one_notice(monkeypatch, capsys):
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda *a, **k: sent.append((a, k)))
+    asked = ["--title=Little disk space", "--body=--key=x", "--urgency=critical",
+             "--key=health:disk:/", "--ref=health:disk:/"]
+    assert notify.main(asked) == 0
+    assert sent == [(("Little disk space", "--key=x", "critical"),
+                     {"key": "health:disk:/", "ref": "health:disk:/"})]
+
+
+def test_the_command_line_says_when_a_notice_went_nowhere(monkeypatch, capsys):
+    def nowhere(*_, **__):
+        raise OSError("no desktop")
+
+    monkeypatch.setattr(notify, "send", nowhere)
+    assert notify.main(["--title=x"]) == 1
+    assert "no desktop" in capsys.readouterr().err

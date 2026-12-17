@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 OBSERVE = Path(__file__).resolve().parent / "observe.py"
 REPO = OBSERVE.parent.parent
@@ -156,7 +159,7 @@ def test_a_gateway_run_is_measured_beyond_its_own_budget_poll(tmp_path):
 
 
 def test_a_queue_payload_never_reaches_the_snapshot(tmp_path):
-    """hai-senses payloads are paths into the private vault. Counts only."""
+    """senses payloads are paths into the private vault. Counts only."""
     queue = tmp_path / "queue.db"
     con = sqlite3.connect(queue)
     con.execute(
@@ -487,13 +490,13 @@ def test_a_sessions_own_cwd_names_its_project_when_the_directory_cannot(tmp_path
     _fixture_stores(tmp_path)
     _jsonl(
         tmp_path / "home/.claude/projects/subagents/dddd-3333.jsonl",
-        [{"type": "user", "cwd": "/home/someone/Documents/GitHub/hai-os",
+        [{"type": "user", "cwd": "/home/someone/Documents/GitHub/pronis",
           "message": "SECRET-MESSAGE-BODY nine"}],
         1757000300.0,
     )
     recent = run(tmp_path)[0]["sessions"]["recent"]
     subagent = next(r for r in recent if r["id"] == "dddd-3333")
-    assert subagent["project"] == "/home/someone/Documents/GitHub/hai-os"
+    assert subagent["project"] == "/home/someone/Documents/GitHub/pronis"
     # And the decode still answers for a log that wrote no cwd at all.
     assert next(r for r in recent if r["id"] == "aaaa-1111")["project"] == "/tmp"
 
@@ -655,8 +658,8 @@ def test_the_memoryfield_count_includes_the_shared_checkout(tmp_path):
     (shared / "pages").mkdir()
     (shared / "pages" / "learned-00000002.md").write_text("---\n---\n")
     # Generated pages sit in category folders (skills/, code/...); the index walks them all.
-    (root / "pages" / "skills" / "hai-dev").mkdir(parents=True)
-    (root / "pages" / "skills" / "hai-dev" / "skill-00000003.md").write_text("---\n---\n")
+    (root / "pages" / "skills" / "dev").mkdir(parents=True)
+    (root / "pages" / "skills" / "dev" / "skill-00000003.md").write_text("---\n---\n")
     (shared / "pages" / "measurements").mkdir()
     (shared / "pages" / "measurements" / "learned-00000004.md").write_text("---\n---\n")
 
@@ -716,5 +719,156 @@ def test_the_anneal_tier_is_wired_by_the_plain_plugin_name(tmp_path):
     assert _wired(tmp_path, '"context.memory.plugin"') is True
 
 
-def test_the_anneal_tier_is_wired_by_the_old_plugin_name_until_setup_renames_it(tmp_path):
-    assert _wired(tmp_path, '"hai_context.memory.plugin"') is True
+def test_the_anneal_tier_is_not_wired_by_the_old_plugin_name(tmp_path):
+    assert _wired(tmp_path, '"hai_context.memory.plugin"') is False
+
+
+def test_the_default_stores_are_the_ones_surface_and_senses_write():
+    # observe.py restates both paths; one that drifts reads a missing file, and the tile is empty with no error.
+    text, checked = OBSERVE.read_text(), 0
+    for config, needle, observe_call, count in (
+            ("surface/src/surface/config.py", '"surface", "sessions.db"', '_under_home("state", "surface", "hai-surface", "sessions.db")', 2),
+            ("senses/src/senses/config.py", 'state_path("queue.db")', '_under_home("state", "senses", "hai-senses", "queue.db")', 1)):
+        if not (REPO / config).is_file():
+            continue  # that sidecar is not on this box
+        assert needle in (REPO / config).read_text(), config
+        assert text.count(observe_call) == count, observe_call
+        checked += 1
+    if not checked:
+        pytest.skip("neither surface nor senses is beside this checkout")
+
+
+def test_overlapping_writes_never_share_a_temp(tmp_path, monkeypatch):
+    import observe
+
+    out = tmp_path / "custom.dat"
+    out.write_text("previous")
+    out.chmod(0o640)
+    legacy = out.with_suffix(".json.tmp")
+    legacy.symlink_to(out)
+    replace = Path.replace
+    staged = []
+
+    def overlap(src, dest):
+        assert src.parent == dest.parent
+        assert src not in staged and src != legacy
+        staged.append(src)
+        assert out.read_text() == "previous"
+        if len(staged) == 1:
+            observe._write(out, "second")
+            assert out.read_text() == "second"
+        return replace(src, dest)
+
+    monkeypatch.setattr(Path, "replace", overlap)
+    observe._write(out, "first")
+    assert len(staged) == 2 and not any(p.exists() for p in staged)
+    assert out.read_text() == "first" and legacy.is_symlink()
+    assert out.stat().st_mode & 0o777 == 0o640
+
+
+def test_failed_replace_and_exclusive_create_leave_previous_files_alone(tmp_path, monkeypatch):
+    import observe
+
+    out = tmp_path / "snapshot.json"
+    out.write_text("previous")
+    staged = []
+
+    def fail(src, dest):
+        staged.append(src)
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(Path, "replace", fail)
+    monkeypatch.setattr(observe.secrets, "token_hex", lambda n: "a" * (2 * n))
+    with pytest.raises(OSError, match="replace failed"):
+        observe._write(out, "next")
+    assert list(tmp_path.iterdir()) == [out]
+    staged[0].symlink_to(out)
+    with pytest.raises(FileExistsError):
+        observe._write(out, "next")
+    assert staged[0].is_symlink() and out.read_text() == "previous"
+
+
+def test_only_our_dead_writers_are_reaped(tmp_path, monkeypatch):
+    import observe
+
+    out = tmp_path / "snapshot.json"
+    out.write_text("previous")
+    # Pause just before publication. No age cutoff: a slow live writer is not litter.
+    script = """
+import observe, signal, sys
+from pathlib import Path
+if sys.argv[2]:
+    observe.os.uname = lambda: type('Peer', (), {'nodename': 'another-box'})
+def pause(src, dest):
+    print(src, flush=True)
+    signal.pause()
+Path.replace = pause
+observe._write(Path(sys.argv[1]), 'unpublished')
+"""
+
+    def writer(peer=""):
+        return subprocess.Popen([sys.executable, "-c", script, str(out), peer],
+                                cwd=OBSERVE.parent, stdout=subprocess.PIPE, text=True)
+
+    with writer("peer") as peer:
+        try:
+            assert peer.stdout is not None
+            other = Path(peer.stdout.readline().strip())
+        finally:
+            peer.kill()
+    with writer() as child:
+        try:
+            assert child.stdout is not None
+            abandoned = Path(child.stdout.readline().strip())
+            assert out.read_text() == "previous"
+            observe._write(out, "live")
+            assert abandoned.read_text() == "unpublished"
+        finally:
+            child.kill()
+    unrelated = tmp_path / "snapshot.json.tmp"
+    unrelated.write_text("not ours")
+    monkeypatch.setenv("PRONIS_SNAPSHOT", str(abandoned))
+    observe._write(out, "configured")
+    assert abandoned.is_file()
+    monkeypatch.setenv("PRONIS_SNAPSHOT", str(out))
+    with monkeypatch.context() as m:
+        def denied(pid, sig):
+            raise PermissionError
+        m.setattr(os, "kill", denied)
+        observe._write(out, "unknown")
+        assert abandoned.is_file()
+    observe._write(out, "new")
+    assert not abandoned.exists()
+    abandoned.symlink_to(out)
+    observe._write(out, "final")
+    assert abandoned.is_symlink() and out.read_text() == "final"
+    assert other.read_text() == "unpublished"
+    assert unrelated.read_text() == "not ours"
+
+
+def test_private_modes_apply_at_exclusive_creation_and_new_files_follow_umask(tmp_path, monkeypatch):
+    import observe
+
+    private, new = tmp_path / "private", tmp_path / "new"
+    private.touch(mode=0o600)
+    initial = []
+    chmod = os.fchmod
+
+    def check_before_chmod(fd, mode):
+        initial.append(os.fstat(fd).st_mode & 0o777)
+        chmod(fd, mode)
+
+    monkeypatch.setattr(os, "fchmod", check_before_chmod)
+    previous = os.umask(0o022)
+    try:
+        observe._write(private, "first")
+        private.chmod(0o640)
+        os.umask(0o077)
+        observe._write(private, "second")
+        os.umask(0o027)
+        observe._write(new, "third")
+    finally:
+        os.umask(previous)
+    assert initial == [0o600, 0o600]
+    assert private.stat().st_mode & 0o777 == 0o640
+    assert new.stat().st_mode & 0o777 == 0o640

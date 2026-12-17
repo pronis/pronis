@@ -1,6 +1,6 @@
 #!/bin/sh
 # pre-push hook, linked by install.sh. Two checks:
-# 1. hai-os's main takes only bug fixes; anything else comes by pull request (CONTRIBUTING.md).
+# 1. pronis's main takes only bug fixes; anything else comes by pull request (CONTRIBUTING.md).
 # 2. On a box holding the publish rules (~/.config/pronis/publish), a push to GitHub carries none of their values.
 here=$(dirname "$(readlink -f "$0")")
 py="$here/../../engine/.venv/bin/python"

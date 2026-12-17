@@ -1,13 +1,15 @@
-"""cells.py rebuilds a bench cell from hai-context's exchange log, and reads nothing else."""
+"""cells.py rebuilds a bench cell from context's exchange log, and reads nothing else."""
 
 from __future__ import annotations
 
 import json
 import sqlite3
 
+import pytest
+
 import cells
 
-PROMPT = "fix(serve): the worker names itself hai-whisper in /proc/<pid>/comm\n\nmore text"
+PROMPT = "fix(serve): the worker names itself pronis-whisper in /proc/<pid>/comm\n\nmore text"
 
 
 def _db(tmp_path, exchanges):
@@ -196,7 +198,7 @@ def test_a_cell_with_no_test_writer_has_none(tmp_path):
 
 
 def test_the_test_command_a_told_agent_is_given_counts_as_a_test_run():
-    """`agent_context` hands an omp agent `python3 /opt/hai-tests.py <files>`, not pytest by name."""
+    """`agent_context` hands an omp agent `python3 /opt/pronis-tests.py <files>`, not pytest by name."""
     import candidate
 
     assert cells._kind("bash", {"command": f"cd /repo && python3 {candidate._coder().SANDBOX_TESTS} tests/test_x.py"}) == "test"
@@ -223,7 +225,7 @@ def test_a_row_that_records_its_start_is_read_from_it_not_from_its_graded_time(t
 
 
 def test_a_call_the_owners_request_cut_is_counted_as_the_cells_own(tmp_path):
-    """Run R, 2026-11-28: hai-context cuts a background call when the owner asks the box something
+    """Run R, 2026-11-28: context cuts a background call when the owner asks the box something
     (owner_first); omp read "retry in a minute" as the end, and the cell stopped after 20 s to 8 min."""
     db = _db(tmp_path, [
         ("2026-11-17T12:57:30+00:00", "2026-11-17T12:57:40+00:00", "gateway", "box", {"messages": CONVERSATION[:2]}, STREAM),
@@ -252,3 +254,18 @@ def test_a_call_refused_because_the_model_was_swapped_out_is_counted_as_the_cell
     assert cells.rebuild(ROW, PROMPT, db)["unloaded_calls"] == 1
     (tmp_path / "clean").mkdir()
     assert cells.rebuild(ROW, PROMPT, _db(tmp_path / "clean", []))["unloaded_calls"] == 0
+
+
+def test_a_cell_whose_text_is_gone_is_refused_not_read_as_an_idle_run(tmp_path):
+    """Past the chat-text job's days context empties a call's bodies; a GET never had one."""
+    call = ("2026-11-17T12:57:30+00:00", "2026-11-17T12:57:40+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM)
+    db = _db(tmp_path, [call, call])
+    con = sqlite3.connect(db)
+    con.execute("update exchanges set method = case id when 1 then 'GET' else 'POST' end")
+    con.execute("update exchanges set request_body = x'' where id = 1")
+    con.commit()
+    assert cells.rebuild(ROW, PROMPT, db)["calls"] == 1
+    con.execute("update exchanges set request_body = x'', response_body = x'' where id = 2")
+    con.commit()
+    with pytest.raises(SystemExit, match="no longer keeps the text"):
+        cells.rebuild(ROW, PROMPT, db)

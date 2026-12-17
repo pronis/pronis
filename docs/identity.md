@@ -16,7 +16,7 @@ It is switched off. That is finding T11.
 
 Switching it on is a one-line configuration change, and doing that today would be a mistake. The reason is the gap this document is about, a level below the finding.
 
-**The system has no way to establish that the human at the other end is the owner.** There is no login. There is one secret _per caller_, minted by the installer, so a service knows which of its neighbours is calling, and hai-context refuses the cloud escalation lane to anything but `gateway`. That names machines, not people: whatever can read those files is still the system. The cockpit page in a browser, the voice loop, the background operator running unattended at three in the morning, and any program at all running as the same Unix user are, to every service in the composition, one indistinguishable caller.
+**The system has no way to establish that the human at the other end is the owner.** There is no login. There is one secret _per caller_, minted by the installer, so a service knows which of its neighbours is calling, and context refuses the cloud escalation lane to anything but `gateway`. That names machines, not people: whatever can read those files is still the system. The cockpit page in a browser, the voice loop, the background operator running unattended at three in the morning, and any program at all running as the same Unix user are, to every service in the composition, one indistinguishable caller.
 
 The consequence is the whole problem. The approval gate is the only trust boundary this box currently enforces (a privileged tool call parks and waits for a human to say yes), and _"the owner approved this"_ today means _"something holding the token file said yes."_ The last line of defence is authenticated by a secret that every component of the system already has.
 
@@ -102,7 +102,7 @@ The unlock factor is deliberately pluggable, because the factor is the cheap par
 
 **What it authenticates.** That a human who holds or knows the factor was present at a specific moment, and that the moment was recently enough. This is the only option that produces a statement about a person.
 
-**What it costs.** Real work. A session store with a clock, a prompt path that the model provably cannot type into (`hai-hands` already refuses to type into password fields and terminals, and that guard would have to cover this surface too), plumbing into the approvals route so an answer carries a session, and a policy for what the background operator may do at three in the morning when no session is live.
+**What it costs.** Real work. A session store with a clock, a prompt path that the model provably cannot type into (`hands` already refuses to type into password fields and terminals, and that guard would have to cover this surface too), plumbing into the approvals route so an answer carries a session, and a policy for what the background operator may do at three in the morning when no session is live.
 
 **What it breaks.** The unattended agent, on purpose, and this is the crux. An always-on background operator that can act as the owner between unlocks is precisely what leaf 2.2 forbids; an operator that cannot is an operator with less reach than the one Pronis is being built to have. Where that line sits is a judgement about how the owner wants to live with the machine, not an engineering question.
 
@@ -114,7 +114,7 @@ Before the Matrix hub ships, grant the `owner` tier only to a sender whose maste
 
 **What it authenticates.** That the sender's identity key is one the owner personally attested, out of band, at some point in the past — and, per event, that the message came from a device that identity has signed. It does not authenticate presence: a stolen, unlocked phone is a verified device.
 
-**What it costs.** Cross-signing support in the `matrix-nio` channel, which `hai-senses` does not have today, plus a verification ceremony that is the owner's own step and cannot be scripted (`texting/docs/compose.yaml` already records that pairing a login is his). Plus one refusal that has to be written and tested: a device signed only by its own user must never be read as verified.
+**What it costs.** Cross-signing support in the `matrix-nio` channel, which `senses` does not have today, plus a verification ceremony that is the owner's own step and cannot be scripted (`texting/docs/compose.yaml` already records that pairing a login is his). Plus one refusal that has to be written and tested: a device signed only by its own user must never be read as verified.
 
 **What it breaks.** Nothing that exists yet, which is the argument for doing it before the hub rather than after.
 
@@ -147,9 +147,9 @@ Most of the value of finding T11 is in the `unknown` tier, and `unknown` needs n
 
 ## Where facial recognition fits, and where it does not
 
-The owner's thought is that `hai-senses` could later carry facial recognition, so the login need not be a password prompt. The answer, on the evidence, is that **a commodity webcam face match is a presence signal, not an authenticator** — and that there is a genuinely useful place for it anyway, which is not the login.
+The owner's thought is that `senses` could later carry facial recognition, so the login need not be a password prompt. The answer, on the evidence, is that **a commodity webcam face match is a presence signal, not an authenticator** — and that there is a genuinely useful place for it anyway, which is not the login.
 
-`hai-senses` has no camera today. Nothing in this section describes existing code.
+`senses` has no camera today. Nothing in this section describes existing code.
 
 ### Why it is not an authenticator
 
@@ -279,4 +279,4 @@ For a real Matrix channel it did: the homeserver asserts the sender. For the `se
 
 So if `[channel.identity]` were enabled today with an unqualified entry such as `alex` in the `owner` list, anything able to POST to the senses door with the shared token could declare itself the owner and be believed. That configuration would be worse than leaving the feature off, because it would create a tier that reads as authenticated and is not.
 
-Three further facts shape what can be built. Every Pronis port is TCP on loopback, not a Unix domain socket, so the kernel's peer-credential mechanisms are not available without changing transport. Authentication in each sidecar is a single constant-time comparison returning a boolean (`context/src/context/auth.py:27-31`, and the same shape in hai-surface and hai-senses), so it currently cannot return _who_ even if it knew. And nothing anywhere in the composition — not the voice loop, not the senses adapters — identifies a person.
+Three further facts shape what can be built. Every Pronis port is TCP on loopback, not a Unix domain socket, so the kernel's peer-credential mechanisms are not available without changing transport. Authentication in each sidecar is a single constant-time comparison returning a boolean (`context/src/context/auth.py:27-31`, and the same shape in surface and senses), so it currently cannot return _who_ even if it knew. And nothing anywhere in the composition — not the voice loop, not the senses adapters — identifies a person.

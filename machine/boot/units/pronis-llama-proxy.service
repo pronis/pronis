@@ -1,14 +1,14 @@
 [Unit]
-Description=HAI OS model endpoint proxy (:18703 -> llama-server)
+Description=Pronis model endpoint proxy (:18703 -> llama-server)
 # Wants pulls llama-server up when the socket's first connection starts this
 # unit, and PartOf makes a restart of llama-server (the cockpit's model picker
 # does one) restart this with it. Not Requires: a server that cannot start (its
 # GGUF deleted) would fail this on "dependency" and leave the socket holding
 # every caller unanswered; started anyway, this closes each connection the
 # backend refuses. Nothing starts this unit but the socket.
-Wants=hai-llama-server.service
-PartOf=hai-llama-server.service
-After=hai-llama-server.service
+Wants=pronis-llama-server.service
+PartOf=pronis-llama-server.service
+After=pronis-llama-server.service
 
 [Service]
 # Forwards the accepted connection to the backend port. Empty: never exits. The
@@ -18,4 +18,3 @@ Environment=LLAMA_PROXY_ARGS=
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd $LLAMA_PROXY_ARGS 127.0.0.1:18713
 
 [Install]
-Alias=hai-llama-proxy.service

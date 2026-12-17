@@ -1,6 +1,6 @@
 """The cockpit tab row's state dot, as both agents' hooks write it.
 
-`pane_state.sh` sets the tmux pane option `@hai_state` that hai-surface's
+`pane_state.sh` sets the tmux pane option `@hai_state` that surface's
 terminal.py reads back. Every case here writes into a tmux server of its own,
 on a socket in a fresh temporary directory, so nothing can mark a real cockpit
 terminal — including the one this suite may be running inside.
@@ -34,6 +34,7 @@ CLAUDE_STATES = {
     "PostToolUseFailure": "working",
     "Stop": "done",
     "StopFailure": "done",
+    "Interrupt": "done",
 }
 
 
@@ -154,10 +155,31 @@ def test_a_subagents_answered_approval_gives_the_tab_back(pane: Pane, tmp_path: 
     assert pane.state() == "waiting"
 
 
+def test_an_answered_prompt_gives_the_tab_back_only_to_the_agent_that_asked(pane: Pane) -> None:
+    """`answered` (claude_permission_hook.py) ends a wait while the approved call still
+    runs; late, after the turn ended, or from another agent, it changes nothing."""
+    def mark(word: str, payload: str = "{}") -> None:
+        subprocess.run(["sh", str(SCRIPT), word], input=payload, text=True, env=pane.env, check=True, timeout=5)
+
+    mark("waiting")
+    mark("answered", '{"agent_id":"a1"}')
+    assert pane.state() == "waiting"
+    mark("answered")
+    assert pane.state() == "working"
+    mark("done")
+    mark("answered")
+    assert pane.state() == "done"
+    mark("waiting", '{"agent_id":"a1"}')
+    mark("answered")
+    assert pane.state() == "waiting"
+    mark("answered", '{"agent_id":"a1"}')
+    assert pane.state() == "working"
+
+
 def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> None:
     """Claude Code owns its conversation id and a resume can come back under a
     new one, so the id the tab was launched with is not the one to resume next
-    time. hai-surface reads `@hai_session` back into its record of what to bring
+    time. surface reads `@hai_session` back into its record of what to bring
     back after a reboot (`terminal.SESSION_ID_OPTION`)."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
     [command] = [h["command"] for g in hooks["SessionStart"] for h in g["hooks"]]
@@ -175,7 +197,7 @@ def test_session_start_records_the_conversation_the_pane_is_in(pane: Pane) -> No
 
 
 def test_subagent_hooks_keep_one_file_per_running_agent(pane: Pane, tmp_path: Path) -> None:
-    """hai-surface's shutdown reads these files (`terminal.has_subagents`): a
+    """surface's shutdown reads these files (`terminal.has_subagents`): a
     file between an agent's start and stop, none after, none after a new session."""
     hooks = json.loads((HERE / "claude_hooks.json").read_text())["hooks"]
     env = {**pane.env, "PRONIS_SUBAGENT_DIR": str(tmp_path)}

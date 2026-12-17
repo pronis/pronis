@@ -9,8 +9,6 @@ names with old aliases, drop-ins still under old names) and a current box (nothi
 from __future__ import annotations
 
 import os
-import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,9 +16,14 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "install"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import rename_box
-from test_unit_rename import SYSTEMD, UNITS, _blocks, _files, _load, _not_loaded, _old
+from test_unit_rename import SYSTEMD, UNITS, _blocks, _files, _load, _not_loaded
+
+
+def _old(name: str) -> str:
+    return "hai" + name.removeprefix("pronis")
 
 KEY = "sk-arrival-not-a-secret"
 
@@ -76,12 +79,10 @@ def test_every_unit_loads_once_under_its_pronis_name_with_its_dropins(tmp_path: 
     for path, body in data.items():
         path.parent.mkdir(parents=True)
         path.write_bytes(body)
-    if state != "2026-12-02":
-        _setup(home)
-    else:
-        # the box's setup run: the new links and aliases land beside the old absolute links (boot/install.sh
-        # replaces the old absolute links by its relative aliases); the box step comes after
-        _setup(home)
+    _setup(home)
+    if state == "2026-12-08":  # the aliases the 2026-12-08 setup made beside the new links
+        for unit in _files():
+            (units / _old(unit.name)).symlink_to(unit.name)
     reloads: list[int] = []
     rename_box.run(home, reload=lambda: reloads.append(1))
     again = rename_box.run(home, reload=lambda: reloads.append(2))
@@ -89,11 +90,12 @@ def test_every_unit_loads_once_under_its_pronis_name_with_its_dropins(tmp_path: 
     assert rename_box.pending(home) == []
     names = [p.name for p in _files()]
     for name in names:
-        assert (units / name).is_symlink() and os.readlink(units / _old(name)) == name, name
-    out = _load(units, names + [_old(n) for n in names])
+        assert (units / name).is_symlink() and not os.path.lexists(units / _old(name)), name
+    assert not [p for p in units.iterdir() if p.name.startswith("hai")], list(units.iterdir())
+    out = _load(units, names)
     assert _not_loaded(out) == []
     blocks = _blocks(out)
-    assert all(n in blocks and _old(n) not in blocks for n in names)
+    assert all(n in blocks for n in names)
     gateway = blocks["pronis-gateway.service"]
     assert "pronis-gateway.service.d/port.conf" in gateway or "port.conf" in gateway, gateway[-800:]
     assert "PRONIS_RPC_PORT=7777" in gateway and "HAI_RPC_PORT" not in gateway
@@ -123,88 +125,85 @@ def test_a_reinstall_after_the_folders_moved_keeps_the_owners_off_switch(tmp_pat
 
 
 @pytest.mark.skipif(not SYSTEMD.is_file(), reason="no systemd manager binary to load units with")
-def test_a_box_step_killed_after_the_env_lines_and_before_the_folder_move_still_loads_its_dropin(tmp_path: Path) -> None:
+def test_a_box_step_killed_after_the_env_lines_and_before_the_folder_move_is_finished_by_the_next(tmp_path: Path) -> None:
     home, units = _box(tmp_path, "2026-12-02")
     _dropins(units, "2026-12-02")
     _setup(home)
     for path, text, _keys, _unit in rename_box._env_plan(home):  # the first half of run(), then the kill
         rename_box.write(path, text)
     assert (units / "hai-gateway.service.d/port.conf").read_text().count("PRONIS_RPC_PORT=7777") == 1
-    names = [p.name for p in _files()]
-    gateway = _blocks(_load(units, names + [_old(n) for n in names]))["pronis-gateway.service"]
-    assert "PRONIS_RPC_PORT=7777" in gateway  # the old folder name still applies once the alias exists
     rename_box.run(home, reload=lambda: None)  # the next run finishes the move
-    assert (units / "pronis-gateway.service.d/port.conf").exists()
+    gateway = _blocks(_load(units, [p.name for p in _files()]))["pronis-gateway.service"]
+    assert "PRONIS_RPC_PORT=7777" in gateway
 
 
-def test_the_gateway_exports_the_omp_token_under_both_names_until_f7b() -> None:
-    """surface's omp-hai-models.yml reads HAI_TOKEN and goes live by symlink before any unit restarts."""
-    line = next(l for l in (UNITS / "pronis-gateway.service").read_text().splitlines() if l.startswith("ExecStart="))
-    assert 'PRONIS_TOKEN="$(cat' in line and 'export HAI_TOKEN="$PRONIS_TOKEN"' in line
-    assert line.index("PRONIS_TOKEN=") < line.index("export HAI_TOKEN") < line.index("exec ")
+def _old_folders_box(tmp_path: Path) -> tuple[Path, Path]:
+    """A box that finished the first pass but still holds every per-service folder and a real `.hai-shared`."""
+    home, root = tmp_path / "home", tmp_path / "checkout"
+    for rel, name in OLD_FOLDERS.items():
+        (home / rel).mkdir(parents=True)
+        (home / rel / name).write_text(rel)
+    (home / ".local/state/pronis").mkdir(parents=True, exist_ok=True)
+    (home / ".local/state/pronis/migrated-1").write_text("1\n")
+    (root / "machine/sync").mkdir(parents=True)
+    (root / "machine/sync/pronis.stignore").write_text((UNITS.parents[1] / "sync/pronis.stignore").read_text())
+    (root / ".stignore").write_text("!/.hai-shared/**\n")  # the root is a Syncthing folder
+    (root / ".hai-shared/boxes").mkdir(parents=True)
+    (root / ".hai-shared/boxes/h.json").write_text("{}")
+    return home, root
 
 
-TEXTING = Path.home() / ".cache/worktrees/texting-rename-last/units"
-BRIDGES = [f"hai-bridge@{app}.service" for app in ("signal", "slack", "telegram", "whatsapp")]
-TEXTING_WANTED = [*BRIDGES, "hai-bridges-resume.service", "hai-cinny.service", "hai-cinny-other.service", "hai-tuwunel.service"]
-CORE_WANTED = ["hai-llama-proxy.socket", "hai-night-light.service", "hai-senses-machine.service", "hai-whisper.socket",
-               "pronis-whisper.socket"]
+OLD_FOLDERS = {".local/state/hai-surface": "sessions.db", ".local/state/hai-senses": "queue.db",
+               ".local/state/hai-os/dream-review": "r.md", ".local/share/hai-texting": "matrix.db",
+               ".cache/hai-voice": "kws.onnx", ".cache/hai-micromamba": "micromamba"}
 
 
-def _texting_units(tmp_path: Path, renamed: bool, units: Path) -> None:
-    """The messages addon's units as the box links them: the checkout still shipping `hai-*` files, or its rename-last one."""
-    shipped = tmp_path / "texting-units"
-    shipped.mkdir()
-    for unit in sorted(TEXTING.glob("pronis-*.service")):
-        if renamed:
-            shutil.copy(unit, shipped / unit.name)
-            (shipped / ("hai-" + unit.name.removeprefix("pronis-"))).symlink_to(unit.name)
-        else:  # before the rename: a plain `hai-` file with no pronis alias
-            body = "".join(l for l in unit.read_text().splitlines(True) if not l.startswith("Alias="))
-            (shipped / ("hai-" + unit.name.removeprefix("pronis-"))).write_text(body)
-    for unit in sorted(p for p in shipped.iterdir() if p.name.startswith("hai-") or renamed):
-        (units / unit.name).symlink_to(unit)
+class _Systemctl:
+    def __call__(self, verb, *args):
+        return 3 if verb == "is-active" else 0
 
 
-@pytest.mark.skipif(not SYSTEMD.is_file() or not TEXTING.is_dir(), reason="no systemd manager binary, or no texting rename-last checkout")
-@pytest.mark.parametrize("renamed,applied", [(False, False), (True, False), (True, True)],
-                         ids=["texting-ships-hai-units", "pronis-units-apply-failed", "pronis-units-apply-done"])
-def test_every_bridge_tuwunel_and_cinny_is_wanted_and_loads_once_whichever_names_texting_ships(tmp_path: Path, renamed: bool, applied: bool, monkeypatch) -> None:
-    """The laptop's layout: instance links in the units folder itself (absolute, to the template), beside the wants
-    links. `applied` runs addons.apply's link step first, as install.sh does; without it that step failed or has not run."""
-    home, units = _box(tmp_path, "2026-12-08")
-    # `_load` appends systemd's default search path, which holds the real box's own user units
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-    wants = units / "hai.target.wants"
-    wants.mkdir()
-    _texting_units(tmp_path, renamed, units)
-    _setup(home)
-    template = units / "hai-bridge@.service"
-    assert template.is_symlink(), "the fixture links the bridge template"
-    for b in BRIDGES:
-        (units / b).symlink_to(template.resolve())
-    if applied:
-        from machine.addons import addons
-        pairs = addons._alias_pairs({"units": [str(p) for p in (tmp_path / "texting-units").glob("pronis-*.service")]})
-        assert pairs, "the shipped units declare their old names"
-        for link, target in addons._alias_links(pairs, units).items():
-            addons._set_link(link, target)
-    for name in [*TEXTING_WANTED, *CORE_WANTED]:  # an instance's link points at its template, as `systemctl enable` makes it
-        (wants / name).symlink_to(units / re.sub(r"@[^.]+", "@", name))
-    rename_box.run(home, reload=lambda: None)
-    rename_box.run(home, reload=lambda: None)
-    kept = sorted(p.name for p in (units / "pronis.target.wants").iterdir())
-    assert len(kept) == len(set(kept))
-    # a texting still shipping `hai-` units keeps those links named as they are; one shipping pronis units has them renamed
-    for name in TEXTING_WANTED:
-        assert (("pronis-" + name.removeprefix("hai-")) if renamed else name) in kept, (name, kept)
-    out = _load(units, ["pronis.target"])
-    assert _not_loaded(out) == [], _not_loaded(out)
-    blocks = _blocks(out)
-    target = blocks["pronis.target"]
-    for name in TEXTING_WANTED:
-        loaded = [n for n in (name, "pronis-" + name.removeprefix("hai-")) if n in blocks]
-        assert len(loaded) == 1, (name, loaded)  # once, under one name
-        assert loaded[0] in target.split("Wants:", 1)[1], (name, "not wanted by pronis.target")
-    assert "pronis-whisper.socket" in blocks and "hai-whisper.socket" not in blocks
+def _migrate(home: Path, root: Path, after=lambda step: None) -> list[str]:
+    import migrate_pronis
+
+    return migrate_pronis.run2(home, root, systemctl=_Systemctl(), instances=lambda: [], client=lambda *a, **k: [],
+                               reload=lambda: None, after=after)
+
+
+def test_a_box_with_the_old_service_folders_ends_with_every_reader_on_the_moved_files(tmp_path: Path, monkeypatch) -> None:
+    home, root = _old_folders_box(tmp_path)
+    assert _migrate(home, root)
+    from machine import box_paths
+
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
+    picks = {("state", "surface", "hai-surface", "sessions.db"): ".local/state/pronis/surface/sessions.db",
+             ("state", "senses", "hai-senses", "queue.db"): ".local/state/pronis/senses/queue.db",
+             ("state", "dream", "hai-os", "dream-review/r.md"): ".local/state/pronis/dream/dream-review/r.md",
+             ("share", "texting", "hai-texting", "matrix.db"): ".local/share/pronis/texting/matrix.db",
+             ("cache", "voice", "hai-voice", "kws.onnx"): ".cache/pronis/voice/kws.onnx",
+             ("cache", "micromamba", "hai-micromamba", "micromamba"): ".cache/pronis/micromamba/micromamba"}
+    for (kind, new, old, rel), want in picks.items():
+        got = box_paths.service(kind, new, old, *rel.split("/"))
+        assert got == home / want and got.is_file(), want
+        assert (home / want.replace("pronis/", "").replace(new + "/", old + "/", 1)).is_file()  # the old name still opens it
+    assert box_paths.shared_name(root) == ".pronis-shared"
+    assert (root / ".pronis-shared/boxes/h.json").is_file() and os.readlink(root / ".hai-shared") == ".pronis-shared"
+    assert (root / ".stignore").read_text().count(".pronis-shared") and "!/.hai-shared" not in (root / ".stignore").read_text()
+    assert (home / ".local/state/pronis/migrated-2").is_file()
+    assert _migrate(home, root) == []  # a second run changes nothing
+
+
+def test_a_migration_killed_after_the_stop_step_is_finished_by_the_next_run(tmp_path: Path) -> None:
+    home, root = _old_folders_box(tmp_path)
+
+    def kill(step: str) -> None:
+        if step == "stop":
+            raise KeyboardInterrupt(step)
+
+    with pytest.raises(KeyboardInterrupt):
+        _migrate(home, root, kill)
+    assert not (home / ".local/state/pronis/migrated-2").exists()
+    _migrate(home, root)
+    assert (home / ".local/state/pronis/migrated-2").is_file()
+    assert os.readlink(home / ".local/state/hai-surface")
+    assert (home / ".local/state/pronis/surface/sessions.db").is_file() and (root / ".pronis-shared/boxes/h.json").is_file()

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Marks the tmux pane this agent runs in as working, waiting or done, for the
-# cockpit's tab row: hai-surface's terminal.py reads the pane option
+# cockpit's tab row: surface's terminal.py reads the pane option
 # `@hai_state` back alongside the pane's title and draws it as a dot.
 #
 # The one writer of that option. Claude Code's hooks call it directly
@@ -20,11 +20,11 @@ if [ "$1" = name ]; then
   exit 0
 fi
 # Subagents running under this pane's agent: one file per `agent_id`, so two
-# hooks firing at once cannot lose a count. hai-surface's shutdown.py counts the
+# hooks firing at once cannot lose a count. surface's shutdown.py counts the
 # fresh files; SessionStart empties the directory (a new process has none).
-bg="${PRONIS_SUBAGENT_DIR:-${HAI_SUBAGENT_DIR:-$HOME/.local/state/pronis/subagents}}/$TMUX_PANE"
-printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${PRONIS_PANE_STATE_LOG:-${HAI_PANE_STATE_LOG:-$HOME/.local/state/pronis/pane_state.log}}" 2>/dev/null
-# A subagent started and not stopped, within hai-surface's SUBAGENT_MAX_S (4 h),
+bg="${PRONIS_SUBAGENT_DIR:-$HOME/.local/state/pronis/subagents}/$TMUX_PANE"
+printf '%s %s %s\n' "$(date -Ins)" "$TMUX_PANE" "$1" >> "${PRONIS_PANE_STATE_LOG:-$HOME/.local/state/pronis/pane_state.log}" 2>/dev/null
+# A subagent started and not stopped, within surface's SUBAGENT_MAX_S (4 h),
 # so one whose stop never came cannot hold the tab for good.
 running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }
 # A subagent's tool call fires this session's PostToolUse too, with its
@@ -34,6 +34,14 @@ running() { [ -n "$(find "$bg" -type f -mmin -240 2>/dev/null | head -n 1)" ]; }
 ev=; [ -t 0 ] || ev=$(cat)
 agent=$(printf '%s' "$ev" | sed -n 's/.*"agent_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
 waiting_for=$(tmux show-option -pqv -t "$TMUX_PANE" @hai_waiting_for 2>/dev/null)
+# claude_permission_hook.py saw its dialog answered: working again before the
+# approved call ends, but only for the agent whose wait it is, and never over a
+# turn that ended meanwhile.
+if [ "$1" = answered ]; then
+  [ "$agent" = "$waiting_for" ] &&
+    [ "$(tmux show-option -pqv -t "$TMUX_PANE" @hai_state 2>/dev/null)" = waiting ] || exit 0
+  set -- working
+fi
 if [ "$1" = working ] && printf '%s' "$ev" | grep -q '"agent_id"[[:space:]]*:'; then
   # Except the call right after its own approval was answered: the wait was
   # its, and nothing else would end it (the tab stayed orange, 2026-12-08).
