@@ -2497,3 +2497,53 @@ def test_wrong_replacement_map_refused_before_owner_is_stuck_with_it(home, monke
     assert revised.saved() is None and not list(wrong.iterdir())
     revised.save(spec, revised.inspect(spec)["ticket"])
     assert revised.saved() == spec
+
+
+def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",)):
+    """The setup card's row, with the worker's lock held for `hold` seconds by someone else."""
+    import runpy
+    import threading
+    import time
+
+    from pronis_recovery import desk
+
+    provider = runpy.run_path(str(Path(__file__).with_name("setup_steps.py")))
+    real = provider["os"].path.lexists
+    monkeypatch.setattr(provider["os"].path, "lexists", lambda p: restic if p == "/usr/bin/restic" else real(p))
+    monkeypatch.setattr(provider["shutil"], "which", lambda tool: f"/usr/bin/{tool}" if tool in tools else None)
+    held = threading.Event()
+
+    def holder():
+        with desk.locked():
+            held.set()
+            time.sleep(hold)
+
+    thread = threading.Thread(target=holder)
+    if hold:
+        thread.start()
+        assert held.wait(5)
+    try:
+        return provider["steps"](None)[0]
+    finally:
+        if hold:
+            thread.join()
+
+
+@pytest.mark.parametrize("tools, command", [(("apt",), "sudo apt install restic"),
+                                            (("pacman",), "sudo pacman -S restic"),
+                                            (("dnf",), "sudo dnf install restic"),
+                                            ((), "install restic with your package manager")])
+def test_setup_row_names_the_missing_package_and_its_command(monkeypatch, tools, command):
+    row = setup_row(monkeypatch, restic=False, tools=tools)
+    assert not row["ok"] and row["missing"] == ["restic"] and row["fix"] == command
+    assert command in row["detail"] and len(row["detail"]) <= 140  # the card cuts a longer line
+
+
+def test_setup_row_waits_for_the_panel_reading_at_the_same_moment(monkeypatch):
+    # A page load asks for both: the one without the lock showed the wrong line.
+    row = setup_row(monkeypatch, restic=True, hold=0.4)
+    assert "no checked backup yet" in row["detail"] and row["fix"] is None
+
+
+def test_setup_row_stays_quiet_while_a_backup_holds_the_lock(monkeypatch):
+    assert setup_row(monkeypatch, restic=True, hold=4)["ok"]
