@@ -404,3 +404,12 @@ def test_the_key_prompt_marks_the_cockpit_tab_waiting_then_working(tmp_path: Pat
     finally:
         subprocess.run([*tmux, "kill-server"], capture_output=True, timeout=5)
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_marking_the_tab_prints_nothing_on_a_box_with_no_state_folder_yet(tmp_path: Path) -> None:
+    """A fresh box showed "cannot create .../pane_state.log" right above the key prompt."""
+    done = subprocess.run(
+        ["sh", str(ROOT / "machine" / "policy" / "pane_state.sh"), "waiting"],
+        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "TMUX_PANE": "%0", "TMUX": f"{tmp_path}/none,1,0"},
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
