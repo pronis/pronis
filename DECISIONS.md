@@ -2890,6 +2890,8 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Who:** the owner, 2026-12-01; edit by Claude.
 
+**Amended 2026-12-17.** The engine's gate no longer checks commit authors and committers, only tracked files: a contributor's merged commit (pronis/engine#23), signed with their own name, had turned it red on `main`. The owner: "let authors claim what they want". Cost: a commit made by mistake under someone else's name is no longer caught there.
+
 ## D.178 — An addon's documentation lives in the addon and reaches the library only while it is on
 
 **Decision.** An addon's pages are files in its own repository, declared by a `[[pages]]` table in its `hai-addon.toml` (id, title, blurb, file, tab, hub, panels). `addons.py contributions` lists them for enabled addons only, and the cockpit library (`hai-surface/src/hai_surface/library.py`) merges them with core's pages, read-only; a hub draws a "From your addons" list under itself from them, never written into its file. Core's pages name an addon's page in words, never link it. Moved on 2026-12-01: Messages, `@jarvis` in your chats and Connect your messaging apps into `hai-texting/docs/pages/`, Research into `hai-research/docs/pages/`. Without the addon, its Marketplace card's `docs` page is the only documentation shown.

@@ -28,7 +28,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `## Build` and `#
 
 - A change to the machine lands in `machine/install/install.sh`, idempotent, so another box gets it by re-running it.
 - Model calls and agent runs go through context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
-- The owner's own name is the one real name a tracked file may hold (D.177).
+- The owner's own name is the one real name a tracked file may hold; commit authors sign as they like (D.177).
 
 ## Plan and verify
 

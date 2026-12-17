@@ -14,7 +14,7 @@ What is fixed across Pronis: repos, contracts, ports, gates, and where work stop
 
 - **EvolveJarvis** (the engine fork) works on branch `main` (the public `pronis/engine`; it was `evolve` until the move to GitHub), one engine change at a time, with no worktree. Upstream OpenJarvis is the `upstream` remote, merged in from `upstream/main`.
 - Every edit to an upstream file there is its own commit with a `PATCHES.md` row. It is opt-in behind a flag whose default preserves upstream behaviour, with tests proving both sides. `PATCHES.md` and `PROGRESS.md` are gitignored there: append, never commit, never `git add -f`.
-- The fork is the repo that can leave this machine: it gets code and tests only, nothing describing Pronis (lanes, roadmap, threat model), and no real name; use `alex`, `sam`, `Testing Guild`. Its `.conductor-check` greps every tracked file against `.leak-words`, a gitignored list written on each box.
+- The fork is the repo that can leave this machine: it gets code and tests only, nothing describing Pronis (lanes, roadmap, threat model), and no real name in a file; use `alex`, `sam`, `Testing Guild`. Commit authors sign as they like (D.177). Its `.conductor-check` greps every tracked file against `.leak-words`, a gitignored list written on each box.
 - **Sidecars** (`surface`, `context`, `senses`, `voice`, `texting`, `research`, `hands`) are one repo each under `pronis/`, committed on `main`.
 - **Texting privacy**: parsers are built and tested on synthetic fixtures only; nothing opens, greps or samples a real export or the vault's `Data Mining/`.
 
