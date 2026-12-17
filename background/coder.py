@@ -2442,13 +2442,19 @@ def is_pronis(cwd: Path) -> bool:
     """Whether `cwd` is a checkout of this repository, of a sidecar, or of an addon.
 
     An addon is known by its manifest. A sidecar is known by the first commit it shares with the
-    one in this checkout: a run's worktree, a clone and the bench's copy all sit elsewhere."""
+    one in this checkout: a run's worktree, a clone and the bench's copy all sit elsewhere.
+    So the upstream of a fork kept here counts too, and a shallow clone of a sidecar does not."""
     if (cwd / ENGINEERING.relative_to(REPO)).is_file() or (cwd / "addon.toml").is_file():
         return True
     firsts = set(git(cwd, "rev-list", "--max-parents=0", "--all").split())
-    return bool(firsts) and any(
-        firsts & set(git(child, "rev-list", "--max-parents=0", "--all").split())
-        for child in REPO.iterdir() if (child / ".git").exists())
+    for child in REPO.iterdir() if firsts else ():
+        try:
+            if (child / ".git").exists() and firsts & set(
+                    git(child, "rev-list", "--max-parents=0", "--all").split()):
+                return True
+        except (CoderError, OSError):  # a broken neighbour must not stop this run
+            continue
+    return False
 
 
 def rules_for(cwd: Path, *sections: str) -> str:

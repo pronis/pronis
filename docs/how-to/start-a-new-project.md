@@ -42,7 +42,7 @@ Local models do best on small tasks with a test written first. So far none has b
 
 Skip this step if only your agents use a model and the program itself does not.
 
-**The token opens more than the models.** Pronis has no token limited to models yet. Any valid token can also search your stored conversations through context and read its cloud spending record, and once the engine and the cockpit have restarted they accept it too. Make one only for a program you trust as much as Pronis itself, which runs on this box under your own account. Never put it in a container, on another machine, or in anything you share.
+**The token opens more than the models.** Pronis has no token limited to models yet. Any valid token can also search your stored conversations through context and read its cloud spending record, and the engine, the cockpit and senses accept it too once they have restarted. Through the engine it can approve an ordinary permission prompt raised by another agent, and may reach the paid cloud models that context refuses it. Make one only for a program you trust as much as Pronis itself, which runs on this box under your own account. Never put it in a container, on another machine, or in anything you share.
 
 Every caller has its own token, and the file's name is the caller's name. Make one for the project:
 
@@ -73,4 +73,4 @@ It prints `any-local` and the models this computer runs itself; add `?shared=box
 - The project's calls count as background work: they wait while you are using the model. Give the client a timeout of several minutes, and when a call answers `502` or `503` (no model is reachable, or the box is busy), wait a minute and try again.
 - Do not ask for a cloud model. The ones Pronis passes through answer `403` to this token; any other name may be answered by a local model instead, with no error to tell you.
 
-To take the access away, delete the token file and restart context, then the engine and the cockpit (`pronis-gateway.service`, `pronis-surface.service`) if they have restarted since you made it.
+To take the access away, delete the token file and restart context, then the engine, the cockpit and senses (`pronis-gateway.service`, `pronis-surface.service`, `pronis-senses.service`) if they have restarted since you made it.

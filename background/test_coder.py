@@ -2182,6 +2182,20 @@ def test_a_sidecar_or_addon_is_pronis_wherever_it_is_checked_out(tmp_path: Path,
     assert not coder.is_pronis(empty)
 
 
+def test_a_broken_repository_beside_the_sidecars_stops_no_run(tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "composition"
+    (home / "a-broken").mkdir(parents=True)
+    (home / "a-broken" / ".git").write_text("gitdir: /nonexistent/worktrees/gone\n")
+    sidecar = repo(home)
+    monkeypatch.setattr(coder, "REPO", home)
+    monkeypatch.setattr(coder, "ENGINEERING", home / "machine" / "alignment" / "ENGINEERING.md")
+    (tmp_path / "other").mkdir()
+    other = repo(tmp_path / "other")
+    coder.git(other, "commit", "-q", "--amend", "-m", "another project's first commit")
+    assert not coder.is_pronis(other)
+    assert coder.is_pronis(sidecar)
+
+
 # --- a goal run from the CLI works in its own worktree ------------------------
 
 
