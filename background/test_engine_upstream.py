@@ -77,6 +77,38 @@ def test_the_key_changes_only_with_a_change_worth_telling(repos):
     assert said[0][0] == said[1][0] != said[2][0]
 
 
+def test_an_older_fix_that_arrives_by_a_merge_is_told(repos):
+    up, fork = repos
+    git(up, "switch", "-q", "-c", "side")
+    (up / "s.py").write_text("1")
+    git(up, "add", "s.py")
+    git(up, "-c", "user.name=t", "commit", "-q", "-m", "fix(security): older", "--date=2020-01-01T00:00:00Z")
+    git(up, "switch", "-q", "main")
+    commit(up, "b.py", "1", "fix: b")
+    said = Said()
+    eu.run(fork, f"{up}#main", said)
+    git(up, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+    eu.run(fork, f"{up}#main", said)
+    assert said[0][0] != said[1][0] and "older" in said[1][2]
+
+
+def test_a_fix_the_fork_already_picked_does_not_count(repos):
+    up, fork = repos
+    commit(fork, "ours", "1", "ours")
+    commit(up, "b.py", "1", "fix: b")
+    git(fork, "fetch", "-q", str(up), "main")
+    git(fork, "cherry-pick", "FETCH_HEAD")
+    said = Said()
+    assert eu.run(fork, f"{up}#main", said)[1].startswith("The engine has everything") and said == []
+
+
+def test_a_title_with_an_odd_line_break_is_one_title(repos):
+    up, fork = repos
+    commit(up, "b.py", "1", "fix: one\u2028two\x0bthree")
+    said = Said()
+    assert eu.run(fork, f"{up}#main", said)[0] == 0 and said[0][1] == "OpenJarvis has 1 change the engine lacks"
+
+
 def test_a_clean_merge_is_said_to_be_clean_and_a_long_list_is_cut(repos):
     up, fork = repos
     for n in range(eu.SHOWN + 2):

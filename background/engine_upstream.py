@@ -16,6 +16,7 @@ Background panel switches it on. `PRONIS_ENGINE_UPSTREAM` names another reposito
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -62,8 +63,11 @@ def git(repo: Path, *args: str, ok: tuple[int, ...] = (0,)) -> str:
 
 def missing(repo: Path) -> list[tuple[str, str]]:
     """(commit, subject) of each upstream commit HEAD lacks, newest first, without merges and noise."""
-    rows = git(repo, "log", "--no-merges", "--format=%H%x09%s", f"HEAD..{REF}").splitlines()
-    pairs = [tuple(row.split("\t", 1)) for row in rows]
+    # --cherry-pick leaves out a commit the fork already took under another hash. Split on "\n" alone: a title can
+    # hold a character `splitlines` also breaks at.
+    rows = git(repo, "log", "--no-merges", "--cherry-pick", "--right-only", "--format=%H%x09%s",
+               f"HEAD...{REF}").strip("\n").split("\n")
+    pairs = [tuple(row.split("\t", 1)) for row in rows if row]
     return [(c, s) for c, s in pairs if not NOISE.search(s)]
 
 
@@ -104,14 +108,13 @@ def run(repo: Path, upstream: str = UPSTREAM, notice: Callable[..., bool] = noti
         title, body = describe(repo, new)
     except UpstreamError as err:
         return 1, str(err)
-    # Keyed by the newest change: the same state is told once, not on every run.
-    notice(f"engine-upstream:{new[0][0][:12]}", title, body, escalate_s=365 * 86400.0)
+    # Keyed by the whole set: told once, and again when any change joins it (a merge can bring one older than the newest).
+    key = hashlib.sha256("\n".join(sorted(c for c, _ in new)).encode()).hexdigest()[:12]
+    notice(f"engine-upstream:{key}", title, body, escalate_s=365 * 86400.0)
     return 0, f"{title}\n{body}"
 
 
 if __name__ == "__main__":
     code, said = run(ROOT / "engine", pronis_env("PRONIS_ENGINE_UPSTREAM", "").strip() or UPSTREAM)
-    if report := pronis_env("PRONIS_JOB_REPORT"):
-        Path(report).write_text(said, encoding="utf-8")
     print(said)
     sys.exit(code)
