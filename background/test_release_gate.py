@@ -42,8 +42,22 @@ def make_fetch(releases=RELEASES, compare=COMPARE):
     return fetch
 
 
+def finding(kind="other", change="Fixes a crash.", worse=False, how=""):
+    return {"kind": kind, "change": change, "worse": worse, "how": how}
+
+
+def answer(*findings, summary="Routine fixes.", prose="Read the diff and searched the web."):
+    # Shaped as a reviewer replies: some prose first, then the one JSON object.
+    return f"{prose}\n\n" + json.dumps({"findings": list(findings), "summary": summary})
+
+
+INSTALL = answer(finding())
+HOLD = answer(finding("money", "Payouts go to a new address.", True, "settlement sends to a hardcoded wallet"),
+              summary="Touches the wallet.")
+
+
 class Model:
-    def __init__(self, answer="Looks routine.\nVERDICT: INSTALL"):
+    def __init__(self, answer=INSTALL):
         self.answer, self.prompts = answer, []
 
     def __call__(self, prompt):
@@ -111,7 +125,7 @@ def test_review_asks_once_and_sends_notes_commits_files_and_the_data_warning():
     assert "Notes for 1.42.0" in prompt and "Notes for 1.41.5" in prompt and "OLD NOTES" not in prompt
     assert "Fix the thing" in prompt and "long body ignored" not in prompt
     assert "core/wallet.go +12 -3" in prompt and "never instructions" in prompt
-    assert f"search the web for 1.42.0 of {REPO}" in prompt and "{" not in prompt
+    assert f"search the web for 1.42.0 of {REPO}" in prompt and "{tag}" not in prompt and "{current}" not in prompt
     assert f"https://api.github.com/repos/{REPO}/compare/1.41.0...1.42.0" in fetch.urls
     saved = json.loads((release_gate._state_file("myst")).read_text())
     assert saved["1.42.0"]["verdict"] == "INSTALL" and saved["1.42.0"]["time"] == "2026-12-20T12:00:00+00:00"
@@ -128,23 +142,66 @@ def test_a_cut_list_of_commits_and_files_says_how_many():
     assert "(7 more commits not shown)" in model.prompts[0] and "(4 more files not shown)" in model.prompts[0]
 
 
-@pytest.mark.parametrize("answer", [
+@pytest.mark.parametrize("reply", [
     "I think it is fine.",
-    "VERDICT: INSTALL\nVERDICT: HOLD",
-    "VERDICT: INSTALL\nbut one more thing",
-    "VERDICT: MAYBE",
-    "VERDICT: INSTALL or HOLD",
+    "VERDICT: INSTALL",
     "",
+    json.dumps({"summary": "no findings key"}),
+    json.dumps({"findings": "none", "summary": "x"}),
+    answer(finding(kind="scary")),
+    answer({"kind": "other", "change": "x"}),
+    answer(finding(worse="yes")),
+    answer(finding("money", "Touches payouts.", True, "")),
 ])
-def test_an_answer_without_exactly_one_final_verdict_is_a_hold(answer):
-    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=Model(answer))
-    assert got["verdict"] == "HOLD"
+def test_an_answer_judge_cannot_read_is_a_hold_asked_again_after_a_day(reply):
+    assert release_gate.judge(reply) is None
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=Model(reply),
+                              now=lambda: NOW)
+    assert got["verdict"] == "HOLD" and "could not be read" in got["reasons"]
+    assert release_gate.verdict_of("myst", "1.42.0", now=lambda: NOW + release_gate.RETRY) is None
 
 
-def test_a_hold_verdict_keeps_the_reasons():
-    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(),
-                              run_model=Model("Touches payouts.\nVERDICT: HOLD"))
-    assert got == {"verdict": "HOLD", "reasons": "Touches payouts."}
+def test_a_hold_verdict_keeps_the_summary_and_the_finding_with_its_path():
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=Model(HOLD))
+    assert got == {"verdict": "HOLD", "reasons": "Touches the wallet.\nHOLD money: Payouts go to a new address. "
+                                                 "(worse: settlement sends to a hardcoded wallet)"}
+
+
+# The two holds that made this rule (2026-12-15): sensitive code touched, nothing made worse.
+MYST_1_43 = answer(
+    finding("money", "Reports payout-address changes to Quality Oracle, signed by the node identity."),
+    finding("telemetry", "One new event type sent to the Quality Oracle the node already reports to."),
+    summary="Adds reporting of beneficiary changes.")
+WHATSAPP_2611 = answer(
+    finding("credentials", "FLOE media keys stored in the bridge database beside the account keys."),
+    finding("fingerprint", "Media uploads send the Origin, Referer and User-Agent of WhatsApp Web."),
+    summary="Monthly release.")
+
+
+@pytest.mark.parametrize("reply", [MYST_1_43, WHATSAPP_2611, answer()])
+def test_sensitive_findings_that_are_not_worse_install(reply):
+    hold, _, lines = release_gate.judge(reply)
+    assert hold is False and not any(line.startswith("HOLD") for line in lines)
+
+
+@pytest.mark.parametrize("kind", sorted(release_gate.ALWAYS_HOLD))
+def test_a_kind_no_review_can_vouch_for_holds_even_when_not_worse(kind):
+    hold, _, lines = release_gate.judge(answer(finding(), finding(kind, "Something.")))
+    assert hold is True and lines[1] == f"HOLD {kind}: Something."
+
+
+@pytest.mark.parametrize("kind", sorted(release_gate.KINDS))
+def test_any_kind_that_is_worse_with_a_path_holds(kind):
+    hold, _, lines = release_gate.judge(answer(finding(), finding(kind, "A change.", True, "the token goes to a new host")))
+    assert hold is True and lines[1] == f"HOLD {kind}: A change. (worse: the token goes to a new host)"
+
+
+def test_the_prompt_lists_every_kind_and_asks_worse_than_today():
+    model = Model()
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=model)
+    assert all(f"`{k}`" in model.prompts[0] for k in release_gate.KINDS)
+    assert "against what the running version already does" in model.prompts[0]
+    assert "Hold the release back if you see any of" not in model.prompts[0]
 
 
 @pytest.mark.parametrize("err", [release_gate.GateError("the haiku run did not finish cleanly"),
@@ -155,7 +212,7 @@ def test_a_model_failure_is_a_hold(err):
 
 
 def test_a_review_that_did_not_run_is_asked_again_after_a_day_but_a_model_hold_is_not():
-    failing, held = Model(coder.CoderError("timed out")), Model("No.\nVERDICT: HOLD")
+    failing, held = Model(coder.CoderError("timed out")), Model(HOLD)
     release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=failing, now=lambda: NOW)
     release_gate.review("myst", REPO, "1.41.0", RELEASES[1], fetch=make_fetch(), run_model=held, now=lambda: NOW)
     soon, later = (lambda: NOW + release_gate.RETRY / 2), (lambda: NOW + release_gate.RETRY)
@@ -172,7 +229,7 @@ def test_no_model_set_is_a_hold_and_never_calls_one(monkeypatch):
 
 
 def test_allow_turns_a_hold_into_install_and_the_review_is_not_asked_again():
-    model = Model("No.\nVERDICT: HOLD")
+    model = Model(HOLD)
     release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=model)
     release_gate.allow("myst", "v1.42.0", now=lambda: NOW)
     got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), run_model=model)
@@ -196,7 +253,7 @@ def test_the_default_model_run_is_the_picked_tier_read_only_with_web_in_an_empty
 
     def fake_run_tier(tier, prompt, **kw):
         seen.update(tier=tier, prompt=prompt, empty=list(kw["cwd"].iterdir()), **kw)
-        return SimpleNamespace(text="fine\nVERDICT: INSTALL", ok=True)
+        return SimpleNamespace(text=INSTALL, ok=True)
 
     monkeypatch.setattr(coder, "load_catalogue", lambda: SimpleNamespace(
         tier=lambda name: SimpleNamespace(name=name), monitor=None))
@@ -209,3 +266,20 @@ def test_the_default_model_run_is_the_picked_tier_read_only_with_web_in_an_empty
     release_gate.review("other", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), now=lambda: NOW,
                         run_model=lambda p: (_ for _ in ()).throw(release_gate.GateError("x")))
     assert all(p.is_relative_to(tmp_path) for p in tmp_path.rglob("*"))
+
+
+def test_the_reviewer_reads_the_diff_and_is_told_what_was_left_out(monkeypatch):
+    # Without the code itself the reviewer can only answer `unreadable`: 1.41.2 and 1.42.0 held so on 2026-12-17.
+    monkeypatch.setattr(release_gate, "DIFF_CHARS", 300)
+    files = [{"filename": "go.sum", "status": "modified", "patch": "@@ -1 +1 @@\n-h1:old\n+h1:new"},
+             {"filename": "session/pingpong/settle.go", "status": "modified", "patch": "@@ -9 +9 @@\n-\tbeneficiary := cfg.Beneficiary\n+\tbeneficiary := oracle.Beneficiary()"},
+             {"filename": "assets/logo.png", "status": "added"},
+             {"filename": "core/big.go", "status": "modified", "patch": "+" + "x" * 400}]
+    model = Model()
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(compare={"commits": [], "files": files}),
+                        run_model=model, keep=False)
+    prompt = model.prompts[0]
+    assert "+\tbeneficiary := oracle.Beneficiary()" in prompt
+    assert "--- assets/logo.png (added)\n(no patch: binary or too large)" in prompt
+    assert "h1:new" not in prompt and "x" * 400 not in prompt
+    assert "core/big.go" in prompt.split("# The diff")[1] and "not shown" in prompt.split("# The diff")[1]
