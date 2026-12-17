@@ -386,6 +386,19 @@ def test_the_repo_copy_is_the_only_writable_mount(tmp_path):
     assert argv[-2:] == ["--", "true"]
 
 
+@pytest.mark.skipif(not __import__("shutil").which("bwrap"), reason="bwrap is not installed")
+def test_an_agent_cannot_replace_a_worktrees_git_file(tmp_path):
+    # Lane 25 (2026-12-09): inside the sandbox the worktree's `.git` file points at a git
+    # directory that is not mounted, so Qwen deleted it and ran `git init`; the lane then
+    # could neither commit the work nor remove the worktree, and the whole run was lost.
+    pointer = "gitdir: /home/someone/repo/.git/worktrees/repo\n"
+    (tmp_path / ".git").write_text(pointer)
+    argv = sandbox.bwrap_argv(["sh", "-c", "rm -f .git; git init -q; echo done > work.txt"], tmp_path)
+    subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert (tmp_path / ".git").is_file() and (tmp_path / ".git").read_text() == pointer
+    assert (tmp_path / "work.txt").read_text() == "done\n", "the rest of the repo stays writable"
+
+
 @pytest.mark.parametrize("denied", sandbox.DENIED)
 def test_nothing_of_his_is_ever_mounted(tmp_path, denied):
     argv = sandbox.bwrap_argv(["true"], tmp_path)

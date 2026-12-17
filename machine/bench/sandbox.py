@@ -234,6 +234,10 @@ def bwrap_argv(
     if (repo_copy / ".venv" / "bin").is_dir():
         path = f"{mount_at}/.venv/bin:{path}"
     argv += [repo_bind, str(repo_copy), mount_at, "--chdir", mount_at]
+    if (repo_copy / ".git").is_file():
+        # A worktree's `.git` names a git directory that is never mounted, so git fails inside;
+        # read-only, an agent cannot delete it and `git init` a repo the lane cannot commit from.
+        argv += ["--ro-bind", str(repo_copy / ".git"), f"{mount_at}/.git"]
     argv += ["--clearenv", "--setenv", "PATH", path]
     # HOME on the tmpfs: the child gets a writable home that is discarded with
     # the sandbox, instead of a bind of the real one.

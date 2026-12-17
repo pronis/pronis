@@ -37,10 +37,25 @@ def _alive(pid: int) -> bool:
 # --- the rule itself -------------------------------------------------------
 
 
-def test_a_repeated_identical_call_fires_at_the_second() -> None:
+def test_a_repeated_identical_call_fires_at_the_third() -> None:
+    # Lane run 14's agent, its context just compacted, ran one grep twice, and the stop at the
+    # second call reset 68 minutes of good work; a stuck agent makes the call a third time.
     mon = RunMonitor(MonitorLimits())
+    assert mon.observe("grep", {"path": "a"}, ok=True) is None
+    assert mon.observe("grep", {"path": "a"}, ok=True) is None
+    assert mon.observe("grep", {"path": "a"}, ok=True) == Trigger("repeated_call", 'grep {"path": "a"}')
+
+
+def test_how_many_identical_calls_in_a_row_stop_the_agent_is_a_setting() -> None:
+    mon = RunMonitor(MonitorLimits(repeated_calls=2))
     assert mon.observe("read", {"path": "a"}, ok=True) is None
     assert mon.observe("read", {"path": "a"}, ok=True) == Trigger("repeated_call", 'read {"path": "a"}')
+
+
+def test_a_different_call_between_two_repeats_starts_the_count_again() -> None:
+    mon = RunMonitor(MonitorLimits())
+    for path in ("a", "a", "b", "a", "a", "b"):
+        assert mon.observe("read", {"path": path}, ok=True) is None
 
 
 def test_a_different_argument_is_not_a_repeat() -> None:
@@ -67,9 +82,64 @@ def test_the_call_past_the_step_budget_fires() -> None:
 
 
 def test_the_repeat_rule_can_be_turned_off() -> None:
-    mon = RunMonitor(MonitorLimits(repeated_call=False))
+    mon = RunMonitor(MonitorLimits(repeated_calls=0))
     assert mon.observe("read", {"path": "a"}, ok=True) is None
     assert mon.observe("read", {"path": "a"}, ok=True) is None
+
+
+def test_tool_calls_that_change_no_file_stop_the_agent_at_the_limit() -> None:
+    # Lane run 32's agent made 901 calls in 7 h 41 min and lane run 33's 326 in 3.5 h, every one a
+    # read or a grep in a different form, so no repeat fired; the longest honest stretch without a
+    # change in 120 past sessions was about 110 calls (2026-12-13).
+    mon = RunMonitor(MonitorLimits(calls_without_change=3), changed=lambda: "same")
+    assert mon.observe("bash", {"c": "1"}, ok=True) is None
+    assert mon.observe("bash", {"c": "2"}, ok=True) is None
+    assert mon.observe("bash", {"c": "3"}, ok=True) == Trigger("no_change", "3 tool calls in a row changed no file")
+
+
+def test_a_call_that_changes_the_worktree_starts_the_count_again() -> None:
+    states = iter(["a", "a", "b", "b", "b", "c"])
+    mon = RunMonitor(MonitorLimits(calls_without_change=3), changed=lambda: next(states))
+    for i in range(5):
+        assert mon.observe("bash", {"c": str(i)}, ok=True) is None
+
+
+def test_a_run_with_no_worktree_to_watch_is_never_stopped_for_changing_nothing() -> None:
+    # A planner or a judge only reads; so does a run whose folder is not a git checkout.
+    for mon in (RunMonitor(MonitorLimits(calls_without_change=2)),
+                RunMonitor(MonitorLimits(calls_without_change=2), changed=lambda: None)):
+        for i in range(5):
+            assert mon.observe("bash", {"c": str(i)}, ok=True) is None
+
+
+def test_the_worktree_state_moves_on_an_edit_a_new_file_or_a_commit_and_not_on_an_ignored_one(tmp_path: Path) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / ".gitignore").write_text("build/\n")
+    (tmp_path / "a.cpp").write_text("int a;\n")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
+    state = run_monitor.worktree_state(tmp_path)
+    seen = [state()]
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "out.o").write_text("x")
+    assert state() == seen[-1]
+    (tmp_path / "a.cpp").write_text("int a = 1;\n")
+    seen.append(state())
+    (tmp_path / "b.cpp").write_text("int b;\n")
+    seen.append(state())
+    (tmp_path / "b.cpp").write_text("int b = 2;\n")
+    seen.append(state())
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "work")
+    seen.append(state())
+    assert None not in seen and len(set(seen)) == len(seen)
+    assert run_monitor.worktree_state(tmp_path / "build")() is not None  # inside the checkout still counts
+    plain = tmp_path.parent / (tmp_path.name + "-plain")
+    plain.mkdir()
+    assert run_monitor.worktree_state(plain)() is None
 
 
 # --- the settings ------------------------------------------------------------
@@ -77,7 +147,17 @@ def test_the_repeat_rule_can_be_turned_off() -> None:
 
 def test_the_shipped_catalogue_carries_its_monitor_settings() -> None:
     limits = coder.load_catalogue().monitor
-    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_call=True)
+    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_calls=3, calls_without_change=150)
+
+
+def test_a_negative_count_of_calls_without_a_change_is_refused() -> None:
+    with pytest.raises(ValueError, match="calls_without_change"):
+        run_monitor.parse_limits({"calls_without_change": -1})
+
+
+def test_one_identical_call_in_a_row_is_refused_as_a_setting() -> None:
+    with pytest.raises(ValueError, match="repeated_calls"):
+        run_monitor.parse_limits({"repeated_calls": 1})
 
 
 def test_a_catalogue_without_a_monitor_table_gets_the_defaults(tmp_path: Path) -> None:
@@ -138,10 +218,11 @@ def run_watched_claude(tmp_path: Path, rows: list[dict], limits: MonitorLimits):
     return step, procs[0], time.monotonic() - started
 
 
-def test_a_claude_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path) -> None:
+def test_a_claude_that_repeats_one_call_is_stopped_at_the_third(tmp_path: Path) -> None:
     rows = [
         tool_use("t1", "Read", file_path="a"), tool_result("t1"),
         tool_use("t2", "Read", file_path="a"), tool_result("t2"),
+        tool_use("t4", "Read", file_path="a"), tool_result("t4"),
         tool_use("t3", "Read", file_path="b"), tool_result("t3"),
     ]
     step, proc, took = run_watched_claude(tmp_path, rows, MonitorLimits())
@@ -149,7 +230,7 @@ def test_a_claude_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path)
     assert step.trigger == {"kind": "repeated_call", "detail": 'Read {"file_path": "a"}'}
     assert "run monitor" in step.text and "repeated_call" in step.text
     assert proc.poll() is not None and took < 20, "the agent was not stopped while it ran"
-    assert "t3" not in step.session_path.read_text(), "the stop came after the third call"
+    assert "t3" not in step.session_path.read_text(), "the stop came after the fourth call"
 
 
 def test_a_claude_that_fails_three_times_in_a_row_is_stopped_at_the_third(tmp_path: Path) -> None:
@@ -234,9 +315,10 @@ def run_watched_omp(tmp_path: Path, rows: list[dict], limits: MonitorLimits, mon
     return step, procs[0]
 
 
-def test_an_omp_that_repeats_one_call_is_stopped_at_the_second(tmp_path: Path, monkeypatch) -> None:
+def test_an_omp_that_repeats_one_call_is_stopped_at_the_third(tmp_path: Path, monkeypatch) -> None:
     rows = [omp_start("a", "read", path="x"), omp_result("a", "read"),
             omp_start("b", "read", path="x"), omp_result("b", "read"),
+            omp_start("d", "read", path="x"), omp_result("d", "read"),
             omp_start("c", "read", path="y"), omp_result("c", "read")]
     step, proc = run_watched_omp(tmp_path, rows, MonitorLimits(), monkeypatch)
     assert not step.ok
@@ -252,6 +334,126 @@ def test_an_omp_that_fails_three_times_in_a_row_is_stopped_at_the_third(tmp_path
     step, proc = run_watched_omp(tmp_path, rows, MonitorLimits(consecutive_failures=3), monkeypatch)
     assert step.trigger == {"kind": "consecutive_failures", "detail": "3 on bash"}
     assert proc.poll() is not None
+
+
+def dropped(message: str) -> dict:
+    # The row omp 19.1.0 wrote when lane run 28's third attempt was cut (2026-12-11).
+    return {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "All the crit"}],
+                                           "stopReason": "error", "errorMessage": message}}
+
+
+OWNER_CUT = "503 service unavailable: the owner needs the box now; retry in a minute (owner_first)"
+
+
+def run_resumed_omp(tmp_path: Path, runs: list[list[dict]], limits: MonitorLimits, monkeypatch, max_time_s: int = 30):
+    """Each launch of omp appends the next of `runs` to the one session file; the last exits 0."""
+    asked: list[dict] = []
+    monkeypatch.setattr(coder, "sandbox_argv", lambda prompt, **k: asked.append({"prompt": prompt, **k}) or ["bwrap"])
+    monkeypatch.setattr(coder, "sandbox_profile", lambda root, **k: root)
+    monkeypatch.setattr(coder, "bridged_ports", lambda root: ())
+    session_dir = tmp_path / "s"
+
+    def spawn(argv, **kwargs):
+        rows = runs[min(len(asked), len(runs)) - 1]
+        cut = rows[-1]["message"].get("stopReason") == "error"
+        script = (f"import sys; open(sys.argv[1],'a').write({''.join(json.dumps(r) + chr(10) for r in rows)!r});"
+                  f" sys.exit({int(cut)})")
+        return subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+
+    step = coder.run_step("go", session_dir=session_dir, cwd=tmp_path, max_time_s=max_time_s,
+                          monitor=RunMonitor(limits), spawn=spawn)
+    return step, asked
+
+
+REPORT = {"type": "message", "message": {"role": "assistant", "stopReason": "stop",
+                                         "content": [{"type": "text", "text": "all done"}]}}
+
+
+def test_an_omp_whose_model_call_was_cut_goes_on_in_the_same_session(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "RESUME_WAIT_S", 0)
+    step, asked = run_resumed_omp(tmp_path, [
+        [omp_start("a", "read", path="x"), omp_result("a", "read"), dropped(OWNER_CUT)],
+        [omp_start("b", "read", path="y"), omp_result("b", "read"), dropped("ECONNRESET: The socket connection was closed")],
+        [REPORT]], MonitorLimits(step_budget=2), monkeypatch)
+    # Two calls in all: a resume that counted the first again would pass the budget of 2.
+    assert step.ok and step.text == "all done" and step.trigger is None
+    assert [a["resume"] for a in asked] == ["", "/sessions/run.jsonl", "/sessions/run.jsonl"]
+    assert asked[0]["prompt"] == "go" and asked[1]["prompt"] == coder.RESUME_PROMPT
+
+
+def test_a_resumed_omp_is_still_held_to_its_budget(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "RESUME_WAIT_S", 0)
+    step, _ = run_resumed_omp(tmp_path, [
+        [omp_start("a", "read", path="x"), omp_result("a", "read"), dropped(OWNER_CUT)],
+        [omp_start("b", "read", path="y"), omp_result("b", "read"), REPORT]], MonitorLimits(step_budget=1), monkeypatch)
+    assert step.trigger == {"kind": "step_budget", "detail": "2 > 1"}
+
+
+@pytest.mark.parametrize("message, launches", [
+    (OWNER_CUT, 3),  # the box never came back: the first run, then two resumes that got nowhere
+    # The model was unloaded under lane run 29's fourth attempt (2026-12-11): it may be put back.
+    ('404 tiiny: "Qwen/Qwen3.6-35B-A3B" is not loaded. (type=invalid_request_error param=box_error)', 3),
+    ("422 model_not_cleared: no model on this route is cleared for code", 1),
+])
+def test_a_call_that_keeps_failing_or_was_refused_ends_the_run(message: str, launches: int, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(coder, "RESUME_WAIT_S", 0)
+    monkeypatch.setattr(coder, "RESUME_TRIES", 2)
+    step, asked = run_resumed_omp(tmp_path, [[dropped(message)]], MonitorLimits(), monkeypatch)
+    assert not step.ok and len(asked) == launches
+
+
+def test_a_cut_omp_with_no_time_left_is_not_resumed(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_resumed_omp(tmp_path, [[dropped(OWNER_CUT)]], MonitorLimits(), monkeypatch, max_time_s=30)
+    assert not step.ok and len(asked) == 1  # the wait alone is 60 s
+
+
+def run_clocked_omp(tmp_path: Path, monkeypatch, *, waited: list[float], last: dict, limit: int = 1):
+    """omp runs `limit` seconds and ends on its own deadline with exit 0 (`last` closes its session),
+    then, resumed, reports. `waited` is what the box's record says at each look."""
+    asked: list[dict] = []
+    monkeypatch.setattr(coder, "sandbox_argv", lambda prompt, **k: asked.append({"prompt": prompt, **k}) or ["bwrap"])
+    monkeypatch.setattr(coder, "sandbox_profile", lambda root, **k: root)
+    monkeypatch.setattr(coder, "bridged_ports", lambda root: ())
+    monkeypatch.setattr(coder, "box_wait_s", lambda model, since, until: waited.pop(0) if len(waited) > 1 else waited[0])
+    session_dir = tmp_path / "s"
+
+    def spawn(argv, **kwargs):
+        row, nap = (last, limit) if len(asked) == 1 else (REPORT, 0)
+        script = (f"import sys,time; open(sys.argv[1],'a').write({json.dumps(row) + chr(10)!r}); time.sleep({nap})")
+        return subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+
+    step = coder.run_step("go", session_dir=session_dir, cwd=tmp_path, max_time_s=limit,
+                          monitor=RunMonitor(MonitorLimits()), spawn=spawn)
+    return step, asked
+
+
+# The row omp writes when its `--max-time` ends a run (lane runs 22 to 35), which then exits 0.
+DEADLINE = {"type": "message", "message": {"role": "assistant", "content": [], "stopReason": "aborted",
+                                           "errorMessage": "Deadline exceeded"}}
+
+
+def test_time_the_box_gave_to_others_is_given_back_in_the_same_session(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_clocked_omp(tmp_path, monkeypatch, waited=[500.0], last=DEADLINE)
+    assert step.ok and step.text == "all done" and step.waited_s == 500.0
+    assert [a["resume"] for a in asked] == ["", "/sessions/run.jsonl"]
+    assert 490 <= asked[1]["max_time_s"] <= 500
+    assert "8 more minutes" in asked[1]["prompt"]
+
+
+def test_a_deadline_with_the_box_to_itself_ends_the_attempt(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_clocked_omp(tmp_path, monkeypatch, waited=[0.0], last=DEADLINE)
+    assert len(asked) == 1 and step.waited_s == 0.0
+
+
+def test_an_omp_that_reported_as_its_time_ran_out_is_not_resumed(tmp_path: Path, monkeypatch) -> None:
+    step, asked = run_clocked_omp(tmp_path, monkeypatch, waited=[500.0], last=REPORT)
+    assert len(asked) == 1 and step.ok and step.text == "all done"
+
+
+def test_waiting_for_the_box_is_not_running_out_of_time() -> None:
+    step = coder.StepResult("x", True, "", None, "done", 0, seconds=30000.0, waited_s=9000.0)
+    assert not coder._ran_out(step, 21600)
+    assert coder._ran_out(coder.dataclasses.replace(step, waited_s=8000.0), 21600)
 
 
 def test_an_omp_command_that_ran_and_exited_nonzero_is_not_a_tool_failure() -> None:
@@ -322,7 +524,7 @@ def test_a_triggered_attempt_climbs_the_ladder_and_its_ledger_row_carries_the_tr
     cat = coder.Catalogue(tiers, "opus", "haiku", "sonnet", ("haiku", "sonnet", "opus"), 0)
     trigger = {"kind": "repeated_call", "detail": "Read x"}
 
-    def run(tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False) -> coder.StepResult:
+    def run(tier_name: str, prompt: str, *, read_only: bool = False, web: bool = False, **_: object) -> coder.StepResult:
         if read_only:
             return coder.StepResult(prompt, True, "j", None, "VERDICT: pass\nWHY: fine", 0, tier_name)
         if tier_name == "haiku":
