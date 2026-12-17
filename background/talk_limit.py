@@ -26,19 +26,20 @@ logger = logging.getLogger(__name__)
 
 NONE, LOCAL, CLOUD, SUBSCRIPTION = "none", "local", "cloud", "subscription"
 VALUES = (NONE, LOCAL, CLOUD, SUBSCRIPTION)
-OWN, FRIEND, METERED, PLAN, UNKNOWN = "own", "friend", "metered", "plan", "unknown"
+#: `own` is the owner's computers; a friend's is left to the privacy setting context keeps.
+OWN, METERED, PLAN, UNKNOWN = "own", "metered", "plan", "unknown"
 
 #: What each value lets Talk's work use; `None` is everything.
 _ALLOWED = {
     NONE: None,
     LOCAL: {OWN},
-    CLOUD: {OWN, FRIEND, METERED},
-    SUBSCRIPTION: {OWN, FRIEND, PLAN},
+    CLOUD: {OWN, METERED},
+    SUBSCRIPTION: {OWN, PLAN},
 }
 #: How a value is said to the owner, as the picker words it.
-WORDS = {LOCAL: "own computers", CLOUD: "paid cloud", SUBSCRIPTION: "subscription"}
+WORDS = {LOCAL: "No cloud", CLOUD: "Paid cloud", SUBSCRIPTION: "Subscription"}
 _KIND_WORDS = {
-    FRIEND: "a friend's computer", METERED: "a model paid per token", PLAN: "the subscription",
+    METERED: "a model paid per token", PLAN: "the subscription",
     UNKNOWN: "a model it cannot place",
 }
 #: A tier's own model, on the owner's computers: the loaded one, whichever is loaded, or a box.
@@ -126,5 +127,5 @@ def _outside(limit: str, kinds: set[str], subject: str, advice: str) -> str | No
     if not outside:
         return None
     what = " and ".join(_KIND_WORDS[k] for k in outside)
-    return (f"Talk is limited to {WORDS[limit]} (the model picker sets it), and {subject} "
+    return (f"The Talk limit is set to \"{WORDS[limit]}\" (in the model picker), and {subject} "
             f"may use {what}. {advice} the owner to change it.")
