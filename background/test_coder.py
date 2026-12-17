@@ -2152,7 +2152,7 @@ def test_a_project_outside_pronis_gets_the_general_rules_and_none_of_pronis_s_ow
     assert coder.engineering("Plan and verify") in by_role["plan"]
 
 
-def test_a_sidecar_is_pronis_from_the_worktree_a_run_cuts_of_it(tmp_path: Path, monkeypatch) -> None:
+def test_a_sidecar_or_addon_is_pronis_wherever_it_is_checked_out(tmp_path: Path, monkeypatch) -> None:
     # A sidecar is its own repository and holds no ENGINEERING.md; its run works far from this checkout.
     home = tmp_path / "composition"
     home.mkdir()
@@ -2161,9 +2161,25 @@ def test_a_sidecar_is_pronis_from_the_worktree_a_run_cuts_of_it(tmp_path: Path, 
     monkeypatch.setattr(coder, "ENGINEERING", home / "machine" / "alignment" / "ENGINEERING.md")
     tree = tmp_path / "runs" / "repo"
     coder.git(sidecar, "worktree", "add", "-q", "--detach", str(tree))
-    (tmp_path / "other").mkdir()
     assert coder.is_pronis(tree) and coder.is_pronis(sidecar)
-    assert not coder.is_pronis(repo(tmp_path / "other"))
+    # The bench fetches one commit into a fresh repository, which keeps no link to the sidecar.
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    coder.git(copy, "init", "-q")
+    coder.git(copy, "fetch", "-q", str(sidecar), "HEAD")
+    coder.git(copy, "checkout", "-q", "--detach", "FETCH_HEAD")
+    assert coder.is_pronis(copy)
+
+    (tmp_path / "other").mkdir()
+    other = repo(tmp_path / "other")
+    coder.git(other, "commit", "-q", "--amend", "-m", "another project's first commit")
+    assert not coder.is_pronis(other)
+    (other / "addon.toml").write_text('id = "weather"\n')
+    assert coder.is_pronis(other)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    coder.git(empty, "init", "-q")
+    assert not coder.is_pronis(empty)
 
 
 # --- a goal run from the CLI works in its own worktree ------------------------

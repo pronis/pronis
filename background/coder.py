@@ -2439,13 +2439,16 @@ def engineering(section: str) -> str:
 
 
 def is_pronis(cwd: Path) -> bool:
-    """Whether `cwd` is a checkout of this repository, or of a sidecar or addon inside it.
+    """Whether `cwd` is a checkout of this repository, of a sidecar, or of an addon.
 
-    A run works in a worktree elsewhere, so a sidecar is known by the repository it was cut from."""
-    if (cwd / ENGINEERING.relative_to(REPO)).is_file():
+    An addon is known by its manifest. A sidecar is known by the first commit it shares with the
+    one in this checkout: a run's worktree, a clone and the bench's copy all sit elsewhere."""
+    if (cwd / ENGINEERING.relative_to(REPO)).is_file() or (cwd / "addon.toml").is_file():
         return True
-    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
-    return Path(common).resolve().parent in {child.resolve() for child in REPO.iterdir()}
+    firsts = set(git(cwd, "rev-list", "--max-parents=0", "--all").split())
+    return bool(firsts) and any(
+        firsts & set(git(child, "rev-list", "--max-parents=0", "--all").split())
+        for child in REPO.iterdir() if (child / ".git").exists())
 
 
 def rules_for(cwd: Path, *sections: str) -> str:

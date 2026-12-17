@@ -137,7 +137,7 @@ Getting your own box running is [Your first Pronis box](docs/tutorials/first-box
 
 A change is not done until what a person sees is explained. Every panel has a `?` page in `docs/`, and a change to what a panel shows updates that page in the same change; a new system also gets its place in the handbook, and a new page is linked from its subject's hub (a test in surface fails if either half is missing). A step a person must run by hand is documented in the same change, and the reason behind a behaviour goes in the commit message or in `DECISIONS.md`, so the intent outlives the code. Where each kind of knowledge goes (docs, decisions, plans, memory pages) is in [`WHERE.md`](WHERE.md).
 
-You do not have to remember all of this. The rules live in the project's [`CLAUDE.md`](CLAUDE.md) and in [`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), which it imports: the "Plan and verify" section holds the documentation rules above, and the `CLAUDE.md` "Memory" section says where a fact learned during the work goes. An AI coding agent started in this repository reads both, so it updates the docs as part of the change.
+You do not have to remember all of this. The rules live in the project's [`CLAUDE.md`](CLAUDE.md) and in [`machine/alignment/ENGINEERING.md`](machine/alignment/ENGINEERING.md), which it imports: its "Plan and verify" sections hold the documentation rules above, and the `CLAUDE.md` "Memory" section says where a fact learned during the work goes. An AI coding agent started in this repository reads both, so it updates the docs as part of the change.
 
 ## Work with the same setup: claude-shared
 
