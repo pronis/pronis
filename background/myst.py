@@ -323,6 +323,7 @@ class MystStatusTool(_MystTool):
     """The Mysterium node's container state, its clients, and what its log says."""
 
     tool_id = "myst_status"
+    group = "This computer/Mysterium"
     guest_context = True  # read only and wallet-free, so a guest's `@claude` run is shown it
 
     @property
@@ -371,6 +372,7 @@ class MystRestartTool(_MystTool):
     """Restart the node's container, wait until it runs, and report its state."""
 
     tool_id = "myst_restart"
+    group = "This computer/Mysterium"
 
     def __init__(self, *, run: Run | None = None, wait_s: float = _RESTART_WAIT_S,
                  sleep: Callable[[float], None] = time.sleep) -> None:

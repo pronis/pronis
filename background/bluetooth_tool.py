@@ -51,6 +51,7 @@ class BluetoothTool(BaseTool):
     """Connect the owner's paired Bluetooth devices by name, from a chat."""
 
     tool_id = "bluetooth"
+    group = "This computer"
 
     def __init__(self, *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
         self._run = run
