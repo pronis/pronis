@@ -59,6 +59,8 @@ The model-box check has no chip either and holds the same jobs, when they call a
 
 A job can bring its own `change` check instead (`change_check` in `jobs.toml`): a short piece of plain code, with no model, that asks whether the job has work right now. Its chip's tooltip says what it looks for. When you tick `change` on such a job, the runner asks that check on every pass, about every 5 minutes, and the job's `min_interval` no longer applies: the job runs on the first pass after the check finds work and the other gates agree. A check that cannot answer counts as a no. Today `bridges-update` has one, which looks for a bridge release old enough to update to, and so does `myst-update`, which looks for a Mysterium node release 3 hours old that its review has not held back. A job that installs releases from GitHub can use `background/release_gate.py` for that check and for the model's one-time review of each version.
 
+`engine-upstream` only tells. Once a week it compares the engine with OpenJarvis, the project it is a fork of, and posts one line in Activity: how many changes the engine lacks, which ones read like security fixes by their title, and which files a merge would conflict in. It merges nothing, because a merge can touch the engine's own security patches and needs someone to read it. It is off until you switch it on in the Background panel, and only the box that maintains the engine's fork has a use for it.
+
 The daily cap comes from the trust dial (the Trust panel). Each dial position carries a dollar cap per task, per day and per month, and a daily token limit. A tick that crosses the cap mid-way stops where it is.
 
 ## What a tick does

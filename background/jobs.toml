@@ -260,6 +260,15 @@ gates = ["change"]
 kind = "research"
 min_interval = "1d"
 
+# Off by default: only the box that maintains the engine's fork has a use for it.
+[jobs.engine-upstream]
+description = "Once a week, looks at what OpenJarvis (the project the engine is a fork of) has changed since the engine last took its changes, and says in Activity how many there are, which read like security fixes and which files a merge would conflict in. Plain code, no model; it never merges anything."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/engine_upstream.py"
+trigger = "idle"
+min_interval = "7d"
+
 # Off by default: the text it empties cannot be brought back. It was an hourly loop inside
 # context that no panel showed (owner, 2026-12-15). `count` names the variable the panel's
 # number sets and `count_words` what is written around it;
