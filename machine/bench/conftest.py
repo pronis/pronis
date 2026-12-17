@@ -15,6 +15,15 @@ def _no_restart_check(monkeypatch):
     monkeypatch.setattr(plan, "service_starts", lambda: None)
 
 
+@pytest.fixture(autouse=True)
+def _no_memory_call(monkeypatch):
+    """No test searches this box's real memory: the search brings the live index level first, which
+    from a worktree took minutes of embedding and removed the box's own pages from it."""
+    import candidate
+
+    monkeypatch.setattr(candidate._coder(), "_memory_run", lambda args, timeout: [])
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     """Say how many escape-suite live checks skipped, so the argv half never
     reports green by itself without that being visible in the output."""
