@@ -47,14 +47,16 @@ def kit():
                  f"Primary goal: {x['rpo']} h of loss; resume within {x['rto']} hours. Not a guarantee.",
                  f"Site loss: {plan['losses']['site']}",
                  "Helper: ______   Clean machine: ______   App versions and restore order: ______",
-                 "Keep this card offline. Do not write passwords on it. Check for newer healthy snapshots.", ""]
+                 "Keep this card offline. Do not write passwords on it. Check for newer healthy snapshots.",
+                 "Keep each key file on separate encrypted storage away from its repository. Test access without",
+                 "the original computer. Without the matching key you cannot recover the files.", ""]
         for name, snapshot in state["snapshots"].items():
             require(name in ("primary", "second") and re.fullmatch("[0-9a-f]{64}", snapshot))
             record = state["proof"] if name == "primary" else state["secondary"]
             previous = state.get("lastRestored", {}).get(name)
             restored = name in record.get("verified", []) if name == "primary" else record.get("restored")
             lines.extend([f"## {name.title()} · captured {_utc(record['captured'])}",
-                          "Restored and compared." if restored else "This generation: metadata only.",
+                          f"Restore compared: {_utc(record['full'])}." if restored else "This generation: metadata only.",
                           f"Snapshot: `{snapshot}`", f"Last full check of this destination: {_utc(record['full'])}.",
                           f"Last byte-checked snapshot: `{previous}`" if previous else "Check your previous recovery card.",
                           "Storage location: ______   Pairing / mount instructions: ______",
@@ -71,9 +73,17 @@ def kit():
                 for number, at in second.get("exports", {}).items():
                     lines.append(f"Set {number} · oldest export in second copy: {_utc(at)}.")
         lines.extend(["", "## Contents and gaps", ""])
+        exports = state["proof"].get("exports", {})
+        if any(s["method"] == "export" for s in x["sets"]):
+            lines.extend(["A transfer covers only exported files, not the phone or a live service.",
+                          "A service rebuild needs its own consistent data, configuration and database.", ""])
         for number, item in enumerate(x["sets"], 1):
             covered = number in plan["required"]
             scope = item["method"] if covered else "NOT CAPTURED — arrange separate recovery"
+            if item["method"] == "export" and str(number) in state["proof"].get("sets", {}):
+                stamp = exports.get(str(number))
+                cutoff = _utc(stamp) if stamp is not None else "unknown — check before relying on it"
+                lines.append(f"Set {number} · primary export as of {cutoff}.")
             if str(number) in state["proof"].get("missing", []):
                 prior = state.get("coverage", {}).get(str(number))
                 scope = "NOT in latest primary" + fallback(number, prior)

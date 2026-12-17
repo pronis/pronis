@@ -318,7 +318,7 @@ def test_cli_status_prints_no_private_answers_and_refuses_commands(home):
     assert result.returncode != 0 and "private" not in str(result.stderr)
 
 
-def test_handler_is_cockpit_only_private_and_ai_selects_no_commands(home, monkeypatch):
+def test_handler_is_cockpit_only_private_and_never_uses_inference(home, monkeypatch):
     import asyncio
     import importlib
     from types import ModuleType, SimpleNamespace
@@ -337,7 +337,7 @@ def test_handler_is_cockpit_only_private_and_ai_selects_no_commands(home, monkey
         return "run shell command"
 
     surface = ModuleType("surface")
-    monkeypatch.setattr(surface, "llm", SimpleNamespace(complete=complete), raising=False)
+    monkeypatch.setattr(surface, "llm", SimpleNamespace(complete=complete, pick=lambda: "", local_name=lambda _: ""), raising=False)
     monkeypatch.setitem(sys.modules, "surface", surface)
     monkeypatch.setitem(sys.modules, "surface.handlers", SimpleNamespace(handles=handles, COCKPIT_ONLY="cockpit"))
     monkeypatch.setitem(sys.modules, "surface.config", SimpleNamespace(SURFACE="surface", token_for=lambda *_: None))
@@ -346,14 +346,51 @@ def test_handler_is_cockpit_only_private_and_ai_selects_no_commands(home, monkey
     principal, fn = registry["backup.request"]
     assert principal == "cockpit"
 
+    channel = SimpleNamespace(close_code=None)
+
     async def private(connection, name, produce):
-        assert connection == "one" and name == "backup.read"
+        assert (connection == "one" or connection is channel) and name == "backup.read"
         replies.append(produce())
 
     gw = SimpleNamespace(private=private, config=SimpleNamespace(tokens={}))
 
     def ask(action, principal="cockpit"):
         asyncio.run(fn(gw, "one", SimpleNamespace(principal=principal), {"action": action}))
+
+    # Compatibility with an older panel must never send a turn to a model.
+    from pronis_recovery import desk
+    before = desk.request({"action": "status"})
+    facts = {"files": ["phone"], "existing": "sync"}
+    packet = dict(type="backup.request", action="interview", mode="own-local", facts=facts, revision="")
+
+    def reply(message, principal="cockpit"):
+        asyncio.run(fn(gw, channel, SimpleNamespace(principal=principal), message))
+        return replies[-1] if replies else {}
+
+    early = list(replies)
+    n = len(replies)
+    reply(packet | {"requestId": 1}, "gateway")
+    assert len(replies) == n
+    assert reply(packet).get("error")
+    for key in ("path", "session", "tools", "answers", "approve"):
+        assert reply(packet | {"requestId": 2, key: "private-marker"}).get("error")
+    manual = reply(packet | {"requestId": 3, "mode": "manual"})
+    assert manual["turn"]["topic"] == "upload" and not calls
+    unavailable = reply(packet | {"requestId": 4})
+    assert unavailable["requestId"] == 4 and not calls
+    assert unavailable["turn"] == manual["turn"] | {"mode": "unavailable"}
+    for duplicate in (3, 4):
+        rejected = reply(packet | {"requestId": duplicate})
+        assert rejected.get("error") and rejected.get("requestId") == duplicate and not calls
+    channel.close_code = 1000
+    assert reply(packet | {"requestId": 5}).get("error") and not calls
+    channel.close_code = None
+    monkeypatch.setattr(surface.llm, "pick", lambda: "box:other")
+    assert reply(packet | {"requestId": 5})["turn"]["mode"] == "unavailable" and not calls
+    monkeypatch.setattr(surface.llm, "pick", lambda: "")
+    monkeypatch.setattr(surface.llm, "complete", complete)
+    assert desk.request({"action": "status"})["revision"] == before["revision"]
+    replies[:] = early
 
     ask("status", "gateway")
     assert replies == []
@@ -368,15 +405,25 @@ def test_handler_is_cockpit_only_private_and_ai_selects_no_commands(home, monkey
     stages = set(re.findall(r'show\("([^"]+)"', (HERE / "pronis_recovery/lifecycle.py").read_text()))
     assert len(stages) > 5 and all(f'"{stage}":' in headlines for stage in stages)
     ask("status")
-    assert replies[-1]["approved"] and not calls
+    # An older panel can still use the same private handler without a request ID.
+    assert replies[-1]["approved"] and not calls and "requestId" not in replies[-1]
     ask("advice")
-    assert calls[0][1]["local_only"] and "multisig" not in calls[0][0]
-    assert "command" not in str(replies[-1]) and replies[-1]["error"]
-    monkeypatch.setattr(surface.llm, "complete", lambda *a, **k: "site")
-    ask("advice")
-    assert replies[-1]["advice"] == replies[1]["plan"]["losses"]["site"]
+    assert not calls and "disabled" in replies[-1]["error"]
     ask("execute")
     assert replies[-1]["error"]
+    from pronis_recovery import setup
+    requests = []
+    def enter(connection, packet, number):
+        requests.append((connection, packet, number))
+        return {"busy": "Starting"}
+    monkeypatch.setattr(setup, "request", enter)
+    start = {"type": "backup.request", "action": "setup", "step": "begin", "revision": replies[1]["revision"]}
+    ask("setup")
+    assert replies[-1]["error"] and not requests
+    asyncio.run(fn(gw, "one", SimpleNamespace(principal="gateway"), start | {"requestId": 10}))
+    assert not requests
+    asyncio.run(fn(gw, "one", SimpleNamespace(principal="cockpit"), start | {"requestId": 11}))
+    assert requests == [("one", start, 11)] and replies[-1] == {"busy": "Starting", "requestId": 11}
     from pronis_recovery import assistant
     from pronis_recovery import desk
     launched = []
@@ -390,12 +437,59 @@ def test_handler_is_cockpit_only_private_and_ai_selects_no_commands(home, monkey
     asyncio.run(fn(gw, "one", SimpleNamespace(principal="gateway"), message))
     assert not launched
     asyncio.run(fn(gw, "one", SimpleNamespace(principal="cockpit"), message))
-    assert replies[-1]["launch"] and "answers" not in replies[-1]
+    assert replies[-1]["launch"] and "answers" not in replies[-1] and "requestId" not in replies[-1]
+    assert replies[-1]["setup"] == "requested" and "GTK" not in replies[-1]["launch"]
     args, kw = launched[0]
     assert args == ["/usr/bin/python3", "-I", "-B", str(HERE / "backup.py"), "guide"]
     assert "RESTIC_PASSWORD" not in kw["env"] and "shell" not in kw
     assert kw["stderr"] == kw["stdout"] == assistant.subprocess.DEVNULL
+    asyncio.run(fn(gw, "one", SimpleNamespace(principal="cockpit"), {"action": "status", "requestId": 42}))
+    assert replies[-1]["requestId"] == 42 and replies[-1]["setup"] == "running"
+    assert not replies[-1]["proof"] and not replies[-1]["scheduled"]
+    assert str(home) not in str(replies[-1]) and "BACKUP_PALETTE" not in str(replies[-1])
+    with desk.locked():
+        asyncio.run(fn(gw, "one", SimpleNamespace(principal="cockpit"), {"action": "status", "requestId": 43}))
+        assert replies[-1]["requestId"] == 43 and "error" in replies[-1] and "answers" not in replies[-1]
+    asyncio.run(fn(gw, "one", SimpleNamespace(principal="cockpit"), {"action": "status", "requestId": "private-marker"}))
+    assert "private-marker" not in str(replies[-1]) and "error" in replies[-1]
     monkeypatch.setattr(assistant, "child", None)
+
+
+def test_guide_handoff_only_passes_closed_palette_and_process_state(monkeypatch):
+    from types import SimpleNamespace
+    from pronis_recovery import assistant
+
+    packet = dict(action="launch", revision=agreed()["revision"])
+    child = SimpleNamespace(poll=lambda: None)
+    launches = []
+    monkeypatch.setattr(assistant, "child", None)
+    monkeypatch.setattr(assistant.subprocess, "Popen", lambda args, **kw: launches.append((args, kw)) or child)
+    monkeypatch.setenv("DISPLAY", ":synthetic")
+    monkeypatch.setenv("GTK_THEME", "private-marker")
+    for value in ({"theme": "../other"}, {"mode": "auto"}, {"theme": []}, {"mode": False},
+                  {"theme": "default", "mode": "light", "css": "*{}"}, {"approve": True}):
+        with pytest.raises(ValueError):
+            assistant.launch(packet | value)
+    assert not launches
+    for theme in ("default", "synthwave", "cyberpunk", "pronis"):
+        for mode in ("dark", "light"):
+            reply = assistant.launch(packet | dict(theme=theme, mode=mode))
+            assert reply["setup"] == "requested" and assistant.setup_state() == "running"
+            assert (ROOT / "NAME").read_text().strip() + " · Backup & Recovery" in reply["launch"]
+            args, kw = launches[-1]
+            assert args[-1] == "guide" and kw["env"]["BACKUP_PALETTE"] == f"{theme}:{mode}"
+            assert "GTK_THEME" not in kw["env"]
+            assert assistant.launch(packet)["setup"] == "running"
+            child.poll = lambda: 0
+            assert assistant.setup_state() == "closed"
+            child.poll = lambda: None
+            monkeypatch.setattr(assistant, "child", None)
+    assert len(launches) == 8
+    assert assistant.setup_state() == "unknown"
+    assistant.launch(packet)
+    assert launches[-1][1]["env"]["BACKUP_PALETTE"] == "default:dark"
+    child.poll = lambda: 1
+    assert assistant.setup_state() == "failed"
 
 
 def test_only_owner_confirms_physical_custody_and_app_drill_for_current_proof(home):
@@ -443,12 +537,28 @@ def test_server_requires_paired_mount_capacity_and_distinct_passwords(home, monk
             routes.preview(state)
 
 
+def example_conversation():
+    """Use actual turn payloads at the JS boundary. No model or socket."""
+    from pronis_recovery import interview
+
+    facts = dict(files=["docs", "phone"], existing="sync")
+    turns = []
+    for key, value in (("upload", "nextcloud"), ("originals", "yes"), ("received", "no"), ("delay", "wifi"),
+                       ("drives", "two"), ("offsite", "yes"), ("loss", "hours"), ("restore", "urgent")):
+        turn = interview.turn(facts, "manual")
+        assert turn["topic"] == key
+        turns.append([facts.copy(), turn, turn["choices"][value]])
+        facts[key] = value
+    turns.append([facts, interview.turn(facts, "manual"), None])
+    return turns
+
+
 def test_panel_private_flow(home):
     import shutil
     import subprocess
     if not shutil.which("node"):
         pytest.skip("needs node")
-    data = agreed()
+    data = dict(view=agreed(), conversation=example_conversation())
     result = subprocess.run(["node", str(HERE / "panel.test.cjs")], input=json.dumps(data),
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
@@ -1233,18 +1343,69 @@ def guided_inputs(home, monkeypatch):
             "primary": str(folders[2]), "second": str(folders[3])}
 
 
+def test_similar_sources_remain_distinguishable_and_plan_retains_loss_goal(home):
+    from pronis_recovery import desk
+
+    answers = family()
+    answers["sets"].append(answers["sets"][1].copy())
+    answers["offsiteHours"] = 72
+    desk.request(vote(desk.request(dict(action="plan", revision="", answers=answers))))
+    screen = walk()
+    screen.start()
+    rows = screen.groups["What to protect"]
+    assert len({row.title for row in rows}) == 3
+    assert "Photos" in rows[-1].title and "offsite copy no more than 3 days old" in screen.body
+    assert "Aim to keep the primary copy no more than 1 day old" in screen.body
+
+
+@pytest.mark.parametrize("settings, primary, other", [
+    ({"second": "none", "rpo": 1}, "1 hour", "No offsite copy is planned."),
+    ({"rpo": 25, "offsiteHours": 168}, "25 hours", "offsite copy no more than 7 days old"),
+    ({"second": "remote", "rpo": 1}, "1 hour", "offsite copy no more than 1 hour old"),
+])
+def test_plan_copy_age_targets_in_plain_language(settings, primary, other):
+    from pronis_recovery import desk
+
+    view = desk.request(dict(action="plan", revision="", answers=family() | settings))
+    desk.request(vote(view))
+    screen = walk()
+    screen.start()
+    assert f"Aim to keep the primary copy no more than {primary} old" in screen.body
+    assert other in screen.body and "Loss goals" not in screen.body
+
+
+def test_location_review_keeps_duplicate_and_literal_paths_distinct(home, monkeypatch, tool_metadata):
+    from pronis_recovery import assistant
+
+    spec = guided_inputs(home, monkeypatch)
+    for key in ("primary", "second"):
+        folder = Path(spec[key]) / ("Long" * 32) / "Copies <2026> & notes"
+        folder.mkdir(parents=True, mode=0o700)
+        spec[key] = str(folder)
+    guide = assistant.Guide()
+    rows = guide.inspect(spec)["locations"]
+    assert rows["1"].title == "Documents" and "Computer" in rows["1"].detail
+    assert rows["2"].title == "Photos" and "export" in rows["2"].detail.lower()
+    assert rows["primary"].title != rows["second"].title
+    for key in ("primary", "second"):
+        assert rows[key].path == spec[key] and "GiB free" in rows[key].detail
+        assert rows[key].filesystem == "ext4" and "ext4" not in rows[key].detail
+    assert not guide.saved()
+
+
 def test_guide_preflight_is_read_only_until_exact_paths_and_plan_approved(home, monkeypatch, tool_metadata):
     from pronis_recovery import assistant, desk, worker
 
     spec = guided_inputs(home, monkeypatch)
     guide = assistant.Guide()
     assert list(guide.inputs) == ["1", "2", "primary", "second"]
-    assert not guide.saved() and guide.inputs["1"][1] == "folder"
+    assert not guide.saved() and guide.inputs["1"].kind == "folder"
     with pytest.raises(ValueError):
         guide.inspect(spec | {"second": spec["primary"]})
     proposal = guide.inspect(spec)
-    assert spec["primary"] in proposal["summary"] and "GiB" in proposal["summary"]
-    assert "ext4" in proposal["summary"]
+    primary = proposal["locations"]["primary"]
+    assert spec["primary"] == primary.path and "GiB" in primary.detail
+    assert primary.filesystem == "ext4"
     file = desk.root() / "routes.json"
     with pytest.raises(ValueError):
         guide.save(spec | {"primary": spec["second"], "second": spec["primary"]}, proposal["ticket"])
@@ -1387,7 +1548,7 @@ def test_guided_proof_requires_current_mapping_and_checks_restore(home, monkeypa
         guide.review()
     guide.confirm_offline(guide.inspect(spec)["ticket"], True)
     review = guide.review()
-    assert all(v in review["summary"] for v in spec["sources"].values())
+    assert all(review["locations"][k].path == v for k, v in spec["sources"].items())
     with pytest.raises(ValueError):
         guide.prove(review["ticket"], False)
     with pytest.raises(ValueError):
@@ -1408,16 +1569,30 @@ def walk():
     from pronis_recovery.window import Flow
 
     class Screen(Flow):
-        def page(self, title, body):
+        def page(self, title, body, *, step=0, icon=None, back=None):
             self.title, self.body, self.actions, self.choices = title, body, {}, {}
+            self.step, self.groups, self.primary, self.labels = step, {}, None, {}
+            if back:
+                self.actions["back"] = back
 
         def button(self, name, label, action, primary=False):
+            if primary:
+                assert self.primary is None
+                self.primary = name
             self.actions[name] = action
+            self.labels[name] = label
 
-        def choose(self, name, label, kind, selected, callback):
-            self.choices[name] = (kind, callback)
+        def row(self, group, item, name=None, callback=None):
+            self.groups.setdefault(group, []).append(item)
+            self.body += "\n" + "\n".join((item.title, item.detail, item.path))
+            if callback:
+                self.choices[name] = (item.kind, callback)
+
+        def text(self, value):
+            self.body += "\n" + value
 
         def task(self, label, work, done):
+            self.work_label = label
             done(work())
 
     return Screen()
@@ -1426,12 +1601,27 @@ def walk():
 def test_native_pages_cancel_resume_and_approve_before_writes(home, monkeypatch, desktop_preflight):
     from pronis_recovery import desk
 
-    spec = guided_inputs(home, monkeypatch)
+    guided_inputs(home, monkeypatch)
     screen = walk()
     screen.start()
     assert "plan" in screen.title.lower() and "sources" not in screen.body
+    assert screen.step == 1 and screen.primary == "accept-plan"
+    assert list(screen.groups) == ["What to protect", "Where copies go"]
+    assert "Documents" in screen.body and "Phone" in screen.body and "26 GiB" in screen.body
+    assert not any(token in screen.body for token in ("Set 1", "Device 1", "ext4"))
     assert "does not cancel" in screen.body and "backup" in screen.body
+    assert not list(desk.root().glob("*.key"))
+
+
+def test_mapping_rechecks_paths_before_saving(home, monkeypatch, desktop_preflight):
+    from pronis_recovery import desk
+
+    spec = guided_inputs(home, monkeypatch)
+    screen = walk()
+    screen.start()
     screen.actions["accept-plan"]()
+    assert screen.work_label == "Checking backup status"
+    assert screen.primary == "inspect" and screen.step == 2
     assert set(screen.choices) == {"1", "2", "primary", "second"}
     for key, (kind, choose) in screen.choices.items():
         assert kind == "folder"
@@ -1445,13 +1635,43 @@ def test_native_pages_cancel_resume_and_approve_before_writes(home, monkeypatch,
     screen.actions["save"]()
     assert "offline" in screen.title.lower()
     assert "verify-keys" in screen.actions and "prove" not in screen.actions
+    assert screen.step == 4 and "primary.key" in screen.body and "second.key" in screen.body
+    screen.actions["copy-keys"]()
+    assert "key-disk" in screen.choices and screen.primary == "export-keys"
+    screen.actions["back"]()
+    assert not desk.request({"action": "status"})["proof"] and "prove" not in screen.actions
     second = walk()
     second.start()
     second.actions["accept-plan"]()
     assert "offline" in second.title.lower() and spec["second"] in second.body
     second.actions["verify-keys"]()
-    assert "prove" in second.actions and "restore" in second.body.lower()
+    assert second.primary == "prove" and "restore" in second.body.lower()
+    assert second.step == 5 and spec["primary"] in second.body and spec["sources"]["1"] in second.body
+    second.actions["back"]()
+    assert "verify-keys" in second.actions
     assert not list((home / "disk-a").iterdir())
+
+
+def test_legacy_desktop_review_preserves_paths_and_requires_distinct_consent(media, monkeypatch, desktop_preflight):
+    from pronis_recovery import desk
+
+    with desk.locked() as state:
+        state["legacy"] = True
+        desk.store(state)
+    screen = walk()
+    screen.start()
+    screen.actions["accept-plan"]()
+    screen.actions["verify-keys"]()
+    assert screen.primary == "adopt" and "prove" not in screen.actions
+    assert media[1]["primary"] in screen.body and "timer" in screen.body
+    screen.actions["back"]()
+    with desk.locked() as state:
+        assert state["legacy"] and not state.get("proof")
+    screen.actions["verify-keys"]()
+    screen.actions["adopt"]()
+    assert "verify-keys" in screen.actions and "activate" not in screen.actions
+    with desk.locked() as state:
+        assert not state.get("legacy") and not state.get("proof") and not state.get("schedule")
 
 
 def test_graphical_setup_sqlite_and_unsupported_or_absent_tool(home, monkeypatch):
@@ -1466,7 +1686,10 @@ def test_graphical_setup_sqlite_and_unsupported_or_absent_tool(home, monkeypatch
     assert not assistant.software()
     screen.start()
     screen.actions["accept-plan"]()
-    assert "install" in screen.actions and not screen.choices
+    assert screen.primary == "install" and not screen.choices
+    assert "system approval" in screen.body and "network" in screen.body
+    screen.actions["back"]()
+    screen.actions["accept-plan"]()
     monkeypatch.setattr(assistant, "software", lambda: True)
     screen.actions["retry"]()
     assert screen.choices["1"][0] == "file" and screen.choices["2"][0] == "folder"
@@ -1480,13 +1703,21 @@ def test_native_post_proof_pages_offer_kit_before_separate_automation(media, mon
     screen = walk()
     screen.start()
     screen.actions["accept-plan"]()
-    assert "kit" in screen.actions and "activate" not in screen.actions
+    assert screen.primary == "kit" and "activate" not in screen.actions
+    assert "recovery card is a guide" in screen.body and "Practise restoring" in screen.body
+    assert "recovery kit" not in screen.body and "app imports" in screen.body
+    assert screen.labels["rotation"] == "Update the second disk…"
+    assert "restored and compared" in screen.body and "Oldest data" in screen.body
+    assert "not enabled" in screen.body.lower() and "storage" in screen.body.lower()
     screen.actions["kit"]()
     assert "--target" in screen.body and "multisig" not in screen.body
+    assert "Saved on this computer" in screen.groups
     assert list(desk.root().glob("recovery-*.md"))
     screen.actions["back"]()
     screen.actions["automation"]()
-    assert "install-units" not in screen.actions and "activate" in screen.actions
+    assert "install-units" not in screen.actions and screen.primary == "activate"
+    assert all(media[1][k] in screen.body for k in ("primary", "second"))
+    assert all(value in screen.body for value in media[1]["sources"].values())
     assert "15 minutes" in screen.body and not desk.request({"action": "status"})["scheduled"]
     screen.actions["back"]()
     with desk.locked() as state:
@@ -1506,6 +1737,60 @@ def test_only_fixed_guide_verb_opens_native_window(home, monkeypatch):
     main = runpy.run_path(str(HERE / "backup.py"))["main"]
     assert main(["guide", "--approve"]) is None and not seen
     assert main(["guide"]) == "Closed." and seen == [True]
+
+
+def test_wizard_desktop_requirements_and_private_picker_documented():
+    help_text = (HERE / "recovery.md").read_text()
+    for term in ("Set up backups", "Manage backups", "Resume setup", "Cancel setup", "15 minutes",
+                 "private dialog", "Open local setup", "Show password file locations",
+                 "GTK 4", "libadwaita", "PyGObject", "Drives", "recent", "500", "high contrast",
+                 "returns to the foreground", "Update the second disk", "not a restore result"):
+        assert term in help_text
+
+
+def test_guide_palette_is_closed_and_respects_high_contrast():
+    from pronis_recovery import window
+
+    def luminance(rgb):
+        def linear(channel):
+            value = channel / 255
+            return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        return sum(weight * linear(c) for weight, c in zip((.2126, .7152, .0722), bytes.fromhex(rgb)))
+
+    def contrast(x, y):
+        low, high = sorted([luminance(x), luminance(y)])
+        return (high + .05) / (low + .05)
+
+    for theme in ("default", "synthwave", "cyberpunk", "pronis"):
+        for mode in ("light", "dark"):
+            key = f"{theme}:{mode}"
+            colors = window.palette(key, False)
+            assert colors is not None
+            bg, card, ink, accent = colors
+            if key == "default:light":
+                assert bg == "eaf3fb"
+            if key == "pronis:dark":
+                assert accent == "7fd8c8"
+            for ground in (bg, card):
+                assert contrast(ground, ink) >= 4.5 and contrast(ground, accent) >= 4.5
+            assert window.palette(key, True) is None
+    for key in (None, "default", "*:light", "cyberpunk:dark; url(file:///private)"):
+        assert window.palette(key, False) is None
+
+
+def test_guide_rejects_old_adwaita_before_window_creation(monkeypatch):
+    from types import SimpleNamespace
+    from pronis_recovery import window
+
+    versions = {}
+    monkeypatch.setenv("DISPLAY", ":synthetic")
+    monkeypatch.setitem(sys.modules, "gi", SimpleNamespace(require_version=versions.__setitem__))
+    adw = SimpleNamespace(get_minor_version=lambda: 6)
+    monkeypatch.setitem(sys.modules, "gi.repository", SimpleNamespace(Gtk=object(), GLib=object(),
+                                                                    Pango=object(), Adw=adw))
+    with pytest.raises(ValueError, match="libadwaita 1.7"):
+        window.toolkit()
+    assert versions == {"Gtk": "4.0", "Adw": "1"}
 
 
 def test_gtk_headless_failure_is_actionable_without_private_paths(home):
@@ -1536,6 +1821,60 @@ def test_service_invocation_and_timer_recency_are_not_timer_origin(media, home, 
     assert lifecycle.observe() == ("active", False)
 
 
+def test_setup_shows_every_copy_warning_even_alongside_routine_alerts(media, monkeypatch):
+    import time
+
+    view = fixed_secondary(monkeypatch, int(time.time()))
+    view["alerts"].extend(["capacity", "second-clock-invalid", "second-freshness-unknown",
+                           "full-check-due", "second-full-check-due"])
+    screen = walk()
+    screen.start()
+    screen.result(view)
+    primary, second = screen.groups["Latest checks"]
+    assert "Primary copy: full restore check due" in primary.detail
+    assert "Second copy: full restore check due" in second.detail
+    assert "age unknown" in second.detail and "check the clock" in second.detail
+    assert "Due " not in second.detail and "Not enough space" in screen.body
+    assert "cockpit" in screen.body and "Status" in screen.body
+
+
+def test_status_does_not_offer_automation_after_a_metadata_only_check(media, monkeypatch):
+    import time
+    from pronis_recovery import desk
+
+    fixed_secondary(monkeypatch, int(time.time()))
+    with desk.locked() as state:
+        state["proof"]["verified"] = []
+        state["secondary"]["restored"] = False
+        desk.store(state)
+    screen = walk()
+    screen.start()
+    screen.actions["accept-plan"]()
+    assert screen.body.count("metadata only") == 2
+    assert "A restore succeeded" not in screen.body and "automation" not in screen.actions
+    assert "restore test" in screen.body and "retry-proof" in screen.actions
+
+
+def test_rotation_names_missing_sources_before_copying_partial_generation(media, monkeypatch):
+    import time
+    from pronis_recovery import desk
+
+    fixed_secondary(monkeypatch, int(time.time()))
+    with desk.locked() as state:
+        state["proof"].update(verified=[], missing=["2"], sets={"1": 1})
+        state["second_origin"] = "c" * 64
+        desk.store(state)
+    screen = walk()
+    screen.start()
+    screen.actions["accept-plan"]()
+    assert "older primary" in screen.body
+    screen.actions["rotation"]()
+    assert "Photos" in screen.body and "Not included" in screen.groups
+    assert "refresh-copy" in screen.actions
+    screen.actions["back"]()
+    assert desk.request({"action": "status"})["proof"]["missing"] == ["2"]
+
+
 def test_graphical_rotation_is_explicit_and_never_credits_offsite(media, monkeypatch, home):
     jobs = simulated_job(home, monkeypatch)
     import time
@@ -1548,7 +1887,9 @@ def test_graphical_rotation_is_explicit_and_never_credits_offsite(media, monkeyp
     screen.start()
     screen.actions["accept-plan"]()
     screen.actions["rotation"]()
-    assert "disk" in screen.body and "refresh-copy" in screen.actions
+    assert "disk" in screen.body and screen.primary == "refresh-copy"
+    assert all(media[1][k] in screen.body for k in ("primary", "second"))
+    assert "Data from" in screen.groups and "custody" in screen.body
     screen.actions["back"]()
     assert not calls
     screen.actions["rotation"]()
@@ -1566,6 +1907,7 @@ def test_mapping_errors_keep_selections_and_do_not_disclose_path(home, monkeypat
     screen.choices["1"][1](spec["sources"]["1"])
     screen.failed(OSError("private data in a path"))
     assert "private data" not in screen.body
+    assert screen.primary == "adjust" and "retry" in screen.actions
     screen.actions["adjust"]()
     assert screen.paths["1"] == spec["sources"]["1"] and not desk.request({"action": "status"})["proof"]
 
@@ -1588,43 +1930,103 @@ def test_old_success_cannot_mask_restarted_timer_or_future_recovery_evidence(med
         assert not desk.view(state)["arm"]
 
 
-def test_native_picker_is_local_only_and_cancellation_does_not_change_selection():
+def test_private_picker_lists_one_level_without_links_and_checks_folder_creation(home):
+    from pronis_recovery import picker
+
+    nested = home / "Deep <&>"
+    nested.mkdir()
+    (nested / "only-inside").touch()
+    (home / "data.db").touch()
+    (home / ".skip").touch()
+    (home / "link").symlink_to(nested)
+    assert picker.children(home, "folder") == [(False, nested.name)]
+    assert picker.children(home, "file") == [(False, nested.name), (True, "data.db")]
+    for value in ("", "  ", ".", "..", "../alias", "a/b", "/absolute", "newline\n"):
+        assert not picker.valid_name(value)
+    assert picker.valid_name("Copies <&> 1")
+    assert picker.create_folder(home, "Copies", home.stat()) == home / "Copies"
+    assert (home / "Copies").stat().st_mode & 0o777 == 0o700
+    with pytest.raises(FileExistsError):
+        picker.create_folder(home, "Copies", home.stat())
+    with pytest.raises(ValueError):
+        picker.create_folder(home / "link", "Copies", nested.stat())
+    assert not (nested / "Copies").exists()
+
+
+def test_new_folder_never_written_into_replacement_of_displayed_parent(home):
+    from pronis_recovery import picker
+
+    target = home / "disk"
+    target.mkdir()
+    shown = target.stat()
+    target.rename(home / "gone")
+    target.mkdir()
+    with pytest.raises(ValueError):
+        picker.create_folder(target, "Copies", shown)
+    assert not list(target.iterdir())
+
+
+def test_cancel_during_picker_close_animation_discards_late_acceptance(home):
     from types import SimpleNamespace
-    from pronis_recovery import window
+    from pronis_recovery import picker
+
+    dialog = picker.Picker.__new__(picker.Picker)
+    dialog.desktop = SimpleNamespace(picker=dialog)
+    dialog.selection = None
+    closing = []
+    dialog.dialog = SimpleNamespace(force_close=lambda: closing.append(True))
+    dialog.cancel()
+    # GTK can send `closed` after idle callbacks. No field or selection should update.
+    assert closing and dialog.desktop.picker is dialog
+    assert not dialog.finish(str(home), home, True, [])
+    assert dialog.selection is None
+
+
+def test_native_picker_is_local_only_and_cancellation_does_not_change_selection(home, monkeypatch):
+    from types import SimpleNamespace
+    from pronis_recovery import window, assistant, picker
 
     settings = {}
     gtk = SimpleNamespace(Settings=SimpleNamespace(get_default=lambda: SimpleNamespace(
         set_property=lambda key, value: settings.update({key: value}))))
     window.private_settings(gtk)
     assert settings["gtk-recent-files-enabled"] is False
-    state = {}
-    actions = {}
     picked = []
+    file = home / "a <b> & c"
+    file.touch()
+    row = assistant.Location("Database", "SQLite file", "folder-symbolic", "file")
+    assert picker.local_choice(str(file), row.kind) == file
+    for path in (str(home), "relative", "smb://server/file", file.as_uri(), "\n"):
+        with pytest.raises(ValueError):
+            picker.local_choice(path, row.kind)
+    assert picker.local_choice(str(home), "folder") == home
+    link = home / "link"
+    link.symlink_to(file)
+    with pytest.raises(ValueError):
+        picker.local_choice(str(link), row.kind)
 
     class Picker:
-        def __init__(self, **kwargs):
-            state.update(kwargs)
+        def __init__(self, desktop, name, item, complete):
+            self.name, self.item, self.finish = name, item, complete
 
-        def set_local_only(self, value): state.update(local=value)
-        def set_create_folders(self, value): state.update(create=value)
-        def set_select_multiple(self, value): state.update(multiple=value)
-        def set_name(self, name): state.update(name=name)
-        def add_buttons(self, *_): pass
-        def run(self): return "cancel"
-        def destroy(self): state.update(destroyed=True)
+        def present(self):
+            self.visible = True
 
-    gtk.FileChooserAction = SimpleNamespace(OPEN="file", SELECT_FOLDER="dir")
-    gtk.ResponseType = SimpleNamespace(CANCEL="cancel", ACCEPT="accept")
-    gtk.FileChooserDialog = Picker
+    monkeypatch.setattr(window, "Picker", Picker)
     desktop = window.Desktop.__new__(window.Desktop)
-    desktop.Gtk, desktop.window = gtk, object()
-    desktop.label = lambda text: object()
-    desktop.button = lambda name, label, action, primary=False: actions.update({name: action})
-    desktop.content = SimpleNamespace(reorder_child=lambda *_: None, get_children=lambda: [])
-    desktop.choose("1", "Set", "file", None, picked.append)
-    actions["browse-1"]()
-    assert not picked and state["local"] and state["destroyed"] and not state["multiple"]
-    assert not state["create"] and state["action"] == "file"
+    desktop.content = object()
+    desktop.browse("1", row, picked.append)
+    dialog = getattr(desktop, "picker")
+    assert dialog.visible and not picked and dialog.name == "1" and dialog.item.kind == "file"
+    dialog.finish(None)
+    assert desktop.picker is None and not picked
+    dialog.finish(str(file))
+    assert not picked
+    desktop.browse("1", row, picked.append)
+    accept = getattr(desktop, "picker")
+    accept.finish(str(file))
+    accept.finish(str(file))
+    assert picked == [str(file)] and desktop.picker is None
 
 
 def pending_timer(home, monkeypatch):
@@ -1891,9 +2293,10 @@ def test_handoff_date_is_explicit_bound_to_bytes_and_expires(media, monkeypatch,
     os.utime(photo, (1, 1))
     fixed_secondary(monkeypatch, instant)
     guide = assistant.Guide()
+    reviewed = guide.export_review("2")
     with pytest.raises(ValueError):
-        guide.handoff("2", False)
-    guide.handoff("2", True)
+        guide.handoff("2", False, reviewed)
+    guide.handoff("2", True, reviewed)
     with desk.locked() as state:
         result = worker.collect(state, state["deployment"], home / "first", "2")
         assert result["exported"] == instant
@@ -2041,9 +2444,15 @@ def test_manual_confirmation_screen_binds_old_camera_roll_without_conflating_res
     screen.start()
     screen.actions["accept-plan"]()
     assert "Last complete check" not in screen.body and "metadata only" in screen.body
-    assert "Set 2" in screen.body and "handoff-2" in screen.actions
+    assert "Photos" in screen.body and "missing" in screen.body.lower() and "handoff-2" in screen.actions
+    assert "Set 2" not in screen.body and "Primary copy" in screen.body and "Second copy" in screen.body
     screen.actions["handoff-2"]()
     assert "complete" in screen.body and str(home / "transfer") in screen.body
+    assert screen.primary == "confirm-export" and "Photos" in screen.body
+    screen.actions["back"]()
+    with desk.locked() as state:
+        assert not state.get("handoffs")
+    screen.actions["handoff-2"]()
     screen.actions["confirm-export"]()
     with desk.locked() as state:
         assert "2" in state["handoffs"] and state["proof"]["missing"] == ["2"]
@@ -2250,6 +2659,22 @@ def test_cleanup_collision_preserves_lookalikes_and_does_not_fail_busy_service(h
     assert (folder / "mine").exists()
 
 
+def test_interrupted_first_verification_offers_review_not_execution(media):
+    from pronis_recovery import desk
+
+    with desk.locked() as state:
+        state["pending"] = {"attempts": 1}
+        desk.store(state)
+    screen = walk()
+    screen.start()
+    screen.actions["accept-plan"]()
+    assert screen.primary == "retry-proof" and "prove" not in screen.actions
+    assert "set-aside" in screen.actions and "back" in screen.actions
+    screen.actions["back"]()
+    with desk.locked() as state:
+        assert state["pending"] == {"attempts": 1} and not state.get("proof")
+
+
 def test_held_attempt_can_be_set_aside_only_after_pause_and_owner_decision(media, home, monkeypatch):
     from pronis_recovery import desk, assistant
 
@@ -2264,7 +2689,7 @@ def test_held_attempt_can_be_set_aside_only_after_pause_and_owner_decision(media
     desk.request(dict(action="pause", revision=screen.guide.revision))
     screen.resume()
     screen.actions["set-aside"]()
-    assert "not delete" in screen.body
+    assert "not delete" in screen.body and screen.primary == "keep-history"
     screen.actions["keep-history"]()
     with desk.locked() as state:
         assert "pending" not in state and not desk.view(state)["arm"]
@@ -2507,6 +2932,433 @@ def test_wrong_replacement_map_refused_before_owner_is_stuck_with_it(home, monke
     assert revised.saved() == spec
 
 
+class SetupClient:
+    def __init__(self):
+        from types import SimpleNamespace
+        from pronis_recovery import desk
+        self.connection = SimpleNamespace(close_code=None)
+        self.revision = desk.request({"action": "status"})["revision"]
+        self.number = 0
+        self.turn = None
+
+    def send(self, step, **kw) -> dict:
+        from pronis_recovery import setup
+        self.number += 1
+        packet: dict = dict(type="backup.request", action="setup", revision=self.revision, step=step)
+        if step == "begin":
+            self.session = self.number
+        else:
+            packet["session"] = self.session
+            if step not in ("poll", "cancel"):
+                packet["turn"] = self.turn
+        self.packet = packet | kw
+        result = setup.request(self.connection, self.packet, self.number)
+        if "turn" in result:
+            self.turn = result["turn"]
+        return result
+
+    def act(self, step) -> dict:
+        import time
+        result = self.send(step)
+        end = time.monotonic() + 4
+        while result.get("busy") and time.monotonic() < end:
+            time.sleep(.005)
+            result = self.send("poll")
+        assert "screen" in result, result
+        return result["screen"]
+
+
+def test_integrated_private_plan_turn_bound_to_live_connection(home, desktop_preflight):
+    from pronis_recovery import setup
+    agreed()
+    client, other = SetupClient(), SetupClient()
+    screen = client.act("begin")
+    assert screen["step"] == 1 and "Documents" in str(screen) and "accept-plan" in str(screen)
+    assert str(home) not in str(screen)
+    assert "error" in setup.request(client.connection, client.packet, 1)
+    other.session, other.turn = client.session, client.turn
+    assert "error" in other.send("accept-plan")
+    for kw in ({"path": "/tmp"}, {"turn": "bad"}, {"revision": "old"}, {"step2": {}}):
+        assert "error" in client.send("accept-plan", **kw)
+    assert "error" in client.send("prove")
+    assert client.act("accept-plan")["step"] == 2
+    assert client.turn != other.turn
+    assert "error" in client.send("back", turn=other.turn)
+    assert client.act("back")["step"] == 1
+    assert client.send("cancel") == {"cancelled": True}
+    assert "error" in client.send("accept-plan")
+
+
+def mapped_client(home, monkeypatch):
+    from pronis_recovery import dialog
+    spec = guided_inputs(home, monkeypatch)
+    paths = {**spec, **spec["sources"]}
+    client = SetupClient()
+    client.act("begin")
+    screen = client.act("accept-plan")
+    assert "inspect" not in client.connection.backup_session.actions
+    assert "error" in client.send("inspect")
+    for key in ("1", "2", "primary", "second"):
+        def pick(live, kind, **data):
+            assert live() and kind == "pick" and data["name"] == key
+            return paths[key]
+        monkeypatch.setattr(dialog, "ask", pick)
+        screen = client.act("browse-" + key)
+        assert str(home) not in str(screen)
+    assert all(row["selected"] for row in screen["rows"])
+    return client, spec
+
+
+def test_integrated_picker_only_receives_known_roles_and_preserves_cancel(home, monkeypatch, desktop_preflight):
+    from pronis_recovery import dialog, assistant
+    client, spec = mapped_client(home, monkeypatch)
+    monkeypatch.setattr(dialog, "ask", lambda *a, **kw: None)
+    assert all(row["selected"] for row in client.act("browse-1")["rows"])
+    screen = client.act("inspect")
+    assert screen["step"] == 3 and "GiB free" in str(screen) and str(home) not in str(screen)
+    assert not assistant.Guide().saved() and client.act("back")["step"] == 2
+    assert "error" in client.send("browse-99")
+    client.send("cancel")
+
+
+def test_integrated_save_needs_exact_local_review_and_live_owner(home, monkeypatch, desktop_preflight):
+    from pronis_recovery import dialog, assistant, desk, routes
+    client, spec = mapped_client(home, monkeypatch)
+    client.act("inspect")
+    seen = []
+    def confirm(live, kind, **data):
+        with desk.locked():  # not held while the user is deciding
+            seen.append((kind, data))
+        return False
+    monkeypatch.setattr(dialog, "ask", confirm)
+    assert client.act("save")["step"] == 3
+    assert seen[0][0] == "confirm" and seen[0][1]["name"] == "save"
+    assert {row["path"] for row in seen[0][1]["rows"]} == {*spec["sources"].values(), spec["primary"], spec["second"]}
+    assert not assistant.Guide().saved()
+    def changed(*args, **kwargs):
+        real = routes.volume
+        monkeypatch.setattr(routes, "volume", lambda path: ["changed", "ext4", "changed"] if str(path) == spec["primary"] else real(path))
+        return True
+    monkeypatch.setattr(dialog, "ask", changed)
+    trouble = client.act("save")
+    assert "adjust" in str(trouble) and str(home) not in str(trouble) and not assistant.Guide().saved()
+    client.act("adjust")
+    client.act("inspect")
+    def disconnect(*args, **kwargs):
+        client.connection.close_code = 1000
+        return True
+    monkeypatch.setattr(dialog, "ask", disconnect)
+    session = client.connection.backup_session
+    assert client.send("save")["busy"]
+    session.thread.join(2)
+    assert not session.thread.is_alive() and not assistant.Guide().saved()
+    assert not (desk.root() / "primary.key").exists()
+
+
+def saved_client(home, monkeypatch):
+    from pronis_recovery import dialog
+    client, spec = mapped_client(home, monkeypatch)
+    client.act("inspect")
+    monkeypatch.setattr(dialog, "ask", lambda *a, **kw: True)
+    keys = client.act("save")
+    assert keys["step"] == 4 and str(home) not in str(keys) and "primary.key" not in str(keys)
+    return client, spec
+
+
+def test_integrated_encrypted_key_disk_needs_separate_copy_and_test(home, monkeypatch, desktop_preflight):
+    from pronis_recovery import desk, dialog, routes
+    client, spec = saved_client(home, monkeypatch)
+    target = home / "encrypted-removable"
+    target.mkdir(mode=0o700)
+    decisions = []
+    def respond(live, kind, **data):
+        if kind == "pick":
+            return str(target)
+        decisions.append(data)
+        return data["name"] == "export-keys"
+    monkeypatch.setattr(dialog, "ask", respond)
+    client.act("copy-keys")
+    assert "error" in client.send("export-keys")
+    client.act("browse-key-disk")
+    old = routes.volume
+    monkeypatch.setattr(routes, "volume", lambda p: ["other", "ext4", "other"] if p == target else old(p))
+    assert "retry" in str(client.act("export-keys")) and not list(target.iterdir())
+    monkeypatch.setattr(routes, "volume", old)
+    client.act("retry")
+    client.act("accept-plan")
+    client.act("copy-keys")
+    client.act("browse-key-disk")
+    result = client.act("export-keys")
+    assert "copied" in result["title"] and str(home) not in str(result)
+    assert str(target) in str(decisions) and len(list(target.glob("*/*.key"))) == 2
+    client.act("back")
+    assert client.act("verify-keys")["step"] == 4
+    assert "primary.key" in str(decisions[-1])
+    with desk.locked() as state:
+        assert not state.get("offline")
+    client.send("cancel")
+
+
+def test_integrated_export_does_not_grant_proof_or_automation(home, monkeypatch, desktop_preflight):
+    import time
+    from pronis_recovery import dialog, desk, assistant
+    client, spec = saved_client(home, monkeypatch)
+    asked, jobs = [], []
+    allow = {"verify-keys", "confirm-export"}
+    def respond(live, kind, **data):
+        asked.append(data)
+        return data["name"] in allow
+    def submit(self, action, ticket):
+        assert ticket == self.review()["ticket"]
+        jobs.append(action)
+        return fixed_secondary(monkeypatch, int(time.time()))
+    monkeypatch.setattr(assistant.Guide, "submit", submit)
+    monkeypatch.setattr(dialog, "ask", respond)
+    proof = client.act("verify-keys")
+    assert proof["step"] == 5 and "handoff-2" in str(proof) and str(home) not in str(proof)
+    assert "error" in client.send("confirm-export")
+    client.act("handoff-2")
+    client.act("confirm-export")
+    assert spec["sources"]["2"] in str(asked[-1])
+    with desk.locked() as state:
+        assert "2" in state["handoffs"] and not state.get("proof")
+    client.act("prove")
+    assert not jobs and spec["primary"] in str(asked[-1]) and spec["sources"]["1"] in str(asked[-1])
+    allow.add("prove")
+    result = client.act("prove")
+    assert jobs == ["proof"] and result["step"] == 6 and "restored and compared" in str(result)
+    assert "automation" in str(result) and "error" in client.send("activate")
+    assert not desk.request({"action": "status"})["scheduled"]
+    client.send("cancel")
+
+
+def test_integrated_export_cannot_attest_another_path_after_review(home, monkeypatch, desktop_preflight):
+    from pronis_recovery import desk, routes, dialog
+    client, spec = saved_client(home, monkeypatch)
+    client.act("verify-keys")
+    client.act("handoff-2")
+    def switched(*args, **kwargs):
+        replacement = home / "substitute"
+        replacement.mkdir(mode=0o700)
+        (replacement / "other").write_bytes(b"not reviewed")
+        spec["sources"]["2"] = str(replacement)
+        with desk.locked() as state:
+            routes.mapping(state["revision"], state["firstMapping"]).write_text(json.dumps(spec))
+        return True
+    monkeypatch.setattr(dialog, "ask", switched)
+    assert "retry" in str(client.act("confirm-export"))
+    with desk.locked() as state:
+        assert not state.get("handoffs")
+    client.send("cancel")
+
+
+def test_integrated_private_card_rotation_and_automation_each_need_consent(media, monkeypatch, home):
+    import time
+    from pronis_recovery import desk, assistant, dialog
+    current = fixed_secondary(monkeypatch, int(time.time()))
+    client = SetupClient()
+    client.act("begin")
+    status = client.act("accept-plan")
+    assert "kit" in str(status) and str(home) not in str(status)
+    decisions, jobs = [], []
+    def respond(live, kind, **data):
+        decisions.append((kind, data))
+        return data["name"] in allow
+    allow = set()
+    monkeypatch.setattr(dialog, "ask", respond)
+    monkeypatch.setattr(assistant.Guide, "activate", lambda self, token, consent: jobs.append((token, consent)))
+    monkeypatch.setattr(assistant.Guide, "submit", lambda self, op, token: jobs.append((token, op)) or current)
+    client.act("kit")
+    assert not list(desk.root().glob("recovery-*.md"))
+    allow.add("kit")
+    shown = client.act("kit")
+    assert decisions[-1][0] == "card" and "--target" in decisions[-1][1]["document"]
+    assert "--target" not in str(shown) and str(home) not in str(shown)
+    for menu, approve in (("rotation", "refresh-copy"), ("automation", "activate")):
+        screen = client.act(menu)
+        assert str(home) not in str(screen) and approve in str(screen)
+        client.act(approve)
+        assert not jobs and media[1]["primary"] in str(decisions[-1])
+        client.act("back")
+    allow.update(("refresh-copy", "activate"))
+    client.act("rotation")
+    client.act("refresh-copy")
+    client.act("automation")
+    client.act("activate")
+    assert jobs == [(current["refresh"], "refresh"), (current["arm"], True)]
+    client.send("cancel")
+
+
+def test_integrated_install_legacy_interrupted_have_no_web_only_shortcut(media, monkeypatch):
+    from pronis_recovery import assistant, desk, dialog
+    monkeypatch.setattr(assistant, "software", lambda: False)
+    asked = []
+    def decline(live, kind, **data):
+        asked.append(data["name"])
+        return False
+    monkeypatch.setattr(dialog, "ask", decline)
+    monkeypatch.setattr(assistant.Guide, "install", lambda *_: pytest.fail("installed"))
+    client = SetupClient()
+    client.act("begin")
+    assert "system approval" in str(client.act("accept-plan"))
+    assert "Install Restic" in str(client.act("install"))
+    monkeypatch.setattr(assistant, "software", lambda: True)
+    with desk.locked() as state:
+        state["legacy"] = True
+        desk.store(state)
+    client.act("retry")
+    monkeypatch.setattr(dialog, "ask", lambda *a, **kw: True)
+    screen = client.act("verify-keys")
+    assert "adopt" in str(screen) and "prove" not in client.connection.backup_session.actions
+    monkeypatch.setattr(dialog, "ask", decline)
+    client.act("adopt")
+    with desk.locked() as state:
+        assert state.pop("legacy")
+        state["pending"] = {"attempts": 3}
+        desk.store(state)
+    client.send("cancel")
+    client.act("begin")
+    assert "Interrupted verification" in str(client.act("accept-plan"))
+    assert "not delete" in str(client.act("set-aside"))
+    client.act("keep-history")
+    assert asked == ["install", "adopt", "keep-history"]
+    with desk.locked() as state:
+        assert state["pending"] and not state.get("proof")
+    client.send("cancel")
+
+
+def test_integrated_cockpit_with_real_screen_payloads(home, desktop_preflight, monkeypatch):
+    import shutil
+    import subprocess
+    from pronis_recovery import desk
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    client, spec = mapped_client(home, monkeypatch)
+    selected = client.send("poll")["screen"]
+    review = client.act("inspect")
+    client.send("cancel")
+    plan, choose = client.act("begin"), client.act("accept-plan")
+    client.send("cancel")
+    screens = dict(plan=plan, choose=choose, selected=selected, review=review)
+    payload = dict(view=desk.request({"action": "status"}), screens=screens)
+    result = subprocess.run(["node", str(HERE / "panel.test.cjs")], input=json.dumps(payload),
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+
+
+def test_integrated_busy_duplicate_cancel_and_expiry_cannot_save(home, monkeypatch, desktop_preflight):
+    import threading
+    from pronis_recovery import dialog, assistant
+    client, spec = mapped_client(home, monkeypatch)
+    client.act("inspect")
+    started, release = threading.Event(), threading.Event()
+    def wait(live, kind, **data):
+        started.set()
+        assert release.wait(2)
+        return True
+    monkeypatch.setattr(dialog, "ask", wait)
+    session = client.connection.backup_session
+    assert client.send("save")["busy"] and started.wait(1)
+    assert "private dialog" in client.send("poll")["busy"]
+    assert "error" in client.send("save") and "error" in client.send("begin")
+    client.session = session.number
+    assert client.send("cancel")["cancelled"]
+    release.set()
+    session.thread.join(1)
+    assert not assistant.Guide().saved() and "error" in client.send("poll")
+    client.act("begin")
+    client.connection.backup_session.deadline = 0
+    assert "error" in client.send("accept-plan")
+
+
+def test_integrated_dialog_failures_are_safe_and_recoverable(home, monkeypatch, desktop_preflight):
+    from pronis_recovery import dialog
+    client, spec = mapped_client(home, monkeypatch)
+    def failed(*args, **kwargs):
+        raise OSError("private-marker", str(home))
+    monkeypatch.setattr(dialog, "ask", failed)
+    failure = client.act("browse-1")
+    assert "private-marker" not in str(failure) and str(home) not in str(failure)
+    assert all(row["selected"] for row in client.act("adjust")["rows"])
+    monkeypatch.setattr(dialog, "ask", lambda *a, **k: (_ for _ in ()).throw(dialog.Unavailable()))
+    guidance = client.act("browse-1")["body"]
+    assert all(word in guidance for word in ("GTK 3", "Cancel setup", "Open local setup", "libadwaita 1.7"))
+    client.send("cancel")
+
+
+def test_integrated_dialog_fixed_transport_and_unavailable_desktop(home, monkeypatch):
+    from pronis_recovery import dialog
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    with pytest.raises(dialog.Unavailable):
+        dialog.ask(lambda: True, "pick", name="1", item={"path": str(home)})
+    monkeypatch.setenv("DISPLAY", ":fixture")
+    monkeypatch.setenv("RESTIC_PASSWORD", "unused-fixture")
+    seen = []
+    class Process:
+        returncode = 0
+        def __enter__(self):
+            return self
+        def __exit__(self, *exc):
+            pass
+        def poll(self):
+            return self.returncode
+        def communicate(self, raw, timeout):
+            assert json.loads(raw)["item"]["path"] == str(home)
+            return b"null", None
+    def launch(args, **kw):
+        assert args == ["/usr/bin/python3", "-I", "-B", str(HERE / "pronis_recovery/dialog.py")]
+        assert "RESTIC_PASSWORD" not in kw["env"] and kw["stderr"] == dialog.subprocess.DEVNULL
+        seen.append(args)
+        return Process()
+    monkeypatch.setattr(dialog.subprocess, "Popen", launch)
+    assert dialog.ask(lambda: True, "pick", name="1", item={"path": str(home)}) is None
+    assert seen
+
+
+def test_integrated_offline_locations_available_without_attestation(home, monkeypatch, desktop_preflight):
+    from pronis_recovery import dialog, desk
+    client, spec = saved_client(home, monkeypatch)
+    seen = []
+    monkeypatch.setattr(dialog, "ask", lambda live, kind, **data: seen.append((kind, data)))
+    keys = client.act("show-keys")
+    assert "primary.key" in str(seen) and str(desk.root()) in str(seen)
+    assert "primary.key" not in str(keys) and str(home) not in str(keys)
+    with desk.locked() as state:
+        assert "offline" not in state
+    client.send("cancel")
+
+
+def test_integrated_schedule_shows_the_checked_spec_not_a_second_read(media, home, monkeypatch):
+    import time
+    from pronis_recovery import assistant, dialog
+    fixed_secondary(monkeypatch, int(time.time()))
+    client = SetupClient()
+    client.act("begin")
+    client.act("accept-plan")
+    reads, seen = [], []
+    def swapped(self):
+        reads.append(True)
+        return media[1] if len(reads) == 1 else media[1] | {"primary": str(home / "other")}
+    monkeypatch.setattr(assistant.Guide, "saved", swapped)
+    monkeypatch.setattr(dialog, "ask", lambda *a, **k: seen.append(k))
+    client.act("automation")
+    client.act("activate")
+    assert media[1]["primary"] in str(seen) and str(home / "other") not in str(seen)
+    client.send("cancel")
+
+
+def test_integrated_busy_start_gives_an_actionable_retry(home):
+    from pronis_recovery import desk
+    agreed()
+    client = SetupClient()
+    with desk.locked():
+        page = client.act("begin")
+        assert "Another check" in page["body"] and "retry" in str(page)
+    assert client.act("retry")["step"] == 1
+    client.send("cancel")
+
+
 def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",)):
     """The setup card's row, with the worker's lock held for `hold` seconds by someone else."""
     import runpy
@@ -2555,3 +3407,206 @@ def test_setup_row_waits_for_the_panel_reading_at_the_same_moment(monkeypatch):
 
 def test_setup_row_stays_quiet_while_a_backup_holds_the_lock(monkeypatch):
     assert setup_row(monkeypatch, restic=True, hold=4)["ok"]
+
+def test_interview_only_offers_relevant_questions_and_never_uses_untrusted_text(home):
+    from pronis_recovery import interview
+
+    facts = {"files": ["docs", "phone"], "existing": "sync"}
+    before = list(home.iterdir())
+    manual = interview.turn(facts, "manual")
+    assert manual["topic"] == "upload" and manual["mode"] == "manual"
+    assert interview.turn(facts, "own-local") == manual | {"mode": "unavailable"}
+    for bad in ({"files": []}, {"files": ["docs"] * 2}, {"files": ["phone", "private"]}, {"path": "private"},
+                {"kit": "tested"}, {"existing": []}, {"drives": "private"}, {"offsite": "yes"},
+                {"files": ["docs"], "upload": "nextcloud"}, {"budget": "buy"}):
+        with pytest.raises(ValueError):
+            interview.turn(facts | bad, "own-local")
+    for mode in (None, True, "any-local", "tier:cloud"):
+        with pytest.raises(ValueError):
+            interview.turn(facts, mode)
+    assert list(home.iterdir()) == before
+
+
+def test_interview_distinct_proposals_and_non_negotiable_gaps(home):
+    from pronis_recovery import interview
+
+    def propose(facts):
+        result = interview.turn(facts, "manual")
+        assert result["topic"] == "proposal" and result["assumptions"]
+        text = " ".join(result["notes"])
+        assert "restore" in text and not any(mark in text for mark in ("€", "$", "£"))
+        return result, text
+
+    base = dict(files=["phone", "docs"], existing="sync", upload="nextcloud", originals="partial",
+                received="no", drives="two", offsite="yes", loss="hours", restore="urgent")
+    cloud, text = propose(base | {"delay": "unknown"})
+    assert cloud["focus"] == "received" and cloud["drive"] == "two"
+    assert all(s in text for s in ("Nextcloud", "not a backup", "configuration", "database", "versioned",
+                                   "missing", "offsite", "few hours", "test the restore"))
+    rotation, other = propose(base | {"received": "yes", "originals": "yes"})
+    assert rotation["focus"] == "rotate" and rotation["title"] != cloud["title"]
+    assert "Nextcloud" in other and "not a backup" in other
+    local = dict(base, upload="phone", host="none", upkeep="yes", budget="buy", originals="yes")
+    del local["received"]
+    hub, text = propose(local | {"offsite": "no"})
+    assert hub["focus"] == "hub" and "provision" in text and "patch" in text and "power" in text
+    assert "Nextcloud" in text and "manual" in text
+    direct, text = propose(local | {"budget": "reuse", "offsite": "no", "restore": "wait"})
+    assert direct["mode"] == "manual" and direct["focus"] == "direct" and direct["drive"] == "one"
+    assert "no server" in text and "site loss" in text
+    nas, text = propose(local | {"budget": "reuse", "host": "nas", "offsite": "no"})
+    assert nas["focus"] == "hub" and "NAS" in str(nas["assumptions"])
+    empty, text = propose(dict(files=["docs"], existing="none", host="pc", upkeep="no",
+                               drives="zero", loss="day", restore="wait"))
+    assert empty["drive"] == "zero" and "separate drive" in text and "phone" not in text
+    assert "Nextcloud" not in text and "not protected" in text
+
+def test_offline_handbook_identifies_bytes_dates_and_custody_without_keys(media, monkeypatch, home):
+    import time
+    from pronis_recovery import desk, owner
+
+    instant = int(time.time())
+    fixed_secondary(monkeypatch, instant)
+    with desk.locked() as state:
+        state["proof"].update(checked=instant - 20, full=instant - 20, captured=instant - 50)
+        desk.store(state)
+    path = Path(owner.kit()["kit"])
+    book = path.read_text()
+    assert path.stat().st_mode & 0o077 == 0
+    assert f"Restore compared: {owner._utc(instant - 20)}" in book
+    assert f"Set 2 · primary export as of {owner._utc(instant - 23 * 3600)}" in book
+    assert all(text in book for text in ("offline", "separate encrypted", "key file", "not the phone",
+                                          "configuration and database", "sync off", "--verify"))
+    assert str(home) not in book
+    for name in ("primary", "second"):
+        assert (desk.root() / (name + ".key")).read_text().strip() not in book
+    with desk.locked() as state:
+        state["proof"].update(verified=[])
+        desk.store(state)
+    primary = Path(owner.kit()["kit"]).read_text().split("## Primary")[1].split("## Second")[0]
+    assert "metadata only" in primary and "Restore compared:" not in primary
+
+
+def test_planner_probes_transfer_gap_before_proposing_and_never_erases_it():
+    from pronis_recovery import interview
+
+    facts = dict(files=["phone"], existing="sync", upload="nextcloud", originals="yes",
+                 received="no", drives="one", loss="hours", restore="urgent")
+    follow = interview.turn(facts, "manual")
+    assert follow["topic"] == "delay" and "uploads" in follow["title"]
+    answered = facts | {"delay": "wifi"}
+    finish = interview.turn(answered, "manual")
+    assert finish["topic"] == "proposal" and finish["mode"] == "manual"
+    assert "Wi-Fi" in str(finish["notes"]) and "missing" in str(finish["notes"])
+    with pytest.raises(ValueError):
+        interview.turn(answered | {"received": "yes"}, "manual")
+    assert interview.turn(facts | {"received": "yes"}, "manual")["topic"] == "proposal"
+
+
+def test_planning_has_no_context_transport_or_persistent_side_effects(home, monkeypatch):
+    """Run the real private handler with no inference modules, under socket and write guards."""
+    import asyncio
+    import importlib
+    import socket
+    import subprocess
+    from types import ModuleType, SimpleNamespace
+    from pronis_recovery import desk
+
+    attempts = []
+
+    def forbidden(*args, **kwargs):
+        attempts.append(True)
+        raise AssertionError("Planning attempted I/O")
+
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, "http://proxy.invalid:8080")
+    monkeypatch.setenv("NO_PROXY", "")
+    monkeypatch.setitem(sys.modules, "surface", ModuleType("surface"))
+    monkeypatch.setitem(sys.modules, "surface.handlers", SimpleNamespace(
+        COCKPIT_ONLY="cockpit", handles=lambda *a, **kw: lambda fn: fn))
+    for key in ("surface.llm", "surface.config", "httpx", "context"):
+        monkeypatch.setitem(sys.modules, key, None)
+    monkeypatch.delitem(sys.modules, "pronis_recovery.handlers", raising=False)
+    handler = importlib.import_module("pronis_recovery.handlers")
+    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    monkeypatch.setattr(desk, "request", forbidden)
+    monkeypatch.setattr(desk, "store", forbidden)
+    connection = SimpleNamespace(close_code=None)
+    replies = []
+
+    async def private(channel, name, produce):
+        assert channel is connection and name == "backup.read"
+        replies.append(produce())
+
+    before = list(home.rglob("*"))
+    packet = dict(type="backup.request", action="interview", revision="", facts=dict(files=["phone"], existing="sync"))
+    for n, mode in enumerate(("manual", "own-local", "box:other"), 1):
+        asyncio.run(handler.on_backup(SimpleNamespace(private=private), connection, SimpleNamespace(principal="cockpit"),
+                                      packet | {"mode": mode, "requestId": n}))
+    assert replies[0]["turn"]["topic"] == "upload"
+    assert replies[1]["turn"]["mode"] == "unavailable" and "error" in replies[2]
+    assert "disabled" in handler.respond(None, {"action": "advice"})["error"]
+    assert not attempts and list(home.rglob("*")) == before
+    assert vars(connection) == {"close_code": None, "backup_interview_number": 3}
+
+@pytest.mark.parametrize("installed", ["gtk3-only", "old-adwaita"])
+def test_separate_guide_falls_back_to_gtk3_in_clean_process(home, monkeypatch, installed):
+    from types import SimpleNamespace
+    from pronis_recovery import window
+
+    def require_version(name, version):
+        if installed == "gtk3-only" and (name, version) == ("Gtk", "4.0"):
+            raise ValueError("GTK 4 missing")
+
+    monkeypatch.setenv("DISPLAY", ":synthetic")
+    monkeypatch.setitem(sys.modules, "gi", SimpleNamespace(require_version=require_version))
+    monkeypatch.setitem(sys.modules, "gi.repository", SimpleNamespace(Gtk=object(), GLib=object(),
+                        Pango=object(), Adw=SimpleNamespace(get_minor_version=lambda: 6)))
+    replacements = []
+
+    def replace(binary, args):
+        replacements.append((binary, args))
+        raise SystemExit
+
+    monkeypatch.setattr(window.os, "execv", replace)
+    with pytest.raises(SystemExit):
+        window.run()
+    entry = HERE / "pronis_recovery/desktop3.py"
+    assert replacements == [("/usr/bin/python3", ["/usr/bin/python3", "-I", "-B", str(entry)])]
+    assert entry.is_file() and not list(home.iterdir())
+
+
+def test_gtk3_card_and_exact_paths_are_selectable_and_cancel_keeps_choice(home):
+    from unittest.mock import Mock
+    from pronis_recovery import assistant, desktop3
+
+    ui = desktop3.Desktop.__new__(desktop3.Desktop)
+    ui.Gtk, ui.Pango, ui.content, ui.window = Mock(), Mock(), Mock(), Mock()
+    ui.page, ui.button, ui.page_id, ui.missing, ui.primary = Mock(), Mock(), 1, set(), None
+    labels = {}
+    ui.Gtk.Label.side_effect = lambda label, **kw: labels.setdefault(label, Mock())
+    card = home / "Card <&>.md"
+    card.write_text("Snapshot: abc123\nrestic restore --verify")
+    ui.show_kit(card)
+    labels[card.read_text()].set_selectable.assert_called_with(True)
+    labels[str(card)].set_selectable.assert_called_with(True)
+    ui.text("Instructions")
+    labels["Instructions"].set_selectable.assert_not_called()
+
+    prior = str(home / "Prior <&>")
+    selected = Mock()
+    ui.row("Files", assistant.Location("Documents", "Folder", "folder", path=prior), "1", selected)
+    browse = ui.button.call_args.args[2]
+    dialog = ui.Gtk.FileChooserDialog.return_value
+    dialog.run.return_value = ui.Gtk.ResponseType.CANCEL
+    browse()
+    selected.assert_not_called()
+    labels[prior].set_text.assert_not_called()
+    labels[prior].set_selectable.assert_called_with(True)
+    dialog.run.return_value = ui.Gtk.ResponseType.ACCEPT
+    dialog.get_filename.return_value = str(home)
+    browse()
+    selected.assert_called_once_with(str(home))
+    labels[prior].set_text.assert_called_once_with(str(home))

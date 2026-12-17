@@ -1,4 +1,4 @@
-"""Local owner workflow. Web requests can only open the first page, never drive it."""
+"""Owner workflow shared by the private cockpit adapter and the desktop fallback."""
 
 import hashlib
 import json
@@ -8,32 +8,50 @@ import shutil
 import subprocess
 import threading
 import time
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import capture, desk, lifecycle, owner, routes, worker
 from .policy import require
 
+# The desktop entry runs under python -I without the composition on sys.path.
+NAME = (Path(__file__).resolve().parents[3] / "NAME").read_text(encoding="utf-8").strip()
+TITLE = f"{NAME} · Backup & Recovery"
 child = None
 launch_lock = threading.Lock()
 
 
+def setup_state():
+    # A running child does not prove that a window is visible or a backup succeeded.
+    process = child
+    if process is None:
+        return "unknown"
+    code = process.poll()
+    return "running" if code is None else "closed" if code == 0 else "failed"
+
+
 def launch(message):
     global child
-    require(set(message) <= {"type", "action", "revision"}, "Open the local guide without arguments.")
+    theme, mode = message.get("theme", "default"), message.get("mode", "dark")
+    require(set(message) <= {"type", "action", "revision", "theme", "mode"} and
+            theme in ("default", "synthwave", "cyberpunk", "pronis") and mode in ("light", "dark"),
+            "Open local setup from the cockpit.")
     with launch_lock, desk.locked() as state:
         require(message.get("revision") == state["revision"] and desk.approved(state),
                 "Accept the current plan in Risks and refresh first.")
         require(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"),
                 "Sign in to the local desktop, then reopen from the cockpit.")
-        if child is None or child.poll() is not None:
+        running = setup_state() == "running"
+        if not running:
             env = {k: os.environ[k] for k in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "LANG",
                    "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
-            env.update(HOME=str(Path.home()), PATH="/usr/bin:/bin")
+            env.update(HOME=str(Path.home()), PATH="/usr/bin:/bin", BACKUP_PALETTE=f"{theme}:{mode}")
             script = Path(__file__).resolve().parents[1] / "backup.py"
             child = subprocess.Popen(["/usr/bin/python3", "-I", "-B", str(script), "guide"],
                                      env=env, cwd=desk.root(), start_new_session=True,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return {"launch": "Look for Recovery setup on this desktop. Refresh Status after changes. If no window appears, check GTK 3 and the desktop session."}
+        return {"setup": "running" if running else "requested",
+                "launch": f"Look for {TITLE} on this desktop. Return here for the result."}
 
 
 def software():
@@ -41,6 +59,44 @@ def software():
         return False
     routes.binary()
     return True
+
+
+@dataclass(frozen=True)
+class Location:
+    title: str
+    detail: str
+    icon: str
+    kind: str = "folder"
+    path: str = ""
+    filesystem: str = ""
+
+
+def locations(answers, plan):
+    devices = {"iphone": "iPhone", "ipad": "iPad", "android-phone": "Android phone",
+               "android-tablet": "Android tablet", "pi": "Raspberry Pi", "nas": "Network storage"}
+    methods = {"sqlite": "SQLite file", "files": "Folder", "export": "Export folder"}
+    data = {"papers": "Documents", "other": "Other files", "service": "Service data"}
+    icons = {"papers": "folder-documents", "photos": "folder-pictures", "mail": "mail-unread",
+             "database": "drive-harddisk", "contacts": "contact-new", "media": "folder-videos"}
+    kinds = [answers["sets"][i - 1]["kind"] for i in plan["required"]]
+    result = {}
+    for i in plan["required"]:
+        item = answers["sets"][i - 1]
+        key, method = item["kind"], item["method"]
+        kind = answers["devices"][item["device"] - 1]["kind"]
+        detail = f"{devices.get(kind, kind.title())} · {methods[method]} · {item['gib']} GiB limit"
+        title = data.get(key) or key.title()
+        if kinds.count(key) > 1:
+            title += f" · source {i}"
+        result[str(i)] = Location(title, detail, icons.get(key, "folder") + "-symbolic",
+                                  "file" if method == "sqlite" else "folder")
+    roles = {"local": "Local disk", "rotation": "Rotating disk", "remote": "Remote server",
+             "provider": "Storage provider", "server": "Network server"}
+    for key in ("primary", "second")[:plan["copies"]]:
+        role = answers["target" if key == "primary" else key]
+        icon = "drive-harddisk" if role == "local" else "drive-removable-media" if role == "rotation" else "network-server"
+        result[key] = Location(key.title() + " copy", roles[role], icon + "-symbolic")
+    return result
 
 
 class Guide:
@@ -52,17 +108,9 @@ class Guide:
             self.initial = state.get("firstMapping")
             self.check(state)
             self.plan = desk.report(state)
-            self.inputs = {}
-            self.exports = []
-            for i in self.plan["required"]:
-                item = state["answers"]["sets"][i - 1]
-                if item["method"] == "export":
-                    self.exports.append(str(i))
-                what = f"Set {i} · Device {item['device']} · {item['kind']} · {item['method']}"
-                self.inputs[str(i)] = (what, "file" if item["method"] == "sqlite" else "folder")
-            for name in ("primary", "second")[:self.plan["copies"]]:
-                role = state["answers"]["target" if name == "primary" else "second"]
-                self.inputs[name] = (f"{name.title()} · {role} · private destination", "folder")
+            answers = state["answers"]
+            self.inputs = locations(answers, self.plan)
+            self.exports = [str(i) for i in self.plan["required"] if answers["sets"][i - 1]["method"] == "export"]
 
     def check(self, state):
         require(self.revision == state["revision"] and desk.approved(state),
@@ -78,18 +126,20 @@ class Guide:
             return None
         return spec
 
-    def inspect(self, spec):
+    def inspect(self, spec) -> dict:
         with desk.locked() as state:
             self.check(state)
             recipe = routes.preview(state, proposed=spec)
-            lines = []
-            for name, (label, _) in self.inputs.items():
-                path = spec[name] if name in recipe["keys"] else spec["sources"][name]
-                lines.append(f"{label}\n{path}")
+            rows = {}
+            for name, row in self.inputs.items():
                 if name in recipe["keys"]:
+                    path = spec[name]
                     free = shutil.disk_usage(path).free // routes.GIB
-                    lines.append(f"{recipe['markers'][name][1]} · {free} GiB free")
-            return dict(summary="\n".join(lines), ticket=desk.digest(recipe))
+                    row = replace(row, detail=f"{row.detail} · {free:,} GiB free", filesystem=recipe["markers"][name][1])
+                else:
+                    path = spec["sources"][name]
+                rows[name] = replace(row, path=path)
+            return dict(locations=rows, ticket=desk.digest(recipe))
 
     def save(self, spec, ticket):
         with desk.locked() as state:
@@ -109,13 +159,21 @@ class Guide:
                 path = desk.root() / f"routes-{self.revision}.json"
             owner.create(path, json.dumps(spec, indent=2) + "\n")
 
-    def handoff(self, number, consent):
+    def export_review(self, number):
+        with desk.locked() as state:
+            self.check(state)
+            recipe = state.get("deployment") or routes.preview(state)
+            return recipe["spec"]["sources"][number], recipe["markers"][number]
+
+    def handoff(self, number, consent, expected):
         with desk.locked() as state:
             self.check(state)
             require(consent is True and number in self.inputs and number.isdigit())
             row = state["answers"]["sets"][int(number) - 1]
             require(row["method"] == "export")
             recipe = state.get("deployment") or routes.preview(state)
+            require(expected == (recipe["spec"]["sources"][number], recipe["markers"][number]),
+                    "Export location changed. Review it again.")
             path = routes.clean(recipe["spec"]["sources"][number])
             require(routes.volume(path) == recipe["markers"][number])
             routes.validate_source(path, row["method"])
@@ -132,7 +190,7 @@ class Guide:
             state.setdefault("firstMapping", self.revision)
             owner.attest(state, recipe)
 
-    def copy_keys(self, destination, ticket):
+    def copy_keys(self, destination, ticket, *, expected=None):
         """Explicit desktop action only; no automatic attestation after copying."""
         with desk.locked() as state:
             self.check(state)
@@ -141,6 +199,8 @@ class Guide:
             target = routes.clean(destination)
             desk.private(target, True)
             marker = routes.volume(target)
+            if expected is not None:
+                require(expected == (marker, target.stat().st_ino), "Password disk changed. Select it again.")
             separate = all(marker[0] != other[0] for other in recipe["markers"].values())
             require(marker[1] in ("ext4", "btrfs", "xfs", "ext3", "f2fs") and separate and
                     marker[0] != routes.volume(desk.root())[0],
