@@ -1,4 +1,4 @@
-"""Every tool Pronis adds names its group in Talk's tools menu."""
+"""Every tool this repo adds names its group in Talk's tools menu."""
 
 from __future__ import annotations
 
