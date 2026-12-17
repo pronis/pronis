@@ -2990,6 +2990,8 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Verified.** `machine/sync/test_git_sync.py`: a code commit is never pushed, a checkout with its own commits takes no merge, and once the change is on the server the checkout moves onto it; a memoryfield commit holding a page and a rule pushes the page alone, keeps the rule, and moves onto the server once the rule arrives there. hai-context's `test_memoryfield_shared.py`: a page written beside a waiting rule is not pushed.
 
+**Amended (owner, 2026-12-17): one job may push.** texting's `bridges-update` pushes the bridge pins it lands, because nothing else carried them: on 2026-12-17 it had updated Slack and Telegram on the maintainer's box, three commits that no other box would get and that stopped that box from taking any texting update. It pushes only commits that change nothing but `tag`, `amd64` and `arm64` lines in `bridges.toml`, never forced, after the checksum, the audit, the model's review and, for a bridge the box runs, a live health check; a person's own commit in the way stops the push with a notice. Rejected: a pull request per bump (the owner wants these updates without a step of his own), and pushing only the bridges the box runs. `git_sync` itself still pushes no code.
+
 ## D.188 — A box takes code updates when its person says so
 
 **Date:** 2026-12-07 · **Files:** `machine/sync/git_sync.py` (`auto_update`, `set_auto_update`), `machine/install/install.sh` (the root's pull and restart), `machine/install/setup_state.py` (`_updates`, `auto-update on|off`), `machine/boot/haictl.py` (`pronis update`), hai-surface `cockpit/setup.js` and `setup.auto_update`
