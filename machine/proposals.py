@@ -120,7 +120,8 @@ def diff_of(change: dict) -> str:
     elif kind == "branch":
         done = subprocess.run(
             ["git", "-C", change["repo"], "diff", f"{change['base']}...{change['branch']}"],
-            capture_output=True, text=True, check=False,
+            # a fork's files need not be UTF-8 (lane run 41's had Latin-1); the review only shows them
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
         )
         text = done.stdout if done.returncode == 0 else f"(no diff: {done.stderr.strip()})\n"
     else:

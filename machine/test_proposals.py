@@ -183,6 +183,25 @@ def test_approving_a_branch_fast_forwards_its_base(tmp_path):
     assert (repo / "new.txt").read_text() == "from the lane\n"
 
 
+def test_a_branch_whose_diff_is_not_utf8_is_still_proposed(tmp_path):
+    """Lane run 41 forked a project with Latin-1 source files, and its proposal failed on a UnicodeDecodeError."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base")
+    git(repo, "checkout", "-q", "-b", "hai-coder/run1")
+    (repo / "CREDITS.md").write_bytes(b"Copyright \xa9 someone\n")
+    git(repo, "add", "CREDITS.md")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "lane")
+    git(repo, "checkout", "-q", "main")
+
+    record = proposals.add("code", "run1", "w", "coder",
+                           {"type": "branch", "repo": str(repo), "branch": "hai-coder/run1", "base": "main"})
+
+    assert record["state"] == proposals.PENDING
+    assert "+Copyright \ufffd someone" in record["diff"]
+
+
 def test_a_branch_is_not_merged_into_another_checked_out_branch(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
