@@ -529,6 +529,9 @@ def repo_url(repo: str, root: Path) -> str:
 
 def checkout(row: dict, root: Path) -> Path:
     """The row's checkout, under its `dir` (where a clone goes when it does not exist yet)."""
+    # As in system_map.repo_path, the composition is the root, never a child.
+    if row["dir"] == "pronis" and row.get("path"):
+        return root
     return root / row["dir"]
 
 
@@ -539,8 +542,8 @@ def clone(aid: str, catalogue: dict, root: Path) -> bool:
     one to a newer catalogue commit. A failed clone or pin removes
     what this call created, so a retry starts clean."""
     row = catalogue[aid]
-    dest = root / row["dir"]
-    if checkout(row, root).exists():
+    dest = checkout(row, root)
+    if dest == root or dest.exists():
         return False
     # A repo that wants credentials must fail: no tty wait, and no askpass window (SSH_ASKPASS) on the desktop.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true"}

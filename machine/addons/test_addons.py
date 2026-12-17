@@ -498,7 +498,7 @@ def test_guard2_every_catalogue_entry_validates():
     root = addons.repos_root()
     checked = 0
     for aid, row in cat.items():
-        if (root / row["dir"]).is_dir():
+        if addons.checkout(row, root).is_dir():
             m = addons.load_manifest(aid, addons.addon_dir(row, root))
             assert m is not None, f"{aid}: checkout has no manifest"
             checked += 1
@@ -1404,7 +1404,8 @@ def test_a_warning_reaches_the_card_and_the_cli_prints_it_for_enabled_addons_onl
 def test_every_catalogue_checkout_is_ignored_by_the_composition_root():
     """A checkout unignored in the root dirties it and fails its gate."""
     root = SCRIPT.parents[2]
-    dirs = sorted({row["dir"] for row in addons.load_catalogue(REAL_CATALOGUE).values()})
+    dirs = sorted({row["dir"] for row in addons.load_catalogue(REAL_CATALOGUE).values()
+                   if addons.checkout(row, root) != root})
     assert dirs, "the catalogue lists no addon"
     core = ["engine", "context", "memoryfield", "senses"]
     paths = [f"{d}/" for d in [*dirs, *core]] + ["EvolveJarvis"]
