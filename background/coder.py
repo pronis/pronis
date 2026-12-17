@@ -2437,6 +2437,23 @@ def engineering(section: str) -> str:
     body = ENGINEERING.read_text(encoding="utf-8").split(f"\n## {section}\n", 1)[1]
     return f"## {section}\n" + body.split("\n## ", 1)[0].strip()
 
+
+def is_pronis(cwd: Path) -> bool:
+    """Whether `cwd` is a checkout of this repository, or of a sidecar or addon inside it.
+
+    A run works in a worktree elsewhere, so a sidecar is known by the repository it was cut from."""
+    if (cwd / ENGINEERING.relative_to(REPO)).is_file():
+        return True
+    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return Path(common).resolve().parent in {child.resolve() for child in REPO.iterdir()}
+
+
+def rules_for(cwd: Path, *sections: str) -> str:
+    """The rules work in `cwd` keeps: each section, with its "in this system" half only for this system."""
+    names = [n for s in sections for n in ((s, f"{s} in this system") if is_pronis(cwd) else (s,))]
+    return "\n\n".join(filter(None, map(engineering, names)))
+
+
 PLANNER_PROMPT = """You are the planner of an automated coding run in this repository. You do
 not write code. Read what you need of the repository, then split the goal below into
 tasks that separate agents will do one after another. Each agent starts with an empty
@@ -2936,7 +2953,7 @@ def orchestrate(
         prompt = PLANNER_PROMPT.format(
             context=planner_context(planner_limits, max_time_s, web),
             tiers=tiers_text, max_tasks=MAX_TASKS, **check_lines(check), skills=skills_block, goal=goal,
-            rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
+            rules=rules_for(cwd, "Build", "Plan and verify"),
         )
         if rejected:
             prompt += f"\n\nYour previous plan was rejected: {rejected}. Reply with a corrected plan."
@@ -3017,7 +3034,7 @@ def orchestrate(
         context = agent_context(cleanup.runner, catalogue.tests, check, prepared,
                                 budget=agent_budget(cleanup, catalogue.monitor, max_time_s), web=web)
         step = run(catalogue.cleanup, CLEANUP_PROMPT.format(
-            base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build")))
+            base=result.base, tasks=listing, check_stop=context, goal=goal, rules=rules_for(cwd, "Build")))
         checked = run_check(check, cwd)
         # A clean-up that breaks the check is undone whole: the tasks' own work was
         # already accepted, and tidying is not worth losing it.
@@ -3186,7 +3203,7 @@ def _run_task(
                                            budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
                                                                max_time_s),
                                            web=web)},
-            rules=engineering("Build"),
+            rules=rules_for(cwd, "Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=retry,
             goal=goal,
@@ -3213,8 +3230,8 @@ def _run_task(
                     handover=step.handover or "(it said nothing)",
                     # This system's rules are its own house style; a judge of another project held its code
                     # to them and failed work the task asked for (lane runs 20 and 22).
-                    rules=("\nAnd does it keep to these rules?\n" + engineering("Build")
-                           if (cwd / ENGINEERING.relative_to(ENGINEERING.parents[2])).is_file() else ""),
+                    rules=("\nAnd does it keep to these rules?\n" + rules_for(cwd, "Build")
+                           if is_pronis(cwd) else ""),
                 ),
                 read_only=True,
             )

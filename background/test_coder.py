@@ -2108,7 +2108,9 @@ def test_the_planner_sees_the_skills_found_for_each_kind_of_work(tmp_path: Path,
 def test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_all_of_them(
         tmp_path: Path) -> None:
     build, verify = coder.engineering("Build"), coder.engineering("Plan and verify")
+    build_here, verify_here = coder.engineering("Build in this system"), coder.engineering("Plan and verify in this system")
     assert build.count("\n- ") >= 5 and verify.count("\n- ") >= 3
+    assert build_here.count("\n- ") >= 2 and verify_here.count("\n- ") >= 2
     root = repo(tmp_path)
     # A run on this system's own repo: elsewhere its judge is not given them (test_the_judge_holds_a_task_to_pronis_s_rules_only_in_pronis).
     (root / "machine" / "alignment").mkdir(parents=True)
@@ -2126,9 +2128,42 @@ def test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_a
                       runner=runner, check=[sys.executable, "-c", "pass"])
     by_role = dict(zip((role for role, _ in runner.calls), runner.prompts))
     assert set(by_role) >= {"plan", "task", "judge", "cleanup"}
-    assert build in by_role["plan"] and verify in by_role["plan"]
+    assert all(part in by_role["plan"] for part in (build, build_here, verify, verify_here))
     for role in ("task", "judge", "cleanup"):
-        assert build in by_role[role] and verify not in by_role[role], role
+        assert build in by_role[role] and build_here in by_role[role], role
+        assert verify not in by_role[role] and verify_here not in by_role[role], role
+
+
+def test_a_project_outside_pronis_gets_the_general_rules_and_none_of_pronis_s_own(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "t", "tier": "haiku", "instruction": "write x.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / ("README" if "the clean-up" in prompt else "x.txt")).write_text(model)
+        return "did it"
+
+    runner = fake_claude(plan, act=act)
+    coder.orchestrate("a goal", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(),
+                      runner=runner, check=[sys.executable, "-c", "pass"])
+    by_role = dict(zip((role for role, _ in runner.calls), runner.prompts))
+    for role in ("plan", "task", "cleanup"):
+        assert coder.engineering("Build") in by_role[role], role
+        assert "in this system\n" not in by_role[role] and "install.sh" not in by_role[role], role
+    assert coder.engineering("Plan and verify") in by_role["plan"]
+
+
+def test_a_sidecar_is_pronis_from_the_worktree_a_run_cuts_of_it(tmp_path: Path, monkeypatch) -> None:
+    # A sidecar is its own repository and holds no ENGINEERING.md; its run works far from this checkout.
+    home = tmp_path / "composition"
+    home.mkdir()
+    sidecar = repo(home)
+    monkeypatch.setattr(coder, "REPO", home)
+    monkeypatch.setattr(coder, "ENGINEERING", home / "machine" / "alignment" / "ENGINEERING.md")
+    tree = tmp_path / "runs" / "repo"
+    coder.git(sidecar, "worktree", "add", "-q", "--detach", str(tree))
+    (tmp_path / "other").mkdir()
+    assert coder.is_pronis(tree) and coder.is_pronis(sidecar)
+    assert not coder.is_pronis(repo(tmp_path / "other"))
 
 
 # --- a goal run from the CLI works in its own worktree ------------------------

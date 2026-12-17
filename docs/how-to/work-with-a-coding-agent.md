@@ -10,7 +10,7 @@ You need a checkout of `pronis` with its sidecars beside it, and the agent start
 
 Each area carries its own file (`surface/`, `context/`, `voice/`, `research/`, `machine/`, `background/`), and Claude Code loads one only when it reads a file in that directory. A session touching the cockpit never pays for the voice rules, which keeps the root file short enough to read.
 
-The root file imports `machine/alignment/ENGINEERING.md`, the rules every coding agent here works under. The coding lane hands the same file to its own agents. `WHERE.md` says which directory owns what.
+The root file imports `machine/alignment/ENGINEERING.md`, the rules every coding agent here works under. Its general sections hold for any software, and the sections ending in "in this system" only for work on Pronis. The coding lane hands its agents the general ones, and adds the others when the repository it works in is Pronis, a sidecar or an addon. To build something separate by the same rules, give it its own folder and put `@~/.local/share/pronis/root/machine/alignment/ENGINEERING.md` in its `CLAUDE.md`: Claude Code asks once to allow the import, since the file is outside that folder, and then an agent started there gets these rules without the rest of this repository's instructions. `WHERE.md` says which directory owns what.
 
 Nothing to run. To confirm what loaded, `/context` lists the memory files in play.
 

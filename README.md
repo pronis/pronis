@@ -98,7 +98,7 @@ A small local model fails when it is handed a big, vague job. Pronis is built ar
 - **Tests first, then the local model.** The coding lane has a strong model write the failing test and the local model make it pass, because that is what [the measurements](docs/research/2026-11-local-coding-bench.md) showed works.
 - **Every model is told where it runs.** Its prompt says what it can reach, what it cannot (network, installs) and how to check its work, so it does not spend its whole budget finding a wall.
 
-These rules are on one page, [`ENGINEERING.md`](machine/alignment/ENGINEERING.md), and every coding agent Pronis runs is handed them.
+These rules are on one page, [`ENGINEERING.md`](machine/alignment/ENGINEERING.md), and every coding agent Pronis runs is handed the ones that apply to what it is building.
 
 <p align="center"><img src="docs/img/bench-chart.png" alt="Bench chart: switching coding agent moved a local Qwen3.6-35B-A3B between 8 and 13 of 17 tasks, while showing it the original test took it from 0 of 8 to 15 of 16, and a test written by a cheap cloud model raised it to 7 of 11" width="900"></p>
 
