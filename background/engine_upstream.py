@@ -5,7 +5,7 @@ commits in, met 56 conflicts in files that hold our security patches), so this j
 nothing. It fetches OpenJarvis's `main` into a ref of its own, counts the commits the fork
 lacks, picks out those whose subject reads like a security fix, tries the merge in memory
 (`git merge-tree`: no file or branch moves) to name the files that would conflict, and puts
-that in one Activity notice. The same state is told once; a new commit makes it new.
+that in one Activity notice. The same list is told once; a change to it is told again.
 
     engine/.venv/bin/python background/engine_upstream.py
 
