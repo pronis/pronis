@@ -59,7 +59,7 @@ def test_a_runner_is_refused_exactly_where_a_model_it_may_use_is_outside(value, 
     _set(monkeypatch, tmp_path, value)
     why = talk_limit.refusal(runner, coder.load_catalogue, LANE)
     if value in REFUSED_AT[runner]:
-        assert why and "Talk is limited to" in why and f"`{runner}`" in why
+        assert why and "The Talk limit is set to" in why and f"`{runner}`" in why
     else:
         assert why is None
 
@@ -73,7 +73,7 @@ def test_a_lane_whose_judge_left_the_owners_computers_would_be_refused(tmp_path,
 def test_the_precheck_refuses_before_any_card_and_execute_does_not_run(tmp_path, monkeypatch) -> None:
     _set(monkeypatch, tmp_path, "local")
     call = _call(tmp_path, "ask")
-    assert "Talk is limited to own computers" in _tool().precheck(call)
+    assert 'The Talk limit is set to "No cloud"' in _tool().precheck(call)
     assert not _tool().execute(**call).success
 
 
@@ -83,7 +83,7 @@ def test_a_limit_set_while_the_card_waits_stops_the_run(tmp_path, monkeypatch) -
     assert _tool().precheck(call) is None
     (tmp_path / "talk-ceiling.json").write_text(json.dumps({"ceiling": "local"}))
     result = _tool().execute(**call)
-    assert not result.success and "Talk is limited to" in result.content
+    assert not result.success and "The Talk limit is set to" in result.content
 
 
 @pytest.mark.parametrize("value, refused", [
@@ -97,7 +97,7 @@ def test_learn_is_refused_where_a_model_paid_per_token_is_outside(value, refused
     result = tool.execute(need="convert HTML to Markdown in Python")
     assert result.success is not refused
     if refused:
-        assert "Talk is limited to" in result.content and "a model paid per token" in result.content
+        assert "The Talk limit is set to" in result.content and "a model paid per token" in result.content
 
 
 def test_no_file_means_no_limit_and_a_damaged_one_means_local(tmp_path, monkeypatch) -> None:
