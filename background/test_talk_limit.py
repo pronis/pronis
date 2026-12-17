@@ -86,6 +86,20 @@ def test_a_limit_set_while_the_card_waits_stops_the_run(tmp_path, monkeypatch) -
     assert not result.success and "Talk is limited to" in result.content
 
 
+@pytest.mark.parametrize("value, refused", [
+    ("none", False), ("local", True), ("cloud", False), ("subscription", True),
+])
+def test_learn_is_refused_where_a_model_paid_per_token_is_outside(value, refused, tmp_path, monkeypatch) -> None:
+    """A learning run drafts its skill and ranks its sources on a model paid per token
+    (`learn.py`): Talk starting one is Talk using that model."""
+    _set(monkeypatch, tmp_path, value)
+    tool = plugin.LearnTool(run=lambda *a, **k: pytest.fail("it ran") if refused else None)
+    result = tool.execute(need="convert HTML to Markdown in Python")
+    assert result.success is not refused
+    if refused:
+        assert "Talk is limited to" in result.content and "a model paid per token" in result.content
+
+
 def test_no_file_means_no_limit_and_a_damaged_one_means_local(tmp_path, monkeypatch) -> None:
     _set(monkeypatch, tmp_path, None)
     assert talk_limit.current() == "none"

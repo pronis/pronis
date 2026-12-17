@@ -52,6 +52,9 @@ LAUNCHER_KIND = {
 }
 #: The `code` runners that are one headless Claude Code run on the `[roles] ask` tier.
 HEADLESS = ("ask", "act")
+#: Where a `learn` run's models answer: research's critic, the skill draft (`--escalate reason`)
+#: and scout's critic each ask a model paid per token (`learn.py`); the rest is local.
+LEARN_KINDS = frozenset({OWN, METERED})
 
 
 def settings_file() -> Path:
@@ -109,9 +112,19 @@ def refusal(runner_key: str, load_catalogue: Callable[[], object], lane_models: 
     except Exception:  # noqa: BLE001 - an unreadable catalogue cannot be placed, so it is outside
         logger.warning("the Talk limit could not place runner %r", runner_key, exc_info=True)
         kinds = {UNKNOWN}
-    outside = sorted(kinds - allowed)
+    return _outside(limit, kinds, f"runner `{runner_key}`", "Use a runner inside the limit, or tell")
+
+
+def learn_refusal() -> str | None:
+    """Why the `learn` tool may not start under the limit, or `None` when it may."""
+    return _outside(current(), set(LEARN_KINDS), "a learning run", "Tell")
+
+
+def _outside(limit: str, kinds: set[str], subject: str, advice: str) -> str | None:
+    allowed = _ALLOWED[limit]
+    outside = sorted(kinds - allowed) if allowed is not None else []
     if not outside:
         return None
     what = " and ".join(_KIND_WORDS[k] for k in outside)
-    return (f"Talk is limited to {WORDS[limit]} (the model picker sets it), and runner `{runner_key}` "
-            f"may use {what}. Use a runner inside the limit, or tell the owner to change it.")
+    return (f"Talk is limited to {WORDS[limit]} (the model picker sets it), and {subject} "
+            f"may use {what}. {advice} the owner to change it.")

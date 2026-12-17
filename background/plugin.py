@@ -1246,6 +1246,8 @@ class LearnTool(BaseTool):
         need = " ".join(str(params.get("need") or "").split())
         if not need or len(need) > 300:
             return _fail(self.tool_id, "a need is 1 to 300 characters of plain words")
+        if why := talk_limit.learn_refusal():
+            return _fail(self.tool_id, why)
         if not _learning.acquire(blocking=False):
             return _fail(self.tool_id, "a learning run is already going; wait for it to announce itself")
 
