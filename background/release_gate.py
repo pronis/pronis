@@ -26,6 +26,8 @@ everything it reads from GitHub or the web is data.
 
 from __future__ import annotations
 
+import codecs
+import http.client
 import json
 import os
 import re
@@ -121,7 +123,7 @@ def _fetch(url: str) -> Any:
         with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_S) as reply:
             # A `.diff` is the plain text github.com serves; everything else is the API's JSON.
             return reply.read().decode("utf-8", "replace") if url.endswith(".diff") else json.load(reply)
-    except (OSError, ValueError) as err:
+    except (OSError, ValueError, http.client.HTTPException) as err:  # HTTPException: a reply cut off mid-read
         raise GateError(f"GitHub did not answer {url}: {err}") from err
 
 
@@ -225,18 +227,29 @@ def with_patches(compare: dict[str, Any], fetch: Fetch, repo: str, base: str, he
         return compare
     try:
         text = fetch(f"https://github.com/{repo}/compare/{base}...{head}.diff")
-    except (GateError, OSError, ValueError):
+    except (GateError, OSError, ValueError, http.client.HTTPException):
         return compare
     if not isinstance(text, str):
         return compare
     patches = {}
     for section in re.split(r"^(?=diff --git )", text, flags=re.M):
-        name = re.search(r"^\+\+\+ b/(.+)$", section, re.M) or re.search(r"^--- a/(.+)$", section, re.M)
+        new, old = re.search(r"^\+\+\+ (.+)$", section, re.M), re.search(r"^--- (.+)$", section, re.M)
+        name = _git_path(new.group(1), "b/") if new else None
+        name = name or (_git_path(old.group(1), "a/") if old else None)
         hunk = re.search(r"^@@ ", section, re.M)
         if name and hunk:
-            patches[name.group(1)] = section[hunk.start():].rstrip("\n")
+            patches[name] = section[hunk.start():].rstrip("\n")
     return {**compare, "files": [f if f.get("patch") or f["filename"] not in patches
                                  else {**f, "patch": patches[f["filename"]]} for f in files]}
+
+
+def _git_path(raw: str, side: str) -> str | None:
+    """The path on a `---`/`+++` line: git ends one holding a space with a tab, and quotes and
+    octal-escapes one that is not ASCII. None for /dev/null."""
+    raw = raw.rstrip("\t")
+    if raw.startswith('"') and raw.endswith('"'):
+        raw = codecs.escape_decode(raw[1:-1].encode())[0].decode("utf-8", "replace")
+    return raw.removeprefix(side) if raw.startswith(side) else None
 
 
 def render_files(compare: dict[str, Any]) -> list[str]:

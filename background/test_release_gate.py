@@ -389,3 +389,41 @@ def test_a_compare_with_every_patch_fetches_no_plain_diff():
 
     release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=fetch, run_model=Model(), keep=False)
     assert not [u for u in urls if u.endswith(".diff")]
+
+
+def test_a_path_git_marks_with_a_tab_or_quotes_is_filled_too():
+    # git ends a name holding a space with a tab, and quotes and octal-escapes a non-ASCII one.
+    compare = {"commits": [], "files": [{"filename": "my file.go", "status": "modified", "changes": 0},
+                                        {"filename": "café.go", "status": "added", "changes": 0},
+                                        {"filename": "gone.go", "status": "removed", "changes": 0}]}
+    text = ("diff --git a/my file.go b/my file.go\nindex 1..2 100644\n--- a/my file.go\t\n+++ b/my file.go\t\n"
+            "@@ -1 +1 @@\n-a\n+spaced\n"
+            'diff --git "a/caf\\303\\251.go" "b/caf\\303\\251.go"\nnew file mode 100644\n--- /dev/null\n'
+            '+++ "b/caf\\303\\251.go"\n@@ -0,0 +1 @@\n+accented\n'
+            "diff --git a/gone.go b/gone.go\ndeleted file mode 100644\n--- a/gone.go\n+++ /dev/null\n"
+            "@@ -1 +0,0 @@\n-removed\n")
+    got = release_gate.with_patches(compare, lambda url: text, REPO, "1.41.0", "1.42.0")
+    assert [f.get("patch") for f in got["files"]] == ["@@ -1 +1 @@\n-a\n+spaced", "@@ -0,0 +1 @@\n+accented",
+                                                      "@@ -1 +0,0 @@\n-removed"]
+
+
+def test_a_plain_diff_cut_off_mid_download_leaves_the_files_marked():
+    import http.client
+
+    compare = {"commits": [], "files": [{"filename": "responses.go", "status": "modified", "changes": 0}]}
+
+    def cut(url):
+        raise http.client.IncompleteRead(b"partial", 1000)
+
+    assert release_gate.with_patches(compare, cut, REPO, "1.41.0", "1.42.0") == compare
+
+
+def test_a_reply_cut_off_mid_download_is_a_gate_error(monkeypatch):
+    import http.client
+
+    def cut(*a, **k):
+        raise http.client.IncompleteRead(b"partial", 1000)
+
+    monkeypatch.setattr(urllib.request, "urlopen", cut)
+    with pytest.raises(release_gate.GateError):
+        release_gate._fetch(f"{release_gate.API}/{REPO}/releases?per_page=30")
