@@ -1281,8 +1281,17 @@ def builtin_plugins(binary: str) -> tuple[str, ...]:
             [binary, "plugin", "list", "--json"], capture_output=True, text=True, timeout=60, check=True).stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
         return ()
-    ids = {str(p.get("id", "")) for p in listed if isinstance(p, dict)} if isinstance(listed, list) else set()
+    rows = [p for p in listed if isinstance(p, dict)] if isinstance(listed, list) else []
+    LOCKED_ON.update(str(p.get("id", "")) for p in rows if p.get("scope") == "managed" and p.get("lock") == "on")
+    ids = {str(p.get("id", "")) for p in rows}
     return tuple(sorted(i for i in ids if i.endswith("@builtin")))
+
+
+#: Plugins the account's managed policy locks on (`plugin list`: `"scope": "managed"`, `"lock":
+#: "on"`). No setting switches them off and they are the organization's, not the owner's, so a
+#: run that loads one is still isolated: cc-plugin-sec-default arrived that way on 2026-12-17 and
+#: every claude run read "not isolated". Filled by `builtin_plugins`, so an unanswered list fails closed.
+LOCKED_ON: set[str] = set()
 
 
 #: Builtin plugins a run of this process loaded although switched off: `plugin list` does not
@@ -1448,14 +1457,16 @@ def read_stream(stdout: str) -> ClaudeStream:
             continue
         if row.get("type") == "system" and row.get("subtype") == "init":
             fields["session_id"] = str(row.get("session_id") or "")
+            plugins = [i for i in row.get("plugins") or ()
+                       if not (isinstance(i, dict) and i.get("source") in LOCKED_ON)]
             loaded = [
-                f"{key}: {', '.join(str(i.get('name', i) if isinstance(i, dict) else i) for i in row[key])}"
-                for key in ("plugins", "mcp_servers")
-                if row.get(key)
+                f"{key}: {', '.join(str(i.get('name', i) if isinstance(i, dict) else i) for i in items)}"
+                for key, items in (("plugins", plugins), ("mcp_servers", row.get("mcp_servers") or ()))
+                if items
             ]
             fields["contaminated"] = "; ".join(loaded)
             fields["loaded"] = tuple(
-                str(i["source"]) for i in row.get("plugins") or () if isinstance(i, dict) and i.get("source"))
+                str(i["source"]) for i in plugins if isinstance(i, dict) and i.get("source"))
         elif row.get("type") == "assistant":
             content = (row.get("message") or {}).get("content")
             if isinstance(content, list):

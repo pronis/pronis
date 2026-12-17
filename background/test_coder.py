@@ -1232,6 +1232,33 @@ def test_a_builtin_plugin_no_list_named_is_switched_off_and_the_run_rerun(tmp_pa
     assert len(disabled) == 3 and disabled[2]["cc-plugin-easel@builtin"] is False
 
 
+def test_a_plugin_the_managed_policy_locks_on_does_not_fail_isolation(tmp_path: Path, monkeypatch) -> None:
+    # 2026-12-17: cc-plugin-sec-default came with the account's policy ("scope": "managed",
+    # "lock": "on"), loaded although switched off, and every review, planner and judge run
+    # read "not isolated". A builtin the owner could switch off still fails the run.
+    monkeypatch.setattr(coder, "LOADED_ANYWAY", set())
+    monkeypatch.setattr(coder, "LOCKED_ON", set())
+    binary = tmp_path / "claude"
+    binary.write_text(
+        "#!/bin/sh\n[ \"$*\" = 'plugin list --json' ] && echo '["
+        "{\"id\": \"cc-plugin-sec-default@builtin\", \"scope\": \"managed\", \"enabled\": true, \"lock\": \"on\"},"
+        " {\"id\": \"cc-plugin-verbs@builtin\", \"scope\": \"user\", \"enabled\": true}]'\n")
+    binary.chmod(0o755)
+    monkeypatch.setattr(coder, "CLAUDE", binary)
+    sec = {"name": "cc-plugin-sec-default", "path": "builtin", "source": "cc-plugin-sec-default@builtin"}
+    verbs = {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}
+    loaded = [sec]
+
+    def runner(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stream("VERDICT: pass", plugins=loaded), "")
+
+    step = coder.run_claude(HAIKU, "p", session_dir=tmp_path, cwd=tmp_path, runner=runner)
+    assert step.ok and step.text == "VERDICT: pass"
+    loaded = [sec, verbs]
+    step = coder.run_claude(HAIKU, "p", session_dir=tmp_path, cwd=tmp_path, runner=runner)
+    assert not step.ok and "cc-plugin-verbs" in step.text and "cc-plugin-sec-default" not in step.text
+
+
 def test_a_claude_run_over_budget_is_not_ok(tmp_path: Path) -> None:
     def runner(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 0, stream(is_error=True), "")
