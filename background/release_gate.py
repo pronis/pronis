@@ -248,7 +248,10 @@ def _git_path(raw: str, side: str) -> str | None:
     octal-escapes one that is not ASCII. None for /dev/null."""
     raw = raw.rstrip("\t")
     if raw.startswith('"') and raw.endswith('"'):
-        raw = codecs.escape_decode(raw[1:-1].encode())[0].decode("utf-8", "replace")
+        try:
+            raw = codecs.escape_decode(raw[1:-1].encode())[0].decode("utf-8", "replace")
+        except ValueError:  # quoting git never writes: leave the file without a patch
+            return None
     return raw.removeprefix(side) if raw.startswith(side) else None
 
 

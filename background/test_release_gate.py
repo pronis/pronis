@@ -427,3 +427,11 @@ def test_a_reply_cut_off_mid_download_is_a_gate_error(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", cut)
     with pytest.raises(release_gate.GateError):
         release_gate._fetch(f"{release_gate.API}/{REPO}/releases?per_page=30")
+
+
+@pytest.mark.parametrize("line", ['+++ "b/x\\"', '+++ "b/x\\xZZ"'])
+def test_a_quoted_path_git_would_never_write_leaves_the_file_marked_not_a_crash(line):
+    compare = {"commits": [], "files": [{"filename": "x", "status": "modified", "changes": 0}]}
+    text = f"diff --git a/x b/x\n--- a/x\n{line}\n@@ -1 +1 @@\n-a\n+b\n"
+    got = release_gate.with_patches(compare, lambda url: text, REPO, "1.41.0", "1.42.0")
+    assert got["files"][0].get("patch") in (None, "@@ -1 +1 @@\n-a\n+b")
