@@ -185,9 +185,21 @@ def test_sensitive_findings_that_are_not_worse_install(reply):
 
 
 @pytest.mark.parametrize("kind", sorted(release_gate.ALWAYS_HOLD))
-def test_a_kind_no_review_can_vouch_for_holds_even_when_not_worse(kind):
-    hold, _, lines = release_gate.judge(answer(finding(), finding(kind, "Something.")))
-    assert hold is True and lines[1] == f"HOLD {kind}: Something."
+def test_a_kind_that_means_something_was_found_is_no_answer_when_not_worse(kind):
+    # Opus on WhatsApp v0.2612.0 (2026-12-17) filed "no new binaries, build scripts or unexplained
+    # code" as `compromise`, worse false: a clean check in a kind that holds. Neither reading is safe.
+    clean = "Go toolchain and dependency bumps; no new binaries, build scripts or unexplained code."
+    assert release_gate.judge(answer(finding(), finding(kind, clean))) is None
+
+
+@pytest.mark.parametrize("kind", sorted(release_gate.ALWAYS_HOLD))
+def test_a_kind_that_means_something_was_found_holds(kind):
+    hold, _, lines = release_gate.judge(answer(finding(), finding(kind, "Something.", True, "a blob the notes do not explain")))
+    assert hold is True and lines[1] == f"HOLD {kind}: Something. (worse: a blob the notes do not explain)"
+
+
+def test_the_prompt_says_a_clean_check_is_not_a_finding_of_a_holding_kind():
+    assert "never for a check that came up clean" in release_gate.FINDINGS_RULES
 
 
 @pytest.mark.parametrize("kind", sorted(release_gate.KINDS))

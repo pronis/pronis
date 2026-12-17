@@ -72,7 +72,8 @@ KINDS = {
     "unreadable": "something you were asked to judge but could not read or tell",
     "other": "anything else worth a line",
 }
-#: Kinds that hold whatever `worse` says: no reading of the changes can vouch for them.
+#: Kinds that name something found, so `worse` must be true: one filed with `worse: false` is a
+#: clean check in the wrong kind, and the answer is read as no answer.
 ALWAYS_HOLD = frozenset({"compromise", "broken", "unreadable"})
 
 #: The instructions every release reviewer gets, ending in the answer `judge` reads.
@@ -88,7 +89,10 @@ FINDINGS_RULES = (
     "use it removed. Touching sensitive code is not by itself worse: storing a new secret the "
     "same way as the secrets already beside it, or sending a service the program already reports "
     "to more of the kind of data it already sends, is `worse: false`. A risk you cannot judge "
-    "from what you were given is kind `unreadable`, never a guess either way.\n\n"
+    "from what you were given is kind `unreadable`, never a guess either way. `compromise`, "
+    "`broken` and `unreadable` are for something you found, never for a check that came up clean: "
+    "they always have `worse: true` and `how` says what you found; a clean check is `other` or "
+    "left out.\n\n"
     "Kinds: " + "; ".join(f"`{k}` ({v})" for k, v in KINDS.items()) + ".\n\n"
     "Answer with one JSON object and nothing after it:\n"
     '{"findings": [{"kind": "<one of the kinds>", "change": "what changed, one line", '
@@ -261,8 +265,9 @@ def judge(answer: str) -> tuple[bool, str, list[str]] | None:
     """(hold, summary, one line per finding) from a reviewer's answer to `FINDINGS_RULES`.
 
     None when it is no answer: no JSON object with a findings list, a finding of an unknown kind
-    or without a true/false `worse`, or a worse finding that names no path. The caller then
-    asks again rather than reading it either way."""
+    or without a true/false `worse`, a worse finding that names no path, or a `compromise`,
+    `broken` or `unreadable` one that is not worse. The caller then asks again rather than
+    reading it either way."""
     found = coder._last_object_with(answer or "", "findings")
     if not found or not isinstance(found["findings"], list):
         return None
@@ -271,9 +276,9 @@ def judge(answer: str) -> tuple[bool, str, list[str]] | None:
         if not isinstance(f, dict) or f.get("kind") not in KINDS or not isinstance(f.get("worse"), bool):
             return None
         change, how = " ".join(str(f.get("change") or "").split()), " ".join(str(f.get("how") or "").split())
-        if f["worse"] and not how:
+        if (f["worse"] and not how) or (f["kind"] in ALWAYS_HOLD and not f["worse"]):
             return None
-        blocks = f["worse"] or f["kind"] in ALWAYS_HOLD
+        blocks = f["worse"]
         hold = hold or blocks
         lines.append(f"{'HOLD ' if blocks else ''}{f['kind']}: {change}" + (f" (worse: {how})" if f["worse"] else ""))
     return hold, " ".join(str(found.get("summary") or "").split()), lines
