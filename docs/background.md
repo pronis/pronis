@@ -69,7 +69,7 @@ The same list shows every line of your crontab (`crontab -l`), with its schedule
 
 ## Technical details
 
-**The jobs the runner starts.** These settings are kept in `background/jobs.local.toml`.
+**The jobs the runner starts.** These settings are kept in `background/jobs.local.toml`. When an update renames a job, the runner moves this box's settings to the new name before it starts any job; if it cannot move them all, it starts nothing and its log says which job to rename by hand.
 
 **Jobs on their own timers.** Git sync's switch and picker are kept in `background/jobs.local.toml` and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/pronis-git-sync.timer.d/50-hai-panel.conf`).
 

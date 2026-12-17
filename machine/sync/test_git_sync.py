@@ -20,13 +20,12 @@ import subprocess
 import sys
 import threading
 import time
-import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import git_sync
 import pytest
 
+import git_sync
 from machine.name import NAME
 
 
@@ -2595,63 +2594,3 @@ def test_a_systemctl_that_outlasts_its_timeout_reads_as_failed_not_a_crashed_pas
     done = real.systemctl("try-restart", "pronis-gateway.service")
     assert done.returncode != 0
     assert "timed out" in done.stderr
-
-
-# What the Background panel wrote on a box that switched the job on under its old id (2026-12-17).
-OVERLAY_BEFORE_RENAME = """[jobs.dream-tick]
-gates = ["afk"]
-
-[jobs.chat-text]
-enabled = true
-
-[jobs.chat-text.env]
-PRONIS_CHAT_TEXT_DAYS = "7"
-"""
-
-
-def test_a_renamed_job_keeps_this_box_s_settings_under_its_new_id(tmp_path):
-    overlay = tmp_path / "background/jobs.local.toml"
-    overlay.parent.mkdir()
-    overlay.write_text(OVERLAY_BEFORE_RENAME)
-    overlay.chmod(0o600)
-
-    assert git_sync.jobs_renamed(tmp_path, dry_run=True) == [
-        "jobs: this box's settings for chat-text now apply to its new name, trim-model-log"]
-    assert overlay.read_text() == OVERLAY_BEFORE_RENAME
-
-    assert len(git_sync.jobs_renamed(tmp_path)) == 1
-    jobs = tomllib.loads(overlay.read_text())["jobs"]
-    assert jobs["trim-model-log"] == {"enabled": True, "env": {"PRONIS_MODEL_LOG_DAYS": "7"}}
-    assert "chat-text" not in jobs and jobs["dream-tick"] == {"gates": ["afk"]}
-    assert overlay.stat().st_mode & 0o777 == 0o600
-    assert git_sync.jobs_renamed(tmp_path) == []  # the next tick finds nothing left
-
-
-def test_a_box_with_settings_under_both_ids_is_told_and_left_alone(tmp_path):
-    overlay = tmp_path / "background/jobs.local.toml"
-    overlay.parent.mkdir()
-    both = OVERLAY_BEFORE_RENAME + "\n[jobs.trim-model-log]\nenabled = false\n"
-    overlay.write_text(both)
-    assert "merge them by hand" in git_sync.jobs_renamed(tmp_path)[0]
-    assert overlay.read_text() == both
-    assert git_sync.jobs_renamed(tmp_path / "no-box") == []
-
-
-def test_an_overlay_the_rename_cannot_read_is_reported_and_the_pass_goes_on(tmp_path):
-    overlay = tmp_path / "background/jobs.local.toml"
-    overlay.parent.mkdir()
-    broken = OVERLAY_BEFORE_RENAME + "\n[jobs.chat-text\n"
-    overlay.write_text(broken)
-    [line] = git_sync.jobs_renamed(tmp_path)
-    assert "left as it is" in line
-    assert overlay.read_text() == broken
-    overlay.write_bytes(b"\xff[jobs.chat-text]\n")
-    assert "left as it is" in git_sync.jobs_renamed(tmp_path)[0]
-
-
-def test_every_renamed_job_names_a_job_the_manifest_ships():
-    shipped = tomllib.loads((git_sync.ROOT / "background/jobs.toml").read_text())["jobs"]
-    assert git_sync.JOB_RENAMES
-    for old, (new, env) in git_sync.JOB_RENAMES.items():
-        assert new in shipped and old not in shipped
-        assert set(env.values()) <= {shipped[new].get("count")}

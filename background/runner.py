@@ -55,7 +55,7 @@ from dream_tick import (
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from background import observe_timer  # noqa: E402
+from background import job_renames, observe_timer  # noqa: E402
 from machine import notify  # noqa: E402
 from machine.doctor.doctor import (  # noqa: E402
     DEFAULT_TOKEN_DIR,
@@ -1029,6 +1029,12 @@ def main(argv: list[str] | None = None) -> int:
         "(the cockpit's Run now); the run is recorded like a scheduled one",
     )
     args = parser.parse_args(argv)
+    try:
+        for line in job_renames.carry_over(args.manifest.with_name("jobs.local.toml")):
+            print(line)
+    except (OSError, ValueError) as not_moved:  # ValueError: also a file that is not TOML or UTF-8
+        print(f"runner could not start: {not_moved}", file=sys.stderr)
+        return 2
     if args.run is not None:
         return run_now(args.manifest, args.run)
     dream_toml = args.dream_toml or args.manifest.with_name("dream.toml")
