@@ -62,7 +62,7 @@ from machine import notify
 from machine.name import NAME
 from machine.system import docs
 
-from . import coder, talk_lookup, trust
+from . import coder, talk_limit, talk_lookup, trust
 from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
 from .setup_log_tool import SetupLogTool  # noqa: F401 - importing it registers `setup_log`
@@ -1039,6 +1039,8 @@ class CodeTool(BaseTool):
                    f" `pronis trust claude-acts`, and it runs only while the trust dial is on unsafe. Use `{ASK}`")
         elif runner_key not in ("lane", ASK, ACT) and runner_key not in (o["key"] for o in options):
             why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
+        elif limit := talk_limit.refusal(runner_key, coder.load_catalogue, (coder.MODEL, JUDGE_MODEL)):
+            why = limit
         elif not cwd.is_dir():
             named = talk_lookup.repositories_named(f"{' '.join(levels)} {params.get('cwd') or ''}", repositories())
             hint = f" The task or path names {', '.join(named)}: that is probably the folder meant." if named else ""
@@ -1244,6 +1246,8 @@ class LearnTool(BaseTool):
         need = " ".join(str(params.get("need") or "").split())
         if not need or len(need) > 300:
             return _fail(self.tool_id, "a need is 1 to 300 characters of plain words")
+        if why := talk_limit.learn_refusal():
+            return _fail(self.tool_id, why)
         if not _learning.acquire(blocking=False):
             return _fail(self.tool_id, "a learning run is already going; wait for it to announce itself")
 
