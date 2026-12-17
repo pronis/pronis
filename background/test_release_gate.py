@@ -435,3 +435,11 @@ def test_a_quoted_path_git_would_never_write_leaves_the_file_marked_not_a_crash(
     text = f"diff --git a/x b/x\n--- a/x\n{line}\n@@ -1 +1 @@\n-a\n+b\n"
     got = release_gate.with_patches(compare, lambda url: text, REPO, "1.41.0", "1.42.0")
     assert got["files"][0].get("patch") in (None, "@@ -1 +1 @@\n-a\n+b")
+
+
+def test_a_new_name_that_cannot_be_read_never_falls_back_to_the_old_one():
+    # A rename whose new name will not decode must not hand its hunk to an unrelated file named like the old one.
+    compare = {"commits": [], "files": [{"filename": "old", "status": "modified", "changes": 0}]}
+    text = 'diff --git a/old "b/bad"\nrename from old\n--- a/old\n+++ "b/bad\\"\n@@ -1 +1 @@\n-a\n+b\n'
+    got = release_gate.with_patches(compare, lambda url: text, REPO, "1.41.0", "1.42.0")
+    assert got["files"][0].get("patch") is None

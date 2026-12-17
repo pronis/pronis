@@ -234,8 +234,10 @@ def with_patches(compare: dict[str, Any], fetch: Fetch, repo: str, base: str, he
     patches = {}
     for section in re.split(r"^(?=diff --git )", text, flags=re.M):
         new, old = re.search(r"^\+\+\+ (.+)$", section, re.M), re.search(r"^--- (.+)$", section, re.M)
-        name = _git_path(new.group(1), "b/") if new else None
-        name = name or (_git_path(old.group(1), "a/") if old else None)
+        if new and new.group(1).rstrip("\t") != "/dev/null":
+            name = _git_path(new.group(1), "b/")  # a new name that will not read never falls back to the old
+        else:  # a deleted file: only its old name is there
+            name = _git_path(old.group(1), "a/") if old else None
         hunk = re.search(r"^@@ ", section, re.M)
         if name and hunk:
             patches[name] = section[hunk.start():].rstrip("\n")
