@@ -257,7 +257,7 @@ def test_a_call_refused_because_the_model_was_swapped_out_is_counted_as_the_cell
 
 
 def test_a_cell_whose_text_is_gone_is_refused_not_read_as_an_idle_run(tmp_path):
-    """Past the chat-text job's days context empties a call's bodies; a GET never had one."""
+    """Past the trim-model-log job's days context empties a call's bodies; a GET never had one."""
     call = ("2026-11-17T12:57:30+00:00", "2026-11-17T12:57:40+00:00", "gateway", "box", {"messages": CONVERSATION}, STREAM)
     db = _db(tmp_path, [call, call])
     con = sqlite3.connect(db)

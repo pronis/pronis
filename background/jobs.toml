@@ -264,16 +264,16 @@ min_interval = "1d"
 # context that no panel showed (owner, 2026-12-15). `count` names the variable the panel's
 # number sets and `count_words` what is written around it;
 # `warns` makes switching it on and Run now take a second press (surface jobs.py).
-[jobs.chat-text]
-description = "Once a day, empties the full text of requests to models and their replies older than the number of days it keeps, so the chat log stops growing by up to half a gigabyte a day. When, who, the model and the token counts stay, and so do your Talk conversations. The emptied text cannot be brought back. Costs no tokens."
+[jobs.trim-model-log]
+description = "Once a day, empties the full text of requests to models and their replies older than the number of days it keeps, so the log of model calls stops growing by up to half a gigabyte a day. When, who, the model and the token counts stay, and so do your Talk conversations. The emptied text cannot be brought back. Costs no tokens."
 enabled = false
 repo = "~/.local/share/pronis/root"
-entrypoint = "background/chat_text.py"
+entrypoint = "background/trim_model_log.py"
 trigger = "idle"
 gates = []
 min_interval = "1d"
 warns = "This empties the text of model calls older than {count} days, and it cannot be brought back."
-count = "PRONIS_CHAT_TEXT_DAYS"
+count = "PRONIS_MODEL_LOG_DAYS"
 count_words = { before = "keeps", after = "days of text", default = "7", help = "how many days the full text is kept; empty is its default, 7" }
 
 # Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
