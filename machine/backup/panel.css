@@ -14,6 +14,9 @@
 }
 #backup-desk strong { font-size: var(--fs-4); font-weight: 550; }
 #backup-desk p, #backup-desk small { display: block; color: var(--dim); margin: 6px 0; }
+#backup-desk .br-facts { display: grid; grid-template-columns: max-content minmax(0, 68ch); gap: 8px 18px; margin: 14px 0; }
+#backup-desk .br-facts dt { color: var(--ink); font-weight: 550; }
+#backup-desk .br-facts dd { margin: 0; color: var(--dim); }
 #backup-desk .br-note { color: var(--warn); }
 #backup-desk .br-note:empty { display: none; }
 #backup-desk .br-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr)); gap: 4px 14px; }
@@ -33,6 +36,10 @@
 #backup-desk .br-main { color: var(--bg); background: var(--accent); font-weight: 650; }
 #backup-desk .br-main:hover { color: var(--bg); border-color: var(--ink); }
 #backup-desk :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@container (max-width: 460px) {
+  #backup-desk .br-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  #backup-desk .br-facts dd { margin-bottom: 8px; }
+}
 @container (max-width: 330px) {
   #backup-desk .br-card { padding: 10px; }
   #backup-desk button { flex: 1 1 42%; }

@@ -2,6 +2,36 @@
 const root = document.getElementById("backup-desk");
 const socket = window.pronisSeam.socket;
 const pages = ["Status", "Devices", "Data", "Storage", "Access", "Risks", "Runbook"];
+// The closed panel's headline for each stage of lifecycle.py's describe().
+const HEADLINES = {
+  "not planned": "Nothing is backed up yet",
+  "planned": "Setup is started, nothing is backed up yet",
+  "prepared": "Ready for the first backup",
+  "verified": "Backed up once and checked, not automatic",
+  "awaiting activation": "Automatic backup has not started",
+  "awaiting first run": "Automatic backup is on, first run still to come",
+  "operational": "Backups are running",
+  "paused": "Automatic backup is paused",
+  "degraded": "Automatic backup needs a look",
+  "at risk": "Do not rely on the backup yet",
+  "busy": "A backup or a check is running",
+};
+// What a person asks before starting: the rules the worker applies (routes.preview, worker.tick), then
+// this plan's own numbers once there is one. Counts and sizes only, never a name or a place.
+function facts(plan) {
+  const every = plan && (plan.everyHours >= 1 ? `${plan.everyHours} ${plan.everyHours === 1 ? "hour" : "hours"}` : "30 minutes");
+  return [
+    ["What is copied", plan ? `${plan.sets} ${plan.sets === 1 ? "set" : "sets"} of data you chose. Open to see which.` :
+      "Only what you pick: for example photos, documents, a project folder, or an export from your phone. Nothing is picked for you. Do not pick password files: it cannot recognise every one."],
+    ["Where it goes", plan ? (plan.copies > 1 ? "Two separate places you chose." : "One place you chose. A fire or theft there could take it too.") :
+      "A different disk from the originals: a USB disk, a second disk, or another computer mounted here. You can add a second place."],
+    ["Space", plan ? `Up to ${plan.gib} GiB for the first copy, then what changed each time. This computer needs ${2 * plan.gib + 1} GiB free to set it up.` :
+      "The first copy is about the size of what you pick, and later ones add what changed. Old copies are never deleted, so leave room to grow. This computer also needs twice that size free to test the copy."],
+    ["How often", plan ? (brief.automatic ? `About every ${every}, while you are signed in and the disk is connected.` : `About every ${every} once you allow automatic backups. Until then, only when you start one.`) :
+      "You say how many hours of work you could lose, and it runs twice in that time: 24 hours means about every 12. Nothing runs on its own until you allow it."],
+  ];
+}
+let brief = null;
 let open = false, view, draft, choices, dirty, page, after, note;
 
 function el(tag, text = "", cls = "") {
@@ -42,12 +72,25 @@ function send(action, extra = {}, next = page) {
   const sent = socket.send({type: "backup.request", action, revision: view?.revision, ...extra});
   note.textContent = sent ? "Checking…" : "Not connected. Reopen after the gateway reconnects.";
 }
-function hide(message = "Only open on a private screen. Hide before sharing.") {
+function askBrief() { socket.send({type: "backup.request", action: "summary"}); }
+function hide() {
   open = false;
   view = draft = choices = null;
   note = el("p", "", "br-note");
-  const box = card("Recovery desk", message);
-  box.append(button("Open privately", () => { open = true; send("status", {}, "Status"); }, "br-main"), note);
+  const started = brief?.checked;
+  const box = card(HEADLINES[brief?.stage] || (brief?.needsReview ? "The backup needs your review" : "Encrypted backups you can restore"),
+    started || brief?.stage === "busy" ? brief.next : "Keeps encrypted copies of the folders, databases and phone exports you choose, and restores one to prove it works.");
+  if (started) {
+    box.append(el("p", `Last checked ${date(brief.checked)}`),
+      el("p", brief.lastAutomatic ? `Last automatic backup ${date(brief.lastAutomatic)}` : brief.automatic ? "No automatic backup yet" : "Automatic backup is off"));
+  }
+  if (brief?.stage !== "busy") {
+    const list = el("dl", "", "br-facts");
+    for (const [name, text] of facts(brief?.plan)) list.append(el("dt", name), el("dd", text));
+    box.append(list);
+  }
+  box.append(button("Open privately", () => { open = true; send("status", {}, "Status"); }, "br-main"),
+    el("small", "The names of your devices and data show only once it is open. Open it when no one else can see this screen."), note);
   root.replaceChildren(box);
 }
 function nav(name) {
@@ -204,7 +247,7 @@ function risks() {
   for (const text of plan.blocks) root.append(el("p", text, "br-note"));
   decisionGroups(plan);
 }
-const date = seconds => new Date(seconds * 1000).toLocaleString();
+function date(seconds) { return new Date(seconds * 1000).toLocaleString(); }
 function goals(data) {
   const {primaryHours, offsiteHours} = data.goals || data.plan.goals;
   return `Loss goals · primary ${primaryHours} h · ${offsiteHours ? `offsite ${offsiteHours} h` : "no offsite copy"}`;
@@ -276,7 +319,7 @@ function status() {
 function render(name) {
   page = name;
   const bar = el("nav", "", "br-flex");
-  bar.append(...pages.map(nav), button("Refresh", () => dirty ? warnDraft() : send("status")), button("Hide", () => hide()));
+  bar.append(...pages.map(nav), button("Refresh", () => dirty ? warnDraft() : send("status")), button("Hide", () => { hide(); askBrief(); }));
   note = el("p", "", "br-note");
   note.setAttribute("role", "status");
   root.replaceChildren(bar, note);
@@ -297,7 +340,8 @@ function render(name) {
 }
 socket.on("backup.read", data => {
   if (data.summary) {
-    if (!open) hide(data.needsReview ? "Review needed. Open only on a private screen." : undefined);
+    brief = data;
+    if (!open) hide();
     return;
   }
   if (!open) return;
@@ -308,6 +352,6 @@ socket.on("backup.read", data => {
   choices = {...view.choices}; dirty = false;
   render(after || "Status");
 });
-document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); });
-socket.onOpen(() => { hide(); send("summary"); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); else if (!open) askBrief(); });
+socket.onOpen(() => { hide(); askBrief(); });
 hide();

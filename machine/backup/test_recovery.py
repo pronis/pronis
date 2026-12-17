@@ -359,6 +359,14 @@ def test_handler_is_cockpit_only_private_and_ai_selects_no_commands(home, monkey
     assert replies == []
     ask("summary")
     assert "wallet" not in str(replies[-1]) and "answers" not in replies[-1]
+    # The closed panel is on a shared screen: these fields and no others.
+    assert set(replies[-1]) == {"summary", "needsReview", "stage", "next", "automatic", "lastAutomatic", "checked", "plan"}
+    x = replies[-1]["plan"]
+    assert set(x) == {"sets", "gib", "copies", "everyHours"} and all(type(v) in (int, float) and v > 0 for v in x.values())
+    headlines = (HERE / "panel.js").read_text().split("const HEADLINES = {")[1].split("};")[0]
+    import re
+    stages = set(re.findall(r'show\("([^"]+)"', (HERE / "pronis_recovery/lifecycle.py").read_text()))
+    assert len(stages) > 5 and all(f'"{stage}":' in headlines for stage in stages)
     ask("status")
     assert replies[-1]["approved"] and not calls
     ask("advice")

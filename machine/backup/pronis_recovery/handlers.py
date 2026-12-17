@@ -1,6 +1,7 @@
 """Private request/response only: never emit interview data to the replay feed."""
 
 import json
+import time
 
 from surface import llm
 from surface.config import SURFACE, token_for
@@ -28,12 +29,32 @@ def advice(gw):
     return {"scenario": answer, "advice": plan["losses"][answer]}
 
 
+def summary():
+    """What the closed panel may show on a shared screen: how far along and what comes next, in the
+    lifecycle's fixed words, and the plan's counts and sizes. Never a device, set, place, access answer or alert name."""
+    for attempt in range(8):
+        if attempt:
+            time.sleep(0.25)  # A page load reads the setup card too: only one gets the lock.
+        try:
+            view = desk.request({"action": "status"})
+        except desk.Busy:
+            continue
+        life, x, plan = view["lifecycle"], view.get("answers"), view["plan"]
+        chosen = [x["sets"][i - 1] for i in plan["required"]] if x else []
+        return {"summary": True, "needsReview": bool(view["alerts"]), "stage": life["stage"], "next": life["next"],
+                "automatic": life["armed"], "lastAutomatic": life["lastAutomatic"],
+                "checked": view["proof"].get("checked"),
+                # worker.tick captures once half the loss window has passed.
+                "plan": dict(sets=len(chosen), gib=sum(s["gib"] for s in chosen), copies=plan["copies"],
+                             everyHours=x["rpo"] / 2) if chosen else None}
+    return {"summary": True, "needsReview": False, "stage": "busy", "next": "Wait for it to finish, then open this again."}
+
+
 def respond(gw, message):
     try:
         action = message.get("action")
         if action == "summary":
-            view = desk.request({"action": "status"})
-            return {"summary": True, "needsReview": bool(view["alerts"])}
+            return summary()
         if action == "launch":
             from . import assistant
             return assistant.launch(message)
