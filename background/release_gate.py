@@ -9,8 +9,8 @@ reviews a release once more without storing anything.
 
 The model does not decide. It lists findings, each with a kind from `KINDS` and whether the
 release makes that risk worse than the running version already does, naming the concrete path
-when it does; `judge` holds when one finding is worse, or is of a kind no reading of a diff can
-vouch for (`ALWAYS_HOLD`). The question is "worse than today, and how", never "does it touch
+when it does; `judge` holds when one finding is worse, and reads a finding of a kind that names
+something found (`ALWAYS_HOLD`) filed as not worse as no answer. The question is "worse than today, and how", never "does it touch
 sensitive code": that rule held a release that only added reporting of payout-address changes
 (Mysterium 1.43.0, 2026-12-15) and a bridge that stored one more key beside the keys its
 database already held (mautrix-whatsapp v0.2611.0). `bridges_update.py` in texting asks its
@@ -119,7 +119,8 @@ def _fetch(url: str) -> Any:
                                                    "Accept": "application/vnd.github+json"})
     try:
         with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_S) as reply:
-            return json.load(reply)
+            # A `.diff` is the plain text github.com serves; everything else is the API's JSON.
+            return reply.read().decode("utf-8", "replace") if url.endswith(".diff") else json.load(reply)
     except (OSError, ValueError) as err:
         raise GateError(f"GitHub did not answer {url}: {err}") from err
 
@@ -213,6 +214,31 @@ def _first_line(text: str, cap: int = 200) -> str:
     return (text.strip().splitlines() or [""])[0][:cap]
 
 
+def with_patches(compare: dict[str, Any], fetch: Fetch, repo: str, base: str, head: str) -> dict[str, Any]:
+    """`compare` with each file the API sent no patch for filled from github.com's plain `.diff`.
+
+    The compare API stops sending patches past a size budget (mautrix/go v0.32.0...v0.34.0 left
+    12 plain Go and SQL files without one), and a file the reviewer cannot read is held unread.
+    A binary file, or a `.diff` that cannot be had, stays without a patch."""
+    files = compare.get("files") or []
+    if all(f.get("patch") for f in files):
+        return compare
+    try:
+        text = fetch(f"https://github.com/{repo}/compare/{base}...{head}.diff")
+    except (GateError, OSError, ValueError):
+        return compare
+    if not isinstance(text, str):
+        return compare
+    patches = {}
+    for section in re.split(r"^(?=diff --git )", text, flags=re.M):
+        name = re.search(r"^\+\+\+ b/(.+)$", section, re.M) or re.search(r"^--- a/(.+)$", section, re.M)
+        hunk = re.search(r"^@@ ", section, re.M)
+        if name and hunk:
+            patches[name.group(1)] = section[hunk.start():].rstrip("\n")
+    return {**compare, "files": [f if f.get("patch") or f["filename"] not in patches
+                                 else {**f, "patch": patches[f["filename"]]} for f in files]}
+
+
 def render_files(compare: dict[str, Any]) -> list[str]:
     """The files of a GitHub compare, one block each, go.mod first and the NOISE left out."""
     files = [f for f in compare.get("files") or [] if not NOISE.search(f["filename"])]
@@ -264,16 +290,19 @@ def _prompt(repo: str, current: str, release: dict[str, Any], releases: list[dic
 def judge(answer: str) -> tuple[bool, str, list[str]] | None:
     """(hold, summary, one line per finding) from a reviewer's answer to `FINDINGS_RULES`.
 
-    None when it is no answer: no JSON object with a findings list, a finding of an unknown kind
+    None when it is no answer: no JSON object with a findings list and a summary ending the reply
+    (a second object or prose after it is a reviewer that changed its mind), a finding of an unknown kind
     or without a true/false `worse`, a worse finding that names no path, or a `compromise`,
     `broken` or `unreadable` one that is not worse. The caller then asks again rather than
     reading it either way."""
-    found = coder._last_object_with(answer or "", "findings")
-    if not found or not isinstance(found["findings"], list):
+    found = _the_answer(answer or "")
+    if not found or not isinstance(found["findings"], list) or not isinstance(found.get("summary"), str) \
+            or not found["summary"].strip():
         return None
     hold, lines = False, []
     for f in found["findings"]:
-        if not isinstance(f, dict) or f.get("kind") not in KINDS or not isinstance(f.get("worse"), bool):
+        if not isinstance(f, dict) or not isinstance(f.get("kind"), str) or f["kind"] not in KINDS \
+                or not isinstance(f.get("worse"), bool):
             return None
         change, how = " ".join(str(f.get("change") or "").split()), " ".join(str(f.get("how") or "").split())
         if (f["worse"] and not how) or (f["kind"] in ALWAYS_HOLD and not f["worse"]):
@@ -281,7 +310,16 @@ def judge(answer: str) -> tuple[bool, str, list[str]] | None:
         blocks = f["worse"]
         hold = hold or blocks
         lines.append(f"{'HOLD ' if blocks else ''}{f['kind']}: {change}" + (f" (worse: {how})" if f["worse"] else ""))
-    return hold, " ".join(str(found.get("summary") or "").split()), lines
+    return hold, " ".join(found["summary"].split()), lines
+
+
+def _the_answer(text: str) -> dict | None:
+    """The one object carrying `findings`, when it ends the reply: a second one, or prose after
+    it, is a reviewer that changed its mind, and which half it meant cannot be told."""
+    found = coder.objects_with(text, "findings")
+    if not found or text[found[0][1]:].strip().strip("`").strip():
+        return None
+    return found[0][0]
 
 
 def _model(prompt: str) -> str:
@@ -317,7 +355,7 @@ def review(name: str, repo: str, current: str, release: dict[str, Any], *,
         # The compare needs the running version's own tag, which may or may not carry a `v`.
         have = version_of(current)
         base = next((str(r["tag_name"]) for r in releases if version_of(str(r.get("tag_name", ""))) == have), current)
-        compare = fetch(f"{API}/{repo}/compare/{base}...{tag}")
+        compare = with_patches(fetch(f"{API}/{repo}/compare/{base}...{tag}") or {}, fetch, repo, base, tag)
         try:
             answer = run_model(_prompt(repo, current, release, releases, compare or {}))
         except (GateError, coder.CoderError, OSError) as err:

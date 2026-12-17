@@ -2684,13 +2684,13 @@ class OrchestraResult:
         return {**dataclasses.asdict(self), "ok": self.ok}
 
 
-def _last_object_with(text: str, key: str) -> dict | None:
-    """The last JSON object in a model's reply that carries `key`.
+def objects_with(text: str, key: str) -> list[tuple[dict, int]]:
+    """Each JSON object in a model's reply that carries `key`, with where it ends.
 
     Decoded object by object rather than cut out of a code fence, because an
     instruction is free to contain a fence of its own."""
     decoder = json.JSONDecoder()
-    found = None
+    found = []
     pos = text.find("{")
     while pos != -1:
         try:
@@ -2699,9 +2699,15 @@ def _last_object_with(text: str, key: str) -> dict | None:
             pos = text.find("{", pos + 1)
             continue
         if isinstance(obj, dict) and key in obj:
-            found = obj
+            found.append((obj, end))
         pos = text.find("{", end)
     return found
+
+
+def _last_object_with(text: str, key: str) -> dict | None:
+    """The last JSON object in a model's reply that carries `key`."""
+    found = objects_with(text, key)
+    return found[-1][0] if found else None
 
 
 def parse_kinds(text: str) -> list[str]:

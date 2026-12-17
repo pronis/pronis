@@ -295,3 +295,97 @@ def test_the_reviewer_reads_the_diff_and_is_told_what_was_left_out(monkeypatch):
     assert "--- assets/logo.png (added)\n(no patch: binary or too large)" in prompt
     assert "h1:new" not in prompt and "x" * 400 not in prompt
     assert "core/big.go" in prompt.split("# The diff")[1] and "not shown" in prompt.split("# The diff")[1]
+
+
+@pytest.mark.parametrize("reply", [
+    json.dumps({"findings": [], "summary": ""}),  # a reviewer that gave up says nothing at all
+    json.dumps({"findings": []}),
+    answer(finding()) + "\nOn reflection the wallet change is worse.",
+    answer(finding("money", "Payouts go elsewhere.", True, "a hardcoded wallet")) + "\n" + json.dumps({"findings": [], "summary": "Fine."}),
+    answer({"kind": ["money"], "change": "x", "worse": False, "how": ""}),
+])
+def test_an_empty_contradicted_or_malformed_answer_is_no_answer(reply):
+    assert release_gate.judge(reply) is None
+
+
+@pytest.mark.parametrize("reply", [
+    answer(summary="Nothing worth a line: version strings only."),
+    "Checked.\n```json\n" + json.dumps({"findings": [finding()], "summary": "Routine."}) + "\n```\n",
+])
+def test_an_answer_with_nothing_found_or_in_a_fence_installs(reply):
+    assert release_gate.judge(reply)[0] is False
+
+
+# Shaped as github.com's `compare/<a>...<b>.diff` serves it.
+DIFF_TEXT = """diff --git a/responses.go b/responses.go
+index 1111111..2222222 100644
+--- a/responses.go
++++ b/responses.go
+@@ -10,3 +10,3 @@ type RespWhoami struct {
+-\tUserID string
++\tUserID id.UserID
+diff --git a/sqlstatestore/v12-refetch-members.sql b/sqlstatestore/v12-refetch-members.sql
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/sqlstatestore/v12-refetch-members.sql
+@@ -0,0 +1 @@
++UPDATE mx_room_state SET members_fetched=false;
+diff --git a/logo.png b/logo.png
+index 4444444..5555555 100644
+Binary files a/logo.png and b/logo.png differ
+"""
+
+
+def test_a_file_the_compare_api_gave_no_patch_is_read_from_the_plain_diff():
+    # GitHub's compare API stops sending patches past a size budget: mautrix/go v0.32.0...v0.34.0
+    # left 12 plain Go and SQL files without one, and the reviewer held them unreadable (2026-12-17).
+    compare = {"commits": [], "files": [
+        {"filename": "responses.go", "status": "modified", "changes": 0},
+        {"filename": "sqlstatestore/v12-refetch-members.sql", "status": "added", "changes": 0},
+        {"filename": "logo.png", "status": "modified", "changes": 0},
+        {"filename": "room.go", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"}]}
+    urls = []
+
+    def fetch(url):
+        urls.append(url)
+        if url.endswith(".diff"):
+            return DIFF_TEXT
+        return compare if "/compare/" in url else RELEASES
+
+    model = Model()
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=fetch, run_model=model, keep=False)
+    prompt = model.prompts[0]
+    assert f"https://github.com/{REPO}/compare/1.41.0...1.42.0.diff" in urls
+    assert "--- responses.go (modified)\n@@ -10,3 +10,3 @@ type RespWhoami struct {\n-\tUserID string\n+\tUserID id.UserID\n" in prompt
+    assert "+UPDATE mx_room_state SET members_fetched=false;" in prompt
+    assert "--- logo.png (modified)\n(no patch: binary or too large)" in prompt
+    assert "-a\n+b" in prompt
+
+
+@pytest.mark.parametrize("failure", [release_gate.GateError("GitHub did not answer"), "<html>rate limited</html>"])
+def test_a_plain_diff_that_cannot_be_had_leaves_the_files_marked_without_a_patch(failure):
+    compare = {"commits": [], "files": [{"filename": "responses.go", "status": "modified", "changes": 0}]}
+
+    def fetch(url):
+        if url.endswith(".diff"):
+            if isinstance(failure, Exception):
+                raise failure
+            return failure
+        return compare if "/compare/" in url else RELEASES
+
+    model = Model()
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=fetch, run_model=model, keep=False)
+    assert "--- responses.go (modified)\n(no patch: binary or too large)" in model.prompts[0]
+
+
+def test_a_compare_with_every_patch_fetches_no_plain_diff():
+    urls = []
+    compare = {"commits": [], "files": [{"filename": "room.go", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"}]}
+
+    def fetch(url):
+        urls.append(url)
+        return compare if "/compare/" in url else RELEASES
+
+    release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=fetch, run_model=Model(), keep=False)
+    assert not [u for u in urls if u.endswith(".diff")]
