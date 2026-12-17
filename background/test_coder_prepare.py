@@ -116,6 +116,22 @@ def test_a_look_up_stopped_at_its_budget_is_written_from_what_it_read(root: Path
     assert "read src/sky.cpp" in asked[0] and plan[0].prepared["notes"] == "one\ntwo"
 
 
+def test_the_look_up_has_a_share_of_the_attempts_time(root: Path) -> None:
+    # Lane run 41 (2026-12-16): a look-up on the local model, with thinking on, used the run's whole two hours
+    # and wrote no notes, before the task's first attempt had started.
+    task = coder.parse_plan(json.dumps({"tasks": [{"title": "t", "tier": "q", "files": ["b"], "instruction": "x",
+                                                   "prepare": "y"}]}), omp_lane())[0]
+    seen: list[dict] = []
+
+    def run(tier: str, prompt: str, **options) -> coder.StepResult:
+        seen.append(options)
+        return coder.StepResult(instruction=prompt, ok=True, session_id="s", session_path=None,
+                                text=json.dumps({"skill": None, "notes": NOTES}), exit_code=0)
+
+    coder.prepare_task(task, catalogue=omp_lane(), run=run, write=None, max_time_s=7200, web=True)
+    assert seen[0]["max_time"] == 7200 // coder.PREPARE_SHARE
+
+
 def test_notes_are_cut_to_their_length(root: Path) -> None:
     task, _ = run_task(root, omp_lane(), json.dumps({"skill": None, "notes": "x" * 9000}))
     assert len(task.prepared["notes"]) == coder.PREPARE_MAX_CHARS

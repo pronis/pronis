@@ -203,7 +203,7 @@ def test_the_permissive_set_and_size_limit_are_catalogue_settings(tmp_path: Path
 from test_coder import catalogue, fake_claude, host_side  # noqa: E402
 
 LOOK_MARK = "You are the first step of an automated coding run"
-PLAN = {"tasks": [{"title": "draw", "tier": "haiku", "instruction": "write draw.txt"}]}
+PLAN = {"check": "test -f draw.txt", "tasks": [{"title": "draw", "tier": "haiku", "instruction": "write draw.txt"}]}
 
 
 def omp_session(final: str) -> str:

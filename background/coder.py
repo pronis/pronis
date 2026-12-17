@@ -3725,6 +3725,15 @@ def parse_plan_check(text: str) -> str:
     return raw.strip() if isinstance(raw, str) else ""
 
 
+def plan_lacks_check(tasks: list[TaskRecord], text: str, check: list[str] | None) -> str:
+    """Why a plan goes back to its planner once: a run with no `--check` whose plan builds something but names
+    no command that runs the build. Empty when the owner gave a check, the plan names one, or nothing is built."""
+    if check or parse_plan_check(text) or not any(t.kind == "build" for t in tasks):
+        return ""
+    return ('it names no top-level "check" while its tasks build code, so nothing would run the build after '
+            "a task; add the repository's build and test command as the plan's \"check\"")
+
+
 def _plan_deps(raw_tasks: list) -> list[list[int]]:
     """Each task's `after`, as numbers. A task with no `after` key waits for the one before
     it (today's order); `"after": []` waits for none. Any invalid `after` (not a list of
@@ -3869,7 +3878,7 @@ def orchestrate(
     def run(
         tier_name: str, prompt: str, *, read_only: bool = False, web: bool | None = None,
         limits: MonitorLimits | None = None, cwd: Path = cwd, tools: str | None = None,
-        sized: Catalogue | None = None, ask_again: bool = False,
+        sized: Catalogue | None = None, ask_again: bool = False, max_time: int | None = None,
     ) -> StepResult:
         if web is None:  # unset: the run's flag, for editing runs only
             web = task_web and not read_only
@@ -3879,7 +3888,7 @@ def orchestrate(
             own = sized or catalogue
             step = run_tier(
                 own.tier(tier_name), prompt, cwd=cwd, session_dir=session_dir,
-                max_time_s=max_time_s, read_only=read_only, web=web, runner=runner, tools=tools,
+                max_time_s=max_time or max_time_s, read_only=read_only, web=web, runner=runner, tools=tools,
                 # An executor is counted; a read-only run only when handed its own `limits`.
                 monitor=limits if read_only else own.monitor,
             )
@@ -3965,7 +3974,8 @@ def orchestrate(
         session_dir.mkdir(parents=True, exist_ok=True)
         (session_dir / "look.json").write_text(json.dumps(result.look, indent=2), encoding="utf-8")
     looked_for = look_note(result.look)
-    for _ in range(0 if plan is not None else 2):
+    unchecked: tuple[list[TaskRecord], str] | None = None
+    for attempt in range(0 if plan is not None else 2):
         prompt = PLANNER_PROMPT.format(
             context=planner_context(planner_limits, max_time_s, web) + (f"\n\n{looked_for}" if looked_for else ""),
             tiers=tiers_text, max_tasks=catalogue.max_tasks, **check_lines(check), **plan_size_lines(catalogue, max_time_s),
@@ -3994,6 +4004,9 @@ def orchestrate(
         try:
             result.tasks = parse_plan(step.text, catalogue, offered)
             plan_text = step.text
+            if attempt == 0 and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
+                unchecked, result.tasks = (result.tasks, plan_text), []
+                continue
             break
         except CoderError as err:
             rejected = str(err)
@@ -4007,9 +4020,15 @@ def orchestrate(
         try:
             result.tasks = parse_plan(written.text, catalogue, offered)
             plan_text = written.text
+            if attempt == 0 and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
+                unchecked, result.tasks = (result.tasks, plan_text), []
+                continue
             break
         except CoderError as err:
             rejected = str(err)
+    if not result.tasks and unchecked:
+        # Asked once for a check and given no usable plan: the first plan runs as it was.
+        result.tasks, plan_text = unchecked
     if not result.tasks:
         result.reason = f"no usable plan: {rejected}"
         return result
@@ -4225,6 +4244,9 @@ a fact you read and where you read it; leave out what you did not find, and neve
 #: What the notes may take of the agent's prompt: every longer prompt the bench tried passed as many tasks or
 #: fewer (docs/research/2026-11-local-coding-bench.md, "How to use it best").
 PREPARE_MAX_CHARS = 3000
+#: A task's look-up gets this fraction of the run's time limit: lane run 41's first one, on the local model
+#: with thinking on, spent all two hours and wrote no notes.
+PREPARE_SHARE = 4
 
 
 def prepare_task(task: TaskRecord, *, catalogue: Catalogue, run: Callable[..., StepResult],
@@ -4246,10 +4268,11 @@ def prepare_task(task: TaskRecord, *, catalogue: Catalogue, run: Callable[..., S
     limits = None
     if tier.runner == "omp":
         limits = dataclasses.replace(catalogue.monitor, step_budget=catalogue.monitor.planner_step_budget, repeated_calls=0)
-    context = look_context(limits, max_time_s) if web else planner_context(limits, max_time_s)
+    max_time = max_time_s // PREPARE_SHARE
+    context = look_context(limits, max_time) if web else planner_context(limits, max_time)
     prompt = PREPARE_PROMPT.format(context=context, title=task.title, instruction=task.instruction,
                                    prepare=task.prepare, skills=skills, max_chars=PREPARE_MAX_CHARS)
-    step = run(task.tier, prompt, read_only=True, web=web, limits=limits,
+    step = run(task.tier, prompt, read_only=True, web=web, limits=limits, max_time=max_time,
                tools=OMP_LOOK_TOOLS if web and tier.runner == "omp" else None)
     task.prepared = {"step": step_dict(step)}
     found = _last_object_with(step.text, "notes")

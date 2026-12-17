@@ -137,11 +137,13 @@ Every run, with or without a test writer, also reads the blocking lists judges g
 A plan may give a task two more fields, and the planner is asked for the first on every task.
 
 - `done_when` says what can be seen once the task works: the command to run and what it then shows. It is added to the end of the task's instruction, so the agent, the test writer and the judge all hold the task to the same end.
-- `prepare` says what to look up before the task starts: how a library's calls are really used, which tool shows why this kind of program fails, or existing code that does nearly the same. Before the first attempt, a read-only run on the task's own tier looks it up in the repository and, in a run with the internet, on the web, within `planner_step_budget` tool calls. Its notes, cut to 3,000 characters, go into the prompt of every attempt. A run stopped at its budget has its notes written from what it had read, as the planner's plan is.
+- `prepare` says what to look up before the task starts: how a library's calls are really used, which tool shows why this kind of program fails, or existing code that does nearly the same. Before the first attempt, a read-only run on the task's own tier looks it up in the repository and, in a run with the internet, on the web, within `planner_step_budget` tool calls and a quarter of the run's time limit. Its notes, cut to 3,000 characters, go into the prompt of every attempt. A run stopped at its budget has its notes written from what it had read, as the planner's plan is.
 
 The same step chooses the task's skill when the planner named none. The memoryfield is searched for "skill for: <the task's title>" and for what `prepare` asks, and the run picks one of those found or none; the chosen skill goes into the prompt like one the planner chose. A name that is not in the list is ignored.
 
 Preparing never fails a task: with no notes the task starts as it would have, and `result.json` says why under the task's `prepared`. A task on a tool-less (`ctx`) tier is not prepared. Whether the notes make a local model finish more tasks is not measured yet.
+
+A run with no `--check` whose plan has a `build` task but names no top-level `check` sends the plan back to the planner once, asking for the repository's build and test command; a plan still without one then runs as it is. Lane run 41's local planner wrote "the run's check must pass" into its tasks and named none, so nothing ran the build after any of them.
 
 In a run pinned to one tier, the planner is also told to divide the goal into parts that stand alone: each task owns its files, joins the program at one place, and lists in `after` only the tasks whose code it calls. A task that fails then takes down only the tasks that need it, and the others still run ("Fanning out", below).
 

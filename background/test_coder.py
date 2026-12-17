@@ -2262,6 +2262,37 @@ def test_a_planner_names_the_check_of_a_run_that_has_none(tmp_path: Path) -> Non
     assert "failed after it" in by_role["task"][1] and "test -f ok.txt" in by_role["task"][1]
 
 
+def test_a_build_plan_that_names_no_check_is_asked_for_one_once(tmp_path: Path) -> None:
+    # Lane run 41 (2026-12-16): the local planner's tasks said "the run's check must pass", but its plan named
+    # none, so no build ran after any task and only the local reviewer's reading graded 14 hours of work.
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "build", "tier": "haiku", "kind": "build", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    plans = [p for (role, _), p in zip(runner.calls, runner.prompts) if role == "plan"]
+    assert len(plans) == 2, "a build plan with no check was not sent back"
+    assert "names no top-level" in plans[1]
+    assert result.ok and result.check == "", "a plan still without a check after one ask must run as it is"
+
+
+def test_a_plan_with_nothing_to_build_is_not_asked_for_a_check(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = {"tasks": [{"title": "notes", "tier": "haiku", "kind": "adopt", "instruction": "write a.txt"}]}
+
+    def act(model, prompt, cwd):
+        (cwd / "a.txt").write_text(model)
+        return "wrote a.txt"
+
+    runner = fake_claude(plan, act=act)
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=runner)
+    assert [role for role, _ in runner.calls].count("plan") == 1 and result.ok
+
+
 def test_the_owners_check_is_never_replaced_by_the_planners(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"check": "test -f never.txt",
@@ -3510,7 +3541,7 @@ def omp_planner_session(*, read: str | None) -> list[dict]:
 def omp_planner_lane(tmp_path: Path, monkeypatch, *, read: str | None, answer):
     """An omp planner that reads and then runs out its time without a plan (exit 1), claude
     for everything after it, and `answer(prompt)` as the tool-less writer's reply."""
-    plan = {"tasks": [{"title": "swap", "tier": "haiku", "instruction": "swap lines 284 and 285"}]}
+    plan = {"check": "true", "tasks": [{"title": "swap", "tier": "haiku", "instruction": "swap lines 284 and 285"}]}
     claude = fake_claude(plan, act=lambda model, prompt, cwd: (cwd / "done.txt").write_text("x") and "done")
     planned: list[list[str]] = []
     asked: list[tuple[str, str]] = []
