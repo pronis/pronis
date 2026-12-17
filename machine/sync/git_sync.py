@@ -1124,7 +1124,48 @@ def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> lis
             + engine_copies_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run)
-            + script_pages_stale(root, dry_run))
+            + script_pages_stale(root, dry_run) + jobs_renamed(root, dry_run))
+
+
+#: A job `background/jobs.toml` renamed: old id -> (new id, {old env key: new env key}).
+JOB_RENAMES = {"chat-text": ("trim-model-log", {"PRONIS_CHAT_TEXT_DAYS": "PRONIS_MODEL_LOG_DAYS"})}
+
+
+def jobs_renamed(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """Carry this box's Background panel settings for a renamed job over to its new id; one line each.
+
+    The panel's settings sit in `jobs.local.toml` under the job's id, and an id the tracked
+    file no longer has is ignored (`trust.configured_jobs_table`), so a job switched on under
+    its old name would fall back, unseen, to its shipped default: off. Holds the lock the
+    panel's own writes take (surface `statefile.locked`).
+    """
+    overlay = root / "background/jobs.local.toml"
+    if not overlay.is_file():
+        return []
+    with open(overlay.with_name(overlay.name + ".lock"), "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        before = text = overlay.read_text(encoding="utf-8")
+        reports = []
+        for old, (new, env) in JOB_RENAMES.items():
+            header = re.compile(rf"^\[jobs\.{re.escape(old)}([.\]])", re.MULTILINE)
+            if not header.search(text):
+                continue
+            if re.search(rf"^\[jobs\.{re.escape(new)}[.\]]", text, re.MULTILINE):
+                reports.append(f"jobs: {overlay.name} holds settings under both {old} and {new}; "
+                               f"the {old} ones are ignored, merge them by hand")
+                continue
+            text = header.sub(rf"[jobs.{new}\1", text)
+            for was, now in env.items():
+                text = re.sub(rf'^([ \t]*"?){re.escape(was)}("?[ \t]*=)', rf"\g<1>{now}\2", text,
+                              flags=re.MULTILINE)
+            reports.append(f"jobs: this box's settings for {old} now apply to its new name, {new}")
+        if text != before and not dry_run:
+            tomllib.loads(text)  # a rewrite that no longer parses is never written
+            tmp = overlay.with_name(f".{overlay.name}.renamed.tmp")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.chmod(overlay.stat().st_mode & 0o777)
+            tmp.replace(overlay)
+        return reports
 
 
 def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:

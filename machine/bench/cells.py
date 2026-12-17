@@ -138,7 +138,7 @@ def rebuild(row: dict, prompt: str, db: Path, principal: str = "gateway") -> dic
     if dropped:
         # Read on, the cell would come out as a run that made no calls.
         raise SystemExit(f"{row.get('turn_id')}: context no longer keeps the text of these calls"
-                         " (the Background panel's chat-text job); rebuild a bench's cells before its days run out")
+                         " (the Background panel's trim-model-log job); rebuild a bench's cells before its days run out")
     calls, writer, cloud, seconds, prefill, generate, max_prompt, lengths, cut, unloaded = [], [], 0, 0.0, 0.0, 0.0, 0, 0, 0, 0
     # Another request on the model box between the cell's calls: with one KV slot it evicts the
     # agent's cache, and every later call prefills its whole conversation again.
