@@ -11,7 +11,7 @@ import pytest
 
 import release_gate
 from background import myst_update
-from test_release_gate import COMPARE, NOW, Model, make_fetch, rel
+from test_release_gate import COMPARE, HOLD, NOW, Model, make_fetch, rel
 
 OLD, NEW = "sha256:old", "sha256:new"
 PATH = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -149,7 +149,7 @@ def test_a_release_still_soaking_is_neither_reviewed_nor_pulled():
 def test_a_hold_changes_nothing_reports_the_reasons_and_the_check_then_says_nothing_to_do():
     docker = Docker()
     assert chk(docker)[0] == 0
-    (code, said), model = go(docker, model=Model("Touches the wallet.\nVERDICT: HOLD"))
+    (code, said), model = go(docker, model=Model(HOLD))
     assert code == 0 and "Touches the wallet." in said and "release_gate.py allow myst 1.42.0" in said
     assert not pulls(docker) and not [c for c in docker.calls if c[1] in ("run", "rename", "stop", "rm")]
     assert open(myst_update.pronis_env("PRONIS_JOB_REPORT")).read() == said
@@ -157,7 +157,7 @@ def test_a_hold_changes_nothing_reports_the_reasons_and_the_check_then_says_noth
     assert code == 3 and "held" in why and "Touches the wallet." in why
 
 
-@pytest.mark.parametrize("answer", ["fine, go ahead", release_gate.GateError("the run died")])
+@pytest.mark.parametrize("answer", ["fine, go ahead\nVERDICT: INSTALL", release_gate.GateError("the run died")])
 def test_a_garbage_answer_or_a_failing_model_holds(answer):
     docker = Docker()
     (code, said), _ = go(docker, model=Model(answer))
@@ -172,7 +172,7 @@ def test_no_model_set_holds_without_a_call(monkeypatch):
 
 
 def test_allow_turns_a_hold_into_an_install_without_a_model_call():
-    go(Docker(), model=Model("No.\nVERDICT: HOLD"))
+    go(Docker(), model=Model(HOLD))
     release_gate.allow("myst", "1.42.0")
     docker, model = Docker(), Model()
     (code, said), _ = go(docker, model=model)

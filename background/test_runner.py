@@ -51,6 +51,18 @@ def _write_manifest(tmp_path: Path, body: str) -> Path:
     return path
 
 
+@pytest.fixture
+def isolated_meeting_inbox_job(tmp_path, monkeypatch) -> Job:
+    """The shipped manifest under a fresh HOME with no local overlay."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("MEETINGS_INBOX", raising=False)
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text(Path(__file__).with_name("jobs.toml").read_text())
+    return {job.id: job for job in load_jobs(manifest)}["meeting-inbox"]
+
+
 def test_the_local_overlay_wins_key_by_key_and_an_orphan_job_is_ignored(tmp_path):
     manifest = _write_manifest(
         tmp_path,
@@ -588,14 +600,72 @@ def test_a_job_whose_repo_is_not_checked_out_fails_alone(tmp_path):
     assert ran.exists()
 
 
-def test_meeting_inbox_is_registered_gated_and_cadenced():
-    jobs = {job.id: job for job in load_jobs(Path(__file__).with_name("jobs.toml"))}
-    job = jobs["meeting-inbox"]
+def test_meeting_inbox_is_registered_gated_and_cadenced(isolated_meeting_inbox_job):
+    job = isolated_meeting_inbox_job
     assert job.repo == Path("~/Documents/GitHub/whisperX").expanduser()
     assert job.entrypoint == "scripts/meeting_inbox.py"
+    assert job.folder == "MEETINGS_INBOX"
     assert job.trigger == "idle"
     assert job.gates == ("afk", "battery")
     assert job.min_interval == timedelta(minutes=15)
+
+
+@pytest.mark.parametrize(
+    ("inherited", "local"),
+    [(None, None), ("configured-inherited", "")],
+    ids=("unset", "local-empty-overrides-inherited"),
+)
+def test_scheduled_meeting_inbox_without_an_effective_folder_skips_before_absent_worker(
+    tmp_path, monkeypatch, isolated_meeting_inbox_job, inherited, local,
+):
+    """An empty setting is inert even though this synthetic HOME has no WhisperX."""
+    if inherited is not None:
+        monkeypatch.setenv("MEETINGS_INBOX", str(tmp_path / inherited))
+    env = () if local is None else (("MEETINGS_INBOX", local),)
+    job = replace(isolated_meeting_inbox_job, env=env)
+    store_path = tmp_path / "jobs_last_run.json"
+    skipped: dict[str, str] = {}
+
+    assert run_all([job], GatePorts(), store_path=store_path, skip_reasons=skipped) == {"meeting-inbox": False}
+    assert skipped == {"meeting-inbox": "folder"}
+    assert not store_path.exists()
+
+
+def test_scheduled_meeting_inbox_with_a_configured_folder_and_absent_worker_fails(
+    tmp_path, isolated_meeting_inbox_job,
+):
+    """A configured folder retains the missing-worker failure and its timestamp."""
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    job = replace(isolated_meeting_inbox_job, env=(("MEETINGS_INBOX", str(inbox)),))
+    store_path = tmp_path / "jobs_last_run.json"
+
+    with pytest.raises(JobRunError, match="meeting-inbox") as failed:
+        run_all([job], GatePorts(), store_path=store_path)
+    assert set(failed.value.failures) == {"meeting-inbox"}
+    assert "meeting-inbox" in json.loads(store_path.read_text())
+
+
+@pytest.mark.parametrize("setting", ("inherited", "local"))
+def test_scheduled_meeting_inbox_with_an_effective_folder_launches_its_worker(
+    tmp_path, monkeypatch, isolated_meeting_inbox_job, setting,
+):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    worker = tmp_path / "worker"
+    worker.mkdir()
+    marker = tmp_path / "launched"
+    (worker / "entry.py").write_text(f"open({str(marker)!r}, 'w').close()\n")
+    if setting == "inherited":
+        monkeypatch.setenv("MEETINGS_INBOX", str(inbox))
+        env = ()
+    else:
+        monkeypatch.setenv("MEETINGS_INBOX", str(tmp_path / "inherited-folder"))
+        env = (("MEETINGS_INBOX", str(inbox)),)
+    job = replace(isolated_meeting_inbox_job, repo=worker, entrypoint="entry.py", env=env)
+
+    assert run_all([job], GatePorts(), store_path=tmp_path / "jobs_last_run.json") == {"meeting-inbox": True}
+    assert marker.exists()
 
 
 def test_a_machines_env_table_reaches_the_entrypoint(tmp_path):
