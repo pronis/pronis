@@ -2,6 +2,22 @@
 
 Measured from 2026-12-02 to 2026-12-18, on the home model box, with this repository's greenfield bench (`machine/bench/greenfield.py`) and the owner's real paths: an omp-hai terminal tab and the coding lane. Every cell is one run, so every comparison here is one run against one run. The lane rows run to the forty-second run, which ended on 2026-12-18, and one row is Opus building the whole request alone; all of them have ended.
 
+## The three runs that drew the scene
+
+Each image is a frame of the program as graded on a fresh copy, on the CPU driver (lavapipe), 960 by 540.
+
+![Opus alone: rows of red plastic and gold spheres and grey boxes from smooth to rough, orbiting objects, a checkerboard floor with shadows and coloured point lights](../img/pbr-opus-alone.jpg)
+
+Opus alone, one Claude Code agent: 14 minutes, $4.05 at list price, about 20 files from an empty folder. It builds cleanly and renders headless on the CPU driver and the RTX 4050 with the validation layer and no error; Burley, GGX, height-correlated Smith and Schlick all match the reference.
+
+![The local model's forty-first run: a 7 by 7 grid of gold spheres and boxes on a dark ground, the boxes' top faces black](../img/pbr-lane-41.jpg)
+
+The local model alone, the forty-first lane run: about 14 hours, no cloud spend, a 69-line diff on a forked sample that already drew spheres with GGX. Its Burley term is right; the box tops render black and no build check ran.
+
+![The local model's forty-second run: four spheres from rough grey to gold metal and four white boxes, lit by an image of a street](../img/pbr-lane-42.jpg)
+
+The local model alone, the forty-second lane run: about 19 hours, no cloud spend, forked from the image-based-lighting sample. Every task passed, and it runs at 62 frames a second on the CPU driver after a 53-second start, but the four boxes look like one material and its Burley term is wrong: the planner wrote the wrong formula into the task.
+
 ## Conclusions
 
 Each row in the results is one run, so none of what follows is a rate; it is what forty-nine runs of one request showed (three bench cells, three omp-hai tab runs, forty-two coding-lane runs and one run of Opus alone). The lane runs from the thirty-third to the fortieth each continue an earlier run's accepted work, so they are steps of one program rather than fresh starts.
