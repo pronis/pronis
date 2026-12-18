@@ -1,6 +1,6 @@
 # Backup & Recovery
 
-Use **Marketplace → Backup & Recovery**, then **Trust and spend → Backup & Recovery → Open privately** on your own desktop. Closed, the panel says how far along you are, what gets copied, how much space it takes and how often it runs, with counts and sizes only; names and places show once it is open. Nothing is protected just because the addon is on. Keep existing copies. This is a file recovery tool, not a whole-machine image. See also [the store-by-store recovery guide](../../docs/how-to/back-up-and-restore.md).
+Use **Marketplace → Backup & Recovery**, then **Trust and spend → Backup & Recovery → Open privately** on your own desktop. Closed, the panel says how far along you are, what gets copied, how much space it takes and how often it runs, with counts and sizes only; names and places show once it is open. Setting it up can wait: nothing is copied until you start, so you can close the panel and come back later. Nothing is protected just because the addon is on. Keep existing copies. This is a file recovery tool, not a whole-machine image. See also [the store-by-store recovery guide](../../docs/how-to/back-up-and-restore.md).
 
 ## Make the first copy
 

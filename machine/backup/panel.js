@@ -89,6 +89,8 @@ function hide() {
     for (const [name, text] of facts(brief?.plan)) list.append(el("dt", name), el("dd", text));
     box.append(list);
   }
+  if (!started && brief?.stage !== "busy")
+    box.append(el("p", "No rush: nothing is copied or changed until you start, and the add-on can stay on meanwhile. Close this and come back to it whenever suits you."));
   box.append(button("Open privately", () => { open = true; send("status", {}, "Status"); }, "br-main"),
     el("small", "The names of your devices and data show only once it is open. Open it when no one else can see this screen."), note);
   root.replaceChildren(box);

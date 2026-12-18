@@ -21,10 +21,10 @@ require("./panel.js");
 assert.equal(sent.at(-1).action, "summary");
 // Closed: how far along it is and what to do next, before anything private is asked for.
 receive({summary: true, needsReview: true, stage: "not planned", next: "Add"});
-assert(visible("Nothing is backed up yet") && visible("USB disk") && visible("twice in that time") && visible("never deleted") && visible("Open privately"));
+assert(visible("Nothing is backed up yet") && visible("USB disk") && visible("twice in that time") && visible("never deleted") && visible("No rush") && visible("Open privately"));
 receive({summary: true, needsReview: false, stage: "operational", next: "Keep testing", automatic: true, checked: 260, lastAutomatic: 250,
   plan: {sets: 3, gib: 40, copies: 1, everyHours: 12}});
-assert(visible("3 sets") && visible("Up to 40 GiB") && visible("81 GiB free") && visible("About every 12 hours, while"));
+assert(visible("3 sets") && visible("Up to 40 GiB") && visible("81 GiB free") && !visible("No rush") && visible("About every 12 hours, while"));
 assert(visible("Backups are running") && visible("Last automatic backup") && !visible("USB disk"));
 receive({summary: true, needsReview: false, stage: "busy", next: "Wait"});
 assert(visible("is running") && visible("Wait"));
