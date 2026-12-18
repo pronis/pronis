@@ -2480,6 +2480,28 @@ def test_the_judge_holds_a_task_to_pronis_s_rules_only_in_pronis(tmp_path: Path)
     # On this system's own repo the judge holds the task to them: test_every_agent_that_edits_or_grades_gets_the_build_rules_and_the_planner_all_of_them.
 
 
+def test_the_judge_holds_a_task_to_the_goal_it_serves(tmp_path: Path) -> None:
+    # Lane run 42: the planner wrote a wrong Burley formula into the task, and the judge, shown only the task,
+    # passed the code that followed it although the goal named the model.
+    goal = "Shade the spheres with the Burley diffuse model."
+    plan = {"tasks": [{"title": "t", "tier": "opus", "instruction": "write ok.txt"}]}
+    verdicts: list[str] = []
+
+    def act(model, prompt, cwd):
+        (cwd / "ok.txt").write_text("ok")
+        return "did it"
+
+    def judge(prompt, cwd):
+        verdicts.append(prompt)
+        return "VERDICT: pass\nWHY: ok."
+
+    coder.orchestrate(goal, cwd=repo(tmp_path), session_dir=tmp_path / "s", catalogue=catalogue(),
+                      runner=fake_claude(plan, act=act, judge=judge), check=[sys.executable, "-c", "pass"])
+    task_verdicts = [v for v in verdicts if "You are reviewing one task" in v]
+    assert task_verdicts
+    assert goal in task_verdicts[0] and "contradicts the goal" in task_verdicts[0]
+
+
 def test_a_failing_check_rejects_an_attempt_without_asking_the_judge(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "t", "tier": "opus", "instruction": "do it"}]}
