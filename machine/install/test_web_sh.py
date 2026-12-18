@@ -58,9 +58,9 @@ case "$url" in *caddy*) cp {tmp}/caddy.tgz "$out";; *) cp {tmp}/proxy.tgz "$out"
     def config(self, **web) -> None:
         (self.cfg / "web.json").write_text(json.dumps(web))
 
-    def secret(self) -> None:
+    def secret(self, value: str = "s") -> None:
         (self.cfg / "web").mkdir(exist_ok=True)
-        (self.cfg / "web" / "google-client-secret").write_text("s")
+        (self.cfg / "web" / "google-client-secret").write_text(value)
 
     def run(self, pins: bool = True) -> tuple[str, list[str]]:
         sums = (
@@ -139,6 +139,15 @@ def test_on_installs_pinned_binaries_builds_the_site_and_starts_both_units(tmp_p
     assert "systemctl --user try-restart pronis-context.service" not in again
     assert "systemctl --user enable --now pronis-web-auth.service pronis-web.service" in again
     assert secret.read_text() == kept
+    assert "systemctl --user restart pronis-web-auth.service" not in again
+
+    # A new Google client secret (saved in the Sharing panel) restarts only oauth2-proxy.
+    box.secret("another-secret")
+    _, changed = box.run()
+    assert "systemctl --user restart pronis-web-auth.service" in changed
+    assert "systemctl --user try-restart pronis-context.service" not in changed
+    _, settled = box.run()
+    assert "systemctl --user restart pronis-web-auth.service" not in settled
 
 
 def test_a_download_whose_checksum_differs_installs_nothing(tmp_path):

@@ -96,6 +96,10 @@ WEB_GOOGLE_CLIENT_ID=$WEB_CLIENT_ID"
     run "systemctl --user enable pronis-web-auth.service pronis-web.service && systemctl --user restart pronis-web-auth.service pronis-web.service"
   else
     run "systemctl --user enable --now pronis-web-auth.service pronis-web.service"
+    # a new client secret is not in web.env: oauth2-proxy reads its file only at start
+    [ "$(sha256sum < "$WEB_DIR/google-client-secret")" = "$(cat "$WEB_DIR/secret-applied" 2>/dev/null)" ] \
+      || run "systemctl --user restart pronis-web-auth.service"
   fi
+  run "umask 077 && sha256sum < $WEB_DIR/google-client-secret > $WEB_DIR/secret-applied"
   note "the router must forward TCP 443 to this box's port 18443 (docs/how-to/web-access.md)"
 }
