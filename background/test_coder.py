@@ -2502,6 +2502,42 @@ def test_the_judge_holds_a_task_to_the_goal_it_serves(tmp_path: Path) -> None:
     assert goal in task_verdicts[0] and "contradicts the goal" in task_verdicts[0]
 
 
+def test_a_judge_naming_where_the_work_differs_from_the_goal_fails_it(tmp_path: Path) -> None:
+    # Lane run 43: the judge, shown the goal, named the Burley term the task's signature forced away from
+    # the goal's model, called it "forced by the task, so acceptable", and passed it.
+    goal = "Shade the spheres with the Burley diffuse model."
+    plan = {"tasks": [{"title": "t", "tier": "opus", "instruction": "write D_Burley(dotNL, dotNV, roughness)"}]}
+    prompts: list[str] = []
+
+    def judge(prompt, cwd):
+        if (cwd / "pbr.frag").read_text() != "attempt 1":
+            return "VERDICT: pass\nBLOCKING: none\nGOAL: none\nFOLLOW-UP: none"
+        return ("VERDICT: pass\n\nBLOCKING: none\n\nGOAL:\n- `D_Burley` uses `dotNL` as the `f90` proxy where canonical"
+                " Burley uses `dotLH`; forced by the fixed 3-param signature the task mandated, so acceptable.\n\n"
+                "FOLLOW-UP: none")
+
+    def act(model, prompt, cwd):
+        prompts.append(prompt)
+        if "the clean-up" not in prompt:
+            (cwd / "pbr.frag").write_text(f"attempt {len(prompts)}")
+        return "did it"
+
+    result = coder.orchestrate(goal, cwd=repo(tmp_path), session_dir=tmp_path / "s",
+                               catalogue=catalogue(same_tier_retries=1), runner=fake_claude(plan, act=act, judge=judge),
+                               check=[sys.executable, "-c", "pass"])
+    attempts = result.tasks[0].attempts
+    assert [a.verdict for a in attempts] == ["fail", "pass"]
+    assert "dotLH" in attempts[0].why and "differs from the goal" in attempts[0].why
+    assert "dotLH" in prompts[1]
+    assert "follow the goal" in prompts[0]
+
+
+def test_the_agents_keep_a_graphical_programs_window_as_its_default() -> None:
+    # Lane run 43's plan turned the fork's window off by default to check it without a display:
+    # the showcase it delivered rendered ten seconds to nowhere and exited.
+    assert "stays its default" in coder.agents_environment(web=True)
+
+
 def test_a_failing_check_rejects_an_attempt_without_asking_the_judge(tmp_path: Path) -> None:
     root = repo(tmp_path)
     plan = {"tasks": [{"title": "t", "tier": "opus", "instruction": "do it"}]}
