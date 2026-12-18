@@ -1,6 +1,8 @@
 # Sourced by install.sh: the guest assistant in a browser (D.209, docs/how-to/web-access.md).
 # Off unless ~/.config/pronis/web.json says {"on": true, "domain": ..., "google_client_id": ...}
-# and the Google client's secret is in ~/.config/pronis/web/google-client-secret. On: Caddy and
+# and the Google client's secret is in ~/.config/pronis/web/google-client-secret, or the JSON Google
+# lets you download for a Web application client is at ~/.config/pronis/web/google-client.json
+# (its id fills a blank google_client_id, its secret is copied to that file). On: Caddy and
 # oauth2-proxy at pinned, checksummed releases, a cookie secret made once, the site built as the
 # phone app's view for that domain, web.env for context and both web units, which are enabled.
 # Turned off: the units stop and web.env goes, so context closes its web port on restart.
@@ -46,6 +48,46 @@ web_fetch() {
   rm -rf "$_tmp"
 }
 
+# Reads $WEB_DIR/google-client.json (Google's "Download JSON"): fills WEB_CLIENT_ID when web.json has
+# none and copies the secret to google-client-secret. The secret stays inside python: never printed,
+# never an argument or env var. Sets WEB_FILE_PROBLEM when the file cannot be used.
+web_client_file() {
+  WEB_FILE_PROBLEM=""
+  [ -e "$WEB_DIR/google-client.json" ] || return 0
+  _out="$(python3 -c 'import json, os, re, sys
+d, dom, dry = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+f = d + "/google-client.json"
+try: c = json.load(open(f))
+except (OSError, ValueError): c = None
+if not isinstance(c, dict) or not (isinstance(c.get("web"), dict) or isinstance(c.get("installed"), dict)):
+    print("problem " + f + " is not the JSON Google lets you download for an OAuth client")
+    sys.exit()
+if "web" not in c:
+    print("problem " + f + " is a Desktop client, which cannot be used; create a Web application client and download that")
+    sys.exit()
+w = c["web"]
+cid, sec = w.get("client_id"), w.get("client_secret")
+if not (isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9._-]+\.apps\.googleusercontent\.com", cid)) or not (isinstance(sec, str) and sec.strip()):
+    print("problem " + f + " has no usable client_id and client_secret")
+    sys.exit()
+print("id " + cid)
+uri = "https://" + dom + "/oauth2/callback"
+if dom and uri not in (w.get("redirect_uris") or []):
+    print("note add the authorized redirect URI " + uri + " to the client in the Google Cloud console")
+sf = d + "/google-client-secret"
+try: same = open(sf).read() == sec
+except OSError: same = False
+if not same and not dry:
+    os.umask(0o077)
+    open(sf + ".new", "w").write(sec)
+    os.chmod(sf + ".new", 0o600)
+    os.replace(sf + ".new", sf)' "$WEB_DIR" "$WEB_DOMAIN" "$DRY")" || { WEB_FILE_PROBLEM="$WEB_DIR/google-client.json could not be read"; return 0; }
+  WEB_FILE_PROBLEM="$(printf '%s\n' "$_out" | sed -n 's/^problem //p')"
+  _fid="$(printf '%s\n' "$_out" | sed -n 's/^id //p')"
+  [ -n "$WEB_CLIENT_ID" ] || WEB_CLIENT_ID="$_fid"
+  printf '%s\n' "$_out" | sed -n 's/^note //p' | while IFS= read -r _l; do note "$_l"; done
+}
+
 web_install() {
   echo
   note "web — the guest assistant in a browser: $WEB${WEB_DOMAIN:+ at https://$WEB_DOMAIN}"
@@ -55,6 +97,13 @@ web_install() {
     run "systemctl --user disable --now pronis-web.service pronis-web-auth.service || true"
     run "rm -f $WEB_ENV"
     run "systemctl --user try-restart pronis-context.service"
+    return 0
+  fi
+  web_client_file
+  if [ -n "$WEB_FILE_PROBLEM" ]; then
+    note "WARNING: $WEB_FILE_PROBLEM; the browser site stays off (docs/how-to/web-access.md)"
+    INCOMPLETE="$INCOMPLETE
+   the browser site cannot use its Google client file: $WEB_FILE_PROBLEM"
     return 0
   fi
   _missing=""
