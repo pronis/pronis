@@ -3657,8 +3657,34 @@ def test_a_plan_without_a_check_from_a_later_try_is_still_asked_for_one(tmp_path
             plan if reply == "keep" else reply)
 
     result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=answer)
-    assert len(planned) == 3 and len(asked) == 3
+    # Since lane run 42, every rewrite comes from the one planner run's reading.
+    assert len(planned) == 1 and len(asked) == 3
     assert "names no top-level" in asked[2][1]
+    assert result.ok and result.check == "true", result.as_dict()
+
+
+def test_a_plan_from_the_planners_reading_that_breaks_a_rule_is_corrected_from_that_reading(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # Lane run 42 (2026-12-17): the plan written from the planner's reading named a check but one task changed
+    # four files; it went back to a whole planner run, which read for two hours, timed out, and the plan
+    # written after it had lost the check, so no build ran after any of the eight tasks.
+    replies = iter(["drop", "bad", "keep"])
+
+    def answer(plan: str) -> str:
+        reply, shaped = next(replies), json.loads(plan)
+        if reply == "drop":
+            return json.dumps({k: v for k, v in shaped.items() if k != "check"})
+        if reply == "bad":
+            shaped["tasks"][0]["kind"] = "nonsense"
+            return json.dumps(shaped)
+        return plan
+
+    result, planned, asked = omp_planner_lane(tmp_path, monkeypatch, read=FOUND, answer=answer)
+    assert len(planned) == 1, "a rejected plan sent the planner back to read the repository again"
+    assert len(asked) == 3
+    assert "names no top-level" in asked[1][1] and '"swap lines 284 and 285"' in asked[1][1]
+    assert "'nonsense' is not one of" in asked[2][1] and '"check": "true"' in asked[2][1]
     assert result.ok and result.check == "true", result.as_dict()
 
 

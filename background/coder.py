@@ -3111,6 +3111,9 @@ TOOL_CALL_TEXT = re.compile(r"<tool_call>|<function=")
 NO_TOOLS_NOW = ("\n\nYour last reply was a tool call, and you have no tools now. Reply with the answer itself, "
                 "from what is above.")
 
+# How many plans one planner run's reading may write: the first, then a correction for each rejection.
+PLAN_WRITES = 3
+
 PLAN_FROM_NOTES_PROMPT = """{prompt}
 
 You have already read the repository for this plan, and what your tools returned and what
@@ -3751,6 +3754,15 @@ def parse_plan_check(text: str) -> str:
     return raw.strip() if isinstance(raw, str) else ""
 
 
+def plan_correction(text: str, rejected: str) -> str:
+    """What a plan writer is told when its reply was rejected: the plan it gave, if any, and why it went back."""
+    found = _last_object_with(text, "tasks")
+    if found is None:
+        return f"\n\nYour previous reply was rejected: {rejected}. Reply with the plan as one JSON object."
+    return (f"\n\nYour previous plan was:\n{json.dumps(found, indent=1)}\n\nIt was rejected: {rejected}. Reply with "
+            'the whole corrected plan, keeping all that was not rejected, its "check" included.')
+
+
 def plan_lacks_check(tasks: list[TaskRecord], text: str, check: list[str] | None) -> str:
     """Why a plan goes back to its planner once: a run with no `--check` whose plan builds something but names
     no command that runs the build. Empty when the owner gave a check, the plan names one, or nothing is built."""
@@ -4035,33 +4047,32 @@ def orchestrate(
             # A plan from no reading names files from a guess (Qwen3-Coder-Next, 3 of 8, 2026-11-15).
             rejected = "it was written without reading a file of the repository; read the files the goal names first"
             continue
-        try:
-            result.tasks = parse_plan(step.text, catalogue, offered)
-            plan_text = step.text
-            if unchecked is None and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
-                # One more try, whichever try this plan came from (lane run 41's was its second).
-                unchecked, result.tasks, tries = (result.tasks, plan_text), [], tries + 1
-                continue
+        reply, writes = step, 0
+        while True:
+            try:
+                result.tasks = parse_plan(reply.text, catalogue, offered)
+                plan_text = reply.text
+                if unchecked is None and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
+                    # One more try, whichever try this plan came from (lane run 41's was its second).
+                    unchecked, result.tasks, tries = (result.tasks, plan_text), [], tries + 1
+                else:
+                    break
+            except CoderError as err:
+                rejected = str(err)
+            if not notes or writes == PLAN_WRITES:
+                break
+            # Lane run 42 (2026-12-17): a plan written from the reading that broke one rule went back to a whole
+            # planner run, which read for two hours and lost the check the rejected plan had named; the same
+            # reading, shown the rejected plan and why, corrects it in one short call.
+            told = "" if reply is step and _last_object_with(step.text, "tasks") is None else plan_correction(
+                reply.text, rejected)
+            reply, writes = from_notes(planner, PLAN_FROM_NOTES_PROMPT.format(prompt=prompt + told, notes=notes)), writes + 1
+            result.planning.append({**step_dict(reply), "role": "plan-from-notes"})
+            if not reply.ok:
+                result.reason = f"the plan could not be written from the planner's reading: {reply.text[-300:]}"
+                return result
+        if result.tasks:
             break
-        except CoderError as err:
-            rejected = str(err)
-        if not notes:
-            continue
-        written = from_notes(planner, PLAN_FROM_NOTES_PROMPT.format(prompt=prompt, notes=notes))
-        result.planning.append({**step_dict(written), "role": "plan-from-notes"})
-        if not written.ok:
-            result.reason = f"the plan could not be written from the planner's reading: {written.text[-300:]}"
-            return result
-        try:
-            result.tasks = parse_plan(written.text, catalogue, offered)
-            plan_text = written.text
-            if unchecked is None and (rejected := plan_lacks_check(result.tasks, plan_text, check)):
-                # One more try, whichever try this plan came from (lane run 41's was its second).
-                unchecked, result.tasks, tries = (result.tasks, plan_text), [], tries + 1
-                continue
-            break
-        except CoderError as err:
-            rejected = str(err)
     if not result.tasks and unchecked:
         # Asked once for a check and given no usable plan: the first plan runs as it was.
         result.tasks, plan_text = unchecked
