@@ -219,6 +219,14 @@ To let someone in, type a name for them and their Matrix id (in Messages, click 
 
 The list is the `[people]` part of `~/.config/pronis/jarvis.toml`, which you can still edit by hand: the panel changes only the lines a change names and leaves your comments where they are, and your own edits show in the panel within a minute. A change the file would not accept, or a file the panel cannot safely edit (a person written on one line, a tools list spread over several), is refused with a note under the list, and the file is left as it was. People in the older `trusted` list are shown but can only be changed in the file.
 
+## In a browser
+
+A friend who does not want to install Tailscale or an app can open your assistant in a browser instead. They go to an address you give them, such as `https://ai.example.org`, sign in with their Google account, and land in the same assistant the phone app shows. Their chats and files stay in their own space on your box, one per person, and the model, daily limit and tools are the ones their entry in your friends list allows.
+
+Two lists decide who gets in, and a person needs both. The first is the list of test users of your Google Cloud project: the app stays in Google's Testing mode, so only addresses you add there can sign in, up to 100 of them. The second is the friends list of this panel, which holds the same Google address and the daily limit. Your own address is refused on the web on purpose, because the web door would otherwise give your full access to anyone who learned your Google password; you use the cockpit.
+
+Voice and Talk are not offered in the browser yet. The page loads nothing from other hosts: no trackers, no analytics, no fonts or scripts from elsewhere, and the browser is told to refuse them. Only the sign-in goes to Google, which sees that each person signed in. The site rebuilds itself on the daily sync when the app changes, and it is down whenever the box is asleep, off or away from your router. It is off until you switch it on. To set it up, follow [How to open your assistant to friends in a browser](how-to/web-access.md).
+
 ## Not built yet
 
 - **A chat for people who do not run Pronis.** For friends who are not technical, the plan is the OpenJarvis desktop app on their own computer: a chat window much like Claude Desktop, made for local models, pointed at your box.
