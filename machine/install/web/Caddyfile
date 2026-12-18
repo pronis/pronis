@@ -1,0 +1,40 @@
+# The guest assistant in a browser (D.209, docs/how-to/web-access.md). Caddy holds the domain's
+# certificate and passes every request to oauth2-proxy, which signs the person in with Google
+# and sends the door's paths to context and the rest to the site below.
+# {$WEB_DOMAIN} and {$WEB_SITE} come from ~/.config/pronis/web.env (machine/install/web.sh).
+{
+	# A user service cannot bind 443: the router forwards the outside 443 here.
+	https_port 18443
+	# No plain-HTTP listener: the certificate is proven over TLS-ALPN on 443.
+	auto_https disable_redirects
+	http_port 18741
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+{$WEB_DOMAIN}:18443 {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		-Server
+	}
+	reverse_proxy 127.0.0.1:18718 {
+		# A chat streams; nothing may buffer it.
+		flush_interval -1
+	}
+	# No access log: each line would be a friend's address and time (docs/sharing.md).
+}
+
+# The app's files, reached only through oauth2-proxy. A page path such as /chat is the app's
+# own route, so an unknown path serves index.html.
+http://127.0.0.1:18740 {
+	bind 127.0.0.1
+	root * {$WEB_SITE}
+	try_files {path} /index.html
+	file_server
+}

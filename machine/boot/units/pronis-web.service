@@ -1,0 +1,17 @@
+[Unit]
+Description=Pronis web site: TLS for the browser door (Caddy, :18443; D.209)
+# Only enabled by machine/install/web.sh when ~/.config/pronis/web.json is on.
+ConditionPathExists=%h/.config/pronis/web.env
+After=pronis-web-auth.service
+Wants=pronis-web-auth.service
+PartOf=pronis.target
+
+[Service]
+Type=exec
+EnvironmentFile=%h/.config/pronis/web.env
+ExecStart=%h/.local/share/pronis/web/bin/caddy run --adapter caddyfile --config %h/.local/share/pronis/root/machine/install/web/Caddyfile
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=pronis.target

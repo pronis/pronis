@@ -1,0 +1,40 @@
+[Unit]
+Description=Pronis web sign-in: Google sign-in in front of the browser door (oauth2-proxy, :18718; D.209)
+# Only enabled by machine/install/web.sh when ~/.config/pronis/web.json is on.
+ConditionPathExists=%h/.config/pronis/web.env
+PartOf=pronis.target
+
+[Service]
+Type=exec
+EnvironmentFile=%h/.config/pronis/web.env
+# The door's paths go to context's web port, which reads X-Forwarded-Email as the login; the rest
+# to Caddy's loopback file server. A client's own X-Forwarded-Email is stripped (default on).
+# Any Google account may sign in here: the Google app in Testing mode admits only its test users,
+# and the door answers only emails on the Sharing list.
+ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
+  --provider=google \
+  --client-id=${WEB_GOOGLE_CLIENT_ID} \
+  --client-secret-file=%h/.config/pronis/web/google-client-secret \
+  --cookie-secret-file=%h/.config/pronis/web/cookie-secret \
+  --cookie-secure=true \
+  --cookie-samesite=lax \
+  --email-domain=* \
+  --http-address=127.0.0.1:18718 \
+  --redirect-url=https://${WEB_DOMAIN}/oauth2/callback \
+  --reverse-proxy=true \
+  --pass-user-headers=true \
+  --skip-provider-button=true \
+  --approval-prompt=auto \
+  --upstream-timeout=30m \
+  --upstream=http://127.0.0.1:18717/agent/ \
+  --upstream=http://127.0.0.1:18717/reviews \
+  --upstream=http://127.0.0.1:18717/queue \
+  --upstream=http://127.0.0.1:18740/ \
+  --request-logging=false \
+  --banner=- \
+  --footer=-
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=pronis.target

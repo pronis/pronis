@@ -1,0 +1,41 @@
+#!/bin/sh
+# build-webui — build the EvolveJarvis frontend into OUTDIR, only when its source or the build's
+# settings changed since the last build there.
+#
+#   build-webui.sh OUTDIR [VITE_NAME=value ...]
+#
+# The settings are the frontend's VITE_ variables: openjarvis-open.sh builds the engine's own page
+# with VITE_GUEST_MODE=1; machine/install/web.sh builds the browser site (D.209) as the phone
+# app's view, VITE_REMOTE_AGENT=1 with VITE_API_URL=https://<domain>/agent. One build step for
+# both, so a frontend change reaches both the same way. Exit 0 with "web UI up to date" or
+# "web UI built"; non-zero with the reason, and the failed build's log, on stdout.
+set -eu
+OUT="$1"; shift
+ENGINE="$(cd "$(dirname "$0")/../.." && pwd)/EvolveJarvis"
+STAMP="$OUT/.built-from"
+for kv in "$@"; do
+  case "$kv" in VITE_[A-Z_]*=*) ;; *) echo "build-webui: $kv is not a VITE_NAME=value setting"; exit 2 ;; esac
+done
+# the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
+SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend)$(git -C "$ENGINE" status --porcelain -- frontend/src frontend/index.html frontend/package.json | sha1sum | cut -c1-12) $*"
+if [ -f "$OUT/index.html" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$SOURCE" ]; then
+  echo "web UI up to date"; exit 0
+fi
+echo "web UI missing or older than the frontend source — building it"
+command -v npx >/dev/null 2>&1 || { echo "cannot build the web UI: node is missing (sudo apt install nodejs npm, or sudo pacman -S nodejs npm)"; exit 1; }
+# the frontend's engines.node is newer than some distros' nodejs (Ubuntu 24.04: 18); use nvm/mise/fnm's when PATH's is too old
+NODE_BIN="$("$(dirname "$0")/modern-node.sh")" || { echo "cannot build the web UI: node $(node -v) is older than the frontend's engines.node (engine/frontend/package.json); install a newer one without sudo: nvm install --lts"; exit 1; }
+PATH="$NODE_BIN:$PATH"
+# node_modules is not synced between boxes, so a box can lack it or hold one
+# older than the lockfile (a dependency added since); npm records the installed
+# tree in node_modules/.package-lock.json. The frontend's .npmrc is
+# engine-strict and asks for an npm newer than node ships
+NPM='npx -y npm@^11.19.0'
+# a good build prints its chunk-size and PWA warnings every time and they are upstream's; only a failed one is shown
+BUILD_LOG="$(mktemp)"
+if ! (cd "$ENGINE/frontend" && { [ node_modules/.package-lock.json -nt package-lock.json ] || $NPM ci --no-audit --no-fund; } && env "$@" $NPM run build -- --outDir "$OUT" --emptyOutDir) >"$BUILD_LOG" 2>&1; then
+  cat "$BUILD_LOG"; rm -f "$BUILD_LOG"; echo "web UI build failed"; exit 1
+fi
+rm -f "$BUILD_LOG"
+printf '%s\n' "$SOURCE" > "$STAMP"
+echo "web UI built"
