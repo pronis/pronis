@@ -4,7 +4,8 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-2fd4c2"></a>
-  <img alt="Linux" src="https://img.shields.io/badge/runs%20on-Linux-2fd4c2">
+  <img alt="Box: Linux" src="https://img.shields.io/badge/box-Linux-2fd4c2">
+  <a href="https://github.com/pronis/engine/releases/latest"><img alt="App: Windows, Linux, Android" src="https://img.shields.io/badge/app-Windows%20%C2%B7%20Linux%20%C2%B7%20Android-2fd4c2"></a>
   <img alt="Local model by default" src="https://img.shields.io/badge/model-local%20by%20default-34d399">
   <img alt="Status: early" src="https://img.shields.io/badge/status-early-f59e0b">
 </p>
@@ -19,10 +20,75 @@ It is also a blueprint. Every part of it is a slot you can see, swap and rebuild
 
 Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves._
 
-<p align="center"><strong><a href="#install">Install it</a></strong> on a Linux desktop · <a href="#or-let-your-coding-agent-do-it">let your coding agent install it</a> · <a href="https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html">borrow a friend's</a></p>
+<p align="center"><strong><a href="https://github.com/pronis/engine/releases/latest">Download the app</a></strong> for Windows, Linux or Android · <a href="#your-own-box-linux">install your own box</a> on Linux · <a href="#or-let-your-coding-agent-do-it">let your coding agent do it</a></p>
+
+## Get Pronis
+
+### The app: Windows, Linux, Android
+
+Download it from the [latest release](https://github.com/pronis/engine/releases/latest): `Pronis_latest_x64-setup.exe` for Windows, `Pronis_latest_amd64.AppImage` or `Pronis_latest_amd64.deb` for Linux, `Pronis_latest.apk` for Android. The first time it opens, it asks which model to use:
+
+- **A friend's Pronis.** Paste the address your friend gives you to use the model their box lends you ([Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html)).
+- **A model on this computer.** With [Ollama](https://ollama.com) installed, the app downloads a model sized to your computer's memory and runs it there. Nothing leaves the computer.
+- **Your own API key**, for any OpenAI-compatible service.
+
+The Android app has no model of its own and connects to a box, a Linux computer running Pronis, yours or a friend's. The app gives you the assistant and its chat; the cockpit, research, mail and coding agents need a box.
+
+### Your own box: Linux
+
+Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional. There is no Docker image: Pronis runs as services in your desktop session, so on Windows or a Mac a Linux virtual machine is the supported route.
+
+```sh
+git clone https://github.com/pronis/pronis.git && cd pronis
+machine/install/install.sh --dry-run   # print every action, execute none
+machine/install/install.sh             # clone the sidecars, sync deps, mint tokens, link units
+machine/install/model-backend.sh       # build llama.cpp and fetch the local model (~3.1 GB)
+systemctl --user enable --now pronis.target
+```
+
+Nothing is written outside your home directory. The installer ends with `doctor`, which says what every part reports about itself; red lines before the first start are expected.
+
+The full walk-through, from a fresh account to a box answering a question you typed, is [`docs/tutorials/first-box.md`](docs/tutorials/first-box.md). The task-shaped guides (find out what is broken, back up and restore, run it in a virtual machine) are in [`docs/how-to/`](docs/how-to/README.md).
+
+### Or let your coding agent do it
+
+If you use a coding agent (Claude Code, Codex, omp, Cursor or another one that can run commands), paste this to it from an empty folder. It installs the whole system, reads the doctor, and fixes what is broken on your machine, asking you before anything that needs `sudo`, a password or a key.
+
+<details>
+<summary>The prompt to paste</summary>
+
+```text
+Set up Pronis on this computer, from nothing to a working box, and fix whatever breaks along the way.
+
+Source: https://github.com/pronis/pronis (the entry point; its installer clones the other repos from https://github.com/pronis).
+
+First check which operating system this computer runs. Pronis runs on Linux only. On Windows or macOS, install nothing on this computer itself: read the paragraph on Windows and Mac at the top of https://github.com/pronis/pronis/blob/main/docs/tutorials/first-box.md and the page it links for my system (docs/windows.md for WSL2 or a virtual machine on Windows, the "On a Mac" section of docs/how-to/run-in-a-vm.md for a Mac). Tell me the options in a few lines and let me choose, then walk me through setting up that Linux system; anything that needs administrator rights, I do myself. From then on every step below runs inside that Linux system, either with you started there or with each command sent into it (wsl, ssh). Where those pages say a step differs there, their version replaces the tutorial's.
+
+1. Clone it into the Linux home (under WSL2 or in a virtual machine, never into a folder shared with Windows or macOS): git clone https://github.com/pronis/pronis.git && cd pronis
+2. Read README.md, then docs/tutorials/first-box.md end to end. That tutorial is the procedure; follow it step by step. SYSTEM.md names every process, port and contract; docs/how-to/find-out-what-is-broken.md is the troubleshooting guide.
+3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
+4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
+5. Ask me before machine/install/model-backend.sh: it builds llama.cpp and downloads a ~3.1 GB local model.
+6. Start it: systemctl --user enable --now pronis.target. Then run machine/doctor/doctor.
+7. Every line that is not "up": read the doctor's verbatim error, the unit's journal (journalctl --user -u <unit> -n 100) and the code it points to, find the root cause, and fix it. Re-run doctor after each fix. A yellow "missing" line is an optional program and is fine.
+8. When everything is up, open the cockpit at the address the tutorial gives and send one chat message to confirm it answers.
+
+Rules while you work:
+- Never paste, print or move a secret (API keys, tokens under ~/.config/pronis/tokens). If a step needs a key, tell me where to put it and let me do it.
+- Never add a cloud model key unless I ask; the local model is the default.
+- Fix bugs in the repo checkout as small, focused changes with a test where the repo has tests (run them with that repo's .venv). Keep a list of every change you made and why.
+- If the bug is in Pronis itself rather than my machine, write it up for me as an issue for the matching repo at https://github.com/pronis (what you ran, what happened, the error, your fix), and I will file it.
+- Stop and ask me when something is a choice (which addons, which model, sharing with friends), not a bug.
+
+At the end, give me: what is installed, what doctor says, every change you made, and anything left for me to do.
+```
+
+</details>
+
 
 ## Contents
 
+- [Get Pronis](#get-pronis)
 - [Why this exists](#why-this-exists)
 - [Find your way in](#find-your-way-in)
 - [What it does](#what-it-does)
@@ -32,7 +98,6 @@ Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves.
 - [The Blueprint: build it yourself](#the-blueprint-build-it-yourself)
 - [A cockpit you shape](#a-cockpit-you-shape)
 - [How it fits together](#how-it-fits-together)
-- [Install](#install)
 - [Learn more](#learn-more)
 - [Status](#status) · [Licence](#licence)
 
@@ -58,9 +123,9 @@ Pronis can be used two ways: you run your own, or a friend who runs one lends yo
 
 | You are… | Start here |
 | --- | --- |
-| **Not technical, and want an AI assistant** that is not a big company's | [Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html): a friend who runs Pronis lends you their AI. You get a chat app on your Windows or Linux laptop; your conversations stay on it. The [setup guide](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/guest-guide.html) walks you through it. Planned for a future release: an app built on OpenJarvis with Pronis's interface inside it, which you install and use on Windows or Linux by yourself, with no technical person needed. |
-| **Someone with a good graphics card** (a gaming PC, a workstation) that sits idle most of the day | [Install](#install) your own box, then [lend your model to friends](docs/sharing.md) over Tailscale, with a daily limit for each. |
-| **A developer who wants their own assistant** | [Install](#install), or hand the [install prompt](#or-let-your-coding-agent-do-it) to your coding agent. Then [what it does](#what-it-does). |
+| **Not technical, and want an AI assistant** that is not a big company's | [Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html): a friend who runs Pronis lends you their AI. You get a chat app on your Windows or Linux laptop; your conversations stay on it. The [setup guide](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/guest-guide.html) walks you through it. The same [app](#the-app-windows-linux-android) also runs on its own, with a model on your laptop, so no technical person is needed. |
+| **Someone with a good graphics card** (a gaming PC, a workstation) that sits idle most of the day | [Install](#your-own-box-linux) your own box, then [lend your model to friends](docs/sharing.md) over Tailscale, with a daily limit for each. |
+| **A developer who wants their own assistant** | [Install](#your-own-box-linux), or hand the [install prompt](#or-let-your-coding-agent-do-it) to your coding agent. Then [what it does](#what-it-does). |
 | **Someone who wants to design their own AI system** | [The Blueprint](#the-blueprint-build-it-yourself), then [`ENGINEERING.md`](machine/alignment/ENGINEERING.md) and [`DECISIONS.md`](DECISIONS.md). |
 | **Curious about local models for coding** | [What a local model can code](docs/research/2026-11-local-coding-bench.md): measured on real past commits, with what helped and what did not. |
 | **Reviewing its security** | [`machine/THREAT_MODEL.md`](machine/THREAT_MODEL.md) and [`SECURITY.md`](SECURITY.md). |
@@ -163,52 +228,6 @@ Pronis is one **engine** and several **sidecars**. The engine is [OpenJarvis](ht
 | [hands](https://github.com/pronis/hands) | Desktop control: screenshots, mouse and keyboard, each input behind an approval card; terminals and password windows stay off limits. |
 
 The engine, the surface, the context proxy, the background runner and the memory are the **core**. Everything else is an **addon**, switched on or off in the Marketplace.
-
-## Install
-
-Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional.
-
-```sh
-git clone https://github.com/pronis/pronis.git && cd pronis
-machine/install/install.sh --dry-run   # print every action, execute none
-machine/install/install.sh             # clone the sidecars, sync deps, mint tokens, link units
-machine/install/model-backend.sh       # build llama.cpp and fetch the local model (~3.1 GB)
-systemctl --user enable --now pronis.target
-```
-
-Nothing is written outside your home directory. The installer ends with `doctor`, which says what every part reports about itself; red lines before the first start are expected.
-
-The full walk-through, from a fresh account to a box answering a question you typed, is [`docs/tutorials/first-box.md`](docs/tutorials/first-box.md). The task-shaped guides (find out what is broken, back up and restore, run it in a virtual machine) are in [`docs/how-to/`](docs/how-to/README.md).
-
-### Or let your coding agent do it
-
-If you use a coding agent (Claude Code, Codex, omp, Cursor or another one that can run commands), paste this to it from an empty folder. It installs the whole system, reads the doctor, and fixes what is broken on your machine, asking you before anything that needs `sudo`, a password or a key.
-
-```text
-Set up Pronis on this computer, from nothing to a working box, and fix whatever breaks along the way.
-
-Source: https://github.com/pronis/pronis (the entry point; its installer clones the other repos from https://github.com/pronis).
-
-First check which operating system this computer runs. Pronis runs on Linux only. On Windows or macOS, install nothing on this computer itself: read the paragraph on Windows and Mac at the top of https://github.com/pronis/pronis/blob/main/docs/tutorials/first-box.md and the page it links for my system (docs/windows.md for WSL2 or a virtual machine on Windows, the "On a Mac" section of docs/how-to/run-in-a-vm.md for a Mac). Tell me the options in a few lines and let me choose, then walk me through setting up that Linux system; anything that needs administrator rights, I do myself. From then on every step below runs inside that Linux system, either with you started there or with each command sent into it (wsl, ssh). Where those pages say a step differs there, their version replaces the tutorial's.
-
-1. Clone it into the Linux home (under WSL2 or in a virtual machine, never into a folder shared with Windows or macOS): git clone https://github.com/pronis/pronis.git && cd pronis
-2. Read README.md, then docs/tutorials/first-box.md end to end. That tutorial is the procedure; follow it step by step. SYSTEM.md names every process, port and contract; docs/how-to/find-out-what-is-broken.md is the troubleshooting guide.
-3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
-4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
-5. Ask me before machine/install/model-backend.sh: it builds llama.cpp and downloads a ~3.1 GB local model.
-6. Start it: systemctl --user enable --now pronis.target. Then run machine/doctor/doctor.
-7. Every line that is not "up": read the doctor's verbatim error, the unit's journal (journalctl --user -u <unit> -n 100) and the code it points to, find the root cause, and fix it. Re-run doctor after each fix. A yellow "missing" line is an optional program and is fine.
-8. When everything is up, open the cockpit at the address the tutorial gives and send one chat message to confirm it answers.
-
-Rules while you work:
-- Never paste, print or move a secret (API keys, tokens under ~/.config/pronis/tokens). If a step needs a key, tell me where to put it and let me do it.
-- Never add a cloud model key unless I ask; the local model is the default.
-- Fix bugs in the repo checkout as small, focused changes with a test where the repo has tests (run them with that repo's .venv). Keep a list of every change you made and why.
-- If the bug is in Pronis itself rather than my machine, write it up for me as an issue for the matching repo at https://github.com/pronis (what you ran, what happened, the error, your fix), and I will file it.
-- Stop and ask me when something is a choice (which addons, which model, sharing with friends), not a bug.
-
-At the end, give me: what is installed, what doctor says, every change you made, and anything left for me to do.
-```
 
 ## Learn more
 
