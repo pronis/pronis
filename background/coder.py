@@ -3211,7 +3211,10 @@ WRITTEN_RUN = f"{WRITTEN_TESTS}/run.sh"
 REAL_SH_GUARD = '[ -n "${WRITTEN_REAL_SH:-}" ] || WRITTEN_REAL_SH=1 exec /bin/sh "$0" "$@"'
 
 
-def guard_real_sh(path: Path) -> None:
+def guard_real_sh(path: Path, root: Path | None = None) -> None:
+    if root is not None and (path.is_symlink() or not path.resolve().is_relative_to(root.resolve())):
+        print(f"{path} is a link or leads out of {root}: left untouched", file=sys.stderr)
+        return
     lines = path.read_text().splitlines(keepends=True)
     if any(line.rstrip("\n") == REAL_SH_GUARD for line in lines):
         return
@@ -3389,7 +3392,7 @@ def revise_tests(result: OrchestraResult, index: int, why: str, *, cwd: Path, ca
                               budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
                               helper=writer.helper)))
     if (cwd / WRITTEN_RUN).is_file():
-        guard_real_sh(cwd / WRITTEN_RUN)
+        guard_real_sh(cwd / WRITTEN_RUN, cwd)
     stage(cwd)
     revised = git(cwd, "commit-tree", git(cwd, "write-tree").strip(), "-p", head, "-m", "tests revised").strip()
     # Everything the writer changed outside its tests goes; the agent's work comes back as it was.
@@ -4465,7 +4468,7 @@ def write_tests(goal: str, result: OrchestraResult, numbers: Sequence[int], *, c
         _undo(cwd, head)
         return
     # A prompt line telling omp agents to type `/bin/sh` did not hold (lane run 34): the script enforces it.
-    guard_real_sh(cwd / WRITTEN_RUN)
+    guard_real_sh(cwd / WRITTEN_RUN, cwd)
     stage(cwd)
     new = commit(cwd, f"tests of task {', '.join(map(str, numbers))} written first [{catalogue.test_writer}]")
     if accepted and not (kept := run_check(["sh", WRITTEN_RUN, *map(str, accepted)], cwd)).ok:

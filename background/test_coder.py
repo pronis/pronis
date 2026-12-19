@@ -4138,6 +4138,25 @@ def test_the_real_sh_guard_goes_once_under_the_shebang(tmp_path: Path) -> None:
         assert run.read_text().splitlines() == want, text
 
 
+def test_the_real_sh_guard_never_follows_a_link_out_of_the_repository(tmp_path: Path, capsys) -> None:
+    # tests/written/run.sh is written by an agent: a link there must not make the lane edit a file elsewhere.
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "secret.sh"
+    secret.write_text("echo secret\n")
+    repo_dir = tmp_path / "repo"
+    (repo_dir / "tests" / "written").mkdir(parents=True)
+    (repo_dir / "tests" / "written" / "run.sh").symlink_to(secret)
+    coder.guard_real_sh(repo_dir / "tests" / "written" / "run.sh", repo_dir)
+    assert secret.read_text() == "echo secret\n" and "run.sh" in capsys.readouterr().err
+    (repo_dir / "tests" / "written" / "run.sh").unlink()
+    (repo_dir / "tests" / "written").rmdir()
+    (repo_dir / "tests" / "written").symlink_to(outside)
+    (outside / "run.sh").write_text("echo outside\n")
+    coder.guard_real_sh(repo_dir / "tests" / "written" / "run.sh", repo_dir)
+    assert (outside / "run.sh").read_text() == "echo outside\n"
+
+
 def omp_natives() -> Path | None:
     found = sorted(Path.home().glob(".omp/natives/*/pi_natives.linux-x64-modern.node"))
     return found[-1] if found and shutil.which("node") else None
