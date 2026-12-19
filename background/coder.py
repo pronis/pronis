@@ -2216,8 +2216,9 @@ def keep_out_environments(repo: Path) -> None:
     exclude = (Path(repo) / git(repo, "rev-parse", "--git-path", "info/exclude").strip()).resolve()
     made = git(repo, "ls-files", "-o", *([f"--exclude-from={exclude}"] if exclude.is_file() else []), "--",
                *(f":(glob)**/{marker}" for marker in ENVIRONMENT_MARKERS)).splitlines()
-    envs = [f"/{path.removesuffix(marker)}" for path in made for marker in ENVIRONMENT_MARKERS
-            if path.endswith(f"/{marker}")]
+    # A folder holding both markers is one environment; a linked worktree shares its main checkout's exclude file.
+    envs = list(dict.fromkeys(f"/{path.removesuffix(marker)}" for path in made for marker in ENVIRONMENT_MARKERS
+                              if path.endswith(f"/{marker}")))
     # Bytecode a run of Python leaves anywhere: lane run 23 committed the written tests' caches.
     if "__pycache__/" not in (exclude.read_text().splitlines() if exclude.is_file() else []):
         envs.append("__pycache__/")

@@ -2420,6 +2420,21 @@ def test_an_environment_an_agent_installed_stays_out_of_every_commit_and_outlive
     assert all((root / env / "bin" / "tool").exists() for env in envs)
 
 
+def test_an_environment_is_listed_once_in_a_linked_worktrees_shared_exclude(tmp_path: Path) -> None:
+    # A linked worktree's `info/exclude` is its main checkout's, so every line the lane adds stays there.
+    root = repo(tmp_path)
+    work = tmp_path / "wt"
+    coder.git(root, "worktree", "add", "-q", "-b", "wt", str(work))
+    for marker in coder.ENVIRONMENT_MARKERS:  # one folder holding both kinds of marker
+        (work / "env" / marker).parent.mkdir(parents=True, exist_ok=True)
+        (work / "env" / marker).write_text("made by the installer\n")
+    coder.keep_out_environments(work)
+    coder.keep_out_environments(work)
+    exclude = Path(coder.git(work, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").strip())
+    lines = exclude.read_text().splitlines()
+    assert lines.count("/env/") == 1 and lines.count("__pycache__/") == 1
+
+
 def test_an_environment_the_attempts_own_gitignore_hid_outlives_an_undo(tmp_path: Path) -> None:
     # Lane run 17 (2026-12-05): the first attempt installed a validation layer into /repo/.env2
     # and listed it in its own .gitignore. The undo reset that .gitignore away, then `git clean`
