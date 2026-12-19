@@ -108,13 +108,14 @@ PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
 
 def own_addresses() -> str:
     """This box's global IPv4 addresses, space-separated: pasta would carry a connection to
-    one of them straight to the host. Read at each launch, since a laptop changes network."""
+    one of them straight to the host. Read at each launch, since a laptop changes network; a
+    sandbox already running keeps the routes of its launch."""
     try:
         out = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"],
                              capture_output=True, text=True, timeout=10, check=True).stdout
-    except (OSError, subprocess.SubprocessError) as e:
+        return " ".join(sorted({str(ipaddress.IPv4Interface(line.split()[3]).ip) for line in out.splitlines()}))
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError) as e:
         raise SandboxRefused(f"could not list this box's addresses to cut them off: {e}") from e
-    return " ".join(sorted({str(ipaddress.IPv4Interface(line.split()[3]).ip) for line in out.splitlines()}))
 
 
 def pasta_problem() -> str | None:
@@ -126,6 +127,10 @@ def pasta_problem() -> str | None:
         return "an allowlisted sandbox needs pasta (`sudo apt install passt`, `pacman -S passt`)"
     if shutil.which("ip") is None:
         return "an allowlisted sandbox needs `ip` to cut off the private networks (`sudo apt install iproute2`, `pacman -S iproute2`)"
+    try:
+        own_addresses()
+    except SandboxRefused as e:
+        return str(e)
     try:
         usage = subprocess.run([PASTA[0], "--help"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):

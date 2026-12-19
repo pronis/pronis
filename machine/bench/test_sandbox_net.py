@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.server
+import os
 import shutil
 import subprocess
 import threading
@@ -120,3 +121,12 @@ def test_each_own_address_gets_its_own_route(tmp_path):
     assert run.returncode == 0, run.stderr
     unreachable = [line.split()[1] for line in run.stdout.splitlines() if line.startswith("unreachable")]
     assert set(own) <= set(unreachable), run.stdout
+
+
+def test_a_box_whose_addresses_cannot_be_listed_has_no_usable_pasta(tmp_path, monkeypatch):
+    # Callers (the tab launcher, guest engines) fall back on pasta_problem(); a launch must never fail later on it.
+    fake = tmp_path / "ip"
+    fake.write_text("#!/bin/sh\nexit 1\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    assert "could not list this box's addresses" in (pasta_problem() or "")
