@@ -50,7 +50,7 @@ The disk has to stay under its line for 10 minutes because a program can write a
 
 An NVIDIA card that is asleep is left asleep: the row then shows 0% busy, and opening it shows that the card is not awake. An AMD graphics chip is not read yet.
 
-The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears once a full day has passed after the first whole hour recorded, a day's worth of hours (24) has been recorded (or five on two days or more, for a check like Internet speed that measures once a day), and that hour has been seen. It is worked out again at every reading from the last 8 weeks, so it keeps refining; until three days of the same kind are in, it is that hour on any day. The dashed line is where the check warns. A gap means the computer was off or asleep, or, for the network, that it was on another one. A figure your computer cannot give reads "not available"; it is never guessed.
+The grey band behind a line is what is usual on this computer at this hour, with working days and weekends kept apart. It appears once a full day has passed after the first whole hour recorded, a day's worth of hours (24) has been recorded (or something has been recorded on five days, for a check like Internet speed that measures once a day), and that hour has been seen. It is worked out again at every reading from the last 8 weeks, so it keeps refining; until three days of the same kind are in, it is that hour on any day. The dashed line is where the check warns. A gap means the computer was off or asleep, or, for the network, that it was on another one. A figure your computer cannot give reads "not available"; it is never guessed.
 
 ## The network
 
