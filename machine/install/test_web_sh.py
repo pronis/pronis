@@ -324,6 +324,18 @@ def test_turning_it_off_stops_the_units_and_closes_contexts_port(tmp_path):
     assert not (box.cfg / "web.env").exists()
 
 
+def test_turning_it_off_removes_the_friends_addresses_and_the_cookie_secret_but_not_the_owners_google_secret(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.sharing("friend@example.org")
+    box.run()
+    web = box.cfg / "web"
+    assert {"authenticated-emails", "cookie-secret", "secret-applied"} <= {p.name for p in web.iterdir()}
+    box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
+    box.run()
+    assert sorted(p.name for p in web.iterdir()) == ["google-client-secret"]
+
+
 def test_without_countries_there_is_no_filter_and_no_database(tmp_path):
     box = Box(tmp_path)
     box.on()
@@ -381,6 +393,31 @@ def test_a_lists_download_that_fails_keeps_the_site_as_it_was(tmp_path):
     out, _ = box.run()
     assert "INCOMPLETE=[]" in out and "the list in place stays" in out
     assert ((box.conf / "blocklist.caddy").read_text(), (box.conf / "dbip-country.mmdb").read_bytes()) == kept
+
+
+def test_a_web_json_that_does_not_parse_is_named_and_reads_as_off(tmp_path):
+    box = Box(tmp_path)
+    (box.cfg / "web.json").write_text('{"on": true, "domain": ')
+    out, calls = box.run()
+    assert f"WARNING: {box.cfg}/web.json could not be read" in out and "the browser site is off" in out
+    assert not calls
+    # a file that is not there is just off, and says nothing
+    (box.cfg / "web.json").unlink()
+    out, _ = box.run()
+    assert "could not be read" not in out
+    # valid JSON that is not an object is as unreadable
+    (box.cfg / "web.json").write_text("[true]")
+    out, _ = box.run()
+    assert "could not be read" in out
+
+
+def test_logins_without_a_google_address_are_counted_in_setups_output(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.sharing("friend@example.org", "tail@github", "other@github")
+    out, _ = box.run()
+    assert "sign-in list: 2 logins on the Sharing list cannot sign in on the web" in out
+    assert "tail@github" not in out and "other@github" not in out
 
 
 def test_the_sign_in_list_is_the_sharing_lists_logins(tmp_path):

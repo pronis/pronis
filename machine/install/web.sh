@@ -9,7 +9,7 @@
 # database, the blocklist and the sign-in list written (machine/install/web_lists.py); a cookie
 # secret made once; the site built as the phone app's view for that domain; web.env for context and
 # both web units, which are enabled with the daily lists timer and the Sharing list watcher.
-# Turned off: the units stop and web.env goes, so context closes its web port on restart.
+# Turned off: the units stop, and web.env, the sign-in list and the cookie secret go, so context closes its web port on restart.
 # Needs install.sh's run/note, DRY, ROOT, CFG, SHARE and INCOMPLETE.
 CADDY_VERSION="2.11.9"
 # Caddy is built, never downloaded: every input below is pinned, and the build is reproducible
@@ -34,12 +34,16 @@ web_resolve() {
   WEB_CONF="$WEB_HOME/conf"
   WEB_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/pronis/web"
   WEB_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/pronis/web-build"
-  # One line: on, domain, client id, requests a minute, burst, countries; a missing or broken file
-  # reads as off. A setting that is present but wrong reads "bad", never as its default.
+  # One line: on, domain, client id, requests a minute, burst, countries; a missing file reads as
+  # off, a file that does not parse reads as off and says so. A setting that is present but wrong
+  # reads "bad", never as its default.
   set -- $(python3 -c 'import json, re, sys
 try: c = json.load(open(sys.argv[1]))
-except (OSError, ValueError): c = {}
-if not isinstance(c, dict): c = {}
+except OSError: c = {}
+except ValueError: c = None
+if not isinstance(c, dict):
+    print("   WARNING: " + sys.argv[1] + " could not be read (it must be a JSON object), so the browser site is off", file=sys.stderr)
+    c = {}
 ok = lambda v, p: v if isinstance(v, str) and re.fullmatch(p, v) else ""
 def count(key):
     if key not in c: return "-"
@@ -173,7 +177,9 @@ web_install() {
     # Only a box that had it on has anything to stop.
     [ -e "$WEB_ENV" ] || return 0
     run "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path || true"
-    run "rm -f $WEB_ENV"
+    # The sign-in list holds friends' addresses and the cookie secret signs their sessions; neither
+    # has a use while the site is off, and a later "on" makes both again. The Google client secret is the owner's own input and stays.
+    run "rm -f $WEB_ENV $WEB_DIR/authenticated-emails $WEB_DIR/cookie-secret $WEB_DIR/secret-applied"
     run "systemctl --user try-restart pronis-context.service"
     return 0
   fi

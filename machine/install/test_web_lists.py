@@ -156,6 +156,22 @@ def test_the_sign_in_list_is_the_guests_lowercased_and_a_broken_file_is_empty(tm
     assert wl.guest_emails(f) == []
 
 
+def test_logins_that_are_not_google_addresses_are_counted_never_named(tmp_path):
+    f = tmp_path / "sharing.json"
+    f.write_text(json.dumps({"guests": {"a@example.org": {}, "friend@github": {}, "Other@Github": {}, "x": {}}}))
+    said = []
+    assert wl.guest_emails(f, said.append) == ["a@example.org"]
+    assert said == ["sign-in list: 3 logins on the Sharing list cannot sign in on the web: only Google addresses can"]
+    said.clear()
+    f.write_text(json.dumps({"guests": {"a@example.org": {}, "friend@github": {}}}))
+    wl.guest_emails(f, said.append)
+    assert said == ["sign-in list: 1 login on the Sharing list cannot sign in on the web: only Google addresses can"]
+    said.clear()
+    f.write_text(json.dumps({"guests": {"a@example.org": {}}}))
+    wl.guest_emails(f, said.append)
+    assert said == []
+
+
 def test_main_prints_whether_anything_changed(served, tmp_path, capsys):
     _, conf = served
     config = tmp_path / "config"
@@ -256,6 +272,41 @@ def running_site(tmp_path: Path):
         caddy.terminate()
         caddy.wait(timeout=10)
         server.shutdown()
+
+
+@needs_caddy
+def test_the_static_site_answers_whatever_host_the_sign_in_proxy_passes(tmp_path):
+    """oauth2-proxy passes the public domain as Host; the file server on loopback must serve it, not an empty 200."""
+    env = settings(tmp_path)
+    (tmp_path / "index.html").write_text("<p>the app</p>")
+    port = free_port()
+    text = CADDYFILE.read_text()
+    site = text[text.index("# The app's files") :].replace("http://:18740", f"http://:{port}")
+    assert "http://:" in site, "the static site block was not found"
+    cfg = tmp_path / "Caddyfile"
+    cfg.write_text("{\n\tauto_https off\n\tadmin off\n}\n" + site)
+    caddy = subprocess.Popen([CADDY, "run", "--adapter", "caddyfile", "--config", str(cfg)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def get(path: str, host: str) -> tuple[int, str]:
+        request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Host": host})
+        with urllib.request.urlopen(request, timeout=5) as answer:
+            return answer.status, answer.read().decode()
+
+    try:
+        deadline = time.time() + 15
+        while True:
+            try:
+                get("/", DOMAIN)
+                break
+            except (urllib.error.URLError, ConnectionError):
+                assert time.time() < deadline, "caddy did not answer"
+                time.sleep(0.2)
+        for host in (DOMAIN, f"127.0.0.1:{port}", "other.example.net"):
+            assert get("/", host) == (200, "<p>the app</p>"), host
+            assert get("/chat", host) == (200, "<p>the app</p>"), host  # an app route falls back to index.html
+    finally:
+        caddy.terminate()
+        caddy.wait(timeout=10)
 
 
 @needs_caddy

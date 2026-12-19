@@ -37,10 +37,10 @@ The country file is the DB-IP Lite country database by [DB-IP.com](https://db-ip
 
 ## The refused-request log (technical)
 
-Caddy writes only refused requests to `~/.local/state/pronis/web/refused.log`, one JSON object per line, rolled at 10 MiB with five files kept for 30 days. A request that passes is never logged, so a friend leaves no trace here. oauth2-proxy logs sign-in attempts (to the journal of `pronis-web-auth.service`) and not requests.
+Caddy writes only refused requests to `~/.local/state/pronis/web/refused.log`, one JSON object per line, rolled at 10 MiB with five files kept for 30 days. A request that passes is never logged, so a friend who is let in leaves no trace here; a friend who trips the rate limit, or a visitor from the home network or behind the router's hairpin who the country filter refuses, is logged like anyone else, with address and path. oauth2-proxy logs sign-in attempts (to the journal of `pronis-web-auth.service`) and not requests.
 
 - `ts`: Unix time with fractions. `status`: `429` for a rate refusal and `0` for a closed connection, since no answer was written.
-- `request.client_ip`, `request.method`, `request.host`, `request.uri`: what was asked and by whom.
+- `request.remote_ip` (the socket's peer) and `request.client_ip` (the same address unless a private-range proxy sits in front), `request.method`, `request.host`, `request.uri`: what was asked and by whom.
 - `reason`: exactly one of `country`, `blocklist`, `rate`.
 - Headers (cookies included), TLS details and response headers are removed from every line.
 

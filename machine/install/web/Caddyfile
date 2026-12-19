@@ -6,9 +6,12 @@
 # neither rate_limit nor maxmind_geolocation.
 #
 # Refused requests, and only those, are written to {$WEB_STATE}/refused.log as JSON lines: `ts`,
-# `request.client_ip`, `request.uri`, `status`, and `reason`, exactly one of `country`, `blocklist`, `rate`.
-# A request that passes is never logged, so a friend leaves no trace here (docs/sharing.md); headers
-# (cookies included) are cut from every line. Desktop senses' "Web door" check reads this file.
+# `request.remote_ip` (the socket's peer) and `request.client_ip` (the address once trusted proxies are
+# read; both are the visitor's own, since only private ranges are trusted), `request.uri`, `status`, and
+# `reason`, exactly one of `country`, `blocklist`, `rate`. A request that passes is never logged, but a
+# refused one is, whoever sent it: a friend over the rate limit, or a visitor from the LAN or behind the
+# router's hairpin refused by the country filter, leaves their address and path here (docs/how-to/web-access.md).
+# Headers (cookies included) are cut from every line. Desktop senses' "Web door" check reads this file.
 {
 	# A user service cannot bind 443: the router forwards the outside 443 here.
 	https_port 18443
@@ -106,9 +109,11 @@
 }
 
 
-# The app's files, reached only through oauth2-proxy. A page path such as /chat is the app's
-# own route, so an unknown path serves index.html.
-http://127.0.0.1:18740 {
+# The app's files, reached only through oauth2-proxy, which passes the public domain as the Host
+# header. This listener is bound to loopback and has no other site, so it answers every Host: a
+# block named `127.0.0.1` would match none of them and serve an empty 200. A page path such as
+# /chat is the app's own route, so an unknown path serves index.html.
+http://:18740 {
 	bind 127.0.0.1
 	root * {$WEB_SITE}
 	try_files {path} /index.html

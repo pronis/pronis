@@ -176,8 +176,9 @@ def refresh(conf: Path, config: Path, today: date, say) -> bool:
     return changed
 
 
-def guest_emails(sharing: Path) -> list[str]:
-    """The Sharing list's logins, which are Google addresses; none when the file is absent or broken."""
+def guest_emails(sharing: Path, say=None) -> list[str]:
+    """The Sharing list's logins, which are Google addresses; none when the file is absent or broken.
+    A login that is not one (a Tailscale one such as `friend@github`) cannot sign in with Google: `say` gets a count, never an address."""
     try:
         raw = json.loads(sharing.read_text())
     except (OSError, ValueError):
@@ -185,8 +186,12 @@ def guest_emails(sharing: Path) -> list[str]:
     guests = raw.get("guests") if isinstance(raw, dict) else None
     if not isinstance(guests, dict):
         return []
-    logins = (str(login).strip().lower() for login in guests)
-    return sorted({login for login in logins if EMAIL.fullmatch(login)})
+    logins = {str(login).strip().lower() for login in guests}
+    usable = {login for login in logins if EMAIL.fullmatch(login)}
+    if say and logins - usable:
+        n = len(logins - usable)
+        say(f"sign-in list: {n} login{'s' * (n != 1)} on the Sharing list cannot sign in on the web: only Google addresses can")
+    return sorted(usable)
 
 
 def reload_site(say) -> None:
@@ -209,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "refresh":
         changed = refresh(args.conf, args.config, date.today(), say)
     else:
-        emails = guest_emails(args.config / "sharing.json")
+        emails = guest_emails(args.config / "sharing.json", say)
         body = "".join(f"{e}\n" for e in emails).encode()
         changed = write_if_changed(args.config / "web" / "authenticated-emails", body, 0o600)
     if changed and args.command == "refresh" and not args.no_reload:
