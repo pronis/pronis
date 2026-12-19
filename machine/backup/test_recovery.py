@@ -480,7 +480,9 @@ def test_catalogue_toggle_setup_and_help_are_native_and_off_by_default(home):
     assert "backup-desk" in Path(panel["html"]).read_text() and "backup-desk" in Path(panel["css"]).read_text()
     steps = runpy.run_path(got["setup_steps"][0])["steps"](ROOT)
     assert not steps[0]["blocking"] and not steps[0]["ok"]
-    assert "no checked backup yet" in steps[0]["detail"]  # the row says why it stays, not only where to go
+    # The row says why it stays, not only where to go; which reason depends on restic being on this box.
+    reason = "no checked backup yet" if Path("/usr/bin/restic").exists() else "Needs restic first"
+    assert reason in steps[0]["detail"]
     guide = Path(got["pages"][0]["file"]).read_text()
     assert all(t in guide for t in ("restic", "--target", "--verify", "routes.json", "pronis-backup.timer",
                                     "back-up-and-restore.md", "restic ls", "older", "partial", "Pause automation"))
