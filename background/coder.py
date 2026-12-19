@@ -3947,7 +3947,10 @@ def _judge_list(text: str, name: str) -> str | None:
     if not found:
         return None
     items = found.group(1).strip()
-    return "" if items.lower().rstrip(".") in ("", "none") else items
+    # A model writes "none" as "- none", "**None**", "None found." or "N/A": a line of that is no item.
+    nothing = re.compile(r"(none(?!\s+of\b)|n/a|no defects)\b", re.IGNORECASE)
+    return "\n".join(line for line in items.splitlines()
+                     if not nothing.match(line.strip().lstrip("-*\u2022> \t").lstrip("*_").lstrip())).strip()
 
 
 def orchestrate(

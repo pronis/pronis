@@ -2681,6 +2681,18 @@ def judge_on_spent_subscription(spent: int, resets_in_s: int):
     return plan, seen, runner
 
 
+@pytest.mark.parametrize("said", ["none", "None.", "- none", "* **None**", "None found.", "n/a", "N/A.",
+                                  "None, the change is complete", "No defects found.", ""])
+def test_a_judge_list_that_says_it_is_empty_in_any_of_its_ways_is_empty(said: str) -> None:
+    text = f"BLOCKING: {said}\nVERDICT: pass\nWHY: fine"
+    assert coder._judge_list(text, "BLOCKING") == ""
+
+
+def test_a_judge_list_that_names_a_defect_is_kept() -> None:
+    text = "BLOCKING:\n- None of the new code is tested.\n- nonexistent.py is imported\nVERDICT: fail"
+    assert coder._judge_list(text, "BLOCKING") == "- None of the new code is tested.\n- nonexistent.py is imported"
+
+
 def test_a_judge_that_meets_the_subscription_limit_waits_for_the_reset_and_judges_the_same_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
