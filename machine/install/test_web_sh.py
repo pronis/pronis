@@ -603,8 +603,8 @@ def test_web_env_is_readable_by_its_owner_only(tmp_path):
     assert (box.cfg / "web.env").stat().st_mode & 0o777 == 0o600
 
 
-def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
-    """A VITE_ variable in the caller's shell would be baked into the public bundle."""
+def build_tree(tmp_path: Path) -> tuple[Path, Path, dict]:
+    """A copy of build-webui.sh beside a frontend that is a git repo, with a stub npx that records the VITE_ env it was run with."""
     boot = tmp_path / "machine" / "boot"
     boot.mkdir(parents=True)
     shutil.copy(ROOT / "machine" / "boot" / "build-webui.sh", boot)
@@ -624,11 +624,42 @@ def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "add", "."], check=True)
     subprocess.run([*git, "commit", "-qm", "x"], check=True)
-    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin", "VITE_OPENJARVIS_API_KEY": "leak", "VITE_SUPABASE_URL": "leak"}
-    out = subprocess.run(["sh", str(boot / "build-webui.sh"), str(tmp_path / "out"), "VITE_REMOTE_AGENT=1"],
-                         env=env, capture_output=True, text=True, timeout=60)
+    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin"}
+    return boot / "build-webui.sh", engine / "frontend", env
+
+
+def build(tmp_path: Path, script: Path, env: dict) -> subprocess.CompletedProcess:
+    return subprocess.run(["sh", str(script), str(tmp_path / "out"), "VITE_REMOTE_AGENT=1"],
+                          env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
+    """A VITE_ variable in the caller's shell would be baked into the public bundle."""
+    script, _, env = build_tree(tmp_path)
+    out = build(tmp_path, script, {**env, "VITE_OPENJARVIS_API_KEY": "leak", "VITE_SUPABASE_URL": "leak"})
     assert out.returncode == 0, out.stdout + out.stderr
-    assert seen.read_text() == "VITE_REMOTE_AGENT=1\n"
+    assert (tmp_path / "seen").read_text() == "VITE_REMOTE_AGENT=1\n"
+
+
+def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
+    """Vite reads .env, .env.local, .env.<mode> and .env.<mode>.local itself and bakes each VITE_ key into the public site."""
+    script, frontend, env = build_tree(tmp_path)
+    for name in (".env", ".env.local", ".env.production", ".env.production.local", ".env.staging"):
+        for line in ("VITE_SECRET_THING=abc", "export VITE_SECRET_THING = abc", "  VITE_X="):
+            (frontend / name).write_text(f"# a comment\nOTHER=1\n{line}\n")
+            out = build(tmp_path, script, env)
+            assert out.returncode != 0, (name, line)
+            assert f"frontend/{name}" in out.stdout and "VITE_" in out.stdout and "public" in out.stdout, out.stdout
+            assert "abc" not in out.stdout, "a value is never printed"
+            assert not (tmp_path / "seen").exists(), "nothing was built"
+        (frontend / name).unlink()
+
+
+def test_the_site_build_accepts_env_files_without_vite_keys(tmp_path):
+    script, frontend, env = build_tree(tmp_path)
+    (frontend / ".env").write_text("# VITE_COMMENTED=1\nNOT_VITE=1\nMY=VITE_IN_A_VALUE\n")
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0, out.stdout + out.stderr
 
 
 def door_secret(box: Box) -> str:

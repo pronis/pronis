@@ -18,6 +18,13 @@ for kv in "$@"; do
 done
 # a VITE_ variable of the caller's shell would be baked into a public bundle: only the settings given here reach the build
 for v in $(env | sed -n 's/^\(VITE_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+# Vite also reads frontend/.env, .env.local and .env.<mode>[.local] itself and bakes every VITE_ key in them into the
+# bundle; this site is public, so a file that defines one stops the build (the key is named, never its value)
+for f in "$ENGINE"/frontend/.env*; do
+  [ -f "$f" ] || continue
+  keys="$(sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\(VITE_[A-Za-z0-9_]*\)[[:space:]]*=.*/\2/p' "$f" | tr '\n' ' ')"
+  [ -z "$keys" ] || { echo "build-webui: frontend/$(basename "$f") defines $keys; Vite would bake it into the public site. Remove it, or pass the setting as VITE_NAME=value to this script"; exit 2; }
+done
 # the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
 SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend)$(git -C "$ENGINE" status --porcelain -- frontend/src frontend/index.html frontend/package.json | sha1sum | cut -c1-12) $*"
 if [ -f "$OUT/index.html" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$SOURCE" ]; then
