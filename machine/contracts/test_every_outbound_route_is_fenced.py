@@ -131,6 +131,11 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " leaves, carrying no credential of this box. No cap, no provenance filter"
             " (D.43). The URL comes only from remotes.json, https on *.ts.net",
         ),
+        ("context/remotes.py", "RemoteLane.chat.open_remote"): (
+            PEER,
+            "sends the request RemoteLane.chat built, inside its wait for headers, so a"
+            " caller who leaves cancels it; same body, URL and fences as RemoteLane.chat",
+        ),
         ("context/boxes.py", "BoxLane.request"): (
             OWN_BOX,
             "builds the chat POST to the owner's box at its boxes.json URL, with that"
