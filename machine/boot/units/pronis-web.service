@@ -12,6 +12,7 @@ EnvironmentFile=%h/.config/pronis/web.env
 ExecStart=%h/.local/share/pronis/web/bin/caddy run --adapter caddyfile --config %h/.local/share/pronis/root/machine/install/web/Caddyfile
 # A new blocklist or country list is applied by a reload, which keeps open chats (the Caddyfile's admin socket).
 ExecReload=%h/.local/share/pronis/web/bin/caddy reload --adapter caddyfile --config %h/.local/share/pronis/root/machine/install/web/Caddyfile --address unix/%t/pronis-web.sock
+NoNewPrivileges=yes
 Restart=on-failure
 RestartSec=5
 

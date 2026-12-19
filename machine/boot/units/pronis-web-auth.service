@@ -8,7 +8,8 @@ PartOf=pronis.target
 Type=exec
 EnvironmentFile=%h/.config/pronis/web.env
 # The door's paths go to context's web port, which reads X-Forwarded-Email as the login; the rest
-# to Caddy's loopback file server. A client's own X-Forwarded-Email is stripped (default on).
+# to Caddy's loopback file server. A client's own X-Forwarded-Email is stripped (default on) and Caddy deletes it first; only Caddy, on
+# loopback, may set X-Forwarded-* (--trusted-proxy-ip).
 # Only the Sharing list's logins pass sign-in: web_lists.py writes authenticated-emails from
 # sharing.json and oauth2-proxy rereads the file when it changes. The door still checks the list itself.
 ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
@@ -22,6 +23,7 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --http-address=127.0.0.1:18718 \
   --redirect-url=https://${WEB_DOMAIN}/oauth2/callback \
   --reverse-proxy=true \
+  --trusted-proxy-ip=127.0.0.1/32 \
   --pass-user-headers=true \
   --skip-provider-button=true \
   --approval-prompt=auto \
@@ -36,6 +38,7 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --silence-ping-logging=true \
   --banner=- \
   --footer=-
+NoNewPrivileges=yes
 Restart=on-failure
 RestartSec=5
 

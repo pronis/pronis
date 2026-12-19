@@ -16,6 +16,8 @@ STAMP="$OUT/.built-from"
 for kv in "$@"; do
   case "$kv" in VITE_[A-Z_]*=*) ;; *) echo "build-webui: $kv is not a VITE_NAME=value setting"; exit 2 ;; esac
 done
+# a VITE_ variable of the caller's shell would be baked into a public bundle: only the settings given here reach the build
+for v in $(env | sed -n 's/^\(VITE_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
 SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend)$(git -C "$ENGINE" status --porcelain -- frontend/src frontend/index.html frontend/package.json | sha1sum | cut -c1-12) $*"
 if [ -f "$OUT/index.html" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$SOURCE" ]; then

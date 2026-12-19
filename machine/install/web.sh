@@ -265,8 +265,10 @@ EOF
    Caddy rejects the browser site's Caddyfile (see above), so it was not started or restarted"
     return 0
   fi
+  # an earlier release wrote it readable by others
+  [ ! -e "$WEB_ENV" ] || run "chmod 600 $WEB_ENV"
   if [ "$(cat "$WEB_ENV" 2>/dev/null)" != "$_want" ]; then
-    run "printf '%s\\n' '$_want' > $WEB_ENV.new && mv $WEB_ENV.new $WEB_ENV"
+    run "umask 077 && printf '%s\\n' '$_want' > $WEB_ENV.new && mv $WEB_ENV.new $WEB_ENV"
     # context opens its web port only at start; its door drains guest chats first.
     run "systemctl --user try-restart pronis-context.service"
     run "systemctl --user enable pronis-web-auth.service pronis-web.service && systemctl --user restart pronis-web-auth.service pronis-web.service"

@@ -519,3 +519,102 @@ def test_every_door_route_reaches_the_door_through_the_sign_in_proxy():
         assert to_door(path), path
     for path in ("/", "/index.html", "/assets/app.js", "/reviewsx", "/as/key/agent/"):
         assert not to_door(path), path
+
+
+# The edge's hardening (adversarial review, 2026-12-19): each property read from the tracked files.
+ROOT = Path(__file__).parents[2]
+
+
+def caddyfile() -> str:
+    """The Caddyfile without its comment lines, so a comment naming a directive proves nothing."""
+    text = (ROOT / "machine" / "install" / "web" / "Caddyfile").read_text()
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def squash(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_caddy_trusts_no_proxy_so_a_visitor_cannot_choose_its_address():
+    # Caddy is the edge; with trusted_proxies, any private-range peer's X-Forwarded-For became {client_ip}
+    assert "trusted_proxies" not in caddyfile()
+
+
+def test_caddy_refuses_a_host_that_is_not_the_sni_and_speaks_only_tcp_h1_h2():
+    servers = squash(caddyfile().split("servers {", 1)[1].split("log {", 1)[0])
+    assert "strict_sni_host on" in servers and "protocols h1 h2" in servers
+
+
+def test_caddy_has_header_timeouts_but_none_that_cut_a_streaming_chat():
+    servers = squash(caddyfile().split("servers {", 1)[1].split("log {", 1)[0])
+    assert "timeouts { read_header 10s idle 2m }" in servers
+    assert "read_body" not in servers and "write" not in servers
+
+
+def test_caddy_caps_the_request_body():
+    assert "request_body { max_size 64MB }" in squash(caddyfile())
+
+
+def test_the_refused_log_drops_the_oauth_code_and_state():
+    assert "request>uri query { delete code delete state }" in squash(caddyfile())
+
+
+def test_caddy_strips_the_headers_only_oauth2_proxy_may_set():
+    text = caddyfile()
+    for field in ("-X-Auth-Request-*", "-X-Forwarded-Access-Token", "-X-Forwarded-User", "-X-Forwarded-Email",
+                  "-X-Forwarded-Preferred-Username", "-Authorization"):
+        assert f"request_header {field}" in text, field
+
+
+def test_the_site_does_not_serve_dotfiles():
+    site = squash(caddyfile().split("http://:18740", 1)[1])
+    assert "file_server { hide .* }" in site
+
+
+def test_both_web_units_cannot_gain_privileges():
+    for unit in ("pronis-web.service", "pronis-web-auth.service"):
+        assert "NoNewPrivileges=yes" in (ROOT / "machine" / "boot" / "units" / unit).read_text(), unit
+
+
+def test_oauth2_proxy_trusts_only_loopback_to_set_forwarded_headers():
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    assert "--trusted-proxy-ip=127.0.0.1/32" in unit
+
+
+def test_web_env_is_readable_by_its_owner_only(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    assert (box.cfg / "web.env").stat().st_mode & 0o777 == 0o600
+    # a file an earlier release wrote loose is tightened by a run that changes nothing else
+    (box.cfg / "web.env").chmod(0o644)
+    box.run()
+    assert (box.cfg / "web.env").stat().st_mode & 0o777 == 0o600
+
+
+def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
+    """A VITE_ variable in the caller's shell would be baked into the public bundle."""
+    boot = tmp_path / "machine" / "boot"
+    boot.mkdir(parents=True)
+    shutil.copy(ROOT / "machine" / "boot" / "build-webui.sh", boot)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (boot / "modern-node.sh").write_text(f"#!/bin/sh\necho {tools}\n")
+    (boot / "modern-node.sh").chmod(0o755)
+    (tmp_path / "out").mkdir()
+    seen = tmp_path / "seen"
+    (tools / "npx").write_text(f'#!/bin/sh\nenv | grep "^VITE_" | sort > {seen}\nexit 0\n')
+    (tools / "npx").chmod(0o755)
+    engine = tmp_path / "EvolveJarvis"
+    (engine / "frontend" / "node_modules").mkdir(parents=True)
+    (engine / "frontend" / "package-lock.json").write_text("{}")
+    (engine / "frontend" / "node_modules" / ".package-lock.json").write_text("{}")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(engine)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True)
+    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin", "VITE_OPENJARVIS_API_KEY": "leak", "VITE_SUPABASE_URL": "leak"}
+    out = subprocess.run(["sh", str(boot / "build-webui.sh"), str(tmp_path / "out"), "VITE_REMOTE_AGENT=1"],
+                         env=env, capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert seen.read_text() == "VITE_REMOTE_AGENT=1\n"
