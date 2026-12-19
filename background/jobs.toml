@@ -300,6 +300,12 @@ timer = "pronis-git-sync.timer"
 trigger = "timer"
 every = "1d"
 
+[jobs.web-lists]
+description = "Once a day, refreshes the browser site's country database (DB-IP Lite) and blocklist (Spamhaus DROP) and reloads its Caddy when they changed; does nothing while the browser site is off (machine/install/web_lists.py)."
+timer = "pronis-web-lists.timer"
+trigger = "timer"
+every = "1d"
+
 [jobs.tiiny-login]
 description = "Every minute, checks whether the Tiiny inference box needs unlocking and unlocks it with the key from the setup card; does nothing on a box without a Tiiny."
 timer = "pronis-tiiny-login.timer"

@@ -1,0 +1,7 @@
+[Unit]
+Description=Write the browser site's list of accepted sign-ins from the Sharing list (machine/install/web_lists.py)
+ConditionPathExists=%h/.config/pronis/web.env
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 %h/.local/share/pronis/root/machine/install/web_lists.py emails

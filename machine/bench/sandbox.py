@@ -19,6 +19,7 @@ correction to it:
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import shutil
@@ -71,15 +72,50 @@ SANDBOX_BRIDGE_CODE = "/opt/pronis-bridge.py"
 BRIDGE = Path(__file__).with_name("bridge.py")
 BRIDGE_PYTHON = "/usr/bin/python3"
 # An allowlisted sandbox runs in pasta's network namespace: internet through pasta,
-# nothing forwarded in either direction (-t/-u/-T/-U), and no address remapped onto
-# the host's loopback. Its resolver is PASTA_DNS, which pasta forwards to the host's.
+# nothing forwarded in either direction (-t/-u/-T/-U) except a `listen` port, and no
+# address remapped onto the host's loopback. Its resolver is PASTA_DNS, which pasta forwards to the host's.
+# pasta carries a connection to any address on through the host's own stack, so the
+# private ranges the host can reach (router, NAS, tailnet, docker, the host's own LAN
+# address) would answer too. Two things close that: the namespace gets made-up addresses
+# (PASTA_NET), so the real LAN is no longer on-link and the host's own addresses are not
+# local; and PASTA_BLOCK routes every private, CGNAT and link-local range to
+# "unreachable" before bwrap runs. The routes are installed by root of pasta's namespace;
+# bwrap's --unshare-user leaves the child without the capability to delete them. The
+# host's own addresses outside those ranges (a public IPv4 on a VPS or campus network)
+# get a /32 route each at launch (own_addresses), passed as the script's first argument. The
+# namespace has no IPv6 (-4): a home LAN's IPv6 is global, from the ISP's prefix, so no
+# fixed range could cut off the host and its LAN there; programs fall back to IPv4.
 PASTA_DNS = "169.254.1.1"
+PASTA_NET = ("-4", "-a", "169.254.1.2", "-n", "24", "-g", PASTA_DNS)
 PASTA = (
     "pasta", "--config-net", "--quiet", "--foreground",
     "--tcp-ports", "none", "--udp-ports", "none", "--tcp-ns", "none", "--udp-ns", "none",
-    "--map-host-loopback", "none", "--map-guest-addr", "none", "--dns-forward", PASTA_DNS,
+    "--map-host-loopback", "none", "--map-guest-addr", "none", "--dns-forward", PASTA_DNS, *PASTA_NET,
+)
+# The more specific on-link route (169.254.1.0/24) stays, so DNS and the gateway still answer.
+PASTA_BLOCK = (
+    "-4 route add unreachable 10.0.0.0/8", "-4 route add unreachable 172.16.0.0/12",
+    "-4 route add unreachable 192.168.0.0/16", "-4 route add unreachable 100.64.0.0/10",
+    "-4 route add unreachable 169.254.0.0/16",
+)
+# $1 holds own_addresses(), space-separated; the rest is the command to run.
+PASTA_ROUTES = (
+    "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK)
+    + '; for a in $1; do ip -4 route add unreachable "$a/32"; done; shift; exec "$@"'
 )
 PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
+
+
+def own_addresses() -> str:
+    """This box's global IPv4 addresses, space-separated: pasta would carry a connection to
+    one of them straight to the host. Read at each launch, since a laptop changes network; a
+    sandbox already running keeps the routes of its launch."""
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout
+        return " ".join(sorted({str(ipaddress.IPv4Interface(line.split()[3]).ip) for line in out.splitlines()}))
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError) as e:
+        raise SandboxRefused(f"could not list this box's addresses to cut them off: {e}") from e
 
 
 def pasta_problem() -> str | None:
@@ -89,6 +125,12 @@ def pasta_problem() -> str | None:
     usage text, so every allowlisted run failed with nothing saying why."""
     if shutil.which(PASTA[0]) is None:
         return "an allowlisted sandbox needs pasta (`sudo apt install passt`, `pacman -S passt`)"
+    if shutil.which("ip") is None:
+        return "an allowlisted sandbox needs `ip` to cut off the private networks (`sudo apt install iproute2`, `pacman -S iproute2`)"
+    try:
+        own_addresses()
+    except SandboxRefused as e:
+        return str(e)
     try:
         usage = subprocess.run([PASTA[0], "--help"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
@@ -159,6 +201,7 @@ def bwrap_argv(
     home: str = "/tmp",
     mount_at: str = SANDBOX_ROOT,
     new_session: bool = True,
+    listen: int | None = None,
 ) -> list[str]:
     """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
 
@@ -180,6 +223,9 @@ def bwrap_argv(
     (`machine/policy/tab_sandbox.py`): HOME is an empty tmpfs at that path and the
     repo sits where it sits outside. `new_session=False` keeps the terminal's
     resize signal; only safe where the kernel refuses TIOCSTI (`legacy_tiocsti` 0).
+
+    `listen` is one TCP port a server inside serves, forwarded from the host's loopback
+    alone; it needs the allowlist's pasta network, and the server must bind 0.0.0.0 there.
     """
     repo_copy = Path(repo_copy).expanduser().resolve()
     exposed = denied_root(repo_copy)
@@ -202,7 +248,12 @@ def bwrap_argv(
         extra += ["--bind", str(sockets), SANDBOX_BRIDGE, "--ro-bind", str(BRIDGE), SANDBOX_BRIDGE_CODE]
         cmd = [BRIDGE_PYTHON, "-I", SANDBOX_BRIDGE_CODE, SANDBOX_BRIDGE, *map(str, ports), "--", *cmd]
 
-    argv = [*PASTA, "--"] if allowlist else []
+    if listen is not None and not allowlist:
+        raise SandboxRefused("a listening port needs the egress allowlist's pasta network")
+    pasta = list(PASTA)
+    if listen is not None:
+        pasta[pasta.index("--tcp-ports") + 1] = f"127.0.0.1/{int(listen)}"
+    argv = [*pasta, "--", "sh", "-c", PASTA_ROUTES, "sh", own_addresses()] if allowlist else []
     argv += ["bwrap", "--die-with-parent", *(["--new-session"] if new_session else [])]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):
         argv += [f"--unshare-{ns}"]

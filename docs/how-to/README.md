@@ -23,6 +23,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 ## Share it
 
 - [**Share Pronis over Tailscale**](share-over-tailscale.md) — the access policy that lets guests and members reach the model-sharing door and nothing else, how to add or remove a guest, and how to check nothing is published to the internet.
+- [**Open your assistant to friends in a browser**](web-access.md) — a domain and a router forward to this computer, a Web application client in your existing Google project, the Sharing panel and Run setup, the two lists a friend must be on, and the four errors you will meet.
 - [**Pool several laptops into one model**](pool-laptops.md) — when splitting a model across laptops pays (one too big for any of them) and when a mixture-of-experts model from RAM is the better answer, keeping the unauthenticated worker reachable only from your own devices, and the two drop-ins that switch it on and off.
 
 ## Build on it
