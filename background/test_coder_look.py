@@ -566,6 +566,28 @@ def test_a_submodule_off_https_is_never_fetched(tmp_path: Path, monkeypatch) -> 
     assert f"external/lib at {pinned}" in planned and "empty" in planned
 
 
+def test_a_fetched_projects_submodules_never_see_the_owners_git_config(tmp_path: Path, monkeypatch) -> None:
+    # The owner's global config holds a credential helper and may rewrite URLs: a fetched project's own
+    # .gitmodules must not be cloned through either. Here a global `insteadOf` stands for that config:
+    # if it reached the clone, the project's https URL would resolve to the local repository.
+    (tmp_path / "gh").mkdir()
+    url, _ = upstream_with_a_submodule(tmp_path / "gh")
+    bare_lib = tmp_path / "gh" / "lib.git"
+    upstream_repo = tmp_path / "gh" / "upstream"
+    modules = upstream_repo / ".gitmodules"
+    modules.write_text(modules.read_text().replace(f"file://{bare_lib}", "https://example.invalid/lib.git"))
+    coder.commit(upstream_repo, "https url")
+    coder.git(tmp_path, "clone", "-q", "--bare", str(upstream_repo), str(tmp_path / "gh" / "again.git"))
+    owner = tmp_path / "owner.gitconfig"
+    owner.write_text(f'[url "file://{bare_lib}"]\n\tinsteadOf = https://example.invalid/lib.git\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(owner))
+    monkeypatch.setattr(coder, "SUBMODULE_PROTOCOLS", ("https", "file"))
+    result, _, root = look_lane(tmp_path, monkeypatch, looks=[answer()], repos={
+        "acme/starter": {**MIT, "clone_url": f"file://{tmp_path}/gh/again.git"}, "other/project": MIT})
+    assert result.look["submodules"].startswith("could not be fetched")
+    assert not any((root / "external" / "lib").iterdir())
+
+
 def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
     # losing the project it had found. A look only reads; its step budget bounds a stuck one.

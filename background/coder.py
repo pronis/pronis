@@ -3099,10 +3099,12 @@ def fetch_submodules(cwd: Path, *, timeout_s: int) -> dict:
     agent's sandbox holds no git directory, so it can never do it. `submodules` is "fetched",
     or why not, with the folders left empty and `pins` naming each one's commit."""
     # The variable, not `protocol.*.allow`: when set, git reads it over every protocol setting.
-    only = {**os.environ, "GIT_ALLOW_PROTOCOL": ":".join(SUBMODULE_PROTOCOLS)}
+    # The owner's git config is left out: its credential helper would hand his token to a URL the project names.
+    only = {**os.environ, "GIT_ALLOW_PROTOCOL": ":".join(SUBMODULE_PROTOCOLS),
+            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
     try:
-        git(cwd, "-c", "core.askPass=true", "submodule", "update", "-q", "--init", "--recursive", "--depth", "1",
-            timeout=timeout_s, env=only)
+        git(cwd, "-c", "core.askPass=true", "-c", "credential.helper=", "submodule", "update", "-q", "--init",
+            "--recursive", "--depth", "1", timeout=timeout_s, env=only)
         return {"submodules": "fetched"}
     except (CoderError, subprocess.TimeoutExpired) as err:
         git(cwd, "submodule", "deinit", "-q", "-f", "--all")
