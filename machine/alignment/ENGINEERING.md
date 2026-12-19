@@ -4,7 +4,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `## Build` and `#
 
 ## Build
 
-- Look before you build: the memoryfield, this repo, then the web. What exists is used or forked, never rebuilt; name what you found.
+- Look before you build: first name the component whose job this is (in this system, its row in `WHERE.md`) and read what it already does, then the memoryfield, the rest of the repo and the web. What exists is used, extended or forked, never rebuilt beside it, and new code goes in that component; name what you found.
 - What is built is for everyone who will run it. A request told through the owner's own case (his film, his app, tonight) is one instance of a need others have: name that need, then build the standing mechanism that meets it, which works again next time and after a restart, with a place in the interface where any person finds it and switches it. His case is one setting of it, never a one-off script or code keyed to his names.
 - General means the whole need, not more options: a person with another desktop, app or habit can use it as it is. Something only his box can use stays in his box's config, and is said to be that when it is handed over.
 - One copy of each mechanism: code that already does part of the job (a picker, a merge, a loader) is extended and its callers moved onto it, never a second version beside it.

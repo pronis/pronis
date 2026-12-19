@@ -23,7 +23,7 @@
 | `texting/` | messaging, all of it: imported exports (WhatsApp, Signal, Discord…) and the live Matrix hub — Tuwunel, the mautrix bridges |
 | `hands/` | desktop control: the MCP server for screenshots, pointer and keyboard |
 | `voice/` | listening and speaking |
-| `research/` | every look-up of the web, the code, the docs or the vault: `pronis-research ask "<question>" --no-save` returns claims with their URL and quote, each quote checked on the fetched page. Code that needs a sourced fact (an agent, the coding lane, a job) calls it, never a search and fetch of its own. Also the LLM-Wiki and skill drafting |
+| `research/` | every look-up (web, code, docs, vault) answered with sources it checked, the LLM-Wiki, skill drafting |
 | `money/` | bank statements: import into Actual Budget, classification by the local model, the Spending notes. A Node sidecar, installed by `machine/install/install.sh` when the server has it; it runs only when started with `bin/run`, and its settings live in `~/.config/pronis/money/config.json` |
 | `engine/` | the engine fork; nothing describing Pronis goes in it |
 
