@@ -644,6 +644,25 @@ def test_a_fetched_start_is_never_synced_on_the_host(tmp_path: Path, monkeypatch
     assert len(synced) == 1
 
 
+def test_a_look_that_mentions_a_rate_limit_is_not_slept_on(tmp_path: Path, monkeypatch) -> None:
+    # The wait is for a claude subscription's limit. A read-only omp run (the look) failing with GitHub's
+    # "rate limit" in its words would otherwise be asked again after hours.
+    slept: list[float] = []
+    monkeypatch.setattr(coder.time, "sleep", lambda seconds: slept.append(seconds) if seconds >= 1 else None)
+    real = coder.run_tier
+    asked: list[str] = []
+
+    def run_tier(tier, prompt, **kw):
+        if tier.runner != "omp":
+            return real(tier, prompt, **kw)
+        asked.append(tier.name)
+        return coder.StepResult(prompt, False, "", None, "API rate limit exceeded for this IP", 1, tier=tier.name)
+
+    monkeypatch.setattr(coder, "run_tier", run_tier)
+    result, _, _ = look_lane(tmp_path, monkeypatch, looks=[answer()])
+    assert result.look["verdict"] == "BUILD" and asked and slept == []
+
+
 def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
     # losing the project it had found. A look only reads; its step budget bounds a stuck one.

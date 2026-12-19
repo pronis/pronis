@@ -4018,8 +4018,9 @@ def orchestrate(
             # A read-only run changed nothing, so asking again after the limit resets is safe; lane
             # run 15's judge met the 5-hour limit and a finished, passing task was counted rejected.
             # `ask_again`: an editing run that can go on from what its cut-off session left.
-            if not ((read_only or ask_again) and not step.ok and QUOTA_EXHAUSTED.search(step.text)
-                    and waited < catalogue.quota_wait_s):
+            # Only a claude run has a subscription limit; an omp run's text saying "rate limit" is GitHub's or a site's.
+            if not (catalogue.tier(tier_name).runner == "claude" and (read_only or ask_again) and not step.ok
+                    and QUOTA_EXHAUSTED.search(step.text) and waited < catalogue.quota_wait_s):
                 return step
             pause = quota_pause(step, catalogue.quota_wait_s - waited)
             time.sleep(pause)
