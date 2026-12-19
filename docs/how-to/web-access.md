@@ -31,6 +31,14 @@ A scanner or a curious visitor is stopped in this order, and every step costs it
 
 Caddy is the edge and trusts no proxy, so a visitor cannot choose the address the limits and lists see by sending `X-Forwarded-For`; it also removes any `X-Auth-Request-*`, `X-Forwarded-*` login and `Authorization` header a browser sends before the request reaches the sign-in proxy, which in turn accepts forwarded headers only from loopback. Caddy speaks HTTP/1.1 and HTTP/2 over TCP only (the firewall hint opens TCP 18443), drops a connection that is slow to send its headers (10 s) or idle (2 min), caps a request body at 64 MB, and answers a request whose Host differs from the name in the TLS handshake with an empty `421` that still carries `Server: Caddy`. The static site never serves a file whose name starts with a dot.
 
+Caddy also adds a secret header, `X-Pronis-Door`, to every request it passes on, after removing any such header a visitor sent. The secret is made once by setup (`~/.config/pronis/web/door-secret`, owner-only, removed when the site is turned off) and reaches Caddy through its environment file, never a command line; oauth2-proxy forwards the header unchanged, so the engine can tell a request that came through Caddy and the sign-in from one sent straight to its port.
+
+Caddy tells browsers to use HTTPS for the domain and every subdomain of it for a year (`Strict-Transport-Security` with `includeSubDomains`, and no `preload`, which cannot be taken back). `/oauth2/sign_out` is refused with `403` unless the browser says the request comes from the site itself (`Sec-Fetch-Site: same-origin`, or an `Origin` that is the site when the browser sends no `Sec-Fetch-Site`), so another website cannot sign a friend out; a browser too old to send either header cannot sign out.
+
+A sign-in lasts 24 hours, not oauth2-proxy's default of seven days, and is not refreshed: Google gives a refresh token only at the first consent, so most sessions would have none, and the friends list is checked on every request in any case. A friend signs in again each day.
+
+Caddy and oauth2-proxy are pinned in `machine/install/web.sh` and never update themselves. The `web-release-watch` job (Background panel, off by default) tells you in Activity when either has published a release at least a day old that is newer than the pin; you then read its notes and move the pin and its checksum. The four web units also carry the systemd limits that the user manager enforces here (no new privileges, no namespaces, no writable-executable memory, only the network families each needs); the file-system limits such as `ProtectSystem` are not set, because the user manager on this kind of Ubuntu accepts them without applying them.
+
 The country check acts after the TLS handshake and not at the port, because Let's Encrypt checks the certificate from several countries and a filter before TLS would break renewal.
 
 The lists refresh daily through `pronis-web-lists.timer` (listed in the Background panel as `web-lists`): the blocklist each day, the country file when DB-IP publishes a new month. A download that fails keeps the files already there, and a blocklist that comes back with fewer than 200 networks is refused as a broken answer. A change is applied with a reload of Caddy through its admin socket (an owner-only socket in the runtime folder, `$XDG_RUNTIME_DIR/pronis-web.sock`), which keeps chats open; the trade-off is that Caddy has an admin interface at all, reachable only by this user. `pronis-web-emails.path` rewrites the sign-in list when the Sharing list changes.
@@ -48,7 +56,7 @@ Caddy writes only refused requests to `~/.local/state/pronis/web/refused.log`, o
 
 Caddy's own log (the journal of `pronis-web.service`) holds start, reload, certificate and list messages and warnings. The loggers that carry a visitor (`http.stdlib` with its TLS handshake errors, `http.log.error`, `http.log.access`, `http.handlers.reverse_proxy` and `tls.handshake`) are excluded at every level, debug included. What remains can name a visitor only through the refused log above; oauth2-proxy's journal holds sign-in attempts, which name the Google address.
 
-The contract is written at the top of `machine/install/web/Caddyfile`; the Desktop senses "Web door" check planned in `docs/plans/2026-12-18-web-door.md` (5e), not built yet, is to read it.
+The contract is written at the top of `machine/install/web/Caddyfile`; the Desktop senses "Web door" check (`docs/plans/2026-12-18-web-door.md`, 5e) reads it; the check is built on the senses repo branch `web-door` and its pull request is pending.
 
 ## If it does not work
 
