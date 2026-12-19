@@ -2,13 +2,13 @@
 
 Pronis runs on Linux. A Windows user who wants the full system runs it inside WSL2: see [On Windows, use WSL2](#on-windows-use-wsl2) below.
 
-Natively on Windows, only the guest app runs: a person borrows the owner's model over the tailnet, and the full system (cockpit, background operator, sidecars, coding lane) stays on the owner's Linux box. This page also records what a native Windows port would take (see Technical details below), and why it was not started.
+Natively on Windows, only the app runs: the assistant and its chat, answered by a friend's Pronis over the tailnet, by a model on the laptop through Ollama, or by the person's own API key. The full system (cockpit, background operator, sidecars, coding lane) stays on a Linux box. This page also records what a native Windows port would take (see Technical details below), and why it was not started.
 
 ## What runs on Windows today
 
-- **The guest app.** An installer built on Linux carries the engine, so the laptop needs no git, Rust or repository access. A setup script installs Tailscale and uv and runs the installer silently. The app keeps its engine child in a Windows Job Object (kill on close), so an update cannot leave an old engine holding the port. The installer is unsigned, and no CI job builds it.
+- **The app.** An installer built on Linux carries the engine, so the laptop needs no git, Rust or repository access. The public installer is on the [engine's releases](https://github.com/pronis/engine/releases/latest), built by `release.yml` in GitHub Actions on a release tag, and asks at first run which model to use. An owner can still build one with their door compiled in (`scripts/release-guest.sh`), which a setup script installs together with Tailscale and uv. The app keeps its engine child in a Windows Job Object (kill on close), so an update cannot leave an old engine holding the port. The installer is not Authenticode-signed, so Windows SmartScreen warns before the first run.
 - **The engine.** EvolveJarvis inherits upstream OpenJarvis's phase-1 native Windows support: guarded `fcntl`, Windows process flags, a scheduled-task service. Upstream itself calls WSL2 the smoother Windows path.
-- **Inference** stays on the owner's machine, through the door, so a guest laptop needs no model or GPU.
+- **Inference** happens where the person chose at first run: on a friend's box through the door (no model or GPU on the laptop), in Ollama on the laptop, or at an API.
 
 The guest guide (`docs/guest-guide.html`) is the page for guests.
 
