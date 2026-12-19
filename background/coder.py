@@ -65,6 +65,7 @@ import concurrent.futures
 import contextlib
 import dataclasses
 import functools
+import ipaddress
 import json
 import os
 from openjarvis.core.pronis import env as pronis_env, home as pronis_home
@@ -72,6 +73,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -3674,7 +3676,18 @@ def _verdict_of(found: dict, candidates: list[dict]) -> dict:
 
 
 def _http_get(url: str) -> tuple[int, bytes]:
-    """GET `url`: its status and up to 1 MB of its body; status 0 when nothing answered."""
+    """GET `url`: its status and up to 1 MB of its body; status 0 when nothing answered. The model
+    names these URLs, so only https to public addresses is asked from the host, never loopback or the LAN.
+    shortcut: a redirect is followed unchecked, upgrade when the look needs a stricter fetch."""
+    parts = urllib.parse.urlsplit(url)
+    try:
+        public = parts.scheme == "https" and bool(parts.hostname) and all(
+            ipaddress.ip_address(found[4][0].split("%")[0]).is_global
+            for found in socket.getaddrinfo(parts.hostname, parts.port or 443, type=socket.SOCK_STREAM))
+    except (OSError, ValueError):
+        public = False
+    if not public:
+        return 0, b""
     accept = "application/vnd.github+json" if url.startswith(GITHUB_API) else "*/*"
     request = urllib.request.Request(url, headers={"User-Agent": "hai-os-coder", "Accept": accept})
     try:

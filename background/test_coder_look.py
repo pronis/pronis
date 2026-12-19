@@ -18,6 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import coder  # noqa: E402
 
+REAL_HTTP_GET = coder._http_get  # the fixture below replaces it for every test
+
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch) -> None:
@@ -642,6 +644,32 @@ def test_a_fetched_start_is_never_synced_on_the_host(tmp_path: Path, monkeypatch
                                 repos={"acme/starter": {**MIT, "clone_url": url}, "other/project": MIT})
     assert "start" in result.look and (root / "src" / "core.cpp").exists()
     assert len(synced) == 1
+
+
+@pytest.mark.parametrize("url, address", [
+    ("http://example.org/x", "93.184.216.34"),       # not https
+    ("https://localhost/x", "127.0.0.1"),
+    ("https://nas.lan/x", "192.168.1.10"),
+    ("https://metadata.example/x", "169.254.169.254"),
+    ("https://both.example/x", "::1"),
+])
+def test_a_look_never_asks_from_the_host_what_is_not_the_public_web(url: str, address: str, monkeypatch) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(coder.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (address, 0))])
+    monkeypatch.setattr(coder.urllib.request, "urlopen", lambda *a, **k: opened.append(a[0].full_url))
+    assert REAL_HTTP_GET(url) == (0, b"") and opened == []
+
+
+def test_a_look_asks_a_public_https_address(monkeypatch) -> None:
+    class Reply:
+        status = 200
+        read = lambda self, n: b"ok"  # noqa: E731
+        __enter__ = lambda self: self  # noqa: E731
+        __exit__ = lambda self, *a: None  # noqa: E731
+
+    monkeypatch.setattr(coder.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", ("93.184.216.34", 0))])
+    monkeypatch.setattr(coder.urllib.request, "urlopen", lambda *a, **k: Reply())
+    assert REAL_HTTP_GET("https://example.org/x") == (200, b"ok")
 
 
 def test_a_look_that_mentions_a_rate_limit_is_not_slept_on(tmp_path: Path, monkeypatch) -> None:
