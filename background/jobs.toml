@@ -269,6 +269,15 @@ entrypoint = "background/engine_upstream.py"
 trigger = "idle"
 min_interval = "7d"
 
+# Off by default, like the site it watches. It only tells.
+[jobs.web-release-watch]
+description = "Once a day, when the browser site is on, checks whether Caddy or oauth2-proxy has published a release (a day old or more) newer than the version web.sh pins, and says so in Activity. Plain code, no model; it installs nothing, because moving a pin means reading the release notes and updating its checksum."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/web_release_watch.py"
+trigger = "idle"
+min_interval = "1d"
+
 # Off by default: the text it empties cannot be brought back. It was an hourly loop inside
 # context that no panel showed (owner, 2026-12-15). `count` names the variable the panel's
 # number sets and `count_words` what is written around it;
