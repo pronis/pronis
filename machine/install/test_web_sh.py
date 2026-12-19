@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -53,7 +54,7 @@ class Box:
         bin_dir.mkdir()
         fake_caddy = f"""#!/bin/sh
 echo "caddy $*" >> {self.log}
-[ "$1" != validate ] || echo "caddy-env WEB_STATE=[$WEB_STATE] WEB_SITE=[$WEB_SITE]" >> {self.log}
+[ "$1" != validate ] || echo "caddy-env WEB_STATE=[$WEB_STATE] WEB_SITE=[$WEB_SITE] DOOR=[${{PRONIS_WEB_DOOR_SECRET:+set}}]" >> {self.log}
 [ ! -e {tmp}/caddy-rejects ] || {{ echo "Error: adapting config using caddyfile: refused"; exit 1; }}
 """
         fake_xcaddy = f"""#!/bin/sh
@@ -188,7 +189,7 @@ def test_caddy_checks_the_caddyfile_with_values_that_hold_a_space_or_a_glob(tmp_
     box.state = tmp_path / "my state *" / "x"  # a home folder name like a real person's
     box.on()
     _, calls = box.run()
-    assert f"caddy-env WEB_STATE=[{box.state}/pronis/web] WEB_SITE=[{box.share}/web/site]" in calls
+    assert f"caddy-env WEB_STATE=[{box.state}/pronis/web] WEB_SITE=[{box.share}/web/site] DOOR=[set]" in calls
 
 
 def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):
@@ -214,6 +215,7 @@ def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):
     secret = box.cfg / "web" / "cookie-secret"
     assert len(secret.read_text()) == 32 and secret.stat().st_mode & 0o077 == 0
     env = (box.cfg / "web.env").read_text().splitlines()
+    assert re.fullmatch(r"PRONIS_WEB_DOOR_SECRET=[0-9a-f]{64}", env.pop())
     assert env == [
         "PRONIS_WEB_PORT=18717",
         f"PRONIS_WEB_ORIGIN=https://{DOMAIN}",
@@ -339,7 +341,7 @@ def test_turning_it_off_removes_the_friends_addresses_and_the_cookie_secret_but_
     box.sharing("friend@example.org")
     box.run()
     web = box.cfg / "web"
-    assert {"authenticated-emails", "cookie-secret", "secret-applied", "edge-applied"} <= {p.name for p in web.iterdir()}
+    assert {"authenticated-emails", "cookie-secret", "door-secret", "secret-applied", "edge-applied"} <= {p.name for p in web.iterdir()}
     box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
     box.run()
     assert sorted(p.name for p in web.iterdir()) == ["google-client-secret"]
@@ -627,3 +629,75 @@ def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
                          env=env, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stdout + out.stderr
     assert seen.read_text() == "VITE_REMOTE_AGENT=1\n"
+
+
+def door_secret(box: Box) -> str:
+    (line,) = [l for l in (box.cfg / "web.env").read_text().splitlines() if l.startswith("PRONIS_WEB_DOOR_SECRET=")]
+    return line.split("=", 1)[1]
+
+
+def test_the_door_secret_is_made_once_kept_across_runs_and_never_on_a_command_line(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    file = box.cfg / "web" / "door-secret"
+    assert re.fullmatch(r"[0-9a-f]{64}", file.read_text().strip()) and file.stat().st_mode & 0o077 == 0
+    first = door_secret(box)
+    assert first == file.read_text().strip()
+    out, calls = box.run()
+    assert door_secret(box) == first and file.read_text().strip() == first
+    assert first not in out and not [c for c in calls if first in c]
+    # a box whose web.env predates the secret gets it, and context restarts to read it
+    text = (box.cfg / "web.env").read_text()
+    (box.cfg / "web.env").write_text("".join(l + "\n" for l in text.splitlines() if "DOOR" not in l))
+    _, calls = box.run()
+    assert door_secret(box) == first and "systemctl --user try-restart pronis-context.service" in calls
+    # a lost secret file is made again and reaches web.env: Caddy and context change together
+    file.unlink()
+    box.run()
+    assert door_secret(box) == file.read_text().strip() != first
+
+
+def test_turning_it_off_removes_the_door_secret(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
+    box.run()
+    assert not (box.cfg / "web" / "door-secret").exists() and not (box.cfg / "web.env").exists()
+
+
+def test_caddy_validates_with_the_door_secret_in_its_environment(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    _, calls = box.run()
+    assert any("caddy-env" in c and "DOOR=[set]" in c for c in calls), calls
+
+
+def test_caddy_sets_the_door_secret_after_stripping_any_a_visitor_sent():
+    text = caddyfile()
+    strip, put = "request_header -X-Pronis-Door", "request_header X-Pronis-Door {env.PRONIS_WEB_DOOR_SECRET}"
+    assert strip in text and put in text
+    # the secret is read when a request arrives, so it never enters Caddy's saved config
+    assert "{$PRONIS_WEB_DOOR_SECRET}" not in text
+    assert text.index(strip) < text.index(put) < text.index("reverse_proxy 127.0.0.1:18718")
+
+
+def test_hsts_covers_subdomains_and_asks_for_no_preload():
+    assert 'Strict-Transport-Security "max-age=31536000; includeSubDomains"' in caddyfile()
+
+
+def test_sign_out_is_refused_unless_it_comes_from_the_site_itself():
+    text = squash(caddyfile())
+    assert ("@foreign_signout expression `{path} == '/oauth2/sign_out' && {header.Sec-Fetch-Site} != 'same-origin' && "
+            "!({header.Sec-Fetch-Site} == '' && {header.Origin} == 'https://{$WEB_DOMAIN}')`") in text
+    assert text.index("respond @foreign_signout 403") < text.index("reverse_proxy 127.0.0.1:18718")
+    # past the log_skip, so a refused sign-out leaves no line in the refused log
+    assert text.index("abort @proxy_internal log_skip @foreign_signout") < text.index("respond @foreign_signout 403")
+
+
+def test_the_session_cookie_lasts_a_day_and_is_never_refreshed():
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    assert "--cookie-expire=24h" in unit
+    # Google gives a refresh token only at first consent, and the Sharing list is checked on every request
+    assert "--cookie-refresh" not in unit

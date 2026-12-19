@@ -52,7 +52,7 @@
 		max_size 64MB
 	}
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
 		X-Frame-Options DENY
@@ -115,6 +115,10 @@
 		abort @proxy_internal
 		# Only what got past the refusals is skipped by the log above.
 		log_skip
+		# A sign-out another site triggers (a hidden form or image) would end a friend's session: only a
+		# request from this site itself (Sec-Fetch-Site, or for an old browser that sends none, its Origin) passes.
+		@foreign_signout expression `{path} == '/oauth2/sign_out' && {header.Sec-Fetch-Site} != 'same-origin' && !({header.Sec-Fetch-Site} == '' && {header.Origin} == 'https://{$WEB_DOMAIN}')`
+		respond @foreign_signout 403
 		# Only oauth2-proxy sets these toward the door; a browser never may.
 		request_header -X-Auth-Request-*
 		request_header -X-Forwarded-Access-Token
@@ -122,6 +126,10 @@
 		request_header -X-Forwarded-Email
 		request_header -X-Forwarded-Preferred-Username
 		request_header -Authorization
+		request_header -X-Pronis-Door
+		# The secret context's web port requires (web.sh makes it): a request that reached that port without
+		# passing here and oauth2-proxy lacks it. Read per request, so it never enters Caddy's saved config.
+		request_header X-Pronis-Door {env.PRONIS_WEB_DOOR_SECRET}
 		reverse_proxy 127.0.0.1:18718 {
 			# A chat streams; nothing may buffer it.
 			flush_interval -1
