@@ -73,12 +73,28 @@ BRIDGE_PYTHON = "/usr/bin/python3"
 # An allowlisted sandbox runs in pasta's network namespace: internet through pasta,
 # nothing forwarded in either direction (-t/-u/-T/-U) except a `listen` port, and no
 # address remapped onto the host's loopback. Its resolver is PASTA_DNS, which pasta forwards to the host's.
+# pasta carries a connection to any address on through the host's own stack, so the
+# private ranges the host can reach (router, NAS, tailnet, docker, the host's own LAN
+# address) would answer too. Two things close that: the namespace gets made-up addresses
+# (PASTA_NET), so the real LAN is no longer on-link and the host's own addresses are not
+# local; and PASTA_BLOCK routes every private, CGNAT, link-local and ULA range to
+# "unreachable" before bwrap runs. The routes are installed by root of pasta's namespace;
+# bwrap's --unshare-user leaves the child without the capability to delete them.
 PASTA_DNS = "169.254.1.1"
+PASTA_NET = ("-a", "169.254.1.2", "-n", "24", "-g", PASTA_DNS, "-a", "fd00:1::2", "-g", "fd00:1::1")
 PASTA = (
     "pasta", "--config-net", "--quiet", "--foreground",
     "--tcp-ports", "none", "--udp-ports", "none", "--tcp-ns", "none", "--udp-ns", "none",
-    "--map-host-loopback", "none", "--map-guest-addr", "none", "--dns-forward", PASTA_DNS,
+    "--map-host-loopback", "none", "--map-guest-addr", "none", "--dns-forward", PASTA_DNS, *PASTA_NET,
 )
+# The more specific on-link routes (169.254.1.0/24, fd00:1::/64) stay, so DNS and the gateway still answer.
+PASTA_BLOCK = (
+    "-4 route add unreachable 10.0.0.0/8", "-4 route add unreachable 172.16.0.0/12",
+    "-4 route add unreachable 192.168.0.0/16", "-4 route add unreachable 100.64.0.0/10",
+    "-4 route add unreachable 169.254.0.0/16", "-6 route add unreachable fc00::/7",
+    "-6 route del fe80::/64", "-6 route add unreachable fe80::/10",
+)
+PASTA_ROUTES = "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK) + '; exec "$@"'
 PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
 
 
@@ -89,6 +105,8 @@ def pasta_problem() -> str | None:
     usage text, so every allowlisted run failed with nothing saying why."""
     if shutil.which(PASTA[0]) is None:
         return "an allowlisted sandbox needs pasta (`sudo apt install passt`, `pacman -S passt`)"
+    if shutil.which("ip") is None:
+        return "an allowlisted sandbox needs `ip` to cut off the private networks (`sudo apt install iproute2`, `pacman -S iproute2`)"
     try:
         usage = subprocess.run([PASTA[0], "--help"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
@@ -211,7 +229,7 @@ def bwrap_argv(
     pasta = list(PASTA)
     if listen is not None:
         pasta[pasta.index("--tcp-ports") + 1] = f"127.0.0.1/{int(listen)}"
-    argv = [*pasta, "--"] if allowlist else []
+    argv = [*pasta, "--", "sh", "-c", PASTA_ROUTES, "sh"] if allowlist else []
     argv += ["bwrap", "--die-with-parent", *(["--new-session"] if new_session else [])]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):
         argv += [f"--unshare-{ns}"]
