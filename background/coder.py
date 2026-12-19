@@ -725,6 +725,8 @@ def run_step(
     The limit is the agent's own time: what the model box spent on others (`box_wait_s`) is given
     back when the limit comes up, by resuming the same session, as often as others take the box."""
     began, began_at, waited_s = time.monotonic(), time.time(), 0.0
+    # Fanned-out tasks share `session_dir`: a folder of this step's own keeps a sibling's newer file from being its session.
+    session_dir = session_dir / f"step-{uuid.uuid4().hex[:12]}"
     session_dir.mkdir(parents=True, exist_ok=True)
     before = set(session_dir.rglob("*.jsonl"))
     # The profile copy lives exactly as long as the run that writes into it.

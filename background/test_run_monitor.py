@@ -290,7 +290,8 @@ def omp_result(i: str, name: str, *, error: bool = False) -> dict:
 
 def run_watched_omp(tmp_path: Path, rows: list[dict], limits: MonitorLimits, monkeypatch, *, hang: bool = True):
     # run_step builds a bwrap argv from the owner's profile; the fake agent ignores it.
-    monkeypatch.setattr(coder, "sandbox_argv", lambda *a, **k: ["bwrap"])
+    step_dirs: list[Path] = []  # run_step gives each step a folder of its own inside `session_dir`
+    monkeypatch.setattr(coder, "sandbox_argv", lambda *a, **k: step_dirs.append(k["session_dir"]) or ["bwrap"])
     monkeypatch.setattr(coder, "sandbox_profile", lambda root, model=coder.MODEL, edit="", window=0, omp_model=None, helper="", kind="", web=False: root)
     monkeypatch.setattr(coder, "bridged_ports", lambda root: ())
     session_dir = tmp_path / "s"
@@ -305,8 +306,8 @@ def run_watched_omp(tmp_path: Path, rows: list[dict], limits: MonitorLimits, mon
     procs: list = []
 
     def spawn(argv, **kwargs):
-        session_dir.mkdir(parents=True, exist_ok=True)
-        proc = subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+        step_dirs[-1].mkdir(parents=True, exist_ok=True)
+        proc = subprocess.Popen([sys.executable, "-c", script, str(step_dirs[-1] / "run.jsonl")], **kwargs)
         procs.append(proc)
         return proc
 
@@ -358,7 +359,7 @@ def run_resumed_omp(tmp_path: Path, runs: list[list[dict]], limits: MonitorLimit
         cut = rows[-1]["message"].get("stopReason") == "error"
         script = (f"import sys; open(sys.argv[1],'a').write({''.join(json.dumps(r) + chr(10) for r in rows)!r});"
                   f" sys.exit({int(cut)})")
-        return subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+        return subprocess.Popen([sys.executable, "-c", script, str(asked[-1]["session_dir"] / "run.jsonl")], **kwargs)
 
     step = coder.run_step("go", session_dir=session_dir, cwd=tmp_path, max_time_s=max_time_s,
                           monitor=RunMonitor(limits), spawn=spawn)
@@ -420,7 +421,7 @@ def run_clocked_omp(tmp_path: Path, monkeypatch, *, waited: list[float], last: d
     def spawn(argv, **kwargs):
         row, nap = (last, limit) if len(asked) == 1 else (REPORT, 0)
         script = (f"import sys,time; open(sys.argv[1],'a').write({json.dumps(row) + chr(10)!r}); time.sleep({nap})")
-        return subprocess.Popen([sys.executable, "-c", script, str(session_dir / "run.jsonl")], **kwargs)
+        return subprocess.Popen([sys.executable, "-c", script, str(asked[-1]["session_dir"] / "run.jsonl")], **kwargs)
 
     step = coder.run_step("go", session_dir=session_dir, cwd=tmp_path, max_time_s=limit,
                           monitor=RunMonitor(MonitorLimits()), spawn=spawn)

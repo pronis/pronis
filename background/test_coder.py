@@ -523,6 +523,24 @@ def test_a_step_reports_the_session_its_own_run_created(tmp_path: Path) -> None:
     assert step.handover == "finished"
 
 
+def test_a_step_never_takes_a_sibling_tasks_session_for_its_own(tmp_path: Path) -> None:
+    # Fanned-out tasks share one session folder: a sibling's newer file must not become this step's
+    # session (a resume would then continue the sibling's, and the judge read it).
+    session_dir = tmp_path / "sessions"
+
+    def runner(argv, **kwargs):
+        coder.run_step("sibling", session_dir=session_dir, cwd=tmp_path, runner=fake_omp("sibling said"))
+        own = host_side(argv, argv[argv.index("--session-dir") + 1]) / "own.jsonl"
+        own.parent.mkdir(parents=True, exist_ok=True)
+        own.write_text(session_lines(said="own said"), encoding="utf-8")
+        os.utime(own, (1, 1))  # older than the sibling's, which max-by-mtime would pick
+        return subprocess.CompletedProcess(argv, 0, "own said", "")
+
+    step = coder.run_step("mine", session_dir=session_dir, cwd=tmp_path, runner=runner)
+    assert step.session_path is not None and step.session_path.name == "own.jsonl"
+    assert "own said" in step.session_path.read_text()
+
+
 def test_a_nonzero_exit_is_not_ok(tmp_path: Path) -> None:
     step = coder.run_step(
         "add a test", session_dir=tmp_path, cwd=tmp_path, runner=fake_omp("boom", returncode=3)
