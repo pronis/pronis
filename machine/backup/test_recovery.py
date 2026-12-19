@@ -454,7 +454,7 @@ def test_panel_private_flow(home):
     assert result.returncode == 0, result.stderr
 
 
-def test_catalogue_toggle_setup_and_help_are_native_and_off_by_default(home):
+def test_catalogue_toggle_setup_and_help_are_native_and_off_by_default(home, monkeypatch):
     import runpy
     from machine.addons import addons
 
@@ -478,6 +478,9 @@ def test_catalogue_toggle_setup_and_help_are_native_and_off_by_default(home):
     assert got["panels"][0]["id"] in got["pages"][0]["panels"]
     panel = got["panels"][0]
     assert "backup-desk" in Path(panel["html"]).read_text() and "backup-desk" in Path(panel["css"]).read_text()
+    import shutil
+    which = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda tool: None if tool == "notify-send" else which(tool))
     steps = runpy.run_path(got["setup_steps"][0])["steps"](ROOT)
     assert not steps[0]["blocking"] and not steps[0]["ok"]
     # The row says why it stays, not only where to go; which reason depends on restic being on this box.
@@ -2509,8 +2512,9 @@ def test_wrong_replacement_map_refused_before_owner_is_stuck_with_it(home, monke
     assert revised.saved() == spec
 
 
-def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",)):
-    """The setup card's row, with the worker's lock held for `hold` seconds by someone else."""
+def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",), sent=None):
+    """The setup card's row, with the worker's lock held for `hold` seconds by someone else.
+    `sent` collects the desktop notifications the check sends instead of reaching the desktop."""
     import runpy
     import threading
     import time
@@ -2520,7 +2524,17 @@ def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",)):
     provider = runpy.run_path(str(Path(__file__).with_name("setup_steps.py")))
     real = provider["os"].path.lexists
     monkeypatch.setattr(provider["os"].path, "lexists", lambda p: restic if p == "/usr/bin/restic" else real(p))
-    monkeypatch.setattr(provider["shutil"], "which", lambda tool: f"/usr/bin/{tool}" if tool in tools else None)
+    monkeypatch.setattr(provider["shutil"], "which",
+                        lambda tool: "/usr/bin/notify-send" if tool == "notify-send" and sent is not None
+                        else f"/usr/bin/{tool}" if tool in tools else None)
+    real_run = provider["subprocess"].run
+
+    def run(argv, **kw):
+        if argv[0] == "/usr/bin/notify-send":
+            sent.append(argv[1:])
+            return None
+        return real_run(argv, **kw)
+    monkeypatch.setattr(provider["subprocess"], "run", run)
     held = threading.Event()
 
     def holder():
@@ -2557,3 +2571,29 @@ def test_setup_row_waits_for_the_panel_reading_at_the_same_moment(monkeypatch):
 
 def test_setup_row_stays_quiet_while_a_backup_holds_the_lock(monkeypatch):
     assert setup_row(monkeypatch, restic=True, hold=4)["ok"]
+
+
+@pytest.mark.parametrize("restic, says", [(True, "no checked backup yet"), (False, "sudo apt install restic")])
+def test_no_backup_yet_is_said_once_by_notification_never_by_the_card(home, monkeypatch, restic, says):
+    # The owner, 2026-12-19: a backup is not something you improvise, so the addon being switched on says
+    # it once on the desktop; the card lists the row but never opens for it.
+    sent = []
+    first = setup_row(monkeypatch, restic=restic, sent=sent)
+    assert not first["ok"] and first["quiet"] is True and not first["blocking"]
+    assert len(sent) == 1 and sent[0][0] == "Backup & Recovery" and says in sent[0][1]
+    again = setup_row(monkeypatch, restic=restic, sent=sent)
+    assert again["quiet"] is True and len(sent) == 1
+
+
+def test_the_notification_waits_for_a_desktop_that_can_show_it(home, monkeypatch):
+    # No notifier (a box without a desktop session): nothing recorded, the first one that can show it does.
+    setup_row(monkeypatch, restic=True)
+    sent = []
+    setup_row(monkeypatch, restic=True, sent=sent)
+    assert len(sent) == 1
+
+
+def test_a_box_with_a_checked_backup_is_never_told(home, monkeypatch):
+    sent = []
+    row = setup_row(monkeypatch, restic=True, hold=4, sent=sent)  # busy reads as ready
+    assert row["ok"] and not sent
