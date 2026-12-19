@@ -588,6 +588,23 @@ def test_a_fetched_projects_submodules_never_see_the_owners_git_config(tmp_path:
     assert not any((root / "external" / "lib").iterdir())
 
 
+def test_a_submodule_cleanup_that_fails_still_plans_with_empty_folders(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "gh").mkdir()
+    url, pinned = upstream_with_a_submodule(tmp_path / "gh")
+    real = coder.git
+
+    def git(repo, *args, **kw):
+        if args[:2] == ("submodule", "deinit"):
+            raise coder.CoderError("git submodule deinit failed: locked")
+        return real(repo, *args, **kw)
+
+    monkeypatch.setattr(coder, "git", git)  # the fetch fails here: file:// is not an allowed transport
+    result, calls, root = look_lane(tmp_path, monkeypatch, looks=[answer()],
+                                    repos={"acme/starter": {**MIT, "clone_url": url}, "other/project": MIT})
+    assert result.look["submodules"].startswith("could not be fetched")
+    assert f"external/lib at {pinned}" in calls[-1][1][-1]
+
+
 def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
     # losing the project it had found. A look only reads; its step budget bounds a stuck one.

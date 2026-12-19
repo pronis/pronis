@@ -3107,8 +3107,12 @@ def fetch_submodules(cwd: Path, *, timeout_s: int) -> dict:
             "--recursive", "--depth", "1", timeout=timeout_s, env=only)
         return {"submodules": "fetched"}
     except (CoderError, subprocess.TimeoutExpired) as err:
-        git(cwd, "submodule", "deinit", "-q", "-f", "--all")
-        pins = [line.split(maxsplit=3) for line in git(cwd, "ls-files", "-s").splitlines()]
+        pins: list[list[str]] = []
+        # A cleanup that fails too leaves the folders as they are; the run still plans, from the pins.
+        with contextlib.suppress(CoderError):
+            git(cwd, "submodule", "deinit", "-q", "-f", "--all")
+        with contextlib.suppress(CoderError):
+            pins = [line.split(maxsplit=3) for line in git(cwd, "ls-files", "-s").splitlines()]
         return {"submodules": "could not be fetched: " + " ".join(str(err).split())[-300:],
                 "pins": "; ".join(f"{path} at {sha}" for mode, sha, _, path in pins if mode == "160000")}
 
