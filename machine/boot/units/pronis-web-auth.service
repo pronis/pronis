@@ -41,7 +41,15 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --silence-ping-logging=true \
   --banner=- \
   --footer=-
+# Sandboxing: only what the user manager enforces (checked with systemd-run --user and the real binary); the mount-namespace options exit 0 there and do nothing, so none is set (machine/install/test_web_sh.py).
 NoNewPrivileges=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 Restart=on-failure
 RestartSec=5
 

@@ -5,3 +5,12 @@ ConditionPathExists=%h/.config/pronis/web.env
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/env python3 %h/.local/share/pronis/root/machine/install/web_lists.py emails
+# Sandboxing: only what the user manager enforces (checked with systemd-run --user and the real binary); the mount-namespace options exit 0 there and do nothing, so none is set (machine/install/test_web_sh.py).
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX

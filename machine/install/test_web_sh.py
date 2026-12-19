@@ -732,3 +732,30 @@ def test_the_session_cookie_lasts_a_day_and_is_never_refreshed():
     assert "--cookie-expire=24h" in unit
     # Google gives a refresh token only at first consent, and the Sharing list is checked on every request
     assert "--cookie-refresh" not in unit
+
+
+# Options checked on 2026-12-19 with `systemd-run --user` and the real binaries, by what they refuse (not by exit
+# status): each is enforced by seccomp or the no-new-privs bit, which the user manager applies. ProtectSystem,
+# ProtectHome, PrivateTmp, ProtectKernel*, ProtectControlGroups and PrivateUsers exit 0 there too but changed nothing
+# (same mount namespace, writes into $HOME and /tmp still worked: the Ubuntu user manager cannot make a namespace), so
+# they are not set: what no box can show working would take the site down on a box where it does apply.
+SANDBOX = ("NoNewPrivileges=yes", "RestrictNamespaces=yes", "LockPersonality=yes", "RestrictSUIDSGID=yes",
+           "SystemCallArchitectures=native", "RestrictRealtime=yes", "MemoryDenyWriteExecute=yes")
+FAMILIES = {"pronis-web.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", "pronis-web-auth.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+            "pronis-web-lists.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", "pronis-web-emails.service": "AF_UNIX"}
+
+
+def test_every_web_unit_carries_the_sandbox_options_checked_under_the_user_manager():
+    assert len(FAMILIES) == len(list((ROOT / "machine" / "boot" / "units").glob("pronis-web*.service")))
+    for name, families in FAMILIES.items():
+        lines = (ROOT / "machine" / "boot" / "units" / name).read_text().splitlines()
+        for option in SANDBOX:
+            assert option in lines, (name, option)
+        assert f"RestrictAddressFamilies={families}" in lines, name
+
+
+def test_no_web_unit_sets_an_option_that_only_looks_like_it_worked():
+    for unit in (ROOT / "machine" / "boot" / "units").glob("pronis-web*.service"):
+        text = unit.read_text()
+        for option in ("ProtectSystem", "ProtectHome", "PrivateTmp", "ProtectKernel", "ProtectControlGroups", "PrivateUsers"):
+            assert f"\n{option}" not in text, (unit.name, option)
