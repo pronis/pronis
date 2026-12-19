@@ -68,6 +68,8 @@ CHAIN_BREAKERS = frozenset(
         "Cookies", "QueryParams", "ASGITransport", "MockTransport", "HTTPStatus",
         "urlsplit", "urlunsplit", "urlparse", "urlunparse", "urljoin", "urlencode", "quote",
         "unquote", "error", "gethostname",
+        # A listening socket sends nothing until a caller connects in: inbound, not a route.
+        "create_server",
     }
 )
 NOT_A_REQUEST = CLIENT_CTORS | CHAIN_BREAKERS

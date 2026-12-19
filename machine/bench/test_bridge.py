@@ -172,7 +172,8 @@ def test_a_pasta_too_old_for_the_loopback_flag_is_refused_by_name(tmp_path, monk
 
     old = subprocess.CompletedProcess([], 0, stdout="Usage: pasta [OPTION]...\n  -t, --tcp-ports SPEC\n", stderr="")
     monkeypatch.setattr(sandbox.shutil, "which", lambda name: "/usr/bin/pasta")
-    monkeypatch.setattr(sandbox.subprocess, "run", lambda *a, **k: old)
+    addrs = subprocess.CompletedProcess([], 0, stdout="2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0\n", stderr="")
+    monkeypatch.setattr(sandbox.subprocess, "run", lambda argv, *a, **k: addrs if argv[0] == "ip" else old)
     with pytest.raises(SandboxRefused, match="too old for --map-host-loopback"):
         sandbox.bwrap_run(["true"], tmp_path, ("pypi.org",))
 
@@ -210,3 +211,18 @@ def test_a_bridged_allowlisted_sandbox_reaches_its_ports_and_not_the_rest_of_the
         assert argv[0] == "pasta" and "--unshare-net" not in argv
         done = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert done.returncode == 7, done.stderr
+
+
+def test_a_listening_port_is_forwarded_from_the_host_loopback_alone(tmp_path):
+    argv = bwrap_argv(["true"], tmp_path, ["*"], listen=18999)
+    at = argv.index("--tcp-ports") + 1
+    assert argv[at] == "127.0.0.1/18999"
+    assert argv[argv.index("--udp-ports") + 1] == "none"
+    assert bwrap_argv(["true"], tmp_path, ["*"])[at] == "none"
+
+
+def test_a_listening_port_without_pasta_is_refused(tmp_path):
+    from sandbox import SandboxRefused
+
+    with pytest.raises(SandboxRefused):
+        bwrap_argv(["true"], tmp_path, listen=18999)

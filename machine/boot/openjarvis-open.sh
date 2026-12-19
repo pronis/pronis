@@ -2,10 +2,10 @@
 # openjarvis-open — start the engine if it is down, then open its web UI.
 #
 # The UI is the EvolveJarvis frontend, served by the engine at `/` from
-# `src/openjarvis/server/static` (gitignored). It is built here, as the guest
-# app's view with advanced pages on (VITE_GUEST_MODE=1), and rebuilt whenever
-# the frontend's source changed since the last build, so it never lags the
-# engine. The page gets the cockpit's token once through `?token=`. Backs the
+# `src/openjarvis/server/static` (gitignored). build-webui.sh builds it, as the
+# guest app's view with advanced pages on (VITE_GUEST_MODE=1), and rebuilds it
+# whenever the frontend's source changed since the last build, so it never lags
+# the engine. The page gets the cockpit's token once through `?token=`. Backs the
 # cockpit's `openjarvis` terminal entry (surface/terminals.toml).
 # Every run is in the journal: journalctl --user -t openjarvis-open
 set -eu
@@ -36,31 +36,9 @@ else
 fi
 
 STATIC="$ENGINE/src/openjarvis/server/static"
-STAMP="$STATIC/.built-from"
-# the frontend's committed tree plus any uncommitted edit under it: either one changing means a rebuild
-SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend)$(git -C "$ENGINE" status --porcelain -- frontend/src frontend/index.html frontend/package.json | sha1sum | cut -c1-12)"
 first=0
 [ -f "$STATIC/index.html" ] || first=1
-if [ "$first" = 1 ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$SOURCE" ]; then
-  echo "web UI missing or older than the frontend source — building it"
-  command -v npx >/dev/null 2>&1 || { echo "cannot build the web UI: node is missing (sudo apt install nodejs npm, or sudo pacman -S nodejs npm)"; exit 1; }
-  # the frontend's engines.node is newer than some distros' nodejs (Ubuntu 24.04: 18); use nvm/mise/fnm's when PATH's is too old
-  NODE_BIN="$("$(dirname "$0")/modern-node.sh")" || { echo "cannot build the web UI: node $(node -v) is older than the frontend's engines.node (engine/frontend/package.json); install a newer one without sudo: nvm install --lts"; exit 1; }
-  PATH="$NODE_BIN:$PATH"
-  # node_modules is not synced between boxes, so a box can lack it or hold one
-  # older than the lockfile (a dependency added since); npm records the installed
-  # tree in node_modules/.package-lock.json. The frontend's .npmrc is
-  # engine-strict and asks for an npm newer than node ships
-  NPM='npx -y npm@^11.19.0'
-  # a good build prints its chunk-size and PWA warnings every time and they are upstream's; only a failed one is shown
-  BUILD_LOG="$(mktemp)"
-  if ! (cd "$ENGINE/frontend" && { [ node_modules/.package-lock.json -nt package-lock.json ] || $NPM ci --no-audit --no-fund; } && VITE_GUEST_MODE=1 $NPM run build) >"$BUILD_LOG" 2>&1; then
-    cat "$BUILD_LOG"; rm -f "$BUILD_LOG"; echo "web UI build failed"; exit 1
-  fi
-  rm -f "$BUILD_LOG"
-  echo "web UI built"
-  printf '%s\n' "$SOURCE" > "$STAMP"
-fi
+"$(dirname "$0")/build-webui.sh" "$STATIC" VITE_GUEST_MODE=1
 if [ "$first" = 1 ]; then
   # the engine mounts the bundle at startup only; a rebuild over one it already serves needs no restart
   echo "restarting pronis-gateway.service to serve it"

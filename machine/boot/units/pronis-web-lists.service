@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the browser site's country database and blocklist (machine/install/web_lists.py; docs/how-to/web-access.md)
+# Standalone like the git sync: the lists stay fresh whether or not the composition runs.
+ConditionPathExists=%h/.config/pronis/web.env
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/pronis/web.env
+# A download that fails keeps the files already there; the site is reloaded only when a file changed.
+TimeoutStartSec=300
+ExecStart=/usr/bin/env python3 %h/.local/share/pronis/root/machine/install/web_lists.py refresh

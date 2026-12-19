@@ -280,6 +280,8 @@ swap_container() {
 }
 . "$HERE/push.sh"
 push_resolve
+. "$HERE/web.sh"
+web_resolve
 
 [ "$DRY" = 1 ] && echo "install: DRY RUN — nothing below is executed"
 echo "install: checkouts in $REPOS, python $PYTHON_PIN, config in $CFG, trust dial: $TRUST, messages: $MESSAGES"
@@ -324,6 +326,12 @@ fi
 # A sandbox with internet (the scout's install step, the bench candidates) runs
 # in pasta's network namespace so the host's loopback services are out of its
 # reach; without pasta machine/bench/sandbox.py refuses to start one.
+if ! command -v ip >/dev/null 2>&1; then
+  # The sandbox cuts the private networks off with routes set by `ip` (machine/bench/sandbox.py).
+  note "WARNING: ip is missing; the scout, the bench candidates, guest assistants and omp-door tabs with internet will refuse to run"
+  note "  sudo pacman -S iproute2"
+  note "  sudo apt install iproute2"
+fi
 if command -v pasta >/dev/null 2>&1 && pasta --help 2>&1 | grep -q -- --map-host-loopback; then
   note "pasta    present — sandboxes with internet cannot reach this box's loopback"
 elif command -v pasta >/dev/null 2>&1; then
@@ -482,7 +490,7 @@ run "python3 $ROOT/machine/addons/addons.py clone"
 # units name `%h/.local/share/pronis/root/engine` and the like). The daily sync never runs it, so nothing on a box
 # changes name unless the person started this run (the setup card names it first).
 run "python3 $ROOT/machine/install/migrate_pronis.py"
-box_folders; push_resolve
+box_folders; push_resolve; web_resolve
 
 exec 9>&- 7>&-  # the lock goes with the descriptor; the timer may sync again
 
@@ -1179,6 +1187,7 @@ else
 fi
 
 push_install
+web_install
 
 # F4d: with no old-named container left on a box whose Docker answers, the setup card stops naming the
 # rename (rename_runtime.containers_pending). A kept old container leaves the card line for the next run.

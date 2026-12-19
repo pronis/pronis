@@ -3277,3 +3277,17 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Verified.** Live Sonnet reviews on 2026-12-17 (`release_gate.py check`): with the new rule but no diff, 1.43.0 installed and 1.41.2 and 1.42.0 (which the old rule installed) were held as `unreadable`, which is why the diff was added; with the diff, all three install, each finding naming the code it read (1.42.0: the shared QUIC listener, the per-connection invoice statistics). No live release that should hold was found to test against; that path is covered by unit tests of `judge` only.
 
 **Who:** the owner, 2026-12-17 ("improve the system so it's not going to be holding stuff on false positives"); the findings shape is suggested by Claude.
+
+## D.209 — The guest assistant opens in a browser, behind Google sign-in, from the owner's box
+
+**Date:** 2026-12-18 · **Files:** `docs/plans/2026-12-18-web-door.md`, context `src/context/guests.py`, `machine/install/install.sh`
+
+**Decision.** The phone app's interface, whose assistant already runs on the owner's box one engine per person, is also served as a website from that box. Caddy holds the certificate for a domain of the owner's, oauth2-proxy signs the person in with Google (only `openid` and `email`), and a second loopback listener in context reads the verified email that oauth2-proxy passes and applies the guest door's handlers, Sharing list and limits to it. The Google project stays in Testing mode, so only test users the owner adds can sign in. The domain is reached by a port forward on the owner's router; Tailscale Funnel is the fallback where that is impossible. It is off by default on every box and set in the owner's `~/.config/hai/web.json`.
+
+**Why.** Installing Tailscale is where non-technical friends stop. A browser and a Google account are things they already have. Amends D.114: a website still may not use the door; this one site, served from the door's own box and its own origin, behind sign-in, may.
+
+**Rejected.** An auth app of our own on Better Auth, as Ingram Cloud does: a library to build on, so the code, the database and the email sending would be ours to maintain, where oauth2-proxy is a maintained gate in front. Pocket ID with passkeys: works without a Google account, but the owner wants friends' Google accounts as test users anyway for the connectors; it stays the route for people without one. Cloudflare Tunnel: a US vendor ends TLS in the prompt path (D.99). A rented server relaying traffic: a monthly cost the port forward avoids. Funnel as the main route: it was first judged to need Tailscale on the visitor's device, which is wrong; it is plain public HTTPS, but only at the `*.ts.net` name.
+
+**Tradeoff.** The box is reachable from the internet, so the sign-in gate and the TLS server must be kept current. Google sees each sign-in. The site is down whenever the laptop is asleep, off or away from the router.
+
+**Who:** the owner, 2026-12-18 ("it would be better if this was accessible on a browser"; Google sign-in "for starters" with friends added as test users; a domain through Ingram Domains and the router, "why would we pay"); oauth2-proxy and Caddy suggested by Claude.

@@ -1,0 +1,521 @@
+"""machine/install/web.sh: the browser site's setup step (D.209), run under dash with stubbed
+systemctl, curl and site build, so it never touches the box's units or the network."""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+from pathlib import Path
+
+WEB_SH = Path(__file__).parent / "web.sh"
+DOMAIN = "ai.example.org"
+CLIENT = "123-abc.apps.googleusercontent.com"
+NETWORKS = 260  # DROP held about 1,800 in 2026-12; web_lists refuses a list under 200
+
+
+def tarball(members: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, text in members.items():
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size, info.mode = len(data), 0o755
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def drop_file(version6: bool = False) -> str:
+    """What Spamhaus serves: a `;` header, then `network ; SBL id` lines."""
+    head = "; Spamhaus DROP List 2026/12/19 - (c) 2026 The Spamhaus Project SLU\n; https://www.spamhaus.org/drop/\n"
+    if version6:
+        return head + "2001:678:254::/48 ; SBL697648\n"
+    return head + "".join(f"{10 + i // 250}.{i % 250}.16.0/20 ; SBL{256894 + i}\n" for i in range(NETWORKS))
+
+
+class Box:
+    """A home with a config folder, stub commands that log their calls, and a fake root.
+
+    Go, xcaddy and the lists come from local files, so nothing reaches the network or the box's units.
+    The fake xcaddy writes a Caddy that logs its calls, the way the real one is told what to build."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.tmp, self.cfg, self.share = tmp, tmp / "cfg", tmp / "share"
+        self.log = tmp / "calls"
+        self.state = tmp / "state"
+        self.cfg.mkdir(parents=True)
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        fake_caddy = f"""#!/bin/sh
+echo "caddy $*" >> {self.log}
+[ "$1" != validate ] || echo "caddy-env WEB_STATE=[$WEB_STATE] WEB_SITE=[$WEB_SITE]" >> {self.log}
+[ ! -e {tmp}/caddy-rejects ] || {{ echo "Error: adapting config using caddyfile: refused"; exit 1; }}
+"""
+        fake_xcaddy = f"""#!/bin/sh
+[ ! -e {tmp}/xcaddy-fails ] || exit 1
+out=""; args=""
+while [ $# -gt 0 ]; do case "$1" in --output) out="$2"; shift 2;; *) args="$args $1"; shift;; esac; done
+echo "xcaddy$args | $(command -v go | sed 's|.*/go-|go-|') GOTOOLCHAIN=$GOTOOLCHAIN CGO_ENABLED=$CGO_ENABLED XCADDY_DEBUG=${{XCADDY_DEBUG-unset}}" >> {self.log}
+printf '%s' '{fake_caddy}' > "$out"; chmod 755 "$out"
+"""
+        self.archives = {
+            "go": tarball({"go/bin/go": "#!/bin/sh\necho fake go\n"}),
+            "xcaddy": tarball({"xcaddy": fake_xcaddy}),
+            "oauth2-proxy": tarball({"oauth2-proxy-v7.15.6.linux-amd64/oauth2-proxy": "#!/bin/sh\necho fake\n"}),
+        }
+        for name, data in self.archives.items():
+            (tmp / f"{name}.tgz").write_bytes(data)
+        stubs = {
+            "systemctl": f'echo "systemctl $*" >> {self.log}',
+            # The last argument is the URL; -o names the file.
+            "curl": f'''out=""; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; *) url="$1"; shift;; esac; done
+echo "curl $url" >> {self.log}
+case "$url" in *go.dev*) cp {tmp}/go.tgz "$out";; *xcaddy*) cp {tmp}/xcaddy.tgz "$out";; *) cp {tmp}/oauth2-proxy.tgz "$out";; esac''',
+        }
+        for name, body in stubs.items():
+            (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+            (bin_dir / name).chmod(0o755)
+        self.root = tmp / "root"
+        (self.root / "machine" / "boot").mkdir(parents=True)
+        (self.root / "machine" / "install" / "web").mkdir(parents=True)
+        shutil.copy(WEB_SH.with_name("web_lists.py"), self.root / "machine" / "install")
+        (self.root / "machine" / "install" / "web" / "Caddyfile").write_text("# stand-in; the fake caddy reads nothing\n")
+        build = self.root / "machine" / "boot" / "build-webui.sh"
+        build.write_text(f'echo "build $*" >> {self.log}\nmkdir -p "$1" && touch "$1/index.html"\n')
+        # What the three lists would download: real-shaped, served from files.
+        feeds = tmp / "feeds"
+        feeds.mkdir()
+        (feeds / "drop.txt").write_text(drop_file())
+        (feeds / "dropv6.txt").write_text(drop_file(version6=True))
+        for month in ("2026-11", "2026-12"):
+            (feeds / f"dbip-{month}.mmdb.gz").write_bytes(gzip.compress(b"\0" * 64 + b"\xab\xcd\xefMaxMind.com" + b"\0" * 64))
+        self.feeds = feeds
+        self.path = f"{bin_dir}:/usr/bin:/bin"
+
+    def config(self, **web) -> None:
+        (self.cfg / "web.json").write_text(json.dumps(web))
+
+    def secret(self, value: str = "s") -> None:
+        (self.cfg / "web").mkdir(exist_ok=True)
+        (self.cfg / "web" / "google-client-secret").write_text(value)
+
+    def sharing(self, *logins: str) -> None:
+        guests = {login: {"daily_tokens": None} for login in logins}
+        (self.cfg / "sharing.json").write_text(json.dumps({"guests": guests}))
+
+    def client_file(self, body) -> None:
+        (self.cfg / "web").mkdir(exist_ok=True)
+        f = self.cfg / "web" / "google-client.json"
+        f.write_text(body if isinstance(body, str) else json.dumps(body))
+        f.chmod(0o600)
+
+    def run(self, pins: bool = True, after: str = "") -> tuple[str, list[str]]:
+        """`after` is shell run after the pins are set, to change one."""
+        sums = (
+            f'GO_SHA256={box_sha(self, "go")}\n'
+            f'XCADDY_SHA256={box_sha(self, "xcaddy")}\n'
+            f'OAUTH2_PROXY_SHA256={box_sha(self, "oauth2-proxy")}\n'
+        ) if pins else ""
+        script = f"""set -eu
+DRY=0; INCOMPLETE=""; ROOT={self.root}; CFG={self.cfg}; SHARE={self.share}
+note() {{ echo "   $*"; }}
+fail() {{ echo "FAIL $*"; exit 1; }}
+run() {{ sh -c "$1" || fail "command failed: $1"; }}
+. {WEB_SH}
+{sums}{after}
+web_resolve
+web_install
+echo "INCOMPLETE=[$INCOMPLETE]"
+"""
+        self.log.unlink(missing_ok=True)
+        env = {**os.environ, "PATH": self.path, "XDG_CACHE_HOME": str(self.tmp / "cache"),
+               "XDG_STATE_HOME": str(self.state), "XDG_RUNTIME_DIR": str(self.tmp / "run"),
+               "WEB_LISTS_DROP_URLS": f"file://{self.feeds}/drop.txt file://{self.feeds}/dropv6.txt",
+               "WEB_LISTS_DBIP_URL": f"file://{self.feeds}/dbip-{{ym}}.mmdb.gz"}  # fmt: skip
+        out = subprocess.run(["dash", "-c", script], env=env, capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0, out.stdout + out.stderr
+        calls = self.log.read_text().splitlines() if self.log.exists() else []
+        return out.stdout + out.stderr, calls
+
+    @property
+    def conf(self) -> Path:
+        return self.share / "web" / "conf"
+
+    def on(self, **extra) -> None:
+        self.secret()
+        self.config(on=True, domain=DOMAIN, google_client_id=CLIENT, **extra)
+
+
+def test_a_box_that_never_turned_it_on_does_nothing(tmp_path):
+    box = Box(tmp_path)
+    out, calls = box.run()
+    assert calls == []
+    assert "INCOMPLETE=[]" in out
+    assert not (box.cfg / "web.env").exists()
+
+
+def test_on_without_the_google_secret_stays_off_and_says_what_is_missing(tmp_path):
+    box = Box(tmp_path)
+    box.config(on=True, domain=DOMAIN, google_client_id=CLIENT)
+    out, calls = box.run()
+    assert calls == []
+    assert "google-client-secret" in out and "INCOMPLETE=[\n   the browser site" in out
+
+
+def test_a_domain_that_is_not_a_hostname_is_never_written_into_a_command(tmp_path):
+    box = Box(tmp_path)
+    box.secret()
+    box.config(on=True, domain="x.org'; touch /tmp/pwned; '", google_client_id=CLIENT)
+    out, calls = box.run()
+    assert calls == []
+    assert "needs a domain" in out
+
+
+PINNED_BUILD = (
+    "xcaddy build v2.11.9"
+    " --with github.com/mholt/caddy-ratelimit@5625512f24f6f59d6f64fb3aafe5eecff0b286db"
+    " --with github.com/porech/caddy-maxmind-geolocation@9066f91c9696fcf554a0230ea768301259708ff1"
+)
+
+
+def test_caddy_checks_the_caddyfile_with_values_that_hold_a_space_or_a_glob(tmp_path):
+    box = Box(tmp_path)
+    box.state = tmp_path / "my state *" / "x"  # a home folder name like a real person's
+    box.on()
+    _, calls = box.run()
+    assert f"caddy-env WEB_STATE=[{box.state}/pronis/web] WEB_SITE=[{box.share}/web/site]" in calls
+
+
+def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    out, calls = box.run()
+    assert "INCOMPLETE=[]" in out, out
+    # Go and xcaddy come from the pinned downloads; the build is told exactly what to build.
+    assert [c for c in calls if c.startswith("curl")] == [
+        "curl https://go.dev/dl/go1.27.5.linux-amd64.tar.gz",
+        "curl https://github.com/caddyserver/xcaddy/releases/download/v0.4.7/xcaddy_0.4.7_linux_amd64.tar.gz",
+        "curl https://github.com/oauth2-proxy/oauth2-proxy/releases/download/v7.15.6/oauth2-proxy-v7.15.6.linux-amd64.tar.gz",
+    ]
+    (built,) = [c for c in calls if c.startswith("xcaddy")]
+    # go from the pinned folder, no other toolchain fetched, no cgo, and no debug build (it drops -trimpath)
+    assert built == f"{PINNED_BUILD} | go-1.27.5/go/bin/go GOTOOLCHAIN=local CGO_ENABLED=0 XCADDY_DEBUG=unset"
+    caddy = box.share / "web" / "bin" / "caddy"
+    assert caddy.stat().st_mode & 0o111
+    stamp = (box.share / "web" / "bin" / ".caddy-build").read_text().splitlines()
+    assert stamp[1] == hashlib.sha256(caddy.read_bytes()).hexdigest()
+    assert all(pin in stamp[0] for pin in ("2.11.9", "5625512f", "9066f91c", "0.4.7", "1.27.5", box_sha(box, "go")))
+    assert (box.share / "web" / "bin" / "oauth2-proxy").stat().st_mode & 0o111
+    secret = box.cfg / "web" / "cookie-secret"
+    assert len(secret.read_text()) == 32 and secret.stat().st_mode & 0o077 == 0
+    env = (box.cfg / "web.env").read_text().splitlines()
+    assert env == [
+        "PRONIS_WEB_PORT=18717",
+        f"PRONIS_WEB_ORIGIN=https://{DOMAIN}",
+        f"WEB_DOMAIN={DOMAIN}",
+        f"WEB_SITE={box.share}/web/site",
+        f"WEB_GOOGLE_CLIENT_ID={CLIENT}",
+        f"WEB_CONF={box.share}/web/conf",
+        f"WEB_STATE={tmp_path}/state/pronis/web",
+        "WEB_RATE_PER_MINUTE=300",
+        "WEB_RATE_BURST=60",
+    ]
+    assert f"build {box.share}/web/site VITE_REMOTE_AGENT=1 VITE_API_URL=https://{DOMAIN}/agent" in calls
+    # Caddy's own check of the Caddyfile comes before any start
+    check = [i for i, c in enumerate(calls) if c.startswith("caddy validate")]
+    assert check and f"--config {box.root}/machine/install/web/Caddyfile" in calls[check[0]]
+    assert check[0] < calls.index("systemctl --user try-restart pronis-context.service")
+    assert any(c.startswith("systemctl --user enable pronis-web-auth.service pronis-web.service") for c in calls)
+    assert "systemctl --user enable --now pronis-web-lists.timer pronis-web-emails.path" in calls
+
+    # A second run with nothing changed downloads and builds nothing and leaves context running.
+    kept = secret.read_text()
+    _, again = box.run()
+    assert not [c for c in again if c.startswith(("curl", "xcaddy"))]
+    assert "systemctl --user try-restart pronis-context.service" not in again
+    assert "systemctl --user enable --now pronis-web-auth.service pronis-web.service" in again
+    assert "systemctl --user try-reload-or-restart pronis-web.service" not in again
+    assert secret.read_text() == kept
+    assert "systemctl --user restart pronis-web-auth.service" not in again
+
+    # A new Google client secret (saved in the Sharing panel) restarts only oauth2-proxy.
+    box.secret("another-secret")
+    _, changed = box.run()
+    assert "systemctl --user restart pronis-web-auth.service" in changed
+    assert "systemctl --user try-restart pronis-context.service" not in changed
+    _, settled = box.run()
+    assert "systemctl --user restart pronis-web-auth.service" not in settled
+
+
+def box_sha(box: Box, name: str) -> str:
+    return hashlib.sha256(box.archives[name]).hexdigest()
+
+
+def test_caddy_is_built_again_only_when_a_pinned_input_changes_or_the_binary_does(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    caddy = box.share / "web" / "bin" / "caddy"
+    # a newer pinned ratelimit commit
+    out, calls = box.run(after='CADDY_RATELIMIT_REF=0123456789abcdef0123456789abcdef01234567')
+    assert [c for c in calls if c.startswith("xcaddy")] and "ratelimit@0123456789abcdef" in "".join(calls)
+    # a binary changed by hand
+    caddy.write_bytes(b"#!/bin/sh\necho swapped\n")
+    _, calls = box.run(after='CADDY_RATELIMIT_REF=0123456789abcdef0123456789abcdef01234567')
+    assert [c for c in calls if c.startswith("xcaddy")]
+    assert b"swapped" not in caddy.read_bytes()
+    # the cached Go and xcaddy are reused, never downloaded again
+    assert not [c for c in calls if c.startswith("curl")]
+
+
+def test_a_build_that_fails_leaves_the_site_off_and_says_so(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    (tmp_path / "xcaddy-fails").touch()
+    out, calls = box.run()
+    assert "INCOMPLETE=[\n   Caddy did not build" in out and "build.log" in out
+    assert not (box.share / "web" / "bin" / "caddy").exists()
+    assert not (box.cfg / "web.env").exists()
+    assert not [c for c in calls if c.startswith("systemctl")]
+    (tmp_path / "xcaddy-fails").unlink()
+    out, _ = box.run()  # the next run builds
+    assert "INCOMPLETE=[]" in out and (box.share / "web" / "bin" / "caddy").exists()
+
+
+def test_a_download_whose_checksum_differs_installs_nothing(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    out, calls = box.run(pins=False)  # the real pins, against the stub's fake tarballs
+    assert "nothing installed" in out and "Caddy did not build" in out
+    assert not (box.share / "web" / "bin" / "caddy").exists()
+    assert not (box.cfg / "web.env").exists()
+    assert not [c for c in calls if c.startswith(("systemctl", "xcaddy"))]
+
+
+def test_a_caddyfile_caddy_rejects_starts_and_restarts_nothing(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    (tmp_path / "caddy-rejects").touch()
+    box.config(on=True, domain=DOMAIN, google_client_id=CLIENT, rate_burst=5)
+    before = (box.cfg / "web.env").read_text()
+    out, calls = box.run()
+    assert "Caddy rejects its Caddyfile: Error: adapting config" in out
+    assert "INCOMPLETE=[\n   Caddy rejects" in out
+    assert (box.cfg / "web.env").read_text() == before
+    assert not [c for c in calls if c.startswith("systemctl")]
+
+
+def test_turning_it_off_stops_the_units_and_closes_contexts_port(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
+    _, calls = box.run()
+    assert calls == [
+        "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path",
+        "systemctl --user try-restart pronis-context.service",
+    ]
+    assert not (box.cfg / "web.env").exists()
+
+
+def test_turning_it_off_removes_the_friends_addresses_and_the_cookie_secret_but_not_the_owners_google_secret(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.sharing("friend@example.org")
+    box.run()
+    web = box.cfg / "web"
+    assert {"authenticated-emails", "cookie-secret", "secret-applied"} <= {p.name for p in web.iterdir()}
+    box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
+    box.run()
+    assert sorted(p.name for p in web.iterdir()) == ["google-client-secret"]
+
+
+def test_without_countries_there_is_no_filter_and_no_database(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    out, calls = box.run()
+    assert "INCOMPLETE=[]" in out, out
+    assert "no country filter" in (box.conf / "refuse-geo.caddy").read_text()
+    assert "maxmind" not in (box.conf / "refuse-geo.caddy").read_text()
+    assert not (box.conf / "dbip-country.mmdb").exists()
+    # the blocklist is on for everyone: a matcher over every network, then the refusal
+    block = (box.conf / "blocklist.caddy").read_text()
+    assert block.startswith("@blocklisted client_ip") and block.count("/20") == NETWORKS and "2001:678:254::/48" in block
+    assert "abort @blocklisted" in block and "log_append @blocklisted <reason blocklist" in block
+
+
+def test_countries_make_a_matcher_and_fetch_the_database(tmp_path):
+    box = Box(tmp_path)
+    box.on(countries=["BE"])
+    out, _ = box.run()
+    assert "INCOMPLETE=[]" in out, out
+    geo = (box.conf / "refuse-geo.caddy").read_text()
+    assert "allow_countries BE" in geo and "abort @foreign" in geo and "log_append @foreign <reason country" in geo
+    assert (box.conf / "dbip-country.mmdb").read_bytes().count(b"MaxMind.com") == 1
+
+
+def test_a_country_list_that_is_not_two_letter_codes_sets_nothing_up(tmp_path):
+    for n, wrong in enumerate(("Belgium", ["Belgium"], [], [3], ["be"])):
+        box = Box(tmp_path / str(n))
+        box.on(countries=wrong)
+        out, calls = box.run()
+        assert "wrong countries" in out and "INCOMPLETE=[\n   web.json has a wrong countries" in out, wrong
+        assert calls == [] and not (box.cfg / "web.env").exists()
+
+
+def test_the_rate_settings_reach_web_env_and_a_bad_one_is_named(tmp_path):
+    box = Box(tmp_path / "a")
+    box.on(rate_per_minute=120, rate_burst=20)
+    box.run()
+    env = (box.cfg / "web.env").read_text()
+    assert "WEB_RATE_PER_MINUTE=120\n" in env and "WEB_RATE_BURST=20\n" in env
+    for n, wrong in enumerate((0, -1, "fast", 1.5, True)):
+        bad = Box(tmp_path / f"b{n}")
+        bad.on(rate_burst=wrong)
+        out, calls = bad.run()
+        assert "wrong rate_burst" in out and calls == [], wrong
+
+
+def test_a_lists_download_that_fails_keeps_the_site_as_it_was(tmp_path):
+    box = Box(tmp_path)
+    box.on(countries=["BE"])
+    box.run()
+    kept = (box.conf / "blocklist.caddy").read_text(), (box.conf / "dbip-country.mmdb").read_bytes()
+    (box.feeds / "drop.txt").unlink()
+    (box.feeds / "dbip-2026-11.mmdb.gz").unlink()
+    (box.feeds / "dbip-2026-12.mmdb.gz").unlink()
+    out, _ = box.run()
+    assert "INCOMPLETE=[]" in out and "the list in place stays" in out
+    assert ((box.conf / "blocklist.caddy").read_text(), (box.conf / "dbip-country.mmdb").read_bytes()) == kept
+
+
+def test_a_web_json_that_does_not_parse_is_named_and_reads_as_off(tmp_path):
+    box = Box(tmp_path)
+    (box.cfg / "web.json").write_text('{"on": true, "domain": ')
+    out, calls = box.run()
+    assert f"WARNING: {box.cfg}/web.json could not be read" in out and "the browser site is off" in out
+    assert not calls
+    # a file that is not there is just off, and says nothing
+    (box.cfg / "web.json").unlink()
+    out, _ = box.run()
+    assert "could not be read" not in out
+    # valid JSON that is not an object is as unreadable
+    (box.cfg / "web.json").write_text("[true]")
+    out, _ = box.run()
+    assert "could not be read" in out
+
+
+def test_logins_without_a_google_address_are_counted_in_setups_output(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.sharing("friend@example.org", "tail@github", "other@github")
+    out, _ = box.run()
+    assert "sign-in list: 2 logins on the Sharing list cannot sign in on the web" in out
+    assert "tail@github" not in out and "other@github" not in out
+
+
+def test_the_sign_in_list_is_the_sharing_lists_logins(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.sharing("Friend.One@Example.org", "other@example.net", "not-an-address")
+    box.run()
+    emails = box.cfg / "web" / "authenticated-emails"
+    assert emails.read_text().splitlines() == ["friend.one@example.org", "other@example.net"]
+    assert emails.stat().st_mode & 0o077 == 0
+    # no sharing file yet: an empty list, so nobody signs in, never an open door
+    (box.cfg / "sharing.json").unlink()
+    box.run()
+    assert emails.read_text() == ""
+
+
+def test_a_second_run_after_a_list_changed_reloads_instead_of_restarting(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    box.config(on=True, domain=DOMAIN, google_client_id=CLIENT, countries=["BE"])
+    _, calls = box.run()
+    assert "systemctl --user try-reload-or-restart pronis-web.service" in calls
+    assert "systemctl --user restart pronis-web-auth.service pronis-web.service" not in calls
+
+
+SECRET = "test-secret"
+
+
+def download(kind: str = "web", uris=(f"https://{DOMAIN}/oauth2/callback",)) -> dict:
+    return {kind: {"client_id": CLIENT, "client_secret": SECRET, "redirect_uris": list(uris), "auth_uri": "x"}}
+
+
+def test_the_downloaded_client_file_gives_the_id_and_the_secret(tmp_path):
+    box = Box(tmp_path)
+    box.client_file(download())
+    box.config(on=True, domain=DOMAIN)
+    out, calls = box.run()
+    assert "INCOMPLETE=[]" in out, out
+    assert SECRET not in out
+    assert f"WEB_GOOGLE_CLIENT_ID={CLIENT}" in (box.cfg / "web.env").read_text()
+    sf = box.cfg / "web" / "google-client-secret"
+    assert sf.read_text() == SECRET and sf.stat().st_mode & 0o777 == 0o600
+    assert not list(sf.parent.glob("*.new"))
+    mtime = sf.stat().st_mtime_ns
+    out, _ = box.run()
+    assert sf.stat().st_mtime_ns == mtime and SECRET not in out
+
+
+def test_web_json_client_id_wins_over_the_file(tmp_path):
+    box = Box(tmp_path)
+    box.client_file(download())
+    box.config(on=True, domain=DOMAIN, google_client_id="999-own.apps.googleusercontent.com")
+    out, _ = box.run()
+    assert "INCOMPLETE=[]" in out, out
+    assert "WEB_GOOGLE_CLIENT_ID=999-own.apps.googleusercontent.com" in (box.cfg / "web.env").read_text()
+
+
+def test_a_desktop_client_file_is_named_as_the_wrong_type(tmp_path):
+    box = Box(tmp_path)
+    box.client_file(download("installed"))
+    box.config(on=True, domain=DOMAIN)
+    out, calls = box.run()
+    assert calls == [] and "Desktop client" in out and "create a Web application client" in out
+    assert "INCOMPLETE=[\n   the browser site" in out
+    assert not (box.cfg / "web" / "google-client-secret").exists() and SECRET not in out
+
+
+def test_a_redirect_uri_missing_from_the_file_is_a_note_not_a_refusal(tmp_path):
+    box = Box(tmp_path)
+    box.client_file(download(uris=["https://other.example.org/oauth2/callback"]))
+    box.config(on=True, domain=DOMAIN)
+    out, _ = box.run()
+    assert f"add the authorized redirect URI https://{DOMAIN}/oauth2/callback" in out
+    assert "INCOMPLETE=[]" in out and SECRET not in out
+
+
+def test_a_client_file_that_does_not_parse_is_named(tmp_path):
+    box = Box(tmp_path)
+    box.client_file('{"web": {"client_secret": "' + SECRET)
+    box.config(on=True, domain=DOMAIN)
+    out, calls = box.run()
+    assert calls == [] and "google-client.json is not the JSON Google lets you download" in out
+    assert "INCOMPLETE=[\n   the browser site" in out and SECRET not in out
+
+
+def test_every_door_route_reaches_the_door_through_the_sign_in_proxy():
+    """oauth2-proxy (7.15.6, checked with the real binary on 2026-12-19) matches an upstream
+    whose path ends in `/` as a prefix and any other path exactly; the rest goes to the site."""
+    unit = (Path(__file__).parents[1] / "boot" / "units" / "pronis-web-auth.service").read_text()
+    door = [u.split("18717", 1)[1] for u in unit.split() if u.startswith("--upstream=http://127.0.0.1:18717")]
+    assert door, "the unit names no upstream on the door"
+
+    def to_door(path: str) -> bool:
+        return any(path.startswith(p) if p.endswith("/") else path == p for p in door)
+
+    # Every route context's web door answers for the browser app (guests.py's dispatcher).
+    for path in ("/agent/", "/agent/v1/chat/completions", "/reviews", "/reviews/owner", "/queue"):
+        assert to_door(path), path
+    for path in ("/", "/index.html", "/assets/app.js", "/reviewsx", "/as/key/agent/"):
+        assert not to_door(path), path

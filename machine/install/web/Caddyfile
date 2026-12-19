@@ -1,0 +1,121 @@
+# The guest assistant in a browser (D.209, docs/how-to/web-access.md). Caddy holds the domain's
+# certificate and passes every request to oauth2-proxy, which signs the person in with Google
+# and sends the door's paths to context and the rest to the site below.
+# {$WEB_DOMAIN}, {$WEB_SITE}, {$WEB_CONF}, {$WEB_STATE} and the WEB_RATE_ numbers come from
+# ~/.config/pronis/web.env (machine/install/web.sh). Needs the Caddy that web.sh builds: stock Caddy has
+# neither rate_limit nor maxmind_geolocation.
+#
+# Refused requests, and only those, are written to {$WEB_STATE}/refused.log as JSON lines: `ts`,
+# `request.remote_ip` (the socket's peer) and `request.client_ip` (the address once trusted proxies are
+# read; both are the visitor's own, since only private ranges are trusted), `request.uri`, `status`, and
+# `reason`, exactly one of `country`, `blocklist`, `rate`. A request that passes is never logged, but a
+# refused one is, whoever sent it: a friend over the rate limit, or a visitor from the LAN or behind the
+# router's hairpin refused by the country filter, leaves their address and path here (docs/how-to/web-access.md).
+# Headers (cookies included) are cut from every line. Desktop senses' "Web door" check reads this file.
+{
+	# A user service cannot bind 443: the router forwards the outside 443 here.
+	https_port 18443
+	# No plain-HTTP listener: the certificate is proven over TLS-ALPN on 443.
+	auto_https disable_redirects
+	http_port 18741
+	# Reached only by `systemctl --user reload pronis-web` (web_lists.py applies a new blocklist or
+	# country file that way, without cutting a chat). A unix socket in the runtime folder, owner only.
+	admin unix/{$XDG_RUNTIME_DIR}/pronis-web.sock|0600
+	servers {
+		trusted_proxies static private_ranges
+	}
+	# Caddy's own log (stderr, the journal) must not hold a friend's address or path. Its loggers for
+	# requests and connections do: the proxy's upstream lines and errors (the request, with remote
+	# address, path and headers) and the TLS handshake lines ("from <address>"). They are left out
+	# whatever the level, a debug run included. What stays: start, reload, certificate and list
+	# messages and Caddy's own warnings, none of which name a visitor.
+	log {
+		exclude http.stdlib http.log.error http.log.access http.handlers.reverse_proxy tls.handshake
+	}
+}
+
+{$WEB_DOMAIN}:18443 {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		# no third party past sign-in: the browser refuses any other host, analytics included
+		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; object-src 'none'"
+		Permissions-Policy "camera=(), geolocation=(), interest-cohort=()"
+		-Server
+	}
+	log {
+		output file {$WEB_STATE}/refused.log {
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 720h
+		}
+		format filter {
+			wrap json
+			request>headers delete
+			request>tls delete
+			resp_headers delete
+		}
+	}
+	# Everything below runs in this order. The refusals come first, so a scanner costs a lookup and gets
+	# no answer; they act after TLS (not at the port) because Let's Encrypt validates the certificate
+	# from several countries, which a country filter before TLS would break.
+	route {
+		# 1. known-bad networks (Spamhaus DROP), a file web_lists.py rewrites daily
+		import {$WEB_CONF}/blocklist.caddy
+		# 2. a country other than `countries` in web.json: the connection is closed with no answer;
+		#    the file is empty when web.json sets none
+		import {$WEB_CONF}/refuse-geo.caddy
+		# 3. per address, a burst and a steady rate; over either the answer is 429. A chat is one request.
+		rate_limit {
+			zone burst {
+				key {client_ip}
+				window 10s
+				events {$WEB_RATE_BURST}
+				ipv6_prefix 64
+			}
+			zone steady {
+				key {client_ip}
+				window 1m
+				events {$WEB_RATE_PER_MINUTE}
+				ipv6_prefix 64
+			}
+		}
+		# 4. oauth2-proxy answers some paths to anyone (/ping, /ready, /metrics, /robots.txt, its static
+		#    files, /oauth2/auth, /oauth2/userinfo): each tells a scanner what runs here. Only the sign-in
+		#    flow is reachable from outside. Closed with no answer and not logged: the refused log holds
+		#    only country, blocklist and rate, and a probe of these paths is not worth a line.
+		@proxy_internal {
+			path /ping /ready /metrics /robots.txt /oauth2 /oauth2/*
+			not path /oauth2/start /oauth2/callback /oauth2/sign_in /oauth2/sign_out
+		}
+		log_skip @proxy_internal
+		abort @proxy_internal
+		# Only what got past the refusals is skipped by the log above.
+		log_skip
+		reverse_proxy 127.0.0.1:18718 {
+			# A chat streams; nothing may buffer it.
+			flush_interval -1
+		}
+	}
+	# rate_limit ends a request with an error, which the log above would not otherwise label.
+	handle_errors {
+		@limited expression {err.status_code} == 429
+		log_append @limited reason rate
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+}
+
+
+# The app's files, reached only through oauth2-proxy, which passes the public domain as the Host
+# header. This listener is bound to loopback and has no other site, so it answers every Host: a
+# block named `127.0.0.1` would match none of them and serve an empty 200. A page path such as
+# /chat is the app's own route, so an unknown path serves index.html.
+http://:18740 {
+	bind 127.0.0.1
+	root * {$WEB_SITE}
+	try_files {path} /index.html
+	file_server
+}
