@@ -87,7 +87,7 @@ case "$url" in *go.dev*) cp {tmp}/go.tgz "$out";; *xcaddy*) cp {tmp}/xcaddy.tgz 
         shutil.copy(WEB_SH.with_name("web_lists.py"), self.root / "machine" / "install")
         (self.root / "machine" / "install" / "web" / "Caddyfile").write_text("# stand-in; the fake caddy reads nothing\n")
         build = self.root / "machine" / "boot" / "build-webui.sh"
-        build.write_text(f'echo "build $*" >> {self.log}\nmkdir -p "$1" && touch "$1/index.html"\n')
+        build.write_text(f'echo "build $*" >> {self.log}\necho "PUBLIC=${{PRONIS_PUBLIC_BUILD:-}}" >> {self.log}\nmkdir -p "$1" && touch "$1/index.html"\n')
         # What the three lists would download: real-shaped, served from files.
         feeds = tmp / "feeds"
         feeds.mkdir()
@@ -628,9 +628,11 @@ def build_tree(tmp_path: Path) -> tuple[Path, Path, dict]:
     return boot / "build-webui.sh", engine / "frontend", env
 
 
-def build(tmp_path: Path, script: Path, env: dict) -> subprocess.CompletedProcess:
+def build(tmp_path: Path, script: Path, env: dict, public: bool = True) -> subprocess.CompletedProcess:
+    """The site build as web.sh and git_sync run it (public), or the engine's own local one."""
     return subprocess.run(["sh", str(script), str(tmp_path / "out"), "VITE_REMOTE_AGENT=1"],
-                          env=env, capture_output=True, text=True, timeout=60)
+                          env={**env, "PRONIS_PUBLIC_BUILD": "1"} if public else env,
+                          capture_output=True, text=True, timeout=60)
 
 
 def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
@@ -653,6 +655,22 @@ def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
             assert "abc" not in out.stdout, "a value is never printed"
             assert not (tmp_path / "seen").exists(), "nothing was built"
         (frontend / name).unlink()
+
+
+def test_a_local_build_proceeds_with_the_same_env_file_the_public_build_refuses(tmp_path):
+    """openjarvis-open.sh builds the engine's own page on every box; a developer's frontend/.env is theirs there."""
+    script, frontend, env = build_tree(tmp_path)
+    (frontend / ".env").write_text("VITE_SECRET_THING=abc\n")
+    assert build(tmp_path, script, env, public=True).returncode != 0
+    out = build(tmp_path, script, env, public=False)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_web_sh_runs_the_site_build_as_a_public_one(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    out, _ = box.run()
+    assert "PUBLIC=1" in box.log.read_text()
 
 
 def test_the_site_build_accepts_env_files_without_vite_keys(tmp_path):

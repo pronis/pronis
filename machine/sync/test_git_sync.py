@@ -2603,7 +2603,7 @@ def test_web_site_stale_rebuilds_only_where_the_site_is_on(tmp_path):
     cfg.mkdir()
     calls = tmp_path / "calls"
     (root / "machine/boot/build-webui.sh").write_text(
-        f'echo "$*" >> {calls}\n[ -f {tmp_path}/fail ] && {{ echo "web UI build failed"; exit 1; }}\n'
+        f'echo "$*" >> {calls}\n[ "${{PRONIS_PUBLIC_BUILD:-}}" = 1 ] || {{ echo "not a public build"; exit 1; }}\n[ -f {tmp_path}/fail ] && {{ echo "web UI build failed"; exit 1; }}\n'
         f'[ -f {tmp_path}/built ] && echo "web UI built" || echo "web UI up to date"\n'
     )
     assert git_sync.web_site_stale(root, folder=cfg) == [], "a box with the site off builds nothing"

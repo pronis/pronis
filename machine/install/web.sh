@@ -241,7 +241,7 @@ web_install() {
   # The phone app's view, calling the door on the site's own origin.
   if [ "$DRY" = 1 ]; then
     echo "   would: build the site into $WEB_HOME/site for https://$WEB_DOMAIN"
-  elif ! sh "$ROOT/machine/boot/build-webui.sh" "$WEB_HOME/site" VITE_REMOTE_AGENT=1 "VITE_API_URL=https://$WEB_DOMAIN/agent"; then
+  elif ! PRONIS_PUBLIC_BUILD=1 sh "$ROOT/machine/boot/build-webui.sh" "$WEB_HOME/site" VITE_REMOTE_AGENT=1 "VITE_API_URL=https://$WEB_DOMAIN/agent"; then
     INCOMPLETE="$INCOMPLETE
    the browser site's page did not build (see above); the next run tries again"
     return 0

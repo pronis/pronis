@@ -2,7 +2,7 @@
 # build-webui — build the EvolveJarvis frontend into OUTDIR, only when its source or the build's
 # settings changed since the last build there.
 #
-#   build-webui.sh OUTDIR [VITE_NAME=value ...]
+#   [PRONIS_PUBLIC_BUILD=1] build-webui.sh OUTDIR [VITE_NAME=value ...]
 #
 # The settings are the frontend's VITE_ variables: openjarvis-open.sh builds the engine's own page
 # with VITE_GUEST_MODE=1; machine/install/web.sh builds the browser site (D.209) as the phone
@@ -19,8 +19,10 @@ done
 # a VITE_ variable of the caller's shell would be baked into a public bundle: only the settings given here reach the build
 for v in $(env | sed -n 's/^\(VITE_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 # Vite also reads frontend/.env, .env.local and .env.<mode>[.local] itself and bakes every VITE_ key in them into the
-# bundle; this site is public, so a file that defines one stops the build (the key is named, never its value)
+# bundle; the browser site is public, so for it (web.sh and git_sync set PRONIS_PUBLIC_BUILD=1) a file that defines one
+# stops the build (the key is named, never its value). The engine's own local page is not public: a developer's .env stays theirs.
 for f in "$ENGINE"/frontend/.env*; do
+  [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ] || break
   [ -f "$f" ] || continue
   keys="$(sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\(VITE_[A-Za-z0-9_]*\)[[:space:]]*=.*/\2/p' "$f" | tr '\n' ' ')"
   [ -z "$keys" ] || { echo "build-webui: frontend/$(basename "$f") defines $keys; Vite would bake it into the public site. Remove it, or pass the setting as VITE_NAME=value to this script"; exit 2; }
