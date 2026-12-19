@@ -45,9 +45,11 @@ class Hello(http.server.BaseHTTPRequestHandler):
 
 
 def host_addresses() -> list[str]:
-    """This box's own non-loopback IPv4 addresses: where a service bound to 0.0.0.0 also answers."""
-    out = subprocess.run(["ip", "-4", "-o", "addr"], capture_output=True, text=True, check=True).stdout
-    return [line.split()[3].split("/")[0] for line in out.splitlines() if " lo " not in line]
+    """This box's own non-loopback addresses: where a service bound to every interface also
+    answers. Its global IPv6 ones come from the ISP's prefix, the one range no fixed route covers."""
+    v4 = subprocess.run(["ip", "-4", "-o", "addr"], capture_output=True, text=True, check=True).stdout
+    v6 = subprocess.run(["ip", "-6", "-o", "addr", "show", "scope", "global"], capture_output=True, text=True).stdout
+    return [line.split()[3].split("/")[0] for line in (v4 + v6).splitlines() if " lo " not in line]
 
 
 @pytest.fixture

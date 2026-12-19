@@ -77,31 +77,25 @@ BRIDGE_PYTHON = "/usr/bin/python3"
 # private ranges the host can reach (router, NAS, tailnet, docker, the host's own LAN
 # address) would answer too. Two things close that: the namespace gets made-up addresses
 # (PASTA_NET), so the real LAN is no longer on-link and the host's own addresses are not
-# local; and PASTA_BLOCK routes every private, CGNAT, link-local and ULA range to
+# local; and PASTA_BLOCK routes every private, CGNAT and link-local range to
 # "unreachable" before bwrap runs. The routes are installed by root of pasta's namespace;
-# bwrap's --unshare-user leaves the child without the capability to delete them.
+# bwrap's --unshare-user leaves the child without the capability to delete them. The
+# namespace has no IPv6 (-4): a home LAN's IPv6 is global, from the ISP's prefix, so no
+# fixed range could cut off the host and its LAN there; programs fall back to IPv4.
 PASTA_DNS = "169.254.1.1"
-PASTA_NET = ("-a", "169.254.1.2", "-n", "24", "-g", PASTA_DNS, "-a", "fd00:1::2", "-g", "fd00:1::1")
+PASTA_NET = ("-4", "-a", "169.254.1.2", "-n", "24", "-g", PASTA_DNS)
 PASTA = (
     "pasta", "--config-net", "--quiet", "--foreground",
     "--tcp-ports", "none", "--udp-ports", "none", "--tcp-ns", "none", "--udp-ns", "none",
     "--map-host-loopback", "none", "--map-guest-addr", "none", "--dns-forward", PASTA_DNS, *PASTA_NET,
 )
-# The more specific on-link routes (169.254.1.0/24, fd00:1::/64) stay, so DNS and the gateway still answer.
+# The more specific on-link route (169.254.1.0/24) stays, so DNS and the gateway still answer.
 PASTA_BLOCK = (
     "-4 route add unreachable 10.0.0.0/8", "-4 route add unreachable 172.16.0.0/12",
     "-4 route add unreachable 192.168.0.0/16", "-4 route add unreachable 100.64.0.0/10",
     "-4 route add unreachable 169.254.0.0/16",
 )
-PASTA_BLOCK6 = ("-6 route add unreachable fc00::/7", "-6 route add unreachable fe80::/10")
-# A box with IPv6 off has no v6 route to block, and `ip -6` would fail every run there;
-# the fe80::/64 link route may be absent too, and only the unreachable /10 matters.
-PASTA_ROUTES = (
-    "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK)
-    + '; if [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null || echo 1)" = 0 ]; then'
-    + " ip -6 route del fe80::/64 2>/dev/null || true; "
-    + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK6) + '; fi; exec "$@"'
-)
+PASTA_ROUTES = "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK) + '; exec "$@"'
 PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
 
 

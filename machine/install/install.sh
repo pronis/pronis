@@ -326,7 +326,12 @@ fi
 # A sandbox with internet (the scout's install step, the bench candidates) runs
 # in pasta's network namespace so the host's loopback services are out of its
 # reach; without pasta machine/bench/sandbox.py refuses to start one.
-if command -v pasta >/dev/null 2>&1 && pasta --help 2>&1 | grep -q -- --map-host-loopback; then
+if ! command -v ip >/dev/null 2>&1; then
+  # The sandbox cuts the private networks off with routes set by `ip` (machine/bench/sandbox.py).
+  note "WARNING: ip is missing; the scout, the bench candidates, guest assistants and omp-door tabs with internet will refuse to run"
+  note "  sudo pacman -S iproute2"
+  note "  sudo apt install iproute2"
+elif command -v pasta >/dev/null 2>&1 && pasta --help 2>&1 | grep -q -- --map-host-loopback; then
   note "pasta    present — sandboxes with internet cannot reach this box's loopback"
 elif command -v pasta >/dev/null 2>&1; then
   # Ubuntu 24.04's passt (2024-02) lacks the option, so a sandbox with internet refuses.
