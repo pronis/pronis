@@ -9,8 +9,8 @@ Type=exec
 EnvironmentFile=%h/.config/pronis/web.env
 # The door's paths go to context's web port, which reads X-Forwarded-Email as the login; the rest
 # to Caddy's loopback file server. A client's own X-Forwarded-Email is stripped (default on).
-# Any Google account may sign in here: the Google app in Testing mode admits only its test users,
-# and the door answers only emails on the Sharing list.
+# Only the Sharing list's logins pass sign-in: web_lists.py writes authenticated-emails from
+# sharing.json and oauth2-proxy rereads the file when it changes. The door still checks the list itself.
 ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --provider=google \
   --client-id=${WEB_GOOGLE_CLIENT_ID} \
@@ -18,7 +18,7 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --cookie-secret-file=%h/.config/pronis/web/cookie-secret \
   --cookie-secure=true \
   --cookie-samesite=lax \
-  --email-domain=* \
+  --authenticated-emails-file=%h/.config/pronis/web/authenticated-emails \
   --http-address=127.0.0.1:18718 \
   --redirect-url=https://${WEB_DOMAIN}/oauth2/callback \
   --reverse-proxy=true \
@@ -30,7 +30,9 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --upstream=http://127.0.0.1:18717/reviews \
   --upstream=http://127.0.0.1:18717/queue \
   --upstream=http://127.0.0.1:18740/ \
+  --auth-logging=true \
   --request-logging=false \
+  --silence-ping-logging=true \
   --banner=- \
   --footer=-
 Restart=on-failure

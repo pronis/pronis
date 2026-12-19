@@ -1,0 +1,265 @@
+"""machine/install/web_lists.py: the blocklist, the country filter and the sign-in list of the browser site.
+
+The Caddy-backed test at the bottom runs only when PRONIS_TEST_CADDY names a Caddy built the way
+web.sh builds it (and PRONIS_TEST_DBIP a DB-IP country file for the country part): it holds the
+refused-request log's contract against the real binary. web.sh's own tests are in test_web_sh.py."""
+
+from __future__ import annotations
+
+import gzip
+import http.server
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+import web_lists as wl  # noqa: E402
+
+CADDYFILE = Path(__file__).parent / "web" / "Caddyfile"
+# The head and a few lines of a real drop.txt, 2026-12-19; the rest is the same shape.
+DROP_HEAD = """; Spamhaus DROP List 2026/12/19 - (c) 2026 The Spamhaus Project SLU
+; https://www.spamhaus.org/drop/ - 2026-12-19 06:03 UTC
+1.10.16.0/20 ; SBL256894
+2.56.192.0/22 ; SBL459831
+5.134.128.0/19 ; SBL615890
+"""
+DROP_V6 = "; Spamhaus IPv6 DROP List 2026/12/19\n2001:678:254::/48 ; SBL697648\n2a0b:7280::/29 ; SBL580324\n"
+MMDB = b"\0" * 50 + wl.MMDB_MARKER + b"\0" * 50
+
+
+def say(*_):
+    pass
+
+
+def feeds(tmp: Path, extra: int = 250) -> None:
+    body = DROP_HEAD + "".join(f"{20 + i // 250}.{i % 250}.0.0/16 ; SBL{300000 + i}\n" for i in range(extra))
+    (tmp / "drop.txt").write_text(body)
+    (tmp / "dropv6.txt").write_text(DROP_V6)
+    for month in ("2026-11", "2026-12"):
+        (tmp / f"db-{month}.mmdb.gz").write_bytes(gzip.compress(MMDB))
+
+
+@pytest.fixture
+def served(tmp_path, monkeypatch):
+    src = tmp_path / "feeds"
+    src.mkdir()
+    feeds(src)
+    monkeypatch.setattr(wl, "DROP_URLS", (f"file://{src}/drop.txt", f"file://{src}/dropv6.txt"))
+    monkeypatch.setattr(wl, "DBIP_URL", f"file://{src}/db-{{ym}}.mmdb.gz")
+    conf = tmp_path / "conf"
+    return src, conf
+
+
+def test_parse_drop_reads_the_real_file_shape_and_skips_what_it_cannot():
+    got = wl.parse_drop(DROP_HEAD + DROP_V6 + "1.2.3.4/20 ; host bits set\nnot a network ; SBL1\n\n")
+    assert got == ["1.10.16.0/20", "2.56.192.0/22", "5.134.128.0/19", "2001:678:254::/48", "2a0b:7280::/29"]
+
+
+def test_the_blocklist_is_one_matcher_and_an_empty_one_is_a_comment():
+    snippet = wl.blocklist_snippet(["5.134.128.0/19", "1.10.16.0/20", "1.10.16.0/20"])
+    assert snippet == (
+        "@blocklisted client_ip \\\n\t1.10.16.0/20 \\\n\t5.134.128.0/19\n"
+        "log_append @blocklisted <reason blocklist\nabort @blocklisted\n"
+    )
+    assert wl.blocklist_snippet([]).startswith("#") and "client_ip" not in wl.blocklist_snippet([])
+
+
+def test_countries_are_absent_a_list_of_codes_or_an_error(tmp_path):
+    def read(raw):
+        if raw is not None:
+            (tmp_path / "web.json").write_text(json.dumps(raw))
+        return wl.read_countries(tmp_path)
+
+    assert read(None) == []  # no file
+    assert read({"on": True}) == []
+    assert read({"countries": ["NL", "BE", "BE"]}) == ["BE", "NL"]
+    for wrong in ([], "BE", ["be"], ["BEL"], [1], None):
+        with pytest.raises(SystemExit, match="two-letter"):
+            read({"countries": wrong})
+
+
+def test_refresh_writes_both_snippets_and_the_database_when_countries_are_set(served, tmp_path):
+    src, conf = served
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "web.json").write_text('{"countries": ["BE"]}')
+    assert wl.refresh(conf, config, date(2026, 12, 19), say) is True
+    assert "allow_countries BE" in (conf / "refuse-geo.caddy").read_text()
+    assert (conf / "blocklist.caddy").read_text().count("/") == 250 + 3 + 2
+    assert (conf / "dbip-country.month").read_text() == "2026-12\n"
+    assert wl.refresh(conf, config, date(2026, 12, 19), say) is False  # nothing new, nothing rewritten
+
+
+def test_a_blocklist_that_fails_or_comes_back_short_keeps_the_list_in_place(served, tmp_path):
+    src, conf = served
+    wl.refresh(conf, tmp_path, date(2026, 12, 19), say)
+    kept = (conf / "blocklist.caddy").read_text()
+    (src / "dropv6.txt").unlink()  # one of two files missing: the half list is never written
+    assert wl.refresh_blocklist(conf, say) is False
+    (src / "dropv6.txt").write_text(DROP_V6)
+    (src / "drop.txt").write_text(DROP_HEAD)  # a 200-answer holding a handful of lines
+    assert wl.refresh_blocklist(conf, say) is False
+    assert (conf / "blocklist.caddy").read_text() == kept
+
+
+def test_the_database_falls_back_a_month_and_keeps_what_it_has(served, tmp_path):
+    src, conf = served
+    (src / "db-2026-12.mmdb.gz").unlink()  # DB-IP publishes the new month a day or two late
+    assert wl.refresh_database(conf, date(2026, 12, 1), say) is True
+    assert (conf / "dbip-country.month").read_text() == "2026-11\n"
+    (src / "db-2026-12.mmdb.gz").write_bytes(gzip.compress(MMDB + b"new"))
+    assert wl.refresh_database(conf, date(2026, 12, 2), say) is True  # the new month replaces it
+    assert (conf / "dbip-country.month").read_text() == "2026-12\n"
+    (src / "db-2027-01.mmdb.gz").write_bytes(b"not gzip")
+    messages = []
+    assert wl.refresh_database(conf, date(2027, 1, 3), messages.append) is False
+    assert (conf / "dbip-country.mmdb").read_bytes().endswith(b"new") and messages
+
+
+def test_a_database_that_is_not_an_mmdb_file_is_never_installed(served):
+    src, conf = served
+    (src / "db-2026-12.mmdb.gz").write_bytes(gzip.compress(b"<html>rate limited</html>"))
+    (src / "db-2026-11.mmdb.gz").write_bytes(gzip.compress(b"<html>rate limited</html>"))
+    assert wl.refresh_database(conf, date(2026, 12, 19), say) is False
+    assert not (conf / "dbip-country.mmdb").exists()
+
+
+def test_countries_without_a_database_stop_setup_instead_of_opening_the_door(served, tmp_path):
+    src, conf = served
+    (src / "db-2026-12.mmdb.gz").unlink()
+    (src / "db-2026-11.mmdb.gz").unlink()
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "web.json").write_text('{"countries": ["BE"]}')
+    with pytest.raises(SystemExit, match="country filter cannot start"):
+        wl.refresh(conf, config, date(2026, 12, 19), say)
+
+
+def test_the_sign_in_list_is_the_guests_lowercased_and_a_broken_file_is_empty(tmp_path):
+    f = tmp_path / "sharing.json"
+    assert wl.guest_emails(f) == []
+    f.write_text(json.dumps({"guests": {"B@Example.org": {"daily_tokens": 5000}, "a@example.org": {"daily_tokens": None}, "x": {}}}))
+    assert wl.guest_emails(f) == ["a@example.org", "b@example.org"]
+    f.write_text('{"guests": ')
+    assert wl.guest_emails(f) == []
+
+
+def test_main_prints_whether_anything_changed(served, tmp_path, capsys):
+    _, conf = served
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "sharing.json").write_text('{"guests": {"a@example.org": {}}}')
+    args = ["emails", "--config", str(config)]
+    assert wl.main(args) == 0 and capsys.readouterr().out == "changed\n"
+    assert wl.main(args) == 0 and capsys.readouterr().out == "unchanged\n"
+    assert wl.main(["refresh", "--config", str(config), "--conf", str(conf), "--no-reload"]) == 0
+    assert capsys.readouterr().out == "changed\n"
+
+
+# -- the real Caddy ---------------------------------------------------------------------------
+
+CADDY = os.environ.get("PRONIS_TEST_CADDY")
+DBIP = os.environ.get("PRONIS_TEST_DBIP")
+needs_caddy = pytest.mark.skipif(not CADDY, reason="PRONIS_TEST_CADDY names the Caddy web.sh builds")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def settings(tmp: Path) -> dict[str, str]:
+    for name in ("conf", "state", "run"):
+        (tmp / name).mkdir(exist_ok=True)
+    return {
+        **os.environ, "WEB_DOMAIN": DOMAIN, "WEB_SITE": str(tmp), "WEB_CONF": str(tmp / "conf"), "WEB_STATE": str(tmp / "state"),
+        "WEB_RATE_BURST": "30", "WEB_RATE_PER_MINUTE": "300", "XDG_RUNTIME_DIR": str(tmp / "run"),
+    }  # fmt: skip
+
+
+DOMAIN = "ai.example.org"
+
+
+@needs_caddy
+def test_the_real_caddyfile_validates_with_and_without_a_country_filter(tmp_path):
+    env = settings(tmp_path)
+    (tmp_path / "conf" / "blocklist.caddy").write_text(wl.blocklist_snippet(wl.parse_drop(DROP_HEAD + DROP_V6)))
+    for countries in ([], ["BE"]):
+        (tmp_path / "conf" / "refuse-geo.caddy").write_text(wl.geo_snippet(countries))
+        if countries:
+            if not DBIP:
+                pytest.skip("PRONIS_TEST_DBIP names a DB-IP country file")
+            (tmp_path / "conf" / "dbip-country.mmdb").symlink_to(DBIP)
+        done = subprocess.run([CADDY, "validate", "--adapter", "caddyfile", "--config", str(CADDYFILE)], env=env, capture_output=True, text=True)
+        assert done.returncode == 0 and "Valid configuration" in done.stdout, done.stderr[-600:]
+
+
+@needs_caddy
+def test_only_refused_requests_are_logged_each_with_one_reason(tmp_path):
+    env = settings(tmp_path)
+    conf = tmp_path / "conf"
+    conf.mkdir(exist_ok=True)
+    (conf / "blocklist.caddy").write_text(wl.blocklist_snippet(["1.10.16.0/20"]))
+    (conf / "refuse-geo.caddy").write_text(wl.geo_snippet([]))
+    port, upstream = free_port(), free_port()
+    # The real site block on a plain port, the sign-in proxy swapped for a stub, the proxy trusted so a test can name the client.
+    text = CADDYFILE.read_text()
+    site = text[text.index(f"{{$WEB_DOMAIN}}:18443 {{") : text.index("# The app's files")]
+    site = site.replace("{$WEB_DOMAIN}:18443 {", f"http://127.0.0.1:{port} {{").replace("127.0.0.1:18718", f"127.0.0.1:{upstream}")
+    cfg = tmp_path / "Caddyfile"
+    cfg.write_text("{\n\tauto_https off\n\tadmin off\n\tservers {\n\t\ttrusted_proxies static 127.0.0.1/32\n\t}\n}\n" + site)
+
+    class Stub(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", upstream), Stub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    caddy = subprocess.Popen([CADDY, "run", "--adapter", "caddyfile", "--config", str(cfg)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        def get(client: str) -> int | str:
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/agent/x", headers={"X-Forwarded-For": client, "Cookie": "session=SECRET"})
+            try:
+                return urllib.request.urlopen(request, timeout=5).status
+            except urllib.error.HTTPError as err:
+                return err.code
+            except (urllib.error.URLError, ConnectionError):
+                return "closed"
+
+        deadline = time.time() + 15
+        while get("81.82.1.1") != 200:
+            assert time.time() < deadline, "caddy did not answer"
+            time.sleep(0.2)
+        assert get("1.10.17.5") == "closed"  # blocklisted: no answer at all
+        answers = [get("81.82.1.2") for _ in range(40)]  # burst of 30 in 10 s
+        assert answers[:25] == [200] * 25 and 429 in answers
+        assert get("81.82.1.3") == 200  # another address is not slowed by it
+    finally:
+        caddy.terminate()
+        caddy.wait(timeout=10)
+        server.shutdown()
+    lines = [json.loads(line) for line in (tmp_path / "state" / "refused.log").read_text().splitlines()]
+    assert lines, "no refused request was logged"
+    assert {line["reason"] for line in lines} == {"blocklist", "rate"}
+    assert [line["request"]["client_ip"] for line in lines if line["reason"] == "blocklist"] == ["1.10.17.5"]
+    assert len(lines) == 1 + answers.count(429)  # passed requests: 82.1.1, 82.1.2 x25+, 82.1.3 are nowhere
+    raw = (tmp_path / "state" / "refused.log").read_text()
+    assert "SECRET" not in raw and "81.82.1.3" not in raw and '"headers"' not in raw
+    assert all(re.fullmatch(r"country|blocklist|rate", line["reason"]) for line in lines)
