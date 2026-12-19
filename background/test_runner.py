@@ -1532,13 +1532,20 @@ def test_a_bad_job_added_on_this_box_is_refused(tmp_path, body, words):
         load_jobs(manifest, repos_base=tmp_path)
 
 
-def test_a_job_with_its_own_change_check_runs_on_it_instead_of_its_cadence_floor(tmp_path):
+def test_a_job_with_its_own_change_check_runs_on_it_once_its_cadence_floor_has_passed(tmp_path):
     """bridges-update polls for a release every pass when `change` is ticked (2026-11-25):
-    its check, not the shared senses mark, is the gate, and the weekly floor gives way."""
+    its check, not the shared senses mark, is the gate. The floor still holds: the check used
+    to replace it, and myst-update recreated the node twice on 2026-12-19."""
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("change",))
-    job = replace(job, min_interval=timedelta(days=7), change_check=("--check",))
+    job = replace(job, min_interval=timedelta(days=1), change_check=("--check",))
     an_hour_ago = datetime(2026, 11, 25, 9, tzinfo=UTC)
-    now = an_hour_ago + timedelta(hours=1)
+    early, blocked = [], []
+    soon = GatePorts(job_change=lambda j: early.append(1) or True)
+    assert run_job(job, soon, last_run=an_hour_ago, now=an_hour_ago + timedelta(hours=1),
+                   on_blocked=blocked.append) is False
+    assert blocked == ["min-interval"] and early == [] and not marker.exists()
+
+    now = an_hour_ago + timedelta(days=1, minutes=1)
     shared, asked, reasons = [], [], []
     ports = GatePorts(change=lambda: shared.append(1) or True, job_change=lambda j: asked.append(j.id) or False)
     assert run_job(job, ports, last_run=an_hour_ago, now=now, on_blocked=reasons.append) is False

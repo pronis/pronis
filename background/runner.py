@@ -150,8 +150,8 @@ class Job:
     #: `repo` instead of a Python entrypoint: `/bin/sh -c command`.
     command: str = ""
     #: Arguments after the entrypoint that make it a cheap check, no model, of whether it has
-    #: work: exit 0 yes, 3 no. Not 1, which is also what a crash exits with. With `change` ticked, this check is the job's change gate and
-    #: replaces its cadence floor: the job runs on the first pass after its work appears.
+    #: work: exit 0 yes, 3 no. Not 1, which is also what a crash exits with. With `change` ticked, this check is the job's change gate,
+    #: asked once `min_interval` has passed: the job runs on the first such pass after its work appears.
     change_check: tuple[str, ...] = ()
 
     @property
@@ -566,7 +566,7 @@ def check_job_gates(
         local = (now if now is not None else _utcnow()).astimezone()
         if local.strftime("%H:%M") < job.start:
             raise TickBlocked("start", f"before {job.start} local time")
-    if job.min_interval is not None and last_run is not None and not own_change:
+    if job.min_interval is not None and last_run is not None:
         current = now if now is not None else _utcnow()
         elapsed = current - last_run
         if elapsed < job.min_interval:

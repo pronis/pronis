@@ -4,8 +4,8 @@ A container never updates itself, and a floating tag installs a release minutes 
 published. So this job installs an exact version, and only after `release_gate.py` cleared it:
 the newest GitHub release of `mysteriumnetwork/node` that is newer than the node's own version
 (`docker exec <name> myst version`), not a draft or prerelease, and at least 3 hours old
-(`PRONIS_MYST_SOAK_HOURS`): the node's quality score favours the newest version, so it updates
-fast and the review is the safety check. A model reviews each such version once for security,
+(`PRONIS_MYST_SOAK_HOURS`). The job's `min_interval` (a day) keeps installs to one a day,
+since Mysterium can publish two releases the same day and each install drops live sessions. A model reviews each such version once for security,
 with web search (the tier the job's model picker names); on INSTALL the job pulls `<repo>:<version>` in the flavour the container runs
 (`-alpine` stays `-alpine`), recreates the container with the same settings, waits for the
 node's services to report Running, and puts the old container back if they do not. The old
