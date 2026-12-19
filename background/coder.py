@@ -4668,7 +4668,8 @@ def _run_task(
             if changed and index not in result.written["tasks"]:
                 result.written["tasks"].append(index)
         if why.startswith(JUDGE_SILENT) and QUOTA_EXHAUSTED.search(why):
-            # The work was never judged: keep it in place and stop, as a spent coder does.
+            # The work was never judged: stop, as a spent coder does. The attempt's `kept` commit holds it.
+            _undo(cwd, head)
             task.status = "blocked"
             return
         if verdict == "pass":

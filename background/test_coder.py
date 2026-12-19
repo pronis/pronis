@@ -2664,7 +2664,7 @@ def test_a_judge_that_meets_the_subscription_limit_waits_for_the_reset_and_judge
     assert (root / "a.txt").read_text() == "built\n"
 
 
-def test_a_judge_still_limited_after_the_longest_wait_blocks_the_task_and_keeps_its_work(
+def test_a_judge_still_limited_after_the_longest_wait_blocks_the_task_and_keeps_its_work_as_a_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = repo(tmp_path)
@@ -2677,7 +2677,9 @@ def test_a_judge_still_limited_after_the_longest_wait_blocks_the_task_and_keeps_
     assert result.tasks[0].status == "blocked" and seen["acted"] == 1
     assert sum(slept) <= 6000 and len(slept) == 2
     assert "5-hour limit" in result.reason and not result.ok
-    assert (root / "a.txt").read_text() == "built\n"
+    # Unjudged work is not left in the tree for the clean-up to carry into the result; the attempt keeps it.
+    assert not (root / "a.txt").exists() and not coder.git(root, "status", "--porcelain").strip()
+    assert coder.git(root, "show", f"{result.tasks[0].attempts[-1].kept}:a.txt") == "built\n"
 
 
 def test_how_long_a_run_waits_for_the_subscription_limit_is_a_setting(tmp_path: Path) -> None:
