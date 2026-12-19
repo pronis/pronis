@@ -117,9 +117,9 @@ case "$url" in *go.dev*) cp {tmp}/go.tgz "$out";; *xcaddy*) cp {tmp}/xcaddy.tgz 
     def run(self, pins: bool = True, after: str = "") -> tuple[str, list[str]]:
         """`after` is shell run after the pins are set, to change one."""
         sums = (
-            f'GO_SHA256={hashlib.sha256(self.archives["go"]).hexdigest()}\n'
-            f'XCADDY_SHA256={hashlib.sha256(self.archives["xcaddy"]).hexdigest()}\n'
-            f'OAUTH2_PROXY_SHA256={hashlib.sha256(self.archives["oauth2-proxy"]).hexdigest()}\n'
+            f'GO_SHA256={box_sha(self, "go")}\n'
+            f'XCADDY_SHA256={box_sha(self, "xcaddy")}\n'
+            f'OAUTH2_PROXY_SHA256={box_sha(self, "oauth2-proxy")}\n'
         ) if pins else ""
         script = f"""set -eu
 DRY=0; INCOMPLETE=""; ROOT={self.root}; CFG={self.cfg}; SHARE={self.share}
