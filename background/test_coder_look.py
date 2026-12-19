@@ -632,6 +632,18 @@ def test_a_start_never_runs_the_owners_lfs_filter(tmp_path: Path, monkeypatch) -
     assert not fetched.exists()
 
 
+def test_a_fetched_start_is_never_synced_on_the_host(tmp_path: Path, monkeypatch) -> None:
+    # `uv sync` runs the project's build backend, unsandboxed: the fetched project's code must not
+    # get to run on the host. The one sync is the empty repository's, before anything is fetched.
+    synced: list[Path] = []
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd: synced.append(Path(cwd)) or "NOTE")
+    url, _ = upstream(tmp_path)
+    result, _, root = look_lane(tmp_path, monkeypatch, looks=[answer()],
+                                repos={"acme/starter": {**MIT, "clone_url": url}, "other/project": MIT})
+    assert "start" in result.look and (root / "src" / "core.cpp").exists()
+    assert len(synced) == 1
+
+
 def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
     # losing the project it had found. A look only reads; its step budget bounds a stuck one.

@@ -4083,9 +4083,9 @@ def orchestrate(
             result.look = start_from(cwd, result.look, result.base, timeout_s=catalogue.look.fetch_timeout_s)
             if "start" in result.look:
                 # The run's own work is what comes after the chosen code: a rejected plan or the
-                # clean-up's diff is measured from here, and the start's dependencies get installed.
+                # clean-up's diff is measured from here. Its dependencies are not synced: `uv sync` would
+                # run the fetched project's build backend on the host, outside any sandbox.
                 result.base = result.look["start"]
-                prepared = prepare_repo(cwd)
         session_dir.mkdir(parents=True, exist_ok=True)
         (session_dir / "look.json").write_text(json.dumps(result.look, indent=2), encoding="utf-8")
     looked_for = look_note(result.look)
