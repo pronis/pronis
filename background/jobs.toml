@@ -249,7 +249,7 @@ model = "ctx-any-local"
 # Off by default on every box: it restarts a node other people's sessions run through (owner,
 # 2026-11-30: "why doesn't the mysterium service update itself? turn that on").
 [jobs.myst-update]
-description = "At most once a day, from 9:00, when a new Mysterium node release has been public for 3 hours, has a model review its changes for security once (with a web search for reports of trouble), and only if it looks safe installs that exact version and recreates the container with the same settings, putting the old one back if its services do not come up. If the review holds it back, nothing changes and the reasons are posted. Does nothing on a box without the node."
+description = "At most once a day, from 9:00, when a new Mysterium node release has been public for a day, has a model review its changes for security once (with a web search for reports of trouble), and only if it looks safe installs that exact version and recreates the container with the same settings, putting the old one back if its services do not come up. If the review holds it back, nothing changes and the reasons are posted. Does nothing on a box without the node."
 enabled = false
 repo = "~/.local/share/pronis/root"
 entrypoint = "background/myst_update.py"

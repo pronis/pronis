@@ -3,7 +3,7 @@
 A container never updates itself, and a floating tag installs a release minutes after it is
 published. So this job installs an exact version, and only after `release_gate.py` cleared it:
 the newest GitHub release of `mysteriumnetwork/node` that is newer than the node's own version
-(`docker exec <name> myst version`), not a draft or prerelease, and at least 3 hours old
+(`docker exec <name> myst version`), not a draft or prerelease, and at least a day old
 (`PRONIS_MYST_SOAK_HOURS`). The job's `min_interval` (a day) keeps installs to one a day,
 since Mysterium can publish two releases the same day and each install drops live sessions. A model reviews each such version once for security,
 with web search (the tier the job's model picker names); on INSTALL the job pulls `<repo>:<version>` in the flavour the container runs
@@ -52,7 +52,7 @@ Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 HEALTH_S = 180
 REPO = "mysteriumnetwork/node"
 GATE = "myst"
-SOAK_HOURS = 3.0
+SOAK_HOURS = 24.0
 _SERVICE = re.compile(r"Type:(\S+)\s+Status:([^\s}]+)")
 
 

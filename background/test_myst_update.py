@@ -103,8 +103,8 @@ def test_image_for_keeps_repo_and_flavour():
     assert f("localhost:5000/myst:1.0-alpine", "1.42.0") == "localhost:5000/myst:1.42.0-alpine"
 
 
-def test_the_soak_is_three_hours_unless_the_environment_says_otherwise(monkeypatch):
-    assert myst_update.soak_hours() == 3
+def test_the_soak_is_a_day_unless_the_environment_says_otherwise(monkeypatch):
+    assert myst_update.soak_hours() == 24
     monkeypatch.setenv("PRONIS_MYST_SOAK_HOURS", "0.5")
     assert myst_update.soak_hours() == 0.5
 
