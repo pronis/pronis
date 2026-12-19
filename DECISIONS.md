@@ -3291,3 +3291,15 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Tradeoff.** The box is reachable from the internet, so the sign-in gate and the TLS server must be kept current. Google sees each sign-in. The site is down whenever the laptop is asleep, off or away from the router.
 
 **Who:** the owner, 2026-12-18 ("it would be better if this was accessible on a browser"; Google sign-in "for starters" with friends added as test users; a domain through Ingram Domains and the router, "why would we pay"); oauth2-proxy and Caddy suggested by Claude.
+
+## D.210 A job's min_interval holds in front of its own change check; release urgency comes from a watcher
+
+**Date:** 2026-12-19 · **Files:** `background/runner.py`, `background/myst_update.py`, `background/jobs.toml`, `texting/jobs.toml`, `redteam/docs/plans/release-watch.md`
+
+**What.** A job with its own change check used to skip its `min_interval`, so `myst-update`'s one-day floor did nothing: it recreated the Mysterium node twice on 2026-12-19 (1.43.1, then 1.43.2 two hours later). The floor now comes first and the check is asked only once it has passed. `myst-update` installs a release only once it has been public a day (was 3 hours), at most once a day; `bridges-update` stays at most weekly with a 7-day soak. A security fix is to come from redteam's release watch, which finds an OSV advisory affecting what runs and starts the job at once through `runner.py --run`, still behind a one-day soak, the review and rollback.
+
+**Rejected.** A gap kept inside `myst-update` alone (the panel's `min_interval` would still mean nothing for change-checked jobs). Telling major from minor releases: Mysterium's patch 1.43.2 added a feature and the bridges use calendar versions. Reading "security" from release notes: none of 100 Mysterium releases says it, though one fixed GHSA-p7gf-g6r8-g65h. A model judging a release urgent: a tampered release only has to look like a security fix to skip the soak.
+
+**Tradeoff.** On a box without redteam, a security fix waits out the normal pace (a day for the node, a week for bridges). Advisories for these projects are rare, so the watch seldom fires.
+
+**Who:** the owner, 2026-12-19 ("min interval does freaking nothing"; bridges at most every 7 days; "a day might be the most reasonable"; the urgency belongs in redteam); the runner fix and the advisory checks by Claude.
