@@ -210,3 +210,18 @@ def test_a_bridged_allowlisted_sandbox_reaches_its_ports_and_not_the_rest_of_the
         assert argv[0] == "pasta" and "--unshare-net" not in argv
         done = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert done.returncode == 7, done.stderr
+
+
+def test_a_listening_port_is_forwarded_from_the_host_loopback_alone(tmp_path):
+    argv = bwrap_argv(["true"], tmp_path, ["*"], listen=18999)
+    at = argv.index("--tcp-ports") + 1
+    assert argv[at] == "127.0.0.1/18999"
+    assert argv[argv.index("--udp-ports") + 1] == "none"
+    assert bwrap_argv(["true"], tmp_path, ["*"])[at] == "none"
+
+
+def test_a_listening_port_without_pasta_is_refused(tmp_path):
+    from sandbox import SandboxRefused
+
+    with pytest.raises(SandboxRefused):
+        bwrap_argv(["true"], tmp_path, listen=18999)

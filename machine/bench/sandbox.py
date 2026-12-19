@@ -71,8 +71,8 @@ SANDBOX_BRIDGE_CODE = "/opt/pronis-bridge.py"
 BRIDGE = Path(__file__).with_name("bridge.py")
 BRIDGE_PYTHON = "/usr/bin/python3"
 # An allowlisted sandbox runs in pasta's network namespace: internet through pasta,
-# nothing forwarded in either direction (-t/-u/-T/-U), and no address remapped onto
-# the host's loopback. Its resolver is PASTA_DNS, which pasta forwards to the host's.
+# nothing forwarded in either direction (-t/-u/-T/-U) except a `listen` port, and no
+# address remapped onto the host's loopback. Its resolver is PASTA_DNS, which pasta forwards to the host's.
 PASTA_DNS = "169.254.1.1"
 PASTA = (
     "pasta", "--config-net", "--quiet", "--foreground",
@@ -159,6 +159,7 @@ def bwrap_argv(
     home: str = "/tmp",
     mount_at: str = SANDBOX_ROOT,
     new_session: bool = True,
+    listen: int | None = None,
 ) -> list[str]:
     """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
 
@@ -180,6 +181,9 @@ def bwrap_argv(
     (`machine/policy/tab_sandbox.py`): HOME is an empty tmpfs at that path and the
     repo sits where it sits outside. `new_session=False` keeps the terminal's
     resize signal; only safe where the kernel refuses TIOCSTI (`legacy_tiocsti` 0).
+
+    `listen` is one TCP port a server inside serves, forwarded from the host's loopback
+    alone; it needs the allowlist's pasta network, and the server must bind 0.0.0.0 there.
     """
     repo_copy = Path(repo_copy).expanduser().resolve()
     exposed = denied_root(repo_copy)
@@ -202,7 +206,12 @@ def bwrap_argv(
         extra += ["--bind", str(sockets), SANDBOX_BRIDGE, "--ro-bind", str(BRIDGE), SANDBOX_BRIDGE_CODE]
         cmd = [BRIDGE_PYTHON, "-I", SANDBOX_BRIDGE_CODE, SANDBOX_BRIDGE, *map(str, ports), "--", *cmd]
 
-    argv = [*PASTA, "--"] if allowlist else []
+    if listen is not None and not allowlist:
+        raise SandboxRefused("a listening port needs the egress allowlist's pasta network")
+    pasta = list(PASTA)
+    if listen is not None:
+        pasta[pasta.index("--tcp-ports") + 1] = f"127.0.0.1/{int(listen)}"
+    argv = [*pasta, "--"] if allowlist else []
     argv += ["bwrap", "--die-with-parent", *(["--new-session"] if new_session else [])]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):
         argv += [f"--unshare-{ns}"]
