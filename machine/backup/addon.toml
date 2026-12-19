@@ -24,6 +24,9 @@ panels = ["backup"]
 [setup]
 steps = "setup_steps.py"
 
+[install]
+script = "addon-install.sh"
+
 [surface]
 handlers = ["pronis_recovery.handlers"]
 

@@ -465,7 +465,7 @@ def test_catalogue_toggle_setup_and_help_are_native_and_off_by_default(home, mon
     before = addons.contributions(cat, ROOT, state)
     addons.enable("backup", cat, ROOT, state, [])
     got = addons.contributions(cat, ROOT, state)
-    assert not got["jobs_files"] and not got["install_scripts"]
+    assert not got["jobs_files"] and [Path(s).name for s in got["install_scripts"]] == ["addon-install.sh"]
     units = {Path(p).name: Path(p).read_text() for p in got["units"]}
     assert set(units) == {"pronis-backup.timer", "pronis-backup.service", "pronis-backup@.service"}
     assert "Persistent=true" in units["pronis-backup.timer"]
@@ -2591,6 +2591,25 @@ def test_the_notification_waits_for_a_desktop_that_can_show_it(home, monkeypatch
     sent = []
     setup_row(monkeypatch, restic=True, sent=sent)
     assert len(sent) == 1
+
+
+@pytest.mark.parametrize("present", [True, False])
+def test_install_names_missing_restic_with_the_other_sudo_packages(tmp_path, present):
+    # install.sh runs this hook for an enabled addon; its WARNING lines sit with the other system packages.
+    import subprocess
+
+    restic = tmp_path / "restic"
+    if present:
+        restic.write_text("")
+    hook = Path(__file__).with_name("addon-install.sh")
+    out = subprocess.run(["sh", str(hook)], env={"PRONIS_RESTIC": str(restic), "PATH": "/usr/bin:/bin"},
+                         capture_output=True, text=True, timeout=5)
+    assert out.returncode == 0
+    if present:
+        assert out.stdout == ""
+    else:
+        assert out.stdout.startswith("WARNING: restic is missing")
+        assert all(c in out.stdout for c in ("sudo apt install restic", "sudo pacman -S restic"))
 
 
 def test_a_box_with_a_checked_backup_is_never_told(home, monkeypatch):
