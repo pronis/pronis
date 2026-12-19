@@ -172,7 +172,8 @@ def test_a_pasta_too_old_for_the_loopback_flag_is_refused_by_name(tmp_path, monk
 
     old = subprocess.CompletedProcess([], 0, stdout="Usage: pasta [OPTION]...\n  -t, --tcp-ports SPEC\n", stderr="")
     monkeypatch.setattr(sandbox.shutil, "which", lambda name: "/usr/bin/pasta")
-    monkeypatch.setattr(sandbox.subprocess, "run", lambda *a, **k: old)
+    addrs = subprocess.CompletedProcess([], 0, stdout="2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0\n", stderr="")
+    monkeypatch.setattr(sandbox.subprocess, "run", lambda argv, *a, **k: addrs if argv[0] == "ip" else old)
     with pytest.raises(SandboxRefused, match="too old for --map-host-loopback"):
         sandbox.bwrap_run(["true"], tmp_path, ("pypi.org",))
 
