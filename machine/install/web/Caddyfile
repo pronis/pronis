@@ -126,10 +126,10 @@
 		request_header -X-Forwarded-Email
 		request_header -X-Forwarded-Preferred-Username
 		request_header -Authorization
-		request_header -X-Pronis-Door
+		request_header -X-Door-Secret
 		# The secret context's web port requires (web.sh makes it): a request that reached that port without
 		# passing here and oauth2-proxy lacks it. Read per request, so it never enters Caddy's saved config.
-		request_header X-Pronis-Door {env.PRONIS_WEB_DOOR_SECRET}
+		request_header X-Door-Secret {env.PRONIS_WEB_DOOR_SECRET}
 		reverse_proxy 127.0.0.1:18718 {
 			# A chat streams; nothing may buffer it.
 			flush_interval -1

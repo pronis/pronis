@@ -234,7 +234,7 @@ web_install() {
   # 32 bytes for AES-256; made once, so a re-run keeps everyone signed in.
   [ -s "$WEB_DIR/cookie-secret" ] \
     || run "umask 077 && mkdir -p $WEB_DIR && python3 -c 'import secrets;print(secrets.token_hex(16), end=\"\")' > $WEB_DIR/cookie-secret"
-  # What Caddy adds to every request and context requires on its web port (X-Pronis-Door), so a request that
+  # What Caddy adds to every request and context requires on its web port (X-Door-Secret), so a request that
   # reached context's port without passing Caddy and oauth2-proxy is refused; made once, kept across runs.
   [ -s "$WEB_DIR/door-secret" ] \
     || run "umask 077 && mkdir -p $WEB_DIR && python3 -c 'import secrets;print(secrets.token_hex(32), end=\"\")' > $WEB_DIR/door-secret"

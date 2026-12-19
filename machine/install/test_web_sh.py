@@ -725,7 +725,7 @@ def test_caddy_validates_with_the_door_secret_in_its_environment(tmp_path):
 
 def test_caddy_sets_the_door_secret_after_stripping_any_a_visitor_sent():
     text = caddyfile()
-    strip, put = "request_header -X-Pronis-Door", "request_header X-Pronis-Door {env.PRONIS_WEB_DOOR_SECRET}"
+    strip, put = "request_header -X-Door-Secret", "request_header X-Door-Secret {env.PRONIS_WEB_DOOR_SECRET}"
     assert strip in text and put in text
     # the secret is read when a request arrives, so it never enters Caddy's saved config
     assert "{$PRONIS_WEB_DOOR_SECRET}" not in text
