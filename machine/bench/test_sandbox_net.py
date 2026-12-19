@@ -10,7 +10,7 @@ import threading
 import pytest
 
 from bridge import port_bridge
-from sandbox import BRIDGE_PYTHON, PASTA, PASTA_ROUTES, bwrap_argv, pasta_problem
+from sandbox import BRIDGE_PYTHON, PASTA, PASTA_ROUTES, bwrap_argv, own_addresses, pasta_problem
 
 pytestmark = pytest.mark.skipif(
     shutil.which("bwrap") is None or pasta_problem() is not None, reason="bwrap or pasta is unusable here"
@@ -107,6 +107,16 @@ def socket_resolve(name: str) -> str | None:
 
 def test_a_box_with_ipv6_off_still_starts_the_sandbox():
     # IPv6 is switched off inside pasta's namespace before the route step runs, as on a box booted without it.
-    off = "for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do echo 1 > $f; done; exec sh -c \"$0\" sh true"
+    off = "for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do echo 1 > $f; done; exec sh -c \"$0\" sh '' true"
     run = subprocess.run([*PASTA, "--", "sh", "-c", off, PASTA_ROUTES], capture_output=True, text=True, timeout=30)
     assert run.returncode == 0, run.stderr
+
+
+def test_each_own_address_gets_its_own_route(tmp_path):
+    # A public IPv4 on the host sits in no blocked range; only its /32 route keeps pasta from carrying a connection to it.
+    own = own_addresses().split()
+    assert own, "the box has no global IPv4 address to check"
+    run = subprocess.run(bwrap_argv(["ip", "-4", "route", "show"], tmp_path, ["*"]), capture_output=True, text=True, timeout=30)
+    assert run.returncode == 0, run.stderr
+    unreachable = [line.split()[1] for line in run.stdout.splitlines() if line.startswith("unreachable")]
+    assert set(own) <= set(unreachable), run.stdout

@@ -19,6 +19,7 @@ correction to it:
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import shutil
@@ -80,6 +81,8 @@ BRIDGE_PYTHON = "/usr/bin/python3"
 # local; and PASTA_BLOCK routes every private, CGNAT and link-local range to
 # "unreachable" before bwrap runs. The routes are installed by root of pasta's namespace;
 # bwrap's --unshare-user leaves the child without the capability to delete them. The
+# host's own addresses outside those ranges (a public IPv4 on a VPS or campus network)
+# get a /32 route each at launch (own_addresses), passed as the script's first argument. The
 # namespace has no IPv6 (-4): a home LAN's IPv6 is global, from the ISP's prefix, so no
 # fixed range could cut off the host and its LAN there; programs fall back to IPv4.
 PASTA_DNS = "169.254.1.1"
@@ -95,8 +98,23 @@ PASTA_BLOCK = (
     "-4 route add unreachable 192.168.0.0/16", "-4 route add unreachable 100.64.0.0/10",
     "-4 route add unreachable 169.254.0.0/16",
 )
-PASTA_ROUTES = "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK) + '; exec "$@"'
+# $1 holds own_addresses(), space-separated; the rest is the command to run.
+PASTA_ROUTES = (
+    "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK)
+    + '; for a in $1; do ip -4 route add unreachable "$a/32"; done; shift; exec "$@"'
+)
 PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
+
+
+def own_addresses() -> str:
+    """This box's global IPv4 addresses, space-separated: pasta would carry a connection to
+    one of them straight to the host. Read at each launch, since a laptop changes network."""
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout
+    except (OSError, subprocess.SubprocessError) as e:
+        raise SandboxRefused(f"could not list this box's addresses to cut them off: {e}") from e
+    return " ".join(sorted({str(ipaddress.IPv4Interface(line.split()[3]).ip) for line in out.splitlines()}))
 
 
 def pasta_problem() -> str | None:
@@ -230,7 +248,7 @@ def bwrap_argv(
     pasta = list(PASTA)
     if listen is not None:
         pasta[pasta.index("--tcp-ports") + 1] = f"127.0.0.1/{int(listen)}"
-    argv = [*pasta, "--", "sh", "-c", PASTA_ROUTES, "sh"] if allowlist else []
+    argv = [*pasta, "--", "sh", "-c", PASTA_ROUTES, "sh", own_addresses()] if allowlist else []
     argv += ["bwrap", "--die-with-parent", *(["--new-session"] if new_session else [])]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):
         argv += [f"--unshare-{ns}"]
