@@ -251,6 +251,15 @@ def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):
     _, settled = box.run()
     assert "systemctl --user restart pronis-web-auth.service" not in settled
 
+    # A sync that changed the Caddyfile (a box already serving the site) restarts the edge once.
+    edge = "systemctl --user daemon-reload && systemctl --user restart pronis-web-auth.service pronis-web.service"
+    caddyfile = box.root / "machine/install/web/Caddyfile"
+    caddyfile.write_text(caddyfile.read_text() + "\n# changed by a sync\n")
+    _, synced = box.run()
+    assert edge in " ".join(synced).replace("daemon-reload systemctl", "daemon-reload && systemctl"), synced
+    _, quiet = box.run()
+    assert "daemon-reload" not in " ".join(quiet), quiet
+
 
 def box_sha(box: Box, name: str) -> str:
     return hashlib.sha256(box.archives[name]).hexdigest()
@@ -330,7 +339,7 @@ def test_turning_it_off_removes_the_friends_addresses_and_the_cookie_secret_but_
     box.sharing("friend@example.org")
     box.run()
     web = box.cfg / "web"
-    assert {"authenticated-emails", "cookie-secret", "secret-applied"} <= {p.name for p in web.iterdir()}
+    assert {"authenticated-emails", "cookie-secret", "secret-applied", "edge-applied"} <= {p.name for p in web.iterdir()}
     box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
     box.run()
     assert sorted(p.name for p in web.iterdir()) == ["google-client-secret"]

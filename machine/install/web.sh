@@ -179,7 +179,7 @@ web_install() {
     run "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path || true"
     # The sign-in list holds friends' addresses and the cookie secret signs their sessions; neither
     # has a use while the site is off, and a later "on" makes both again. The Google client secret is the owner's own input and stays.
-    run "rm -f $WEB_ENV $WEB_DIR/authenticated-emails $WEB_DIR/cookie-secret $WEB_DIR/secret-applied"
+    run "rm -f $WEB_ENV $WEB_DIR/authenticated-emails $WEB_DIR/cookie-secret $WEB_DIR/secret-applied $WEB_DIR/edge-applied"
     run "systemctl --user try-restart pronis-context.service"
     return 0
   fi
@@ -251,6 +251,8 @@ WEB_CONF=$WEB_CONF
 WEB_STATE=$WEB_STATE
 WEB_RATE_PER_MINUTE=$WEB_RATE_PER_MINUTE
 WEB_RATE_BURST=$WEB_RATE_BURST"
+  # an earlier release wrote it readable by others; tightened even when Caddy rejects its file below
+  [ ! -e "$WEB_ENV" ] || run "chmod 600 $WEB_ENV"
   # Caddy's own check of the Caddyfile with these settings and these list files, before anything restarts:
   # a rejected file leaves the running site as it is. Each KEY=value line is exported by itself in a subshell,
   # quoted, so a value with a space or a glob character (a home folder name) arrives as written.
@@ -265,8 +267,9 @@ EOF
    Caddy rejects the browser site's Caddyfile (see above), so it was not started or restarted"
     return 0
   fi
-  # an earlier release wrote it readable by others
-  [ ! -e "$WEB_ENV" ] || run "chmod 600 $WEB_ENV"
+  # A Caddyfile or unit a sync brought in applies only when the edge restarts.
+  _edge="$(cat "$ROOT/machine/install/web/Caddyfile" "$ROOT/machine/boot/units/pronis-web.service" \
+    "$ROOT/machine/boot/units/pronis-web-auth.service" 2>/dev/null | sha256sum)"
   if [ "$(cat "$WEB_ENV" 2>/dev/null)" != "$_want" ]; then
     run "umask 077 && printf '%s\\n' '$_want' > $WEB_ENV.new && mv $WEB_ENV.new $WEB_ENV"
     # context opens its web port only at start; its door drains guest chats first.
@@ -274,6 +277,8 @@ EOF
     run "systemctl --user enable pronis-web-auth.service pronis-web.service && systemctl --user restart pronis-web-auth.service pronis-web.service"
   else
     run "systemctl --user enable --now pronis-web-auth.service pronis-web.service"
+    [ "$_edge" = "$(cat "$WEB_DIR/edge-applied" 2>/dev/null)" ] \
+      || run "systemctl --user daemon-reload && systemctl --user restart pronis-web-auth.service pronis-web.service"
     # new list files apply by a reload, which keeps the chats that are open
     [ "$_lists" != changed ] || run "systemctl --user try-reload-or-restart pronis-web.service"
     # a new client secret is not in web.env: oauth2-proxy reads its file only at start
@@ -283,6 +288,7 @@ EOF
   # the daily lists refresh and the watcher that rewrites the sign-in list when the Sharing list changes
   run "systemctl --user enable --now pronis-web-lists.timer pronis-web-emails.path"
   run "umask 077 && sha256sum < $WEB_DIR/google-client-secret > $WEB_DIR/secret-applied"
+  run "umask 077 && printf '%s\\n' '$_edge' > $WEB_DIR/edge-applied"
   note "the router must forward TCP 443 to this box's port 18443 (docs/how-to/web-access.md)"
   # A firewall with a default deny (ufw on Ubuntu) drops the forwarded port. `limit` also refuses an address
   # opening 6 connections in 30 s, before TLS, which the rate limit inside Caddy cannot do; IPv4 only, as no
