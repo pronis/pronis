@@ -1,0 +1,14 @@
+[Unit]
+Description=Run approved recovery work
+PartOf=pronis.target pronis-backup.timer
+Requisite=pronis-backup.timer
+After=pronis-backup.timer
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+Nice=15
+TimeoutStartSec=24h
+ExecStart=/usr/bin/python3 -I -B %h/.local/share/pronis/root/machine/backup/backup.py job %i
+ExecStopPost=/usr/bin/python3 -I -B %h/.local/share/pronis/root/machine/backup/backup.py cleanup

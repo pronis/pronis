@@ -32,7 +32,7 @@ If you untick a service on the consent page, that card stays unconnected and its
 
 ## When it stops working
 
-- **Google answers stop after a week.** That is Google's 7-day limit for an app in Testing: the cards can still read as connected while every call is refused. Sign in again.
+- **Google answers stop after a week.** That is Google's 7-day limit for an app in Testing: the next sync notices, the cards read as not connected, and **Sign in with Google** is back under a new chat's greeting. What was already copied stays. Sign in again; do not use **Disconnect**, which also deletes what was copied.
 - **"Access blocked: this app has not completed the Google verification process".** Your address is not on the app's test-user list. Ask whoever owns the app to add it, or make your own.
 - **"redirect_uri_mismatch".** The client is a **Web application** instead of a **Desktop app**. Make a Desktop client as in step 4.
 - **A service answers "has not been used in project … or it is disabled".** Turn it on as in step 2. It takes a minute or two to take effect.

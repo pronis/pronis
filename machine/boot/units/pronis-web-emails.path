@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch the Sharing list for the browser site's accepted sign-ins
+
+[Path]
+# context saves sharing.json by replacing it, which PathChanged sees as a change.
+PathChanged=%h/.config/pronis/sharing.json
+Unit=pronis-web-emails.service
+
+[Install]
+WantedBy=paths.target

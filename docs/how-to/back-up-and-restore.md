@@ -2,6 +2,8 @@
 
 PRD R13. This page follows the template of Odysseus's `docs/backup-restore.md`: restic to a second machine, a verify step that is more than "the command exited 0," a restore drill, and an export/delete story per store instead of one blanket "back up `~`" answer. Nothing here has been executed; every command is written for a cold reader to run.
 
+For selected folders, phone exports or a SQLite database, see the optional [Backup & Recovery graphical guide](../../machine/backup/recovery.md). It uses separate encrypted repositories and does **not** capture the whole home or configure a server. The examples below are separate manual procedures, not steps for the addon.
+
 ## The stores, and where each one actually lives
 
 | Store | Path | What it is |

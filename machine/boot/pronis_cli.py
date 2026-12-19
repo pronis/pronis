@@ -349,6 +349,9 @@ STOP_ORDER: tuple[str, ...] = (
     "pronis-senses.service",
     "pronis-surface.service",
     "pronis-gateway.service",
+    # the browser site (D.209) fronts context's web port: it goes first
+    "pronis-web.service",
+    "pronis-web-auth.service",
     "pronis-context.service",
     "pronis-whisper.socket",
     "pronis-whisper-proxy.service",

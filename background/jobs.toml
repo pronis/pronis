@@ -249,7 +249,7 @@ model = "ctx-any-local"
 # Off by default on every box: it restarts a node other people's sessions run through (owner,
 # 2026-11-30: "why doesn't the mysterium service update itself? turn that on").
 [jobs.myst-update]
-description = "From 9:00, when a new Mysterium node release has been public for 3 hours, has a model review its changes for security once (with a web search for reports of trouble), and only if it looks safe installs that exact version and recreates the container with the same settings, putting the old one back if its services do not come up. If the review holds it back, nothing changes and the reasons are posted. Does nothing on a box without the node."
+description = "At most once a day, from 9:00, when a new Mysterium node release has been public for a day, has a model review its changes for security once (with a web search for reports of trouble), and only if it looks safe installs that exact version and recreates the container with the same settings, putting the old one back if its services do not come up. If the review holds it back, nothing changes and the reasons are posted. Does nothing on a box without the node."
 enabled = false
 repo = "~/.local/share/pronis/root"
 entrypoint = "background/myst_update.py"
@@ -260,20 +260,29 @@ gates = ["change"]
 kind = "research"
 min_interval = "1d"
 
+# Off by default: only the box that maintains the engine's fork has a use for it.
+[jobs.engine-upstream]
+description = "Once a week, looks at what OpenJarvis (the project the engine is a fork of) has changed since the engine last took its changes, and says in Activity how many there are, which read like security fixes and which files a merge would conflict in. Plain code, no model; it never merges anything."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/engine_upstream.py"
+trigger = "idle"
+min_interval = "7d"
+
 # Off by default: the text it empties cannot be brought back. It was an hourly loop inside
 # context that no panel showed (owner, 2026-12-15). `count` names the variable the panel's
 # number sets and `count_words` what is written around it;
 # `warns` makes switching it on and Run now take a second press (surface jobs.py).
-[jobs.chat-text]
-description = "Once a day, empties the full text of requests to models and their replies older than the number of days it keeps, so the chat log stops growing by up to half a gigabyte a day. When, who, the model and the token counts stay, and so do your Talk conversations. The emptied text cannot be brought back. Costs no tokens."
+[jobs.trim-model-log]
+description = "Once a day, empties the full text of requests to models and their replies older than the number of days it keeps, so the log of model calls stops growing by up to half a gigabyte a day. When, who, the model and the token counts stay, and so do your Talk conversations. The emptied text cannot be brought back. Costs no tokens."
 enabled = false
 repo = "~/.local/share/pronis/root"
-entrypoint = "background/chat_text.py"
+entrypoint = "background/trim_model_log.py"
 trigger = "idle"
 gates = []
 min_interval = "1d"
 warns = "This empties the text of model calls older than {count} days, and it cannot be brought back."
-count = "PRONIS_CHAT_TEXT_DAYS"
+count = "PRONIS_MODEL_LOG_DAYS"
 count_words = { before = "keeps", after = "days of text", default = "7", help = "how many days the full text is kept; empty is its default, 7" }
 
 # Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
@@ -288,6 +297,12 @@ count_words = { before = "keeps", after = "days of text", default = "7", help = 
 [jobs.git-sync]
 description = "Pulls and pushes every Pronis checkout with the git server, then reruns the installer, rebuilds and restarts what the pulled commits changed (machine/sync/git_sync.py)."
 timer = "pronis-git-sync.timer"
+trigger = "timer"
+every = "1d"
+
+[jobs.web-lists]
+description = "Once a day, refreshes the browser site's country database (DB-IP Lite) and blocklist (Spamhaus DROP) and reloads its Caddy when they changed; does nothing while the browser site is off (machine/install/web_lists.py)."
+timer = "pronis-web-lists.timer"
 trigger = "timer"
 every = "1d"
 

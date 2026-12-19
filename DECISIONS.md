@@ -2890,6 +2890,8 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Who:** the owner, 2026-12-01; edit by Claude.
 
+**Amended 2026-12-17.** The engine's gate no longer checks commit authors and committers, only tracked files: a contributor's merged commit (pronis/engine#23), signed with their own name, had turned it red on `main`. The owner: "let authors claim what they want". Cost: a commit made by mistake under someone else's name is no longer caught there.
+
 ## D.178 — An addon's documentation lives in the addon and reaches the library only while it is on
 
 **Decision.** An addon's pages are files in its own repository, declared by a `[[pages]]` table in its `hai-addon.toml` (id, title, blurb, file, tab, hub, panels). `addons.py contributions` lists them for enabled addons only, and the cockpit library (`hai-surface/src/hai_surface/library.py`) merges them with core's pages, read-only; a hub draws a "From your addons" list under itself from them, never written into its file. Core's pages name an addon's page in words, never link it. Moved on 2026-12-01: Messages, `@jarvis` in your chats and Connect your messaging apps into `hai-texting/docs/pages/`, Research into `hai-research/docs/pages/`. Without the addon, its Marketplace card's `docs` page is the only documentation shown.
@@ -2989,6 +2991,8 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Rejected.** Merging incoming commits into a checkout with unpushed ones: after a squash merge the box would carry its own copy of the change and a merge commit for good. Stopping the memoryfield's push as well: sharing pages between boxes is what that repository is for. Holding a whole memoryfield commit back when it mixes a page with a rule: the page would wait on a review it does not need.
 
 **Verified.** `machine/sync/test_git_sync.py`: a code commit is never pushed, a checkout with its own commits takes no merge, and once the change is on the server the checkout moves onto it; a memoryfield commit holding a page and a rule pushes the page alone, keeps the rule, and moves onto the server once the rule arrives there. hai-context's `test_memoryfield_shared.py`: a page written beside a waiting rule is not pushed.
+
+**Amended (owner, 2026-12-17): one job may push.** texting's `bridges-update` pushes the bridge pins it lands, because nothing else carried them: on 2026-12-17 it had updated Slack and Telegram on the maintainer's box, three commits that no other box would get and that stopped that box from taking any texting update. It pushes only the pins it committed itself (`tag`, `amd64` and `arm64` in `bridges.toml`), never forced, and only once the checksum, the audit, the model's review and, for a bridge the box runs, a live health check have all passed; it keeps that list in its own state, so a commit by anyone else, a pin included, stops the push with a notice. A pin that fails its health check goes out together with its rollback, or not at all, so other boxes see no change. A release is taken once: one that was taken back, by a person or by the job, is never landed again, and only a release after it is. Rejected: a pull request per bump (the owner wants these updates without a step of his own), and pushing only the bridges the box runs. `git_sync` itself still pushes no code.
 
 ## D.188 — A box takes code updates when its person says so
 
@@ -3240,7 +3244,67 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Who:** the owner, 2026-12-16 (the plan's decisions); the answer store's shape is suggested by Claude.
 
-## D.207 — A goal in an empty repository looks for a project to build on before it plans
+## D.207 — One Talk limit for every conversation, enforced at each door a model is reached by
+
+**Date:** 2026-12-16 · **Files:** context `src/context/ceiling.py`, `app.py`; surface `src/surface/ceiling.py`, `gateway.py`, `sources.py`, `best.py`, `research.py`, `handlers/models.py`, `handlers/agents.py`, `cockpit/model-select.js`; pronis `background/talk_limit.py`, `background/plugin.py`; docs `docs/models.md`, `docs/talk.md`
+
+**Decision.** One setting, `~/.config/pronis/talk-ceiling.json`, with four values: `none` (everything), `local` (the owner's own computers), `cloud` (local plus OpenRouter per-token models), `subscription` (local plus the flat-rate plan, never per-token). It is chosen in the model picker, read on every request, never at import. A missing file is `none`; an unreadable file or an unknown value is `local`, logged. Context refuses a metered or friend lane for the chat lane (a request with no task header from the engine, or the surface's `chat` task); surface refuses a subscription pick, which never touches context, and greys what is outside; the `code` tool refuses a runner whose models are outside, at the precheck and again at execute.
+
+**Why.** The owner wanted to say once, for all of Talk, what it may spend or send out, instead of trusting each pick. Each door that reaches a model has its own code path, so the setting is checked at each one; the file is the single source.
+
+**Chosen by the builder, open to the owner.** The control sits in the model picker. Picks outside the limit stay listed, greyed, with the reason. A saved pick outside the limit stays saved and the header shows the local model meanwhile. A friend's model is blocked only at `local`; the owner's other boxes never are. The limit covers models, not web search. The limit applies to the chat lane whatever `x-pronis-audience` says, since that header picks a persona and requiring it would let a caller step round the limit. A runner or option the code cannot place counts as outside whenever a limit is set. The lane Talk starts runs the levels it was given on `any-local` with an `any-local` judge (`coder.run_levels`), not the planner and ladder of `tiers.toml`, so it runs at every value; so does the `omp-door` tab, which starts on `any-local`.
+
+**Rejected.** A constant instead of a setting; hiding outside picks (D.90 hides what a picker cannot run, but here the owner needs to see why); blocking `cloud` in context for the subscription (it never passes there); scout, dream, estimate, research and the coder's judge being limited, since they are not Talk and must escalate at every value; an in-memory copy read at start.
+
+**Amended after review (2026-12-17).** Work Talk itself starts is Talk's, like the `code` tool's runs: the `learn` tool is refused at `local` and `subscription` (its skill draft and both critics ask a model paid per token), and a research run the engine starts runs without research's cloud critic and its opt-in escalation at those two values. A research run the owner starts from the Research panel, and research as a background lane, keep escalating; every research run still takes the header pick only when the limit allows it, and drops the menu's `any shared` where a friend's model is ruled out, because research's own lane is not filtered by context the way the chat lane is (found by the second review). `best` asks `/v1/route` for the owner's own computers at those two values rather than dropping a cloud answer afterwards. Surface offers the control only once context says it reads the file, since each repo updates on its own (a box whose sidecar pull failed would otherwise show a limit context does not keep).
+
+**Amended by the owner (2026-12-17): friends' computers are inside every value.** "Own computers" did not say whether friends counted, and they should, as far as the privacy settings allow. `local` now reads **No cloud** and refuses only what is paid per token or on the subscription. A friend's computer is decided in one place, the privacy setting context already kept at every value (strict privacy mode; the Sharing panel's consent for private material), and a line under the four choices says which holds. This replaces "a friend's model is blocked only at `local`" and the two rules above it needed: research dropping `any shared`, and surface asking context whose computer a pick is on. The file's value stays `local`, so a saved choice keeps working.
+
+**Known limit.** The `code` tool's tab launchers are classified by key (`claude`, `claude-shared`, `omp-cloud` subscription, `omp-door` own computers, anything else unplaced), so a new launcher stays closed until it is classified. The three readers of the file repeat a few lines, since the sidecars are separate packages.
+
+**Who:** the owner (the four values and the invariants), 2026-12-16; the rest suggested by Claude.
+
+## D.208 — A release review lists its findings, and code holds a release only when one makes today's risk worse
+
+**Date:** 2026-12-17 · **Files:** `background/release_gate.py` (`KINDS`, `ALWAYS_HOLD`, `FINDINGS_RULES`, `judge`, `render_files`, `check`), `background/coder.py` (`objects_with`), texting `bin/bridges_update.py`, texting `scripts/matrix-bridges-audit.py` (`--nets`)
+
+**Decision.** Both unattended release reviews (the Mysterium node in `myst-update`, the chat bridges in texting's `bridges-update`) ask the model for a list of findings, each with a kind from a fixed list, what changed, and `worse`: true only when the release makes a risk worse than the running version already makes it, with the path it would take. Code decides from that list: a release is held when any finding is worse with a named path, which a finding of kind `compromise`, `broken` or `unreadable` always is: those kinds name something found, so one filed as not worse (a clean check in the wrong kind, which Opus did on WhatsApp v0.2612.0) makes the answer unreadable. An answer that is not such a list, or that says nothing (no summary), or adds a second object or prose after it, is asked again once (bridges) or held for a day and asked again (Mysterium). A file GitHub's compare API sends without a patch (it stops past a size budget) is read from github.com's plain `.diff` instead, because a file the reviewer cannot read is held unread. The Mysterium reviewer now reads the source diff, file by file up to 150000 characters, with the same files left out as for the bridges (`go.sum`, tests, generated protobuf, Markdown); it used to read only the release notes, commit titles and file names. The bridge audit takes `--nets`, so each bridge is audited alone, and Slack, Telegram and the Matrix bridge fork are audited too.
+
+**Why.** Two holds on 2026-12-15 and 2026-11-25 were false. Mysterium 1.43.0 reports a beneficiary change to Mysterium's quality service; the old prompt held anything that "touches payouts or wallets". WhatsApp v0.2611.0 stored its new FLOE keys beside the noise and identity keys already stored the same way in the same database; the old prompt held anything that "stores keys or credentials in plaintext". In both cases the release made nothing worse than what was already running. The answer a model gave (hold or install) could not be checked by code; a list of findings with a reason that names a path can.
+
+**Rejected.** Rewording the hold list only: "touches" was the problem, and any list of topics turns into the same keyword match. Letting the model's overall verdict decide: a behaviour that must hold is enforced by code on the answer (ENGINEERING.md). Trusting releases after an age with no review: the review exists because updates install unattended.
+
+**Verified.** Live Sonnet reviews on 2026-12-17 (`release_gate.py check`): with the new rule but no diff, 1.43.0 installed and 1.41.2 and 1.42.0 (which the old rule installed) were held as `unreadable`, which is why the diff was added; with the diff, all three install, each finding naming the code it read (1.42.0: the shared QUIC listener, the per-connection invoice statistics). No live release that should hold was found to test against; that path is covered by unit tests of `judge` only.
+
+**Who:** the owner, 2026-12-17 ("improve the system so it's not going to be holding stuff on false positives"); the findings shape is suggested by Claude.
+
+## D.209 — The guest assistant opens in a browser, behind Google sign-in, from the owner's box
+
+**Date:** 2026-12-18 · **Files:** `docs/plans/2026-12-18-web-door.md`, context `src/context/guests.py`, `machine/install/install.sh`
+
+**Decision.** The phone app's interface, whose assistant already runs on the owner's box one engine per person, is also served as a website from that box. Caddy holds the certificate for a domain of the owner's, oauth2-proxy signs the person in with Google (only `openid` and `email`), and a second loopback listener in context reads the verified email that oauth2-proxy passes and applies the guest door's handlers, Sharing list and limits to it. The Google project stays in Testing mode, so only test users the owner adds can sign in. The domain is reached by a port forward on the owner's router; Tailscale Funnel is the fallback where that is impossible. It is off by default on every box and set in the owner's `~/.config/hai/web.json`.
+
+**Why.** Installing Tailscale is where non-technical friends stop. A browser and a Google account are things they already have. Amends D.114: a website still may not use the door; this one site, served from the door's own box and its own origin, behind sign-in, may.
+
+**Rejected.** An auth app of our own on Better Auth, as Ingram Cloud does: a library to build on, so the code, the database and the email sending would be ours to maintain, where oauth2-proxy is a maintained gate in front. Pocket ID with passkeys: works without a Google account, but the owner wants friends' Google accounts as test users anyway for the connectors; it stays the route for people without one. Cloudflare Tunnel: a US vendor ends TLS in the prompt path (D.99). A rented server relaying traffic: a monthly cost the port forward avoids. Funnel as the main route: it was first judged to need Tailscale on the visitor's device, which is wrong; it is plain public HTTPS, but only at the `*.ts.net` name.
+
+**Tradeoff.** The box is reachable from the internet, so the sign-in gate and the TLS server must be kept current. Google sees each sign-in. The site is down whenever the laptop is asleep, off or away from the router.
+
+**Who:** the owner, 2026-12-18 ("it would be better if this was accessible on a browser"; Google sign-in "for starters" with friends added as test users; a domain through Ingram Domains and the router, "why would we pay"); oauth2-proxy and Caddy suggested by Claude.
+
+## D.210 — A job's min_interval holds in front of its own change check; release urgency comes from a watcher
+
+**Date:** 2026-12-19 · **Files:** `background/runner.py`, `background/myst_update.py`, `background/jobs.toml`, `texting/jobs.toml`, `redteam/docs/plans/release-watch.md`
+
+**What.** A job with its own change check used to skip its `min_interval`, so `myst-update`'s one-day floor did nothing: it recreated the Mysterium node twice on 2026-12-19 (1.43.1, then 1.43.2 two hours later). The floor now comes first and the check is asked only once it has passed. `myst-update` installs a release only once it has been public a day (was 3 hours), at most once a day; `bridges-update` stays at most weekly with a 7-day soak. A security fix is to come from redteam's release watch, which finds an OSV advisory affecting what runs and starts the job at once through `runner.py --run`, still behind a one-day soak, the review and rollback.
+
+**Rejected.** A gap kept inside `myst-update` alone (the panel's `min_interval` would still mean nothing for change-checked jobs). Telling major from minor releases: Mysterium's patch 1.43.2 added a feature and the bridges use calendar versions. Reading "security" from release notes: none of 100 Mysterium releases says it, though one fixed GHSA-p7gf-g6r8-g65h. A model judging a release urgent: a tampered release only has to look like a security fix to skip the soak.
+
+**Tradeoff.** On a box without redteam, a security fix waits out the normal pace (a day for the node, a week for bridges). Advisories for these projects are rare, so the watch seldom fires.
+
+**Who:** the owner, 2026-12-19 ("min interval does freaking nothing"; bridges at most every 7 days; "a day might be the most reasonable"; the urgency belongs in redteam); the runner fix and the advisory checks by Claude.
+
+## D.211 — A goal in an empty repository looks for a project to build on before it plans
 
 **Date:** 2026-12-04 · **Files:** `background/coder.py` (`is_empty_start`, `look_first`, `parse_look`, `check_look`, `start_from`, `look_note`), `background/skills/look-first/SKILL.md`, `background/tiers.toml` (`[look]`), `docs/coding-lane.md` ("Looking first"), `docs/plans/2026-12-04-lane-look-first.md`
 

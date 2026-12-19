@@ -1169,7 +1169,36 @@ def _restart_all(root: Path, dry_run: bool, from_chat: bool, force: bool) -> lis
             + engine_copies_stale(root, dry_run) + _restart_units(root, dry_run, from_chat, force)
             + addon_sync(root, dry_run)
             + shared_stale(root, dry_run) + browser_stale(root, dry_run) + personas_stale(root, dry_run)
-            + script_pages_stale(root, dry_run))
+            + script_pages_stale(root, dry_run) + web_site_stale(root, dry_run))
+
+
+def web_site_stale(root: Path = ROOT, dry_run: bool = False, folder: Path | None = None) -> list[str]:
+    """Rebuild the browser site (D.209) once the frontend changed; one line when it rebuilt.
+
+    Only on a box whose site is on (`web.env`, written by machine/install/web.sh). The build is
+    build-webui.sh, the same step install.sh runs, with the same settings; Caddy serves the new
+    files at once, so nothing restarts. A failed build keeps the old site and is retried next tick.
+    """
+    env = (folder or pronis_home("config")) / "web.env"
+    try:
+        lines = env.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    values = dict(line.split("=", 1) for line in lines if "=" in line)
+    domain, site = values.get("WEB_DOMAIN", ""), values.get("WEB_SITE", "")
+    if not domain or not site:
+        return []
+    if dry_run:
+        return [f"web: would rebuild the browser site for {domain} if the frontend changed"]
+    build = [str(root / "machine/boot/build-webui.sh"), site, "VITE_REMOTE_AGENT=1", f"VITE_API_URL=https://{domain}/agent"]
+    try:
+        done = subprocess.run(["sh", *build], capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        return ["web: the browser site's build ran past 15 minutes, retried next tick"]
+    said = done.stdout.strip().splitlines()[-1:] or [""]
+    if done.returncode != 0:
+        return [f"web: the browser site did not rebuild ({said[0]}), retried next tick"]
+    return ["web: the browser site rebuilt"] if said[0] == "web UI built" else []
 
 
 def personas_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:

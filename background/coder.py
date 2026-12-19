@@ -1493,8 +1493,17 @@ def builtin_plugins(binary: str) -> tuple[str, ...]:
             [binary, "plugin", "list", "--json"], capture_output=True, text=True, timeout=60, check=True).stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
         return ()
-    ids = {str(p.get("id", "")) for p in listed if isinstance(p, dict)} if isinstance(listed, list) else set()
+    rows = [p for p in listed if isinstance(p, dict)] if isinstance(listed, list) else []
+    LOCKED_ON.update(str(p.get("id", "")) for p in rows if p.get("scope") == "managed" and p.get("lock") == "on")
+    ids = {str(p.get("id", "")) for p in rows}
     return tuple(sorted(i for i in ids if i.endswith("@builtin")))
+
+
+#: Plugins the account's managed policy locks on (`plugin list`: `"scope": "managed"`, `"lock":
+#: "on"`). No setting switches them off and they are the organization's, not the owner's, so a
+#: run that loads one is still isolated: cc-plugin-sec-default arrived that way on 2026-12-17 and
+#: every claude run read "not isolated". Filled by `builtin_plugins`, so an unanswered list fails closed.
+LOCKED_ON: set[str] = set()
 
 
 #: Builtin plugins a run of this process loaded although switched off: `plugin list` does not
@@ -1662,14 +1671,16 @@ def read_stream(stdout: str) -> ClaudeStream:
             continue
         if row.get("type") == "system" and row.get("subtype") == "init":
             fields["session_id"] = str(row.get("session_id") or "")
+            plugins = [i for i in row.get("plugins") or ()
+                       if not (isinstance(i, dict) and i.get("source") in LOCKED_ON)]
             loaded = [
-                f"{key}: {', '.join(str(i.get('name', i) if isinstance(i, dict) else i) for i in row[key])}"
-                for key in ("plugins", "mcp_servers")
-                if row.get(key)
+                f"{key}: {', '.join(str(i.get('name', i) if isinstance(i, dict) else i) for i in items)}"
+                for key, items in (("plugins", plugins), ("mcp_servers", row.get("mcp_servers") or ()))
+                if items
             ]
             fields["contaminated"] = "; ".join(loaded)
             fields["loaded"] = tuple(
-                str(i["source"]) for i in row.get("plugins") or () if isinstance(i, dict) and i.get("source"))
+                str(i["source"]) for i in plugins if isinstance(i, dict) and i.get("source"))
         elif row.get("type") == "assistant":
             content = (row.get("message") or {}).get("content")
             if isinstance(content, list):
@@ -2711,6 +2722,33 @@ def engineering(section: str) -> str:
     body = ENGINEERING.read_text(encoding="utf-8").split(f"\n## {section}\n", 1)[1]
     return f"## {section}\n" + body.split("\n## ", 1)[0].strip()
 
+
+def is_pronis(cwd: Path) -> bool:
+    """Whether `cwd` is a checkout of this repository, of a sidecar, or of an addon.
+
+    An addon is known by its manifest. A sidecar is known by the first commit it shares with the
+    one in this checkout: a run's worktree, a clone and the bench's copy all sit elsewhere.
+    So the upstream of a fork kept here counts too, and a shallow clone of a sidecar does not."""
+    if (cwd / ENGINEERING.relative_to(REPO)).is_file() or (cwd / "addon.toml").is_file():
+        return True
+    firsts = set(git(cwd, "rev-list", "--max-parents=0", "--all").split())
+    for child in REPO.iterdir() if firsts else ():
+        try:
+            if (child / ".git").exists() and firsts & set(
+                    git(child, "rev-list", "--max-parents=0", "--all").split()):
+                return True
+        except (CoderError, OSError):  # a broken neighbour must not stop this run
+            continue
+    return False
+
+
+def rules_for(cwd: Path, *sections: str) -> str:
+    """The rules work in `cwd` keeps: each section, with its "in this system" half only for this system."""
+    names = [n for s in sections for n in ((s, f"{s} in this system") if is_pronis(cwd) else (s,))]
+    return "\n\n".join(filter(None, map(engineering, names)))
+
+
+
 #: Said to the planner of a run whose owner gave no `--check`; `{timeout}` is `CHECK_TIMEOUT_S`.
 PLANNER_CHECK_RULE = """- Name the run's check. This run has none, so if the repository will have a build or tests, put
   a top-level `"check"` string in your plan: one shell command, run with `sh -c` inside the
@@ -3521,13 +3559,13 @@ class OrchestraResult:
         return {**dataclasses.asdict(self), "ok": self.ok}
 
 
-def _last_object_with(text: str, key: str) -> dict | None:
-    """The last JSON object in a model's reply that carries `key`.
+def objects_with(text: str, key: str) -> list[tuple[dict, int]]:
+    """Each JSON object in a model's reply that carries `key`, with where it ends.
 
     Decoded object by object rather than cut out of a code fence, because an
     instruction is free to contain a fence of its own."""
     decoder = json.JSONDecoder()
-    found = None
+    found = []
     pos = text.find("{")
     while pos != -1:
         try:
@@ -3536,9 +3574,15 @@ def _last_object_with(text: str, key: str) -> dict | None:
             pos = text.find("{", pos + 1)
             continue
         if isinstance(obj, dict) and key in obj:
-            found = obj
+            found.append((obj, end))
         pos = text.find("{", end)
     return found
+
+
+def _last_object_with(text: str, key: str) -> dict | None:
+    """The last JSON object in a model's reply that carries `key`."""
+    found = objects_with(text, key)
+    return found[-1][0] if found else None
 
 
 def parse_kinds(text: str) -> list[str]:
@@ -4045,7 +4089,7 @@ def orchestrate(
             tiers=tiers_text, max_tasks=catalogue.max_tasks, **check_lines(check), **plan_size_lines(catalogue, max_time_s),
             skills=skills_block, goal=goal,
             check_plan="" if check else PLANNER_CHECK_RULE.format(timeout=CHECK_TIMEOUT_S),
-            rules=engineering("Build") + "\n\n" + engineering("Plan and verify"),
+            rules=rules_for(cwd, "Build", "Plan and verify"),
         )
         if rejected:
             prompt += f"\n\nYour previous plan was rejected: {rejected}. Reply with a corrected plan."
@@ -4151,7 +4195,7 @@ def orchestrate(
         # Tidying gets a small task's limits: lane run 41's local clean-up ran the tier's whole six hours.
         step = run(catalogue.cleanup, sized=catalogue.sized("small") if "small" in catalogue.sizes else None,
                    prompt=CLEANUP_PROMPT.format(
-            base=result.base, tasks=listing, check_stop=context, goal=goal, rules=engineering("Build"),
+            base=result.base, tasks=listing, check_stop=context, goal=goal, rules=rules_for(cwd, "Build"),
             follow_ups="".join(f"\nThe reviewer of task {n} accepted it and left these for you to fix:\n{t.follow_ups}\n"
                                for n, t in enumerate(result.tasks, 1) if t.status == "done" and t.follow_ups)))
         checked = run_check(check, cwd)
@@ -4477,7 +4521,7 @@ def _run_task(
                                            budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
                                                                max_time_s),
                                            web=web, helper=catalogue.tier(tier_name).helper)},
-            rules=engineering("Build"),
+            rules=rules_for(cwd, "Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=retry,
             goal=goal,
@@ -4539,8 +4583,8 @@ def _run_task(
                               else step.handover or "(it said nothing)"),
                     # This system's rules are its own house style; a judge of another project held its code
                     # to them and failed work the task asked for (lane runs 20 and 22).
-                    rules=("\nAnd does it keep to these rules?\n" + engineering("Build")
-                           if (cwd / ENGINEERING.relative_to(ENGINEERING.parents[2])).is_file() else ""),
+                    rules=("\nAnd does it keep to these rules?\n" + rules_for(cwd, "Build")
+                           if is_pronis(cwd) else ""),
                 ),
                 read_only=True,
             )

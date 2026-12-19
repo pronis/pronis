@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the browser site's country database and blocklist once a day
+
+[Timer]
+# Daily: Spamhaus DROP changes daily, the DB-IP country file monthly (the script fetches the new month once it exists).
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=1h
+Unit=pronis-web-lists.service
+
+[Install]
+WantedBy=timers.target

@@ -62,7 +62,7 @@ from machine import notify
 from machine.name import NAME
 from machine.system import docs
 
-from . import coder, talk_lookup, trust
+from . import coder, talk_limit, talk_lookup, trust
 from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
 from .setup_log_tool import SetupLogTool  # noqa: F401 - importing it registers `setup_log`
@@ -259,6 +259,7 @@ class NotifyTool(BaseTool):
     """Say something on every surface the owner has open, outside the reply."""
 
     tool_id = "notify"
+    group = "This computer"
 
     def __init__(self, *, notify: Callable[..., None] = send) -> None:
         self._notify = notify
@@ -323,6 +324,7 @@ class SystemStatusTool(BaseTool):
     """
 
     tool_id = "system_status"
+    group = "This computer"
 
     @property
     def spec(self) -> ToolSpec:
@@ -399,6 +401,7 @@ class TabMessagesTool(BaseTool):
     """
 
     tool_id = "tab_messages"
+    group = "Coding"
 
     @property
     def spec(self) -> ToolSpec:
@@ -460,6 +463,7 @@ class ChatMessagesTool(BaseTool):
     `web_search`, `research` and `code` for the rest of the turn."""
 
     tool_id = "chat_messages"
+    group = "Day and messages"
     is_local = True
     output_taint = frozenset({TaintLabel.CHAT})
 
@@ -509,6 +513,7 @@ class RecentCommitsTool(BaseTool):
     """
 
     tool_id = "recent_commits"
+    group = "Coding"
 
     @property
     def spec(self) -> ToolSpec:
@@ -565,6 +570,7 @@ class GitSyncTool(BaseTool):
     """
 
     tool_id = "git_sync"
+    group = "This computer"
 
     @property
     def spec(self) -> ToolSpec:
@@ -619,6 +625,7 @@ class DocsTool(BaseTool):
     """
 
     tool_id = "docs"
+    group = "This computer"
 
     @property
     def spec(self) -> ToolSpec:
@@ -909,6 +916,7 @@ class CodeTool(BaseTool):
     """Start a coding run: one omp process per level, graded as each lands."""
 
     tool_id = "code"
+    group = "Coding"
 
     def __init__(
         self, *, run: Callable[..., None] = run_plan,
@@ -1039,6 +1047,8 @@ class CodeTool(BaseTool):
                    f" `pronis trust claude-acts`, and it runs only while the trust dial is on unsafe. Use `{ASK}`")
         elif runner_key not in ("lane", ASK, ACT) and runner_key not in (o["key"] for o in options):
             why = f"unknown runner {runner_key!r}; the options are {_runner_names(options)}"
+        elif limit := talk_limit.refusal(runner_key, coder.load_catalogue, (coder.MODEL, JUDGE_MODEL)):
+            why = limit
         elif not cwd.is_dir():
             named = talk_lookup.repositories_named(f"{' '.join(levels)} {params.get('cwd') or ''}", repositories())
             hint = f" The task or path names {', '.join(named)}: that is probably the folder meant." if named else ""
@@ -1211,6 +1221,7 @@ class LearnTool(BaseTool):
     """Learn a capability: research a skill, then find and sandbox-test a repository."""
 
     tool_id = "learn"
+    group = "Coding"
 
     def __init__(self, *, run: Callable[..., None] = run_learn) -> None:
         self._run = run
@@ -1244,6 +1255,8 @@ class LearnTool(BaseTool):
         need = " ".join(str(params.get("need") or "").split())
         if not need or len(need) > 300:
             return _fail(self.tool_id, "a need is 1 to 300 characters of plain words")
+        if why := talk_limit.learn_refusal():
+            return _fail(self.tool_id, why)
         if not _learning.acquire(blocking=False):
             return _fail(self.tool_id, "a learning run is already going; wait for it to announce itself")
 
@@ -1276,6 +1289,7 @@ class TodayTool(BaseTool):
     """
 
     tool_id = "today"
+    group = "Day and messages"
     is_local = False
     # The owner's agenda and tasks are his, like a note: the talk that read
     # them asks before anything leaves the box and stays on the local model (D.130).
@@ -1346,6 +1360,7 @@ class MailTool(BaseTool):
     external sinks. Drafting stays `imap_draft`."""
 
     tool_id = "mail"
+    group = "Day and messages"
     is_local = False
 
     def __init__(self, *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run,

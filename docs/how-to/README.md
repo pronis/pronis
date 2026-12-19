@@ -23,10 +23,12 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 ## Share it
 
 - [**Share Pronis over Tailscale**](share-over-tailscale.md) — the access policy that lets guests and members reach the model-sharing door and nothing else, how to add or remove a guest, and how to check nothing is published to the internet.
+- [**Open your assistant to friends in a browser**](web-access.md) — a domain and a router forward to this computer, a Web application client in your existing Google project, the Sharing panel and Run setup, the two lists a friend must be on, and the four errors you will meet.
 - [**Pool several laptops into one model**](pool-laptops.md) — when splitting a model across laptops pays (one too big for any of them) and when a mixture-of-experts model from RAM is the better answer, keeping the unauthenticated worker reachable only from your own devices, and the two drop-ins that switch it on and off.
 
 ## Build on it
 
+- [**Start a new project with Pronis**](start-a-new-project.md) — addon or standalone, the folder, bringing in the engineering rules, who writes the code, and a token of its own so the program can call the local models.
 - [**Work on Pronis with a coding agent**](work-with-a-coding-agent.md) — the instruction files and when each one loads, the `hai-memory` MCP server and the two paths it takes from the environment, filling the memoryfield on a new box, and which of the three destinations a thing you learned belongs in.
 - [**Read and edit code with an editor**](read-and-edit-code-with-an-editor.md) — choosing the editor files open in, opening a tab's folder and the files its output names, starting a Claude Code or oh-my-pi tab from Zed that the cockpit shows too, and the Neovim launcher.
 - [**Give a panel text from the local model**](give-a-panel-text-from-the-local-model.md) — one gather function and one short question per source, a final prompt that reads only their notes, and keeping those notes so a rerun asks only what changed.

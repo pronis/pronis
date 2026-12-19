@@ -1,0 +1,7 @@
+[Unit]
+Description=Check backup readiness and due work
+PartOf=pronis.target
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true

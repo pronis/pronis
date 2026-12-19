@@ -384,6 +384,28 @@ def test_the_home_door_is_listed_only_when_the_box_names_it(box: dict) -> None:
     assert json.loads(remotes.read_text(encoding="utf-8"))["remotes"]["hai"]["url"] == "https://door.example.invalid:18710"
 
 
+def test_first_engine_clone_is_ready_at_the_gateway_path_without_a_second_setup(box: dict, tmp_path: Path) -> None:
+    """The gateway starts from root/engine, even on a box which had no engine when setup began."""
+    make_checkouts(box)
+    repos = box["repos"]
+    seed = tmp_path / "seed"
+    (repos / "EvolveJarvis").rename(seed)
+    _git(seed, "add", "pyproject.toml")
+    _git(seed, "commit", "-qm", "engine")
+    _git(seed, "branch", "-M", "main")
+    _git(tmp_path, "clone", "-q", "--bare", str(seed), "engine.git")
+    box["env"]["PRONIS_GIT_BASE"] = "https://github.com/pronis"
+    (box["home"] / ".gitconfig").write_text(
+        f'[url "{tmp_path.as_uri()}/"]\n\tinsteadOf = https://github.com/pronis/\n', encoding="utf-8")
+
+    result = install(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    engine = repos / "engine"
+    assert (engine / ".git").is_dir() and not engine.is_symlink()
+    assert (repos / "EvolveJarvis").is_symlink() and (repos / "EvolveJarvis").samefile(engine)
+    assert f"cd {engine} && " in result.stdout
+
+
 def test_a_box_built_from_the_public_organisation_clones_the_public_names(box: dict) -> None:
     """github.com/pronis carries the repos without their hai- prefix and without the private
     ones; the checkouts keep their local names."""

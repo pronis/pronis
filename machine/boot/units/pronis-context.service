@@ -16,6 +16,9 @@ Environment=PRONIS_CONTEXT_WINDOW=32768
 # Privacy mode (PRONIS_CONTEXT_LOCAL_ONLY: cloud, or 1 for strict), box-local: install.sh
 # writes it on a first install, the cockpit's Trust panel switches it. Absent means off.
 EnvironmentFile=-%h/.config/pronis/privacy.env
+# The browser door's port and the site's origin (PRONIS_WEB_PORT, PRONIS_WEB_ORIGIN; D.209):
+# machine/install/web.sh writes it only while the site is on.
+EnvironmentFile=-%h/.config/pronis/web.env
 # The cloud escalation key, in the one shape cloud.py's read_api_key looks for:
 # $CREDENTIALS_DIRECTORY/openrouter (DEFAULT_CREDENTIAL). Never an Environment=
 # line — a unit file is world-readable and `systemctl show` prints it.

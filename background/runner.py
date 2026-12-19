@@ -55,7 +55,7 @@ from dream_tick import (
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from background import observe_timer  # noqa: E402
+from background import job_renames, observe_timer  # noqa: E402
 from machine import notify  # noqa: E402
 from machine.doctor.doctor import (  # noqa: E402
     DEFAULT_TOKEN_DIR,
@@ -133,6 +133,9 @@ class Job:
     #: The kind of work the job's model calls carry (`JOB_KINDS`), sent as `x-pronis-kind` so
     #: context serves them only from a model cleared for it. Empty sends none.
     kind: str = ""
+    #: An environment variable naming the per-machine folder this job needs.
+    #: An empty or unset value skips a scheduled pass before it launches.
+    folder: str = ""
     #: Variables added to the entrypoint's environment, set in this machine's
     #: `jobs.local.toml` (`[jobs.<id>.env]`) for a setting that differs per box,
     #: such as the folder `meeting-inbox` reads. The cockpit panel sets only the
@@ -147,8 +150,8 @@ class Job:
     #: `repo` instead of a Python entrypoint: `/bin/sh -c command`.
     command: str = ""
     #: Arguments after the entrypoint that make it a cheap check, no model, of whether it has
-    #: work: exit 0 yes, 3 no. Not 1, which is also what a crash exits with. With `change` ticked, this check is the job's change gate and
-    #: replaces its cadence floor: the job runs on the first pass after its work appears.
+    #: work: exit 0 yes, 3 no. Not 1, which is also what a crash exits with. With `change` ticked, this check is the job's change gate,
+    #: asked once `min_interval` has passed: the job runs on the first such pass after its work appears.
     change_check: tuple[str, ...] = ()
 
     @property
@@ -256,6 +259,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     priority=priority,
                     model=str(entry.get("model") or ""),
                     kind=kind,
+                    folder=str(entry.get("folder") or ""),
                     env=tuple(sorted(env.items())),
                     args=tuple(args),
                     command=str(entry.get("command") or ""),
@@ -351,7 +355,7 @@ JOB_KINDS = ("code", "research", "reasoning", "human", "memory")
 REPORT_ENV = "PRONIS_JOB_REPORT"
 #: Read off the module per call, so the suite's conftest can replace it.
 NOTIFY = notify.send
-#: This job runner's own principal. It reads context's meters, and the `chat-text` job has
+#: This job runner's own principal. It reads context's meters, and the `trim-model-log` job has
 #: it empty old chat text, so it never needs — and never gets — the gateway's cloud escalation authority.
 SCHEDULER = "scheduler"
 
@@ -562,7 +566,7 @@ def check_job_gates(
         local = (now if now is not None else _utcnow()).astimezone()
         if local.strftime("%H:%M") < job.start:
             raise TickBlocked("start", f"before {job.start} local time")
-    if job.min_interval is not None and last_run is not None and not own_change:
+    if job.min_interval is not None and last_run is not None:
         current = now if now is not None else _utcnow()
         elapsed = current - last_run
         if elapsed < job.min_interval:
@@ -631,6 +635,10 @@ def run_job(
     if not job.enabled:
         if on_blocked is not None:
             on_blocked("disabled")
+        return False
+    if job.folder and not dict(job.env).get(job.folder, os.environ.get(job.folder)):
+        if on_blocked is not None:
+            on_blocked("folder")
         return False
     try:
         check_job_gates(job, ports, last_run=last_run, now=now)
@@ -1029,6 +1037,12 @@ def main(argv: list[str] | None = None) -> int:
         "(the cockpit's Run now); the run is recorded like a scheduled one",
     )
     args = parser.parse_args(argv)
+    try:
+        for line in job_renames.carry_over(args.manifest.with_name("jobs.local.toml")):
+            print(line)
+    except (OSError, ValueError) as not_moved:  # ValueError: also a file that is not TOML or UTF-8
+        print(f"runner could not start: {not_moved}", file=sys.stderr)
+        return 2
     if args.run is not None:
         return run_now(args.manifest, args.run)
     dream_toml = args.dream_toml or args.manifest.with_name("dream.toml")

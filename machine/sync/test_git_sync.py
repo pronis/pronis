@@ -2598,6 +2598,30 @@ def test_a_systemctl_that_outlasts_its_timeout_reads_as_failed_not_a_crashed_pas
     assert "timed out" in done.stderr
 
 
+def test_web_site_stale_rebuilds_only_where_the_site_is_on(tmp_path):
+    """The browser site (D.209) is rebuilt with install's own settings, so the stamps agree."""
+    root, cfg = tmp_path / "root", tmp_path / "cfg"
+    (root / "machine/boot").mkdir(parents=True)
+    cfg.mkdir()
+    calls = tmp_path / "calls"
+    (root / "machine/boot/build-webui.sh").write_text(
+        f'echo "$*" >> {calls}\n[ -f {tmp_path}/fail ] && {{ echo "web UI build failed"; exit 1; }}\n'
+        f'[ -f {tmp_path}/built ] && echo "web UI built" || echo "web UI up to date"\n'
+    )
+    assert git_sync.web_site_stale(root, folder=cfg) == [], "a box with the site off builds nothing"
+    assert not calls.exists()
+
+    (cfg / "web.env").write_text("PRONIS_WEB_PORT=18717\nWEB_DOMAIN=ai.example.org\nWEB_SITE=/srv/site\n")
+    assert git_sync.web_site_stale(root, folder=cfg) == []
+    assert calls.read_text().splitlines() == ["/srv/site VITE_REMOTE_AGENT=1 VITE_API_URL=https://ai.example.org/agent"]
+    (tmp_path / "built").touch()
+    assert git_sync.web_site_stale(root, folder=cfg) == ["web: the browser site rebuilt"]
+    (tmp_path / "fail").touch()
+    [line] = git_sync.web_site_stale(root, folder=cfg)
+    assert line.startswith("web: the browser site did not rebuild (web UI build failed)")
+    assert git_sync.web_site_stale(root, dry_run=True, folder=cfg)[0].startswith("web: would rebuild")
+
+
 # --- packages a cut-off coding run left -----------------------------------------------------------
 
 
