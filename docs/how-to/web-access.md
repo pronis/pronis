@@ -48,7 +48,7 @@ Caddy writes only refused requests to `~/.local/state/pronis/web/refused.log`, o
 
 Caddy's own log (the journal of `pronis-web.service`) holds start, reload, certificate and list messages and warnings. The loggers that carry a visitor (`http.stdlib` with its TLS handshake errors, `http.log.error`, `http.log.access`, `http.handlers.reverse_proxy` and `tls.handshake`) are excluded at every level, debug included. What remains can name a visitor only through the refused log above; oauth2-proxy's journal holds sign-in attempts, which name the Google address.
 
-The contract is written at the top of `machine/install/web/Caddyfile`; the Desktop senses "Web door" check reads this file.
+The contract is written at the top of `machine/install/web/Caddyfile`; the Desktop senses "Web door" check planned in `docs/plans/2026-12-18-web-door.md` (5e), not built yet, is to read it.
 
 ## If it does not work
 
