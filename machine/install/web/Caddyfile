@@ -21,6 +21,14 @@
 	servers {
 		trusted_proxies static private_ranges
 	}
+	# Caddy's own log (stderr, the journal) must not hold a friend's address or path. Its loggers for
+	# requests and connections do: the proxy's upstream lines and errors (the request, with remote
+	# address, path and headers) and the TLS handshake lines ("from <address>"). They are left out
+	# whatever the level, a debug run included. What stays: start, reload, certificate and list
+	# messages and Caddy's own warnings, none of which name a visitor.
+	log {
+		exclude http.stdlib http.log.error http.log.access http.handlers.reverse_proxy tls.handshake
+	}
 }
 
 {$WEB_DOMAIN}:18443 {
@@ -72,6 +80,16 @@
 				ipv6_prefix 64
 			}
 		}
+		# 4. oauth2-proxy answers some paths to anyone (/ping, /ready, /metrics, /robots.txt, its static
+		#    files, /oauth2/auth, /oauth2/userinfo): each tells a scanner what runs here. Only the sign-in
+		#    flow is reachable from outside. Closed with no answer and not logged: the refused log holds
+		#    only country, blocklist and rate, and a probe of these paths is not worth a line.
+		@proxy_internal {
+			path /ping /ready /metrics /robots.txt /oauth2 /oauth2/*
+			not path /oauth2/start /oauth2/callback /oauth2/sign_in /oauth2/sign_out
+		}
+		log_skip @proxy_internal
+		abort @proxy_internal
 		# Only what got past the refusals is skipped by the log above.
 		log_skip
 		reverse_proxy 127.0.0.1:18718 {

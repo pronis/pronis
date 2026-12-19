@@ -6,6 +6,7 @@ refused-request log's contract against the real binary. web.sh's own tests are i
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import http.server
 import json
@@ -206,15 +207,17 @@ def test_the_real_caddyfile_validates_with_and_without_a_country_filter(tmp_path
         assert done.returncode == 0 and "Valid configuration" in done.stdout, done.stderr[-600:]
 
 
-@needs_caddy
-def test_only_refused_requests_are_logged_each_with_one_reason(tmp_path):
+@contextlib.contextmanager
+def running_site(tmp_path: Path):
+    """The real site block of the Caddyfile on a plain port, the sign-in proxy swapped for a stub that
+    answers 200 to everything, the local proxy trusted so a test can name the client by header.
+    Yields (port, get) where get(path, client) returns the status or "closed"."""
     env = settings(tmp_path)
     conf = tmp_path / "conf"
     conf.mkdir(exist_ok=True)
     (conf / "blocklist.caddy").write_text(wl.blocklist_snippet(["1.10.16.0/20"]))
     (conf / "refuse-geo.caddy").write_text(wl.geo_snippet([]))
     port, upstream = free_port(), free_port()
-    # The real site block on a plain port, the sign-in proxy swapped for a stub, the proxy trusted so a test can name the client.
     text = CADDYFILE.read_text()
     site = text[text.index(f"{{$WEB_DOMAIN}}:18443 {{") : text.index("# The app's files")]
     site = site.replace("{$WEB_DOMAIN}:18443 {", f"http://127.0.0.1:{port} {{").replace("127.0.0.1:18718", f"127.0.0.1:{upstream}")
@@ -233,33 +236,50 @@ def test_only_refused_requests_are_logged_each_with_one_reason(tmp_path):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", upstream), Stub)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     caddy = subprocess.Popen([CADDY, "run", "--adapter", "caddyfile", "--config", str(cfg)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        def get(client: str) -> int | str:
-            request = urllib.request.Request(f"http://127.0.0.1:{port}/agent/x", headers={"X-Forwarded-For": client, "Cookie": "session=SECRET"})
-            try:
-                return urllib.request.urlopen(request, timeout=5).status
-            except urllib.error.HTTPError as err:
-                return err.code
-            except (urllib.error.URLError, ConnectionError):
-                return "closed"
 
+    def get(path: str, client: str = "81.82.1.1") -> int | str:
+        request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"X-Forwarded-For": client, "Cookie": "session=SECRET"})
+        try:
+            return urllib.request.urlopen(request, timeout=5).status
+        except urllib.error.HTTPError as err:
+            return err.code
+        except (urllib.error.URLError, ConnectionError):
+            return "closed"
+
+    try:
         deadline = time.time() + 15
-        while get("81.82.1.1") != 200:
+        while get("/agent/x", "81.82.1.250") != 200:
             assert time.time() < deadline, "caddy did not answer"
             time.sleep(0.2)
-        assert get("1.10.17.5") == "closed"  # blocklisted: no answer at all
-        answers = [get("81.82.1.2") for _ in range(40)]  # burst of 30 in 10 s
-        assert answers[:25] == [200] * 25 and 429 in answers
-        assert get("81.82.1.3") == 200  # another address is not slowed by it
+        yield get
     finally:
         caddy.terminate()
         caddy.wait(timeout=10)
         server.shutdown()
+
+
+@needs_caddy
+def test_only_refused_requests_are_logged_each_with_one_reason(tmp_path):
+    with running_site(tmp_path) as get:
+        assert get("/agent/x", "1.10.17.5") == "closed"  # blocklisted: no answer at all
+        answers = [get("/agent/x", "81.82.1.2") for _ in range(40)]  # burst of 30 in 10 s
+        assert answers[:25] == [200] * 25 and 429 in answers
+        assert get("/agent/x", "81.82.1.3") == 200  # another address is not slowed by it
     lines = [json.loads(line) for line in (tmp_path / "state" / "refused.log").read_text().splitlines()]
     assert lines, "no refused request was logged"
     assert {line["reason"] for line in lines} == {"blocklist", "rate"}
     assert [line["request"]["client_ip"] for line in lines if line["reason"] == "blocklist"] == ["1.10.17.5"]
-    assert len(lines) == 1 + answers.count(429)  # passed requests: 82.1.1, 82.1.2 x25+, 82.1.3 are nowhere
+    assert len(lines) == 1 + answers.count(429)  # passed requests: 82.1.2 x25+, 82.1.3 are nowhere
     raw = (tmp_path / "state" / "refused.log").read_text()
     assert "SECRET" not in raw and "81.82.1.3" not in raw and '"headers"' not in raw
     assert all(re.fullmatch(r"country|blocklist|rate", line["reason"]) for line in lines)
+
+
+@needs_caddy
+def test_what_the_sign_in_proxy_answers_to_anyone_is_not_reachable_but_the_sign_in_flow_is(tmp_path):
+    hidden = ["/ping", "/ready", "/metrics", "/robots.txt", "/oauth2/static/css/bulma.css", "/oauth2/userinfo", "/oauth2/auth", "/oauth2/", "/oauth2"]
+    with running_site(tmp_path) as get:
+        assert [get(path) for path in hidden] == ["closed"] * len(hidden)
+        for flow in ("/oauth2/start", "/oauth2/callback", "/oauth2/sign_in", "/oauth2/sign_out", "/chat", "/agent/x"):
+            assert get(flow) == 200, flow
+    assert (tmp_path / "state" / "refused.log").read_text() == ""  # a probe of these paths leaves no line

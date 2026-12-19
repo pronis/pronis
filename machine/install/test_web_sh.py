@@ -47,11 +47,13 @@ class Box:
     def __init__(self, tmp: Path) -> None:
         self.tmp, self.cfg, self.share = tmp, tmp / "cfg", tmp / "share"
         self.log = tmp / "calls"
+        self.state = tmp / "state"
         self.cfg.mkdir(parents=True)
         bin_dir = tmp / "bin"
         bin_dir.mkdir()
         fake_caddy = f"""#!/bin/sh
 echo "caddy $*" >> {self.log}
+[ "$1" != validate ] || echo "caddy-env WEB_STATE=[$WEB_STATE] WEB_SITE=[$WEB_SITE]" >> {self.log}
 [ ! -e {tmp}/caddy-rejects ] || {{ echo "Error: adapting config using caddyfile: refused"; exit 1; }}
 """
         fake_xcaddy = f"""#!/bin/sh
@@ -132,7 +134,7 @@ echo "INCOMPLETE=[$INCOMPLETE]"
 """
         self.log.unlink(missing_ok=True)
         env = {**os.environ, "PATH": self.path, "XDG_CACHE_HOME": str(self.tmp / "cache"),
-               "XDG_STATE_HOME": str(self.tmp / "state"), "XDG_RUNTIME_DIR": str(self.tmp / "run"),
+               "XDG_STATE_HOME": str(self.state), "XDG_RUNTIME_DIR": str(self.tmp / "run"),
                "WEB_LISTS_DROP_URLS": f"file://{self.feeds}/drop.txt file://{self.feeds}/dropv6.txt",
                "WEB_LISTS_DBIP_URL": f"file://{self.feeds}/dbip-{{ym}}.mmdb.gz"}  # fmt: skip
         out = subprocess.run(["dash", "-c", script], env=env, capture_output=True, text=True, timeout=60)
@@ -179,6 +181,14 @@ PINNED_BUILD = (
     " --with github.com/mholt/caddy-ratelimit@5625512f24f6f59d6f64fb3aafe5eecff0b286db"
     " --with github.com/porech/caddy-maxmind-geolocation@9066f91c9696fcf554a0230ea768301259708ff1"
 )
+
+
+def test_caddy_checks_the_caddyfile_with_values_that_hold_a_space_or_a_glob(tmp_path):
+    box = Box(tmp_path)
+    box.state = tmp_path / "my state *" / "x"  # a home folder name like a real person's
+    box.on()
+    _, calls = box.run()
+    assert f"caddy-env WEB_STATE=[{box.state}/pronis/web] WEB_SITE=[{box.share}/web/site]" in calls
 
 
 def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):

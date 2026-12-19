@@ -27,6 +27,7 @@ A scanner or a curious visitor is stopped in this order, and every step costs it
 
 1. An address on a known-bad list (the Spamhaus DROP list, fetched once a day) or in a country outside `countries` gets the connection closed with no answer at all.
 2. An address past the rate limit gets `429`.
+   Past that, the sign-in proxy's own public pages (`/ping`, `/ready`, `/metrics`, `/robots.txt`, its static files and its `/oauth2/auth` and `/oauth2/userinfo` endpoints) get the connection closed too, so nothing there tells a scanner what runs; only `/oauth2/start`, `/oauth2/callback`, `/oauth2/sign_in` and `/oauth2/sign_out` reach it. Such a probe is not logged.
 3. Everyone else reaches the Google sign-in, and oauth2-proxy admits only the Google addresses on the **Sharing** list (it rereads `~/.config/pronis/web/authenticated-emails` when that list changes, and the door checks the list again). Its own sign-in page is skipped, and its version and footer are hidden.
 
 The country check acts after the TLS handshake and not at the port, because Let's Encrypt checks the certificate from several countries and a filter before TLS would break renewal.
@@ -43,6 +44,8 @@ Caddy writes only refused requests to `~/.local/state/pronis/web/refused.log`, o
 - `request.client_ip`, `request.method`, `request.host`, `request.uri`: what was asked and by whom.
 - `reason`: exactly one of `country`, `blocklist`, `rate`.
 - Headers (cookies included), TLS details and response headers are removed from every line.
+
+Caddy's own log (the journal of `pronis-web.service`) holds start, reload, certificate and list messages and warnings. The loggers that carry a visitor (`http.stdlib` with its TLS handshake errors, `http.log.error`, `http.log.access`, `http.handlers.reverse_proxy` and `tls.handshake`) are excluded at every level, debug included. What remains can name a visitor only through the refused log above; oauth2-proxy's journal holds sign-in attempts, which name the Google address.
 
 The contract is written at the top of `machine/install/web/Caddyfile`; the Desktop senses "Web door" check reads this file.
 

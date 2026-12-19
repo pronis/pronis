@@ -246,9 +246,14 @@ WEB_STATE=$WEB_STATE
 WEB_RATE_PER_MINUTE=$WEB_RATE_PER_MINUTE
 WEB_RATE_BURST=$WEB_RATE_BURST"
   # Caddy's own check of the Caddyfile with these settings and these list files, before anything restarts:
-  # a rejected file leaves the running site as it is. shortcut: web.env values hold no spaces, as `env` splits them.
-  if [ "$DRY" != 1 ] && ! _verdict="$(env $(printf '%s\n' "$_want") XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
-    "$WEB_HOME/bin/caddy" validate --adapter caddyfile --config "$ROOT/machine/install/web/Caddyfile" 2>&1)"; then
+  # a rejected file leaves the running site as it is. Each KEY=value line is exported by itself in a subshell,
+  # quoted, so a value with a space or a glob character (a home folder name) arrives as written.
+  if [ "$DRY" != 1 ] && ! _verdict="$( (
+    while IFS= read -r _line; do export "$_line"; done <<EOF
+$_want
+EOF
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"; export XDG_RUNTIME_DIR
+    exec "$WEB_HOME/bin/caddy" validate --adapter caddyfile --config "$ROOT/machine/install/web/Caddyfile" 2>&1 ) )"; then
     note "WARNING: Caddy rejects its Caddyfile: $(printf '%s\n' "$_verdict" | tail -n 1)"
     INCOMPLETE="$INCOMPLETE
    Caddy rejects the browser site's Caddyfile (see above), so it was not started or restarted"
