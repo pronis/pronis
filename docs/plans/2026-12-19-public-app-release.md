@@ -21,3 +21,4 @@ Owner decisions (2026-12-19): the desktop app offers three sources at first run 
 ## Progress
 
 - 2026-12-19: plan written; chunks 1-2 and 3 handed to two agents on separate branches.
+- 2026-12-19: chunks 1-3 on engine branch `public-app-release` (workflow branch merged in). The review after the agents found and fixed three defects: the phone could not read GitHub's manifest (no CORS on release files; the shell reads it now), its installer refused every GitHub APK URL, and leaving a friend's door kept web search, speech and pages pointed at it. The Android crate's Tauri 2.12 against npm 2.13 also stopped every APK build on origin/main; fixed. Verified: vitest 714 passed, cargo test 106 passed, a public APK built with no door, its bundle naming no door host. Not run: the workflow itself (Actions are off on pronis/engine), the Windows installer, the app on a device. README, docs and the org profile on pronis `front-door` and `.github` `start-here`.
