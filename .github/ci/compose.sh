@@ -8,8 +8,8 @@ cd "$(dirname "$0")/../.."
 ROOT=$PWD
 BIN="$HOME/.local/bin"
 mkdir -p "$BIN" "$HOME/.local/share/pronis"
-# What a box has and a guest's sandbox must hide: context's sandbox tests prove a guest cannot see them.
-mkdir -p -m 700 "$HOME/.ssh" "$HOME/Documents/vault"
+# What a box has and a guest's sandbox must hide: context's sandbox tests prove a guest cannot see it.
+mkdir -p -m 700 "$HOME/.ssh"
 export PATH="$BIN:$PATH"
 
 PASST_URL="https://snapshot.debian.org/archive/debian/20260127T023013Z/pool/main/p/passt/passt_0.0~git20250503.587980c-2+deb13u1_amd64.deb"
