@@ -26,8 +26,7 @@ When your home IP address changes, update the `A` record by hand. Nothing does i
 A scanner or a curious visitor is stopped in this order, and every step costs it a lookup and gives away nothing:
 
 1. An address on a known-bad list (the Spamhaus DROP list, fetched once a day) or in a country outside `countries` gets the connection closed with no answer at all.
-2. An address past the rate limit gets `429`.
-   Past that, the sign-in proxy's own public pages (`/ping`, `/ready`, `/metrics`, `/robots.txt`, its static files and its `/oauth2/auth` and `/oauth2/userinfo` endpoints) get the connection closed too, so nothing there tells a scanner what runs; only `/oauth2/start`, `/oauth2/callback`, `/oauth2/sign_in` and `/oauth2/sign_out` reach it. Such a probe is not logged.
+2. An address past the rate limit gets `429`. Past that, the sign-in proxy's own public pages (`/ping`, `/ready`, `/metrics`, `/robots.txt`, its static files and its `/oauth2/auth` and `/oauth2/userinfo` endpoints) get the connection closed too, so nothing there tells a scanner what runs; only `/oauth2/start`, `/oauth2/callback`, `/oauth2/sign_in` and `/oauth2/sign_out` reach it. Such a probe is not logged.
 3. Everyone else reaches the Google sign-in, and oauth2-proxy admits only the Google addresses on the **Sharing** list (it rereads `~/.config/pronis/web/authenticated-emails` when that list changes, and the door checks the list again). Its own sign-in page is skipped, and its version and footer are hidden.
 
 The country check acts after the TLS handshake and not at the port, because Let's Encrypt checks the certificate from several countries and a filter before TLS would break renewal.
