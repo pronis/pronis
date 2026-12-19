@@ -91,10 +91,17 @@ PASTA = (
 PASTA_BLOCK = (
     "-4 route add unreachable 10.0.0.0/8", "-4 route add unreachable 172.16.0.0/12",
     "-4 route add unreachable 192.168.0.0/16", "-4 route add unreachable 100.64.0.0/10",
-    "-4 route add unreachable 169.254.0.0/16", "-6 route add unreachable fc00::/7",
-    "-6 route del fe80::/64", "-6 route add unreachable fe80::/10",
+    "-4 route add unreachable 169.254.0.0/16",
 )
-PASTA_ROUTES = "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK) + '; exec "$@"'
+PASTA_BLOCK6 = ("-6 route add unreachable fc00::/7", "-6 route add unreachable fe80::/10")
+# A box with IPv6 off has no v6 route to block, and `ip -6` would fail every run there;
+# the fe80::/64 link route may be absent too, and only the unreachable /10 matters.
+PASTA_ROUTES = (
+    "set -e; " + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK)
+    + '; if [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null || echo 1)" = 0 ]; then'
+    + " ip -6 route del fe80::/64 2>/dev/null || true; "
+    + "; ".join(f"ip {rule}" for rule in PASTA_BLOCK6) + '; fi; exec "$@"'
+)
 PASTA_RESOLV = Path(__file__).with_name("pasta-resolv.conf")
 
 

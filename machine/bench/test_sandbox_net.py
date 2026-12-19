@@ -10,7 +10,7 @@ import threading
 import pytest
 
 from bridge import port_bridge
-from sandbox import BRIDGE_PYTHON, bwrap_argv, pasta_problem
+from sandbox import BRIDGE_PYTHON, PASTA, PASTA_ROUTES, bwrap_argv, pasta_problem
 
 pytestmark = pytest.mark.skipif(
     shutil.which("bwrap") is None or pasta_problem() is not None, reason="bwrap or pasta is unusable here"
@@ -101,3 +101,10 @@ def socket_resolve(name: str) -> str | None:
         return socket.gethostbyname(name)
     except OSError:
         return None
+
+
+def test_a_box_with_ipv6_off_still_starts_the_sandbox():
+    # IPv6 is switched off inside pasta's namespace before the route step runs, as on a box booted without it.
+    off = "for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do echo 1 > $f; done; exec sh -c \"$0\" sh true"
+    run = subprocess.run([*PASTA, "--", "sh", "-c", off, PASTA_ROUTES], capture_output=True, text=True, timeout=30)
+    assert run.returncode == 0, run.stderr
