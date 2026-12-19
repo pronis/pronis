@@ -3073,11 +3073,14 @@ def start_from(cwd: Path, look: dict, base: str, *, timeout_s: int) -> dict:
     with the reason when the fetch fails; nothing of a failed fetch is left behind."""
     repo = look["repo"]
     # shortcut: Git LFS files arrive as pointers; fetch them once a picked project needs them.
+    # The owner's global git-lfs filter is told to leave them as pointers: its smudge would download
+    # every object, past the size limit and with no timeout.
+    pointers = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}
     try:
         git(cwd, "-c", "core.askPass=true", "fetch", "-q", "--depth", "1", "--no-tags", repo["clone_url"],
             repo["default_branch"] or "HEAD", timeout=timeout_s)
         sha = git(cwd, "rev-parse", "FETCH_HEAD^{commit}").strip()
-        git(cwd, "checkout", "FETCH_HEAD", "--", ".")
+        git(cwd, "checkout", "FETCH_HEAD", "--", ".", timeout=timeout_s, env=pointers)
         start = commit(cwd, f"start from {look['chosen']} at {sha}")
     except (CoderError, subprocess.TimeoutExpired) as err:
         _undo(cwd, base)

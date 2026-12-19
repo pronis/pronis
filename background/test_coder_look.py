@@ -605,6 +605,33 @@ def test_a_submodule_cleanup_that_fails_still_plans_with_empty_folders(tmp_path:
     assert f"external/lib at {pinned}" in calls[-1][1][-1]
 
 
+def test_a_start_never_runs_the_owners_lfs_filter(tmp_path: Path, monkeypatch) -> None:
+    # git-lfs, configured globally with `required`, downloads every pointer at checkout: past the size
+    # limit and with no timeout. GIT_LFS_SKIP_SMUDGE is its switch; the stand-in below honours it too.
+    smudge, fetched = tmp_path / "smudge.sh", tmp_path / "downloaded"
+    smudge.write_text(f'[ -n "$GIT_LFS_SKIP_SMUDGE" ] || touch {fetched}\ncat\n')
+    owner = tmp_path / "owner.gitconfig"
+    owner.write_text(f'[filter "lfs"]\n\tsmudge = /bin/sh {smudge} %f\n\tclean = cat\n\trequired = true\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(owner))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")  # a box's own git-lfs install would answer instead of the stand-in
+    src = tmp_path / "gh"
+    src.mkdir()
+    coder.git(src, "init", "-q", "-b", "main")
+    (src / ".gitattributes").write_text("*.bin filter=lfs\n")
+    (src / "data.bin").write_text("pointer\n")
+    (src / "LICENSE").write_text("MIT\n")
+    coder.commit(src, "one")
+    bare = tmp_path / "gh.git"
+    coder.git(tmp_path, "clone", "-q", "--bare", str(src), str(bare))
+    root, base = git_repo(tmp_path, {"README.md": "# wiki\n"})
+    checked = coder.check_look(coder.parse_look(answer()), RULES, http=github(
+        {"acme/starter": {**MIT, "clone_url": f"file://{bare}"}, "other/project": MIT}))
+    look = coder.start_from(root, checked, base, timeout_s=60)
+    assert "start" in look, look.get("reason")
+    assert (root / "data.bin").read_text() == "pointer\n"
+    assert not fetched.exists()
+
+
 def test_a_look_may_read_one_url_twice(tmp_path: Path, monkeypatch) -> None:
     # Lane run 10's look re-read a 404 once and the monitor's repeated-call stop ended it as BUILD,
     # losing the project it had found. A look only reads; its step budget bounds a stuck one.
