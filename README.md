@@ -28,8 +28,8 @@ Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves.
 
 Download it from the [latest release](https://github.com/pronis/engine/releases/latest): `Pronis_latest_x64-setup.exe` for Windows, `Pronis_latest_amd64.AppImage` or `Pronis_latest_amd64.deb` for Linux, `Pronis_latest.apk` for Android. The first time it opens, it asks which model to use:
 
-- **A friend's Pronis.** Paste the address your friend gives you to use the model their box lends you ([Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html)).
-- **A model on this computer.** With [Ollama](https://ollama.com) installed, the app downloads a model sized to your computer's memory and runs it there. Nothing leaves the computer.
+- **A friend's Pronis.** Paste the address your friend gives you, with [Tailscale](https://tailscale.com) signed in on the account they added, to use the model their box lends you ([Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html)).
+- **A model on this computer.** Install [Ollama](https://ollama.com) first; the app then downloads a model sized to your computer's memory and runs it there. Nothing leaves the computer.
 - **Your own API key**, for any OpenAI-compatible service.
 
 The Android app has no model of its own and connects to a box, a Linux computer running Pronis, yours or a friend's. The app gives you the assistant and its chat; the cockpit, research, mail and coding agents need a box.
