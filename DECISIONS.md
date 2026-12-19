@@ -3292,7 +3292,7 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Who:** the owner, 2026-12-18 ("it would be better if this was accessible on a browser"; Google sign-in "for starters" with friends added as test users; a domain through Ingram Domains and the router, "why would we pay"); oauth2-proxy and Caddy suggested by Claude.
 
-## D.210 A job's min_interval holds in front of its own change check; release urgency comes from a watcher
+## D.210 — A job's min_interval holds in front of its own change check; release urgency comes from a watcher
 
 **Date:** 2026-12-19 · **Files:** `background/runner.py`, `background/myst_update.py`, `background/jobs.toml`, `texting/jobs.toml`, `redteam/docs/plans/release-watch.md`
 
