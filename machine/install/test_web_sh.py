@@ -502,3 +502,20 @@ def test_a_client_file_that_does_not_parse_is_named(tmp_path):
     out, calls = box.run()
     assert calls == [] and "google-client.json is not the JSON Google lets you download" in out
     assert "INCOMPLETE=[\n   the browser site" in out and SECRET not in out
+
+
+def test_every_door_route_reaches_the_door_through_the_sign_in_proxy():
+    """oauth2-proxy (7.15.6, checked with the real binary on 2026-12-19) matches an upstream
+    whose path ends in `/` as a prefix and any other path exactly; the rest goes to the site."""
+    unit = (Path(__file__).parents[1] / "boot" / "units" / "pronis-web-auth.service").read_text()
+    door = [u.split("18717", 1)[1] for u in unit.split() if u.startswith("--upstream=http://127.0.0.1:18717")]
+    assert door, "the unit names no upstream on the door"
+
+    def to_door(path: str) -> bool:
+        return any(path.startswith(p) if p.endswith("/") else path == p for p in door)
+
+    # Every route context's web door answers for the browser app (guests.py's dispatcher).
+    for path in ("/agent/", "/agent/v1/chat/completions", "/reviews", "/reviews/owner", "/queue"):
+        assert to_door(path), path
+    for path in ("/", "/index.html", "/assets/app.js", "/reviewsx", "/as/key/agent/"):
+        assert not to_door(path), path
