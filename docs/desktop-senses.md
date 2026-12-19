@@ -43,6 +43,7 @@ Under the alerts there is one row per check, with its main figure, the last 24 h
 | Network use | what this computer receives and sends | 10 times the usual for half an hour | none |
 | Background services | the services Pronis runs on: stopped or restarting, and the errors they log | down for 1 minute, or 100 errors in an hour | down for 10 minutes |
 | Crashes | installed programs that crashed in the last 24 hours, and whether the computer went down without shutting down before its last start | the same program 3 times, or the computer once | none |
+| Web door, only while the browser site is switched on | whether the site's web server and sign-in service run, the days left on its certificate, whether the domain points at this connection, how many requests were turned away in the last hour, and how many people signed in today | certificate under 14 days; turned away 10 times the usual for 10 minutes; 100 "too many requests" answers to one address in 10 minutes | certificate under 3 days; the domain pointing somewhere else for 10 minutes |
 
 A large disk does not warn on its percentage alone: 10% of a 4 TB disk is still plenty, so the percentage counts only while the free space is small too. In the same way, the 10 GB line counts only when less than 10% is free, so a small partition is not critical just for being small, and a partition under 20 GB gets no estimate of when it is full.
 
@@ -63,6 +64,14 @@ What is usual is learned on the network this computer is on most days. On anothe
 **Network use** has no limit that is right for everyone, so it is compared with what is usual on your computer at that hour. It cannot alert during its first 14 days, while it learns that. It also takes at least 3 Mbit/s of sending or 20 Mbit/s of receiving, because ten times very little is still very little. If this computer runs a Mysterium node, what the node passes on for other people is taken out of both figures and shown as a figure of its own. Its details also give how much this computer has received and sent today and since the first of the month, and what the node passed on, so you can compare them with the data your subscription includes. Beside each total of the day is a bar for each of the last 31 days; point at a bar for its day and amount, and a day with no bar is one the computer was off, Pronis was not running, or nothing moved. A day the computer was switched off within its first hour may have no bar either. On the line itself, what the node passed on travels twice, once in each direction. The totals start again at zero on the first of each month and count only while Pronis is running.
 
 The address on the internet and the speed test both belong to Cloudflare, which therefore sees your internet address, as any website does. Nothing else is sent. "Technical details" below says how to use another one.
+
+## The web door
+
+When the browser site is switched on (`~/.config/pronis/web.json` says `"on": true`, see [Open your assistant in a browser](how-to/web-access.md)), **Web door** watches it as part of this computer. While the site is off the row says so, and nothing is read or alerted.
+
+The row shows whether the web server and the sign-in service run, how many days the certificate has left, whether the domain's address record is the address your internet connection has now, how many requests the site turned away in the last hour (split into other country, blocklist and too many requests), and how many people signed in today and how many failed. It alerts when the certificate has 14 days left (critical at 3: Caddy renews it by itself, so this means renewal is failing), when the domain points somewhere else for 10 minutes (your connection's address changed and the record was not updated), when the site turns away 10 times the usual for 10 minutes (not in its first 14 days, and not under 20 an hour), and when one address is answered "too many requests" 100 times in 10 minutes. A stopped web server or sign-in service is alerted by **Background services**, like every other Pronis service. Each limit can be moved in Watching.
+
+Only counts are kept. No visitor's address or email appears in a figure, an alert, a notification or the history. The domain's address is looked up with the normal DNS, and your current address is asked from Cloudflare, the same outside party as the network checks.
 
 ## Checks of your own
 
