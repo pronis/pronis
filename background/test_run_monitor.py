@@ -142,6 +142,29 @@ def test_the_worktree_state_moves_on_an_edit_a_new_file_or_a_commit_and_not_on_a
     assert run_monitor.worktree_state(plain)() is None
 
 
+def test_the_worktree_state_runs_nothing_the_agents_checkout_configures(tmp_path: Path) -> None:
+    # The checkout is the agent's to write, config included; host git over it runs after every tool call.
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "a.txt").write_text("one\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    ran = tmp_path.parent / (tmp_path.name + "-ran")
+    hook = tmp_path.parent / (tmp_path.name + "-hook.sh")
+    hook.write_text(f"#!/bin/sh\necho \"$0\" >> {ran}\n")
+    hook.chmod(0o755)
+    git("config", "core.fsmonitor", str(hook))
+    git("config", "diff.external", str(hook))
+    git("config", "diff.t.textconv", str(hook))
+    (tmp_path / ".gitattributes").write_text("*.txt diff=t\n")
+    (tmp_path / "a.txt").write_text("two\n")
+    assert run_monitor.worktree_state(tmp_path)() is not None
+    assert not ran.exists()
+
+
 # --- the settings ------------------------------------------------------------
 
 

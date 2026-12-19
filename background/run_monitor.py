@@ -96,7 +96,9 @@ def worktree_state(repo: Path) -> Callable[[], str | None]:
 
     def git(*args: str) -> bytes | None:
         try:
-            done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=30)
+            # The checkout is the agent's: no fsmonitor, hook, external diff or textconv of its config may run.
+            done = subprocess.run(["git", "-C", str(repo), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                                   *args], capture_output=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             return None
         return done.stdout if done.returncode == 0 else None
@@ -104,7 +106,7 @@ def worktree_state(repo: Path) -> Callable[[], str | None]:
     def state() -> str | None:
         top = git("rev-parse", "--show-toplevel")
         head = git("rev-parse", "HEAD")
-        diff = git("diff", "HEAD", "--binary")
+        diff = git("diff", "HEAD", "--binary", "--no-ext-diff", "--no-textconv")
         untracked = git("ls-files", "-o", "--exclude-standard", "-z")
         if top is None or head is None or diff is None or untracked is None:
             return None
