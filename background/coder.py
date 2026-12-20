@@ -4001,6 +4001,9 @@ def orchestrate(
     if tests_written and not (cwd / WRITTEN_RUN).is_file():
         raise CoderError(f"tests already written were named, and {cwd} has no {WRITTEN_RUN}")
     result = OrchestraResult(base=git(cwd, "rev-parse", "HEAD").strip())
+    if (cwd / ".gitmodules").is_file():
+        # A run's worktree holds its submodules as empty folders, and its agents cannot run git.
+        fetch_submodules(cwd, timeout_s=catalogue.look.fetch_timeout_s)
     prepared = prepare_repo(cwd)
 
     cost_lock = threading.Lock()
@@ -4312,6 +4315,8 @@ def _run_fanned_out(
                 path.parent.mkdir(parents=True, exist_ok=True)
                 git(cwd, "worktree", "add", "-q", "--detach", str(path), head)
                 _POINTERS[path.resolve()] = (path / ".git").read_text(encoding="utf-8")
+                if (path / ".gitmodules").is_file():
+                    fetch_submodules(path, timeout_s=catalogue.look.fetch_timeout_s)
 
             def work(n: int, path: Path) -> None:
                 _run_task(tasks[n - 1], n, result, cwd=path, run=functools.partial(run, cwd=path),

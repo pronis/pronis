@@ -722,3 +722,19 @@ def test_a_look_that_read_nothing_still_ends_as_build(tmp_path: Path, monkeypatc
     result, _, _ = look_lane(tmp_path, monkeypatch, looks=[None], asked=asked)
     assert asked == [] and result.look["verdict"] == "BUILD"
     assert result.look["reason"].startswith("the look run failed: ")
+
+
+def test_a_run_on_a_repository_with_submodules_has_them_checked_out(tmp_path: Path, monkeypatch) -> None:
+    # Lane runs 44 and 45 continued a project whose run worktree held its submodules as empty folders;
+    # agents cannot run git, so they spent hours on a missing header instead of the task.
+    url, pinned = upstream_with_a_submodule(tmp_path)
+    monkeypatch.setattr(coder, "SUBMODULE_PROTOCOLS", ("https", "file"))
+    root = tmp_path / "project"
+    coder.git(tmp_path, "clone", "-q", url, str(root))
+    assert not any((root / "external" / "lib").iterdir())
+    seen = []
+    claude = fake_claude(PLAN, act=lambda model, prompt, cwd: seen.append(
+        (cwd / "external" / "lib" / "lib.h").is_file()) or (cwd / "draw.txt").write_text("x") or "drew")
+    coder.orchestrate("draw", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=claude)
+    assert seen and all(seen)
+    assert (root / "external" / "lib" / "lib.h").read_text() == "// pinned\n"
