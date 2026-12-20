@@ -188,6 +188,24 @@ def nodump_shim() -> Path | None:
     return built
 
 
+def etc_binds(names: Iterable[str], *, pasta_resolv: bool) -> list[str]:
+    """Read-only binds of the named `/etc` entries that exist; the rest of `/etc` is absent.
+
+    Under pasta the resolver file is the one bound over its real path further on, so here
+    `/etc/resolv.conf` is only the link to it, never the host's own file.
+    """
+    argv: list[str] = []
+    for name in names:
+        if "/" in name or name in ("", ".", ".."):
+            raise SandboxRefused(f"{name!r} is not a plain entry of /etc")
+        path = Path("/etc") / name
+        if name == "resolv.conf" and pasta_resolv and path.is_symlink():
+            argv += ["--symlink", os.readlink(path), str(path)]
+        elif path.exists():
+            argv += ["--ro-bind", str(path), str(path)]
+    return argv
+
+
 def bwrap_argv(
     cmd: Sequence[str],
     repo_copy: Path,
@@ -202,6 +220,7 @@ def bwrap_argv(
     mount_at: str = SANDBOX_ROOT,
     new_session: bool = True,
     listen: int | None = None,
+    etc: Iterable[str] | None = None,
 ) -> list[str]:
     """The argv that runs `cmd` over a writable `repo_copy` and nothing else.
 
@@ -226,6 +245,10 @@ def bwrap_argv(
 
     `listen` is one TCP port a server inside serves, forwarded from the host's loopback
     alone; it needs the allowlist's pasta network, and the server must bind 0.0.0.0 there.
+
+    `etc` names the entries of `/etc` the sandbox sees, read-only and only those that exist
+    on the host; `None` keeps the whole of `/etc`. A friend's program has no use for the
+    host's `machine-id`, `hostname`, users database or service configs, so it gets a list.
     """
     repo_copy = Path(repo_copy).expanduser().resolve()
     exposed = denied_root(repo_copy)
@@ -263,7 +286,10 @@ def bwrap_argv(
     if home != "/tmp":
         argv += ["--tmpfs", home]  # before the binds that land under it
     for path in RO_BIND:
-        argv += ["--ro-bind", path, path]
+        if path == "/etc" and etc is not None:
+            argv += etc_binds(etc, pasta_resolv=bool(allowlist))
+        else:
+            argv += ["--ro-bind", path, path]
     argv += ["--ro-bind", str(NAME_FILE), "/NAME", "--ro-bind", str(TOOLS), SANDBOX_TOOLS]
     nodump = nodump_shim()
     if nodump is not None:
