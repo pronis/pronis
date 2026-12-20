@@ -139,6 +139,32 @@ def test_independent_tasks_run_together_and_a_dependent_one_waits_for_both(tmp_p
     assert coder.git(root, "status", "--porcelain") == ""
 
 
+def test_tasks_that_start_together_get_their_tests_in_one_writing(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    plan = plan_of(task("ZZA", "haiku", after=[]), task("ZZB", "sonnet", after=[]), task("ZZC", "haiku", after=[1, 2]))
+    names = ["ZZA.txt", "ZZB.txt", "ZZC.txt"]
+    asked: list[list[str]] = []
+    fleet = Fleet(write_file, together=("ZZA", "ZZB"))
+
+    def act(model, prompt, cwd):
+        if not prompt.startswith("You write the tests"):
+            return fleet(model, prompt, cwd)
+        asked.append([t for t in ("ZZA", "ZZB", "ZZC") if f"make {t}" in prompt])
+        assert cwd == root, "the writer worked in one task's own worktree"
+        known = names[:2] if len(asked) == 1 else names
+        (cwd / coder.WRITTEN_TESTS).mkdir(parents=True, exist_ok=True)
+        (cwd / coder.WRITTEN_RUN).write_text("".join(
+            f'case " $* " in *" {n} "*) test -f {name} || {{ echo "task {n}: no {name}"; exit 1; }};; esac\n'
+            for n, name in enumerate(known, 1)))
+        return "wrote the tests"
+
+    result = coder.orchestrate("g", cwd=root, session_dir=tmp_path / "s", runner=fake_claude(json.loads(plan), act=act),
+                               catalogue=dataclasses.replace(catalogue(), test_writer="opus"))
+    assert result.ok and fleet.peak == 2, result.as_dict()
+    assert asked == [["ZZA", "ZZB"], ["ZZC"]]
+    assert result.written["tasks"] == [1, 2, 3] and all(w["red"] for w in result.written["writes"])
+
+
 def test_concurrency_one_runs_independent_tasks_one_at_a_time(tmp_path: Path) -> None:
     fleet = Fleet(write_file)
     plan = plan_of(task("ZZA", "haiku", after=[]), task("ZZB", "sonnet", after=[]))

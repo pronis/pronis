@@ -11,8 +11,9 @@ same prompt: the task, then `ENVIRONMENT` and the tier's time budget. Every arm 
 bwrap sandbox with the internet open (`web`) and context bridged, on one tier
 (`tiiny-greenfield` by default), so the model, window, reply cap and clock are held fixed and the
 harness is what differs. `omp` is bare omp through the lane (`AgentCandidate`: run monitor and
-tool-call gate included); the others are `cli_agent.CliAgentCandidate`. `<out>/<arm>/result.json`
-holds the seconds, the harness's last words and the files it left; `<out>/status.json` says which
+tool-call gate included); `claude` is Claude Code through the lane in its own sandbox, for a claude tier
+(`--arms claude --tier opus-greenfield`: a cloud model doing it all, for its price); the others are `cli_agent.CliAgentCandidate`. `<out>/<arm>/result.json`
+holds the seconds, the cost, the harness's last words and the files it left; `<out>/status.json` says which
 arm is running. An arm the owner's own use of the model box cut short is void: its cell moves to
 `<arm>.void-<time>` and the run stops there (exit 75), since every arm after it would meet the
 same; the same command, rerun once the box is free, starts again at that arm.
@@ -33,7 +34,7 @@ sys.path.insert(0, str(HERE))
 from candidate import AgentCandidate, _coder  # noqa: E402
 from cli_agent import BINARIES, CliAgentCandidate  # noqa: E402
 
-ARMS = ("omp", *BINARIES)
+ARMS = ("omp", "claude", *BINARIES)
 #: context's answer when the owner's own request cuts a background one on the model box
 #: (`boxes.py`, `owner_first`): what the arm met was the owner, not the model.
 OWNER_CUT = "the owner needs the box now"
@@ -62,6 +63,13 @@ on a desktop; to check your own work here, give it a mode that renders without a
 an image file, and check that image (not blank, shading varies across the objects). Leave a README
 that says how to build and run it."""
 
+#: The sentence of ENVIRONMENT that is not true in Claude Code's sandbox, and what is.
+MICROMAMBA_ON_PATH = """through the `micromamba` command, already on your PATH (it downloads
+itself on first use):"""
+MICROMAMBA_TO_FETCH = """through `micromamba`, one program to download first
+(https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-64; set
+MAMBA_ROOT_PREFIX to a folder inside the repository):"""
+
 
 def make_repo(path: Path) -> None:
     path.mkdir(parents=True)
@@ -73,7 +81,7 @@ def make_repo(path: Path) -> None:
 
 
 def candidate(arm: str, tier: str):
-    if arm == "omp":
+    if arm in ("omp", "claude"):
         return AgentCandidate(tier=tier, label="greenfield", web=True)
     return CliAgentCandidate(harness=arm, tier=tier, label="greenfield", web=True)
 
@@ -82,7 +90,10 @@ def prompt(task: str, tier: str) -> str:
     coder = _coder()
     catalogue = coder.load_catalogue()
     budget = coder.agent_budget(catalogue.tier(tier), None, coder.DEFAULT_MAX_TIME_S)
-    return f"{task.strip()}\n\n{ENVIRONMENT}\n\n{budget}"
+    where = ENVIRONMENT
+    if catalogue.tier(tier).runner == "claude":
+        where = where.replace(MICROMAMBA_ON_PATH, MICROMAMBA_TO_FETCH)
+    return f"{task.strip()}\n\n{where}\n\n{budget}"
 
 
 def files_left(repo: Path) -> list[str]:
@@ -107,6 +118,9 @@ def main(argv: list[str] | None = None) -> int:
     arms = [arm.strip() for arm in args.arms.split(",") if arm.strip()]
     if unknown := sorted(set(arms) - set(ARMS)):
         parser.error(f"no arm named {unknown}; there are {list(ARMS)}")
+    claude = _coder().load_catalogue().tier(args.tier).runner == "claude"
+    if claude != (arms == ["claude"]):
+        parser.error("a claude tier runs the claude arm alone, and that arm runs on nothing else")
     text = prompt(args.task.read_text(encoding="utf-8"), args.tier)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "prompt.md").write_text(text, encoding="utf-8")
@@ -122,10 +136,10 @@ def main(argv: list[str] | None = None) -> int:
         started = time.monotonic()
         try:
             result = candidate(arm, args.tier).run(repo, text)
-            last, error = result.stdout[-3000:], ""
+            last, error, cost = result.stdout[-3000:], "", result.cost_usd
         except Exception as err:  # noqa: BLE001 - one arm's crash must not lose the arms after it
-            last, error = "", f"{type(err).__name__}: {err}"
-        row = {"arm": arm, "tier": args.tier, "seconds": round(time.monotonic() - started),
+            last, error, cost = "", f"{type(err).__name__}: {err}", None
+        row = {"arm": arm, "tier": args.tier, "seconds": round(time.monotonic() - started), "cost_usd": cost,
                "error": error, "last": last, "files": files_left(repo)}
         if OWNER_CUT in last:
             write_json(cell / "result.json", {**row, "void": "the owner took the box"})

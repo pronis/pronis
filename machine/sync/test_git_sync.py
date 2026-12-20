@@ -49,6 +49,8 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(git_sync, "BOX_ROOT", tmp_path / "no-root-link")
     # Nor a real install.sh run in the background: a test that wants it stands in its own.
     monkeypatch.setattr(git_sync, "_spawn_setup", lambda root, line: pytest.fail("install.sh started"))
+    # Nor this box's run records and coding runs, whose leftover packages a pass removes.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "no-state"))
     # Nor the cockpit's tmux: a server of this name never runs.
     monkeypatch.setattr(git_sync, "TAB_SOCKETS", {f"pronis-test-absent-{os.getpid()}": "install"})
     return path
@@ -2618,3 +2620,93 @@ def test_web_site_stale_rebuilds_only_where_the_site_is_on(tmp_path):
     [line] = git_sync.web_site_stale(root, folder=cfg)
     assert line.startswith("web: the browser site did not rebuild (web UI build failed)")
     assert git_sync.web_site_stale(root, dry_run=True, folder=cfg)[0].startswith("web: would rebuild")
+
+
+# --- packages a cut-off coding run left -----------------------------------------------------------
+
+
+@pytest.fixture
+def coding_runs(tmp_path, monkeypatch):
+    """A state folder with coding runs; `add(id, status, pid, argv)` makes one that installed packages."""
+    state = tmp_path / "state" / "pronis" / "coder"
+    (state / "runs").mkdir(parents=True)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+
+    def add(run: str, row: dict | None) -> Path:
+        repo = state / "runs" / run / "repo"
+        for env, marker in ((".deps", "conda-meta/history"), ("tools/half", "conda-meta/zlib-1.3.json"), ("build/env", "pyvenv.cfg")):
+            (repo / env / marker).parent.mkdir(parents=True)
+            (repo / env / marker).write_text("made by the installer")
+            (repo / env / "lib.so").write_bytes(b"x" * 1000)
+        (repo / "main.cpp").write_text("work nobody committed")
+        (repo / "tools" / "own.sh").write_text("work nobody committed")
+        (repo.parent / "sessions").mkdir()
+        if row is not None:
+            with (state / "goals.jsonl").open("a") as out:
+                out.write(json.dumps({"id": run, **row}) + "\n")
+        return repo
+
+    return add
+
+
+DEAD = {"status": "running", "pid": 2**22 + 1, "argv": ["python", "coder.py"]}
+
+
+def test_a_cut_off_runs_packages_go_and_its_work_stays(coding_runs):
+    repo = coding_runs("cut", DEAD)
+    (report,) = git_sync.coder_leftovers()
+    assert "cut" in report and "3 package folders" in report
+    assert not (repo / ".deps").exists() and not (repo / "tools/half").exists() and not (repo / "build/env").exists()
+    assert (repo / "main.cpp").read_text() == (repo / "tools/own.sh").read_text() == "work nobody committed"
+    assert (repo.parent / "sessions").is_dir()
+    assert git_sync.coder_leftovers() == []
+
+
+def test_a_live_runs_packages_stay(coding_runs):
+    live = [a for a in Path("/proc/self/cmdline").read_bytes().decode().split("\0")[:-1]]
+    repo = coding_runs("live", {"status": "running", "pid": os.getpid(), "argv": live})
+    assert git_sync.coder_leftovers() == [] and (repo / ".deps").is_dir()
+
+
+def test_a_reused_pid_does_not_keep_a_dead_runs_packages(coding_runs):
+    repo = coding_runs("reused", {"status": "running", "pid": os.getpid(), "argv": ["python", "coder.py"]})
+    assert len(git_sync.coder_leftovers()) == 1 and not (repo / ".deps").exists()
+
+
+def test_a_run_with_no_row_is_left_alone(coding_runs):
+    # A run writes its row a moment after its folder; the chat's `code` tool writes none.
+    repo = coding_runs("starting", None)
+    coding_runs("cut", DEAD)
+    assert len(git_sync.coder_leftovers()) == 1 and (repo / ".deps").is_dir()
+
+
+def test_a_dry_run_names_the_packages_and_keeps_them(coding_runs):
+    repo = coding_runs("cut", DEAD)
+    assert "would remove" in git_sync.coder_leftovers(dry_run=True)[0] and (repo / ".deps").is_dir()
+
+
+def test_a_link_an_agent_planted_is_never_followed(coding_runs, tmp_path):
+    repo = coding_runs("cut", DEAD)
+    mine = tmp_path / "mine"
+    (mine / "conda-meta").mkdir(parents=True)
+    (mine / "conda-meta" / "history").write_text("the owner's own environment")
+    (repo / "linked").symlink_to(mine)
+    (repo / ".deps" / "out").symlink_to(mine)
+    git_sync.coder_leftovers()
+    assert (mine / "conda-meta" / "history").exists() and not (repo / ".deps").exists()
+
+
+def test_a_repository_that_is_itself_an_environment_is_kept(coding_runs):
+    repo = coding_runs("cut", DEAD)
+    (repo / ".git").write_text("gitdir: elsewhere")
+    (repo / "pyvenv.cfg").write_text("at the repository's own root")
+    git_sync.coder_leftovers()
+    assert (repo / "main.cpp").exists() and not (repo / ".deps").exists()
+
+
+def test_a_daily_pass_clears_them(pair, coding_runs, monkeypatch, capsys):
+    _, root = pair[0], pair[1]
+    repo = coding_runs("cut", DEAD)
+    monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **k: [])
+    git_sync.main(["--root", str(root)])
+    assert not (repo / ".deps").exists() and "package folders" in capsys.readouterr().out

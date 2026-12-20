@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from bench_slice import run_one_slice
-from test_plan import TWO_VARIANTS, WriteStub, _factory, _plan, bench_fixture  # noqa: F401
+from test_plan import TWO_VARIANTS, WriteStub, _factory, _fast_grade, _plan, bench_fixture  # noqa: F401
 
 
 def test_no_plan_file_is_a_clean_no_op(tmp_path):

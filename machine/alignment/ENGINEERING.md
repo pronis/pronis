@@ -12,7 +12,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `## Build` and `#
 - What can be plain code is plain code; a model may oversee a run, never be needed for it to work.
 - A behaviour that must hold is enforced by code on the model's answer, never by a prompt line alone; a role a model still fails after its prompt is fixed gets another model or code.
 - Keep the source: raw input is stored as it came, so it can be processed another way later.
-- A choice someone else could make differently is a setting with a safe default, never a constant.
+- A choice or a number someone else could set differently (a limit, a size, a timeout, a number of tries, a threshold, an hour) is a setting with a safe default, never a constant; only mechanism, such as a protocol's fixed value, stays in code.
 - Nothing personal in a tracked file: no hostname, username, home path, key or real name. A list of people or their ids is the owner's config, read when needed; the code holds only the mechanism.
 - An AI the system runs is told its context and its limits in its prompt: where it runs, what it can reach, what it cannot do (network, installs, tools), and how to check its work. A limit it finds by failing costs its whole budget.
 - A tool reply a local model reads states each negative outright ("none waiting", "no match does not mean it is absent") and labels every field; a small model fills an unstated one with a guess.

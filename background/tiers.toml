@@ -24,7 +24,9 @@
 
 [roles]
 planner = "opus"
-judge = "haiku"
+# Sonnet, not haiku: with the prompt asking for every defect, haiku still named a task's missing
+# requirements a round late (lane run 20, 2026-12-07), and each round costs a local model hours.
+judge = "sonnet"
 cleanup = "sonnet"
 # The claude tier the `code` tool's `ask` runner uses: a headless, read-only run that answers
 # inside the turn, for a question nobody will pick up later in a tab. Empty, the runner refuses.
@@ -35,10 +37,19 @@ ask = "sonnet"
 # the tier its plan gave it, retries there `same_tier_retries` times with the judge's reason, then climbs.
 ladder = ["ctx-any-local", "haiku", "sonnet", "opus"]
 same_tier_retries = 1
+# A run pinned to one tier (the cockpit's coder pick) has no rung to climb, so a rejected task
+# retries on that tier this many times instead, each retry fixing the judged work in place.
+pinned_retries = 3
+# How long, in seconds, a read-only claude run (the planner, a judge) that meets the subscription's
+# limit waits for the reset and asks again, before its task stops as blocked with its work kept; 0 never waits.
+quota_wait_s = 21600
 # Who runs a task's tests: "during", the agent itself before it stops (it is given a command
 # that prints only the failures); "after", only the lane's --check once the agent has stopped,
 # which keeps test output out of a small model's window but needs a check. `--tests` overrides it.
 tests = "during"
+# The tier that writes each task's tests when it starts, under tests/written/, which the agents cannot
+# change; each task's check then runs them. Empty, nobody does. `--test-writer` overrides it for one run.
+test_writer = ""
 
 # How a skill earns trust (docs/coding-lane.md §7). Change these here, nowhere else.
 [skills]
@@ -74,18 +85,53 @@ prefer_pass = 0.8
 # (docs/coding-lane.md, "Fanning out"). 1 runs every task one after another.
 [lane]
 concurrency = 2
+# The most tasks a plan may hold, and the most files one task on a local model's tier may change
+# (a tier's own `max_files` overrides it; 0 is no limit). A local model read for its whole budget
+# without writing on tasks of seven files and more (lane runs 13 to 35, 2026-12-03 to 12-14).
+max_tasks = 16
+local_task_files = 3
+
+# What a project the look step picks must meet before a goal in an empty repository starts from
+# its code (docs/coding-lane.md, "Looking first"). Both are read off GitHub's API, never the model.
+[look]
+# SPDX ids a picked project may carry
+licences = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", "Unlicense"]
+# the largest repository it fetches, by GitHub's size of the whole repository with its history
+# (more than the shallow fetch brings); a disk guard, not a judge of how much code is readable
+max_size_mb = 1000
+# how many answers the look may give; a refused one goes back with its reason until then
+tries = 2
+# seconds the fetch of the picked project may take
+fetch_timeout_s = 600
+# how many times a URL that gave no answer or a server error is asked again, and the seconds between
+check_tries = 3
+check_wait_s = 20
 
 # What stops a running agent (docs/coding-lane.md §4, background/run_monitor.py). The
 # monitor only counts what the agent did, never whether the work is good; a trigger stops
 # the process and the task counts as a failed attempt with the trigger as its reason, so
 # the lane climbs the ladder. Counts are over tool calls, in omp's and claude's own logs.
+# The planner gives every task a size; its attempts (retries + 1), minutes and tool calls per
+# editing run are multiplied by the size's scale, so a large task is not cut off at a small
+# one's budget (lane run 26 spent its four attempts on one large task, 2026-12-10).
+[sizes]
+small = 0.5
+medium = 1.0
+large = 1.5
+
 [monitor]
 # this many tool calls failing in a row stop the agent
 consecutive_failures = 5
 # the call past this many tool calls stops the agent (one good omp run made 317)
 step_budget = 150
-# the same tool with the same arguments twice in a row stops the agent
-repeated_call = true
+# this many calls in a row of the same tool with the same arguments stop the agent (0: never).
+# At 2, lane run 14's agent was stopped for running one grep twice after its context compacted,
+# and 68 minutes of good work were reset (2026-12-05); a stuck agent repeats a third time.
+repeated_calls = 3
+# this many tool calls in a row that change no file in an editing agent's checkout stop it (0: never).
+# Lane run 32's agent made 901 reads and greps in 7 h 41 min, each in a different form, and wrote
+# nothing; the longest honest stretch in 120 past sessions was about 110 calls (2026-12-13).
+calls_without_change = 150
 # an omp planner (a local or open model) stops past this many tool calls, and one call with
 # no tools writes the plan from what it read; the Tiiny's Qwen read 32-40 files and never
 # wrote one (2026-11-12). A claude planner is not counted.
@@ -127,7 +173,7 @@ edit = "replace"
 # running and its work dropped (2026-12-03); the run monitor's step budget stops a stuck agent.
 max_time_s = 14400
 # At about one tool call a minute, the monitor's 150 would stop an agent 2.5 hours into those
-# 4: the fifth PBR lane run's first agent was at 121 calls after 140 minutes, still building
+# 4: the fifth lane run's first agent was at 121 calls after 140 minutes, still building
 # (2026-12-03). The repeated-call and failure counts still stop a stuck one.
 step_budget = 400
 
@@ -155,11 +201,17 @@ model = "hai/box/tiiny/orcarouter/Qwen4-35B-A3B-Uncensored"
 window = 131072
 use_for = "the tiiny tier, allowed to ask deepseek-v4.1-flash for a diagnosis"
 edit = "replace"
-# any-local's limits (D.182), so a goal run here compares with one on any-local.
-max_time_s = 14400
-step_budget = 400
+# Above any-local's limits (D.182): lane run 26's attempts each took 2.5 to 4 hours, and two were
+# stopped by the limits before a judge saw them (the owner, 2026-12-10: 6 hours and 600 steps).
+max_time_s = 21600
+step_budget = 600
 bench_only = true
 helper = "hai/deepseek/deepseek-v4.1-flash"
+
+# any-local's reply cap too (surface/omp-door-models.yml): at omp's 4096 the thirteenth
+# lane run lost four whole-file writes (2026-12-05).
+[tiers.tiiny-helped.omp_model]
+maxTokens = 16384
 
 # The tiiny tier with an hour: separates running out of time from not understanding (run E).
 [tiers.tiiny-60]
@@ -228,6 +280,19 @@ runner = "claude"
 model = "opus"
 max_usd = 10.0
 use_for = "design-heavy or subtle work: data model changes, tricky edge cases, cross-cutting refactors"
+
+# Opus doing a whole project by itself (machine/bench/greenfield.py, `--arms claude`), to price what the
+# lane saves: hours instead of minutes, and a Bash that can download a project's tools and libraries.
+[tiers.opus-greenfield]
+runner = "claude"
+model = "opus"
+use_for = "a whole project started from nothing, by one agent"
+max_usd = 25.0
+max_time_s = 14400
+step_budget = 1500
+bench_only = true
+bash_domains = ["github.com", "*.github.com", "*.githubusercontent.com", "conda.anaconda.org", "*.anaconda.org",
+                "micro.mamba.pm", "pypi.org", "files.pythonhosted.org", "*.lunarg.com", "*.khronos.org"]
 
 # A cloud model, reached through context like every other: the proxy recognises the
 # slug and forwards the agent's own body to OpenRouter under the caps, the secrets pass,
