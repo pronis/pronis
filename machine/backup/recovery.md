@@ -2,6 +2,16 @@
 
 Use **Marketplace → Backup & Recovery**, then **Trust and spend → Backup & Recovery → Open privately** on your own desktop. Closed, the panel says how far along you are, what gets copied, how much space it takes and how often it runs, with counts and sizes only; names and places show once it is open. Setting it up can wait: nothing is copied until you start, so you can close the panel and come back later. Nothing is protected just because the addon is on. Keep existing copies. This is a file recovery tool, not a whole-machine image. See also [the store-by-store recovery guide](../../docs/how-to/back-up-and-restore.md).
 
+## Plan with a few questions
+
+If you don't have a saved plan, **Guided planning** on **Status** asks about documents, photos, phone transfers and drives. It uses fixed choices, not a model or outside service. Don't enter paths or keys; choose those only in local setup. You can skip the interview and go straight to **Devices**.
+
+With no drive, the interview explains what to get; it won't start a plan. With one drive, plan one primary copy. With two drives at the same site, the draft still uses just one; the second is an unused spare, not protection against fire or theft. If you have a trusted place away from home, you can plan a second encrypted copy to update and return there yourself. Allow time to retrieve it, and don't count on it before you've verified it and taken it offsite.
+
+**Continue with this draft** fills in file types and suggested storage. **Storage** reminds you of your recovery goals but leaves the hours blank. Confirm permissions and sizes, enter exact hours and, for rotation, choose an offsite loss window you can meet. Phone photos still need a complete manual export. The interview neither sets up Nextcloud nor recovers it as a service.
+
+Press **Review plan** twice in **Access** to save the completed plan and see its risks. Leaving the cockpit page or hiding the private view discards unsaved answers and requires **Open privately** again. Leaving does not undo a save you already submitted. Accepting the risks and opening local setup are separate steps.
+
 ## Make the first copy
 
 1. In **Devices** and **Data**, include absent devices. Choose only data you control. Give each set a separate folder or one SQLite database. Set a hard limit in GiB, rounded up. Manual and rebuild choices leave gaps. Never choose your home, live app trees, keys, password stores or secret material. The worker does not recognise every sensitive file.
