@@ -69,12 +69,16 @@ jobs:
           INPUT: ${{ inputs.version }}
           ENGINE_INPUT: ${{ inputs.engine }}
           REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF_TYPE" = tag ]; then v="${REF_NAME#app-v}"; else v="$INPUT"; fi
           [[ "$v" =~ ^[0-9]+\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "version '$v' is not x.y.z (minor and patch under 1000, for Android's versionCode)" >&2; exit 1; }
           if [ -n "$ENGINE_INPUT" ] && [ "$GITHUB_REF_TYPE" != tag ]; then e="$ENGINE_INPUT"; else e="$(tr -d '[:space:]' < docs/releases/engine-commit)"; fi
           [[ "$e" =~ ^[0-9a-f]{40}$ ]] || { echo "engine commit '$e' is not a full commit id" >&2; exit 1; }
+          # The build jobs hand the signing keys to this commit's scripts: only reviewed engine code, on its main.
+          status="$(gh api "repos/pronis/engine/compare/$e...main" -q .status)" || { echo "engine commit '$e' not found in pronis/engine" >&2; exit 1; }
+          [ "$status" = ahead ] || [ "$status" = identical ] || { echo "engine commit '$e' is not on pronis/engine main ($status)" >&2; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "engine=$e" >> "$GITHUB_OUTPUT"
           echo "Pronis $v from pronis/engine@$e" >> "$GITHUB_STEP_SUMMARY"
@@ -304,9 +308,10 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: parts
@@ -346,6 +351,8 @@ jobs:
           echo "signed=$signed" >> "$GITHUB_ENV"
           cat "$out"/*.json
       - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # A re-run replaces the files of the draft it made; a published release is never touched.
