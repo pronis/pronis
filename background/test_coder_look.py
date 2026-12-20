@@ -738,3 +738,13 @@ def test_a_run_on_a_repository_with_submodules_has_them_checked_out(tmp_path: Pa
     coder.orchestrate("draw", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=claude)
     assert seen and all(seen)
     assert (root / "external" / "lib" / "lib.h").read_text() == "// pinned\n"
+
+
+def test_a_run_whose_submodules_cannot_be_fetched_goes_on_and_says_so(tmp_path: Path, capsys) -> None:
+    url, _ = upstream_with_a_submodule(tmp_path)
+    root = tmp_path / "project"
+    coder.git(tmp_path, "clone", "-q", url, str(root))  # file:// is not an allowed protocol: the fetch fails
+    claude = fake_claude(PLAN, act=lambda model, prompt, cwd: (cwd / "draw.txt").write_text("x") or "drew")
+    result = coder.orchestrate("draw", cwd=root, session_dir=tmp_path / "s", catalogue=catalogue(), runner=claude)
+    assert result.tasks and result.tasks[0].status == "done"
+    assert "external/lib" in capsys.readouterr().err
