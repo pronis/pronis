@@ -5,7 +5,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-2fd4c2"></a>
   <img alt="Box: Linux" src="https://img.shields.io/badge/box-Linux-2fd4c2">
-  <a href="https://github.com/pronis/engine/releases/latest"><img alt="App: Windows, Linux, Android" src="https://img.shields.io/badge/app-Windows%20%C2%B7%20Linux%20%C2%B7%20Android-2fd4c2"></a>
+  <a href="https://github.com/pronis/pronis/releases/latest"><img alt="App: Windows, Linux, Android" src="https://img.shields.io/badge/app-Windows%20%C2%B7%20Linux%20%C2%B7%20Android-2fd4c2"></a>
   <img alt="Local model by default" src="https://img.shields.io/badge/model-local%20by%20default-34d399">
   <img alt="Status: early" src="https://img.shields.io/badge/status-early-f59e0b">
 </p>
@@ -20,13 +20,13 @@ It is also a blueprint. Every part of it is a slot you can see, swap and rebuild
 
 Pronis stands for _Personal Reasoning Orchestrator: Notices, Interprets, Serves._
 
-<p align="center"><strong><a href="https://github.com/pronis/engine/releases/latest">Download the app</a></strong> for Windows, Linux or Android · <a href="#your-own-box-linux">install your own box</a> on Linux · <a href="#or-let-your-coding-agent-do-it">let your coding agent do it</a></p>
+<p align="center"><strong><a href="https://github.com/pronis/pronis/releases/latest">Download the app</a></strong> for Windows, Linux or Android · <a href="#your-own-box-linux">install your own box</a> on Linux · <a href="#or-let-your-coding-agent-do-it">let your coding agent do it</a></p>
 
 ## Get Pronis
 
 ### The app: Windows, Linux, Android
 
-Download it from the [latest release](https://github.com/pronis/engine/releases/latest): `Pronis_latest_x64-setup.exe` for Windows, `Pronis_latest_amd64.AppImage` or `Pronis_latest_amd64.deb` for Linux, `Pronis_latest.apk` for Android. The first time it opens, it asks which model to use:
+Download it from the [latest release](https://github.com/pronis/pronis/releases/latest): `Pronis_latest_x64-setup.exe` for Windows, `Pronis_latest_amd64.AppImage` or `Pronis_latest_amd64.deb` for Linux, `Pronis_latest.apk` for Android. The first time it opens, it asks which model to use:
 
 - **A friend's Pronis.** Paste the address your friend gives you, with [Tailscale](https://tailscale.com) signed in on the account they added, to use the model their box lends you ([Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html)).
 - **A model on this computer.** Install [Ollama](https://ollama.com) first; the app then downloads a model sized to your computer's memory and runs it there. Nothing leaves the computer.
