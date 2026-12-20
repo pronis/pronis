@@ -3700,7 +3700,7 @@ def _http_get(url: str) -> tuple[int, bytes]:
     if not public:
         return 0, b""
     accept = "application/vnd.github+json" if url.startswith(GITHUB_API) else "*/*"
-    request = urllib.request.Request(url, headers={"User-Agent": "hai-os-coder", "Accept": accept})
+    request = urllib.request.Request(url, headers={"User-Agent": "pronis-coder", "Accept": accept})
     try:
         with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_S) as reply:
             return reply.status, reply.read(1_000_000)
