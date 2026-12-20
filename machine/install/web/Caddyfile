@@ -6,12 +6,12 @@
 # neither rate_limit nor maxmind_geolocation.
 #
 # Refused requests, and only those, are written to {$WEB_STATE}/refused.log as JSON lines: `ts`,
-# `request.remote_ip` (the socket's peer) and `request.client_ip` (the address once trusted proxies are
-# read; both are the visitor's own, since only private ranges are trusted), `request.uri`, `status`, and
+# `request.remote_ip` (the socket's peer) and `request.client_ip` (the same address: Caddy is
+# the edge and trusts no proxy, so a client's own X-Forwarded-For is never read), `request.uri`, `status`, and
 # `reason`, exactly one of `country`, `blocklist`, `rate`. A request that passes is never logged, but a
 # refused one is, whoever sent it: a friend over the rate limit, or a visitor from the LAN or behind the
 # router's hairpin refused by the country filter, leaves their address and path here (docs/how-to/web-access.md).
-# Headers (cookies included) are cut from every line. Desktop senses' "Web door" check reads this file.
+# Headers (cookies included) are cut from every line. The Desktop senses "Web door" check (plan 5e) reads this file; it is built on the senses repo branch `web-door`, pull request pending.
 {
 	# A user service cannot bind 443: the router forwards the outside 443 here.
 	https_port 18443
@@ -22,7 +22,18 @@
 	# country file that way, without cutting a chat). A unix socket in the runtime folder, owner only.
 	admin unix/{$XDG_RUNTIME_DIR}/pronis-web.sock|0600
 	servers {
-		trusted_proxies static private_ranges
+		# Caddy is the edge (the router only forwards the port, keeping the source address): no proxy is
+		# trusted, so a client cannot choose {client_ip} with X-Forwarded-For, and Caddy replaces its
+		# X-Forwarded-For/-Host/-Proto toward oauth2-proxy.
+		# A request whose Host is not the TLS server name gets no answer, not an empty 200.
+		strict_sni_host on
+		# TCP only: the firewall hint in web.sh opens TCP 18443, and HTTP/3 would bind UDP beside it.
+		protocols h1 h2
+		# Slow-header and idle connections are dropped; no body or write timeout, a chat streams up to 30 minutes.
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
 	}
 	# Caddy's own log (stderr, the journal) must not hold a friend's address or path. Its loggers for
 	# requests and connections do: the proxy's upstream lines and errors (the request, with remote
@@ -36,8 +47,12 @@
 
 {$WEB_DOMAIN}:18443 {
 	encode zstd gzip
+	# context's own chat cap is 4 MiB; an upload to /agent can be a document
+	request_body {
+		max_size 64MB
+	}
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
 		X-Frame-Options DENY
@@ -56,6 +71,11 @@
 			wrap json
 			request>headers delete
 			request>tls delete
+			# the OAuth code and state of /oauth2/callback never reach the disk
+			request>uri query {
+				delete code
+				delete state
+			}
 			resp_headers delete
 		}
 	}
@@ -95,6 +115,21 @@
 		abort @proxy_internal
 		# Only what got past the refusals is skipped by the log above.
 		log_skip
+		# A sign-out another site triggers (a hidden form or image) would end a friend's session: only a
+		# request from this site itself (Sec-Fetch-Site, or for an old browser that sends none, its Origin) passes.
+		@foreign_signout expression `{path} == '/oauth2/sign_out' && {header.Sec-Fetch-Site} != 'same-origin' && !({header.Sec-Fetch-Site} == '' && {header.Origin} == 'https://{$WEB_DOMAIN}')`
+		respond @foreign_signout 403
+		# Only oauth2-proxy sets these toward the door; a browser never may.
+		request_header -X-Auth-Request-*
+		request_header -X-Forwarded-Access-Token
+		request_header -X-Forwarded-User
+		request_header -X-Forwarded-Email
+		request_header -X-Forwarded-Preferred-Username
+		request_header -Authorization
+		request_header -X-Door-Secret
+		# The secret context's web port requires (web.sh makes it): a request that reached that port without
+		# passing here and oauth2-proxy lacks it. Read per request, so it never enters Caddy's saved config.
+		request_header X-Door-Secret {env.PRONIS_WEB_DOOR_SECRET}
 		reverse_proxy 127.0.0.1:18718 {
 			# A chat streams; nothing may buffer it.
 			flush_interval -1
@@ -117,5 +152,8 @@ http://:18740 {
 	bind 127.0.0.1
 	root * {$WEB_SITE}
 	try_files {path} /index.html
-	file_server
+	# a dotfile (the build's .built-from stamp) is not a page; try_files rewrites only to index.html
+	file_server {
+		hide .*
+	}
 }

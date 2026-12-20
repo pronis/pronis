@@ -61,6 +61,8 @@ A job can bring its own `change` check instead (`change_check` in `jobs.toml`): 
 
 `engine-upstream` only tells. Once a week it compares the engine with OpenJarvis, the project it is a fork of, and posts one line in Activity: how many changes the engine lacks, which ones read like security fixes by their title, and which files a merge would conflict in. It merges nothing, because a merge can touch the engine's own security patches and needs someone to read it. It is off until you switch it on in the Background panel, and only the box that maintains the engine's fork has a use for it.
 
+`web-release-watch` also only tells. Once a day, while the browser site is on, it checks whether Caddy or oauth2-proxy has published a release at least a day old that is newer than the version `machine/install/web.sh` pins, and posts one line in Activity per program and version. It installs nothing, because moving a pin means reading the release notes and updating its checksum. It is off until you switch it on in the Background panel.
+
 The daily cap comes from the trust dial (the Trust panel). Each dial position carries a dollar cap per task, per day and per month, and a daily token limit. A tick that crosses the cap mid-way stops where it is.
 
 ## What a tick does

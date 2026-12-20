@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -53,7 +54,7 @@ class Box:
         bin_dir.mkdir()
         fake_caddy = f"""#!/bin/sh
 echo "caddy $*" >> {self.log}
-[ "$1" != validate ] || echo "caddy-env WEB_STATE=[$WEB_STATE] WEB_SITE=[$WEB_SITE]" >> {self.log}
+[ "$1" != validate ] || echo "caddy-env WEB_STATE=[$WEB_STATE] WEB_SITE=[$WEB_SITE] DOOR=[${{PRONIS_WEB_DOOR_SECRET:+set}}]" >> {self.log}
 [ ! -e {tmp}/caddy-rejects ] || {{ echo "Error: adapting config using caddyfile: refused"; exit 1; }}
 """
         fake_xcaddy = f"""#!/bin/sh
@@ -86,7 +87,7 @@ case "$url" in *go.dev*) cp {tmp}/go.tgz "$out";; *xcaddy*) cp {tmp}/xcaddy.tgz 
         shutil.copy(WEB_SH.with_name("web_lists.py"), self.root / "machine" / "install")
         (self.root / "machine" / "install" / "web" / "Caddyfile").write_text("# stand-in; the fake caddy reads nothing\n")
         build = self.root / "machine" / "boot" / "build-webui.sh"
-        build.write_text(f'echo "build $*" >> {self.log}\nmkdir -p "$1" && touch "$1/index.html"\n')
+        build.write_text(f'echo "build $*" >> {self.log}\necho "PUBLIC=${{PRONIS_PUBLIC_BUILD:-}}" >> {self.log}\nmkdir -p "$1" && touch "$1/index.html"\n')
         # What the three lists would download: real-shaped, served from files.
         feeds = tmp / "feeds"
         feeds.mkdir()
@@ -188,7 +189,7 @@ def test_caddy_checks_the_caddyfile_with_values_that_hold_a_space_or_a_glob(tmp_
     box.state = tmp_path / "my state *" / "x"  # a home folder name like a real person's
     box.on()
     _, calls = box.run()
-    assert f"caddy-env WEB_STATE=[{box.state}/pronis/web] WEB_SITE=[{box.share}/web/site]" in calls
+    assert f"caddy-env WEB_STATE=[{box.state}/pronis/web] WEB_SITE=[{box.share}/web/site] DOOR=[set]" in calls
 
 
 def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):
@@ -214,6 +215,7 @@ def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):
     secret = box.cfg / "web" / "cookie-secret"
     assert len(secret.read_text()) == 32 and secret.stat().st_mode & 0o077 == 0
     env = (box.cfg / "web.env").read_text().splitlines()
+    assert re.fullmatch(r"PRONIS_WEB_DOOR_SECRET=[0-9a-f]{64}", env.pop())
     assert env == [
         "PRONIS_WEB_PORT=18717",
         f"PRONIS_WEB_ORIGIN=https://{DOMAIN}",
@@ -250,6 +252,15 @@ def test_on_builds_caddy_from_pinned_inputs_and_starts_both_units(tmp_path):
     assert "systemctl --user try-restart pronis-context.service" not in changed
     _, settled = box.run()
     assert "systemctl --user restart pronis-web-auth.service" not in settled
+
+    # A sync that changed the Caddyfile (a box already serving the site) restarts the edge once.
+    edge = "systemctl --user daemon-reload && systemctl --user restart pronis-web-auth.service pronis-web.service"
+    caddyfile = box.root / "machine/install/web/Caddyfile"
+    caddyfile.write_text(caddyfile.read_text() + "\n# changed by a sync\n")
+    _, synced = box.run()
+    assert edge in " ".join(synced).replace("daemon-reload systemctl", "daemon-reload && systemctl"), synced
+    _, quiet = box.run()
+    assert "daemon-reload" not in " ".join(quiet), quiet
 
 
 def box_sha(box: Box, name: str) -> str:
@@ -330,7 +341,7 @@ def test_turning_it_off_removes_the_friends_addresses_and_the_cookie_secret_but_
     box.sharing("friend@example.org")
     box.run()
     web = box.cfg / "web"
-    assert {"authenticated-emails", "cookie-secret", "secret-applied"} <= {p.name for p in web.iterdir()}
+    assert {"authenticated-emails", "cookie-secret", "door-secret", "secret-applied", "edge-applied"} <= {p.name for p in web.iterdir()}
     box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
     box.run()
     assert sorted(p.name for p in web.iterdir()) == ["google-client-secret"]
@@ -519,3 +530,250 @@ def test_every_door_route_reaches_the_door_through_the_sign_in_proxy():
         assert to_door(path), path
     for path in ("/", "/index.html", "/assets/app.js", "/reviewsx", "/as/key/agent/"):
         assert not to_door(path), path
+
+
+# The edge's hardening (adversarial review, 2026-12-19): each property read from the tracked files.
+ROOT = Path(__file__).parents[2]
+
+
+def caddyfile() -> str:
+    """The Caddyfile without its comment lines, so a comment naming a directive proves nothing."""
+    text = (ROOT / "machine" / "install" / "web" / "Caddyfile").read_text()
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def squash(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_caddy_trusts_no_proxy_so_a_visitor_cannot_choose_its_address():
+    # Caddy is the edge; with trusted_proxies, any private-range peer's X-Forwarded-For became {client_ip}
+    assert "trusted_proxies" not in caddyfile()
+
+
+def test_caddy_refuses_a_host_that_is_not_the_sni_and_speaks_only_tcp_h1_h2():
+    servers = squash(caddyfile().split("servers {", 1)[1].split("log {", 1)[0])
+    assert "strict_sni_host on" in servers and "protocols h1 h2" in servers
+
+
+def test_caddy_has_header_timeouts_but_none_that_cut_a_streaming_chat():
+    servers = squash(caddyfile().split("servers {", 1)[1].split("log {", 1)[0])
+    assert "timeouts { read_header 10s idle 2m }" in servers
+    assert "read_body" not in servers and "write" not in servers
+
+
+def test_caddy_caps_the_request_body():
+    assert "request_body { max_size 64MB }" in squash(caddyfile())
+
+
+def test_the_refused_log_drops_the_oauth_code_and_state():
+    assert "request>uri query { delete code delete state }" in squash(caddyfile())
+
+
+def test_caddy_strips_the_headers_only_oauth2_proxy_may_set():
+    text = caddyfile()
+    for field in ("-X-Auth-Request-*", "-X-Forwarded-Access-Token", "-X-Forwarded-User", "-X-Forwarded-Email",
+                  "-X-Forwarded-Preferred-Username", "-Authorization"):
+        assert f"request_header {field}" in text, field
+
+
+def test_the_site_does_not_serve_dotfiles():
+    site = squash(caddyfile().split("http://:18740", 1)[1])
+    assert "file_server { hide .* }" in site
+
+
+def test_both_web_units_cannot_gain_privileges():
+    for unit in ("pronis-web.service", "pronis-web-auth.service"):
+        assert "NoNewPrivileges=yes" in (ROOT / "machine" / "boot" / "units" / unit).read_text(), unit
+
+
+def test_oauth2_proxy_trusts_only_loopback_to_set_forwarded_headers():
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    assert "--trusted-proxy-ip=127.0.0.1/32" in unit
+
+
+def test_web_env_is_readable_by_its_owner_only(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    assert (box.cfg / "web.env").stat().st_mode & 0o777 == 0o600
+    # a file an earlier release wrote loose is tightened by a run that changes nothing else
+    (box.cfg / "web.env").chmod(0o644)
+    box.run()
+    assert (box.cfg / "web.env").stat().st_mode & 0o777 == 0o600
+
+
+def build_tree(tmp_path: Path) -> tuple[Path, Path, dict]:
+    """A copy of build-webui.sh beside a frontend that is a git repo, with a stub npx that records the VITE_ env it was run with."""
+    boot = tmp_path / "machine" / "boot"
+    boot.mkdir(parents=True)
+    shutil.copy(ROOT / "machine" / "boot" / "build-webui.sh", boot)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (boot / "modern-node.sh").write_text(f"#!/bin/sh\necho {tools}\n")
+    (boot / "modern-node.sh").chmod(0o755)
+    (tmp_path / "out").mkdir()
+    seen = tmp_path / "seen"
+    (tools / "npx").write_text(f'#!/bin/sh\nenv | grep "^VITE_" | sort > {seen}\nexit 0\n')
+    (tools / "npx").chmod(0o755)
+    engine = tmp_path / "EvolveJarvis"
+    (engine / "frontend" / "node_modules").mkdir(parents=True)
+    (engine / "frontend" / "package-lock.json").write_text("{}")
+    (engine / "frontend" / "node_modules" / ".package-lock.json").write_text("{}")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(engine)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True)
+    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin"}
+    return boot / "build-webui.sh", engine / "frontend", env
+
+
+def build(tmp_path: Path, script: Path, env: dict, public: bool = True) -> subprocess.CompletedProcess:
+    """The site build as web.sh and git_sync run it (public), or the engine's own local one."""
+    return subprocess.run(["sh", str(script), str(tmp_path / "out"), "VITE_REMOTE_AGENT=1"],
+                          env={**env, "PRONIS_PUBLIC_BUILD": "1"} if public else env,
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
+    """A VITE_ variable in the caller's shell would be baked into the public bundle."""
+    script, _, env = build_tree(tmp_path)
+    out = build(tmp_path, script, {**env, "VITE_OPENJARVIS_API_KEY": "leak", "VITE_SUPABASE_URL": "leak"})
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (tmp_path / "seen").read_text() == "VITE_REMOTE_AGENT=1\n"
+
+
+def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
+    """Vite reads .env, .env.local, .env.<mode> and .env.<mode>.local itself and bakes each VITE_ key into the public site."""
+    script, frontend, env = build_tree(tmp_path)
+    for name in (".env", ".env.local", ".env.production", ".env.production.local", ".env.staging"):
+        for line in ("VITE_SECRET_THING=abc", "export VITE_SECRET_THING = abc", "  VITE_X="):
+            (frontend / name).write_text(f"# a comment\nOTHER=1\n{line}\n")
+            out = build(tmp_path, script, env)
+            assert out.returncode != 0, (name, line)
+            assert f"frontend/{name}" in out.stdout and "VITE_" in out.stdout and "public" in out.stdout, out.stdout
+            assert "abc" not in out.stdout, "a value is never printed"
+            assert not (tmp_path / "seen").exists(), "nothing was built"
+        (frontend / name).unlink()
+
+
+def test_a_local_build_proceeds_with_the_same_env_file_the_public_build_refuses(tmp_path):
+    """openjarvis-open.sh builds the engine's own page on every box; a developer's frontend/.env is theirs there."""
+    script, frontend, env = build_tree(tmp_path)
+    (frontend / ".env").write_text("VITE_SECRET_THING=abc\n")
+    assert build(tmp_path, script, env, public=True).returncode != 0
+    out = build(tmp_path, script, env, public=False)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_web_sh_runs_the_site_build_as_a_public_one(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    out, _ = box.run()
+    assert "PUBLIC=1" in box.log.read_text()
+
+
+def test_the_site_build_accepts_env_files_without_vite_keys(tmp_path):
+    script, frontend, env = build_tree(tmp_path)
+    (frontend / ".env").write_text("# VITE_COMMENTED=1\nNOT_VITE=1\nMY=VITE_IN_A_VALUE\n")
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def door_secret(box: Box) -> str:
+    (line,) = [l for l in (box.cfg / "web.env").read_text().splitlines() if l.startswith("PRONIS_WEB_DOOR_SECRET=")]
+    return line.split("=", 1)[1]
+
+
+def test_the_door_secret_is_made_once_kept_across_runs_and_never_on_a_command_line(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    file = box.cfg / "web" / "door-secret"
+    assert re.fullmatch(r"[0-9a-f]{64}", file.read_text().strip()) and file.stat().st_mode & 0o077 == 0
+    first = door_secret(box)
+    assert first == file.read_text().strip()
+    out, calls = box.run()
+    assert door_secret(box) == first and file.read_text().strip() == first
+    assert first not in out and not [c for c in calls if first in c]
+    # a box whose web.env predates the secret gets it, and context restarts to read it
+    text = (box.cfg / "web.env").read_text()
+    (box.cfg / "web.env").write_text("".join(l + "\n" for l in text.splitlines() if "DOOR" not in l))
+    _, calls = box.run()
+    assert door_secret(box) == first and "systemctl --user try-restart pronis-context.service" in calls
+    # a lost secret file is made again and reaches web.env: Caddy and context change together
+    file.unlink()
+    box.run()
+    assert door_secret(box) == file.read_text().strip() != first
+
+
+def test_turning_it_off_removes_the_door_secret(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    box.run()
+    box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
+    box.run()
+    assert not (box.cfg / "web" / "door-secret").exists() and not (box.cfg / "web.env").exists()
+
+
+def test_caddy_validates_with_the_door_secret_in_its_environment(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    _, calls = box.run()
+    assert any("caddy-env" in c and "DOOR=[set]" in c for c in calls), calls
+
+
+def test_caddy_sets_the_door_secret_after_stripping_any_a_visitor_sent():
+    text = caddyfile()
+    strip, put = "request_header -X-Door-Secret", "request_header X-Door-Secret {env.PRONIS_WEB_DOOR_SECRET}"
+    assert strip in text and put in text
+    # the secret is read when a request arrives, so it never enters Caddy's saved config
+    assert "{$PRONIS_WEB_DOOR_SECRET}" not in text
+    assert text.index(strip) < text.index(put) < text.index("reverse_proxy 127.0.0.1:18718")
+
+
+def test_hsts_covers_subdomains_and_asks_for_no_preload():
+    assert 'Strict-Transport-Security "max-age=31536000; includeSubDomains"' in caddyfile()
+
+
+def test_sign_out_is_refused_unless_it_comes_from_the_site_itself():
+    text = squash(caddyfile())
+    assert ("@foreign_signout expression `{path} == '/oauth2/sign_out' && {header.Sec-Fetch-Site} != 'same-origin' && "
+            "!({header.Sec-Fetch-Site} == '' && {header.Origin} == 'https://{$WEB_DOMAIN}')`") in text
+    assert text.index("respond @foreign_signout 403") < text.index("reverse_proxy 127.0.0.1:18718")
+    # past the log_skip, so a refused sign-out leaves no line in the refused log
+    assert text.index("abort @proxy_internal log_skip @foreign_signout") < text.index("respond @foreign_signout 403")
+
+
+def test_the_session_cookie_lasts_a_day_and_is_never_refreshed():
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    assert "--cookie-expire=24h" in unit
+    # Google gives a refresh token only at first consent, and the Sharing list is checked on every request
+    assert "--cookie-refresh" not in unit
+
+
+# Options checked on 2026-12-19 with `systemd-run --user` and the real binaries, by what they refuse (not by exit
+# status): each is enforced by seccomp or the no-new-privs bit, which the user manager applies. ProtectSystem,
+# ProtectHome, PrivateTmp, ProtectKernel*, ProtectControlGroups and PrivateUsers exit 0 there too but changed nothing
+# (same mount namespace, writes into $HOME and /tmp still worked: the Ubuntu user manager cannot make a namespace), so
+# they are not set: what no box can show working would take the site down on a box where it does apply.
+SANDBOX = ("NoNewPrivileges=yes", "RestrictNamespaces=yes", "LockPersonality=yes", "RestrictSUIDSGID=yes",
+           "SystemCallArchitectures=native", "RestrictRealtime=yes", "MemoryDenyWriteExecute=yes")
+FAMILIES = {"pronis-web.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", "pronis-web-auth.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+            "pronis-web-lists.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", "pronis-web-emails.service": "AF_UNIX"}
+
+
+def test_every_web_unit_carries_the_sandbox_options_checked_under_the_user_manager():
+    assert len(FAMILIES) == len(list((ROOT / "machine" / "boot" / "units").glob("pronis-web*.service")))
+    for name, families in FAMILIES.items():
+        lines = (ROOT / "machine" / "boot" / "units" / name).read_text().splitlines()
+        for option in SANDBOX:
+            assert option in lines, (name, option)
+        assert f"RestrictAddressFamilies={families}" in lines, name
+
+
+def test_no_web_unit_sets_an_option_that_only_looks_like_it_worked():
+    for unit in (ROOT / "machine" / "boot" / "units").glob("pronis-web*.service"):
+        text = unit.read_text()
+        for option in ("ProtectSystem", "ProtectHome", "PrivateTmp", "ProtectKernel", "ProtectControlGroups", "PrivateUsers"):
+            assert f"\n{option}" not in text, (unit.name, option)

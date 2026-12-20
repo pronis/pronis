@@ -1147,7 +1147,8 @@ def web_site_stale(root: Path = ROOT, dry_run: bool = False, folder: Path | None
         return [f"web: would rebuild the browser site for {domain} if the frontend changed"]
     build = [str(root / "machine/boot/build-webui.sh"), site, "VITE_REMOTE_AGENT=1", f"VITE_API_URL=https://{domain}/agent"]
     try:
-        done = subprocess.run(["sh", *build], capture_output=True, text=True, timeout=900)
+        done = subprocess.run(["sh", *build], capture_output=True, text=True, timeout=900,
+                              env={**os.environ, "PRONIS_PUBLIC_BUILD": "1"})
     except subprocess.TimeoutExpired:
         return ["web: the browser site's build ran past 15 minutes, retried next tick"]
     said = done.stdout.strip().splitlines()[-1:] or [""]
