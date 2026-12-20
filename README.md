@@ -1,6 +1,6 @@
 <h1 align="center">Pronis</h1>
 
-<p align="center"><strong>Your own AI assistant, running on your own computer.</strong><br>Built to make you more capable, not to do your thinking for you. Shared between friends on trust, not rented from a big company.</p>
+<p align="center"><strong>Your own AI assistant, running on your own computer.</strong><br>Built to make you more capable, not to do your thinking for you. Shared by people who trust each other, friends or a whole community pooling their computers, not rented from a big company.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-2fd4c2"></a>
@@ -93,7 +93,7 @@ At the end, give me: what is installed, what doctor says, every change you made,
 - [What it does](#what-it-does)
 - [How it gets the most out of a small model](#how-it-gets-the-most-out-of-a-small-model)
 - [You stay in the driver's seat](#you-stay-in-the-drivers-seat)
-- [AI shared between friends](#ai-shared-between-friends)
+- [AI shared within a community](#ai-shared-within-a-community)
 - [The Blueprint: build it yourself](#the-blueprint-build-it-yourself)
 - [A cockpit you shape](#a-cockpit-you-shape)
 - [How it fits together](#how-it-fits-together)
@@ -118,7 +118,7 @@ The goal is not an AI that does the work for you. It is one that makes you more 
 
 ## Find your way in
 
-Pronis can be used two ways: you run your own, or a friend who runs one lends you theirs.
+Pronis can be used two ways: you run your own, or someone you trust who runs one, a friend or a member of your community, lends you theirs.
 
 | You are… | Start here |
 | --- | --- |
@@ -176,9 +176,9 @@ An assistant that acts for you needs limits you chose. Pronis has them, with a c
 - **Some actions always ask.** Installing software, writing a mail draft, acting on a web page or starting coding work puts a card in the cockpit, whatever the dial says. No answer in time counts as no.
 - **It keeps you on track.** Each morning asks for the day's objective, each evening reflects on the day, and a written constitution ([`SOUL.shared.md`](machine/alignment/proposals/SOUL.shared.md)) puts honesty over agreement: it says when you are wrong and why, and holds a correct answer under pushback. Only your own decision changes how it behaves: what it concludes about you comes back as a proposal you accept or reject ([memory](docs/memory.md)).
 
-## AI shared between friends
+## AI shared within a community
 
-A good graphics card can answer for more than one person. Pronis lends the model you have loaded to friends on your Tailscale network, and lets you use the models they lend you.
+A good graphics card can answer for more than one person. Pronis lends the model you have loaded to the people you add on your Tailscale network, friends or members of a community,, and lets you use the models they lend you.
 
 - A request goes straight from one computer to the other, with no company in the middle. Tailscale decides who may connect; your box decides who may use the model, from a list you keep. There is no key or password to hand out.
 - The door it opens answers "which model do you have?" and "answer this conversation", and nothing else: no files, memory or terminal. A friend's tools and files stay on their machine, and yours on yours.
