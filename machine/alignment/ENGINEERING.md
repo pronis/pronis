@@ -28,6 +28,7 @@ The owner's rulebook (`SOUL.md`) as a coding agent applies it. `## Build` and `#
 
 - A change to the machine lands in `machine/install/install.sh`, idempotent, so another box gets it by re-running it.
 - Model calls and agent runs go through context (`:18701`) or `coder.run_tier`, never around the caps and the ledger.
+- An external tool or benchmark that drives a model (a dockerized agent, a sidecar, a harness) is handed only the `evals` bearer against `:18701` with a `PASSTHROUGH_MODELS` slug, never a raw provider key or a provider URL: a cloud model reached direct spends off-ledger and is invisible in the trust panel (ARTEX ran ~$3.2 off-book this way, 2026-12-21; the `redteam` addon's `gemini`/`openrouter` back ends still do).
 - The owner's own name is the one real name a tracked file may hold; commit authors sign as they like (D.177).
 
 ## Plan and verify
