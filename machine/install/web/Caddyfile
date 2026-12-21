@@ -8,10 +8,11 @@
 # Refused requests, and only those, are written to {$WEB_STATE}/refused.log as JSON lines: `ts`,
 # `request.remote_ip` (the socket's peer) and `request.client_ip` (the same address: Caddy is
 # the edge and trusts no proxy, so a client's own X-Forwarded-For is never read), `request.uri`, `status`, and
-# `reason`, exactly one of `country`, `blocklist`, `rate`. A request that passes is never logged, but a
+# `reason`, exactly one of `country`, `blocklist`, `rate`, `probe`. A request that passes is never logged, but a
 # refused one is, whoever sent it: a friend over the rate limit, or a visitor from the LAN or behind the
 # router's hairpin refused by the country filter, leaves their address and path here (docs/how-to/web-access.md).
-# Headers (cookies included) are cut from every line. The Desktop senses "Web door" check (plan 5e) reads this file; it is built on the senses repo branch `web-door`, pull request pending.
+# A probe (a path only a scanner asks for) is answered 404 here and logged with its address and path.
+# Headers (cookies included) are cut from every line. The Desktop senses "Web door" check (plan 5e) reads this file.
 {
 	# A user service cannot bind 443: the router forwards the outside 443 here.
 	https_port 18443
@@ -103,10 +104,17 @@
 				ipv6_prefix 64
 			}
 		}
-		# 4. oauth2-proxy answers some paths to anyone (/ping, /ready, /metrics, /robots.txt, its static
+		# 4. a path only a scanner asks for (secrets files, other software's admin and login pages) is answered
+		#    404 here, so it never reaches the sign-in proxy, and logged as `probe`. After the rate limit, so a
+		#    scanner that floods still meets it. The site has no such route (its paths are /, the app's own
+		#    routes, the door's /agent and /v1 and the sign-in flow under /oauth2); `path` ignores case.
+		@probe path /.env* /.git* /.aws* /.ssh* /wp-* */wp-* *.php /cgi-bin/* /phpmyadmin* /admin*
+		log_append @probe reason probe
+		respond @probe 404
+		# 5. oauth2-proxy answers some paths to anyone (/ping, /ready, /metrics, /robots.txt, its static
 		#    files, /oauth2/auth, /oauth2/userinfo): each tells a scanner what runs here. Only the sign-in
-		#    flow is reachable from outside. Closed with no answer and not logged: the refused log holds
-		#    only country, blocklist and rate, and a probe of these paths is not worth a line.
+		#    flow is reachable from outside. Closed with no answer and not logged: these paths are the
+		#    proxy's own, not a scanner's guess, and not worth a line.
 		@proxy_internal {
 			path /ping /ready /metrics /robots.txt /oauth2 /oauth2/*
 			not path /oauth2/start /oauth2/callback /oauth2/sign_in /oauth2/sign_out
