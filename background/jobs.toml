@@ -125,14 +125,15 @@ min_interval = "1h"
 # passes no arguments, so the script picks push or import by hostname and the
 # other half refuses. The import half only runs while no `anneal-memory serve`
 # holds the store. The export travels in the dot-levain Syncthing folder, no ssh.
-# Costs no tokens.
+# Costs no tokens. Ungated: a laptop rarely sits away, on AC and with no session at
+# once, so gated it never pushed (Omarchy, 2026-12-08 to 12-21).
 [jobs.anneal-sync]
 description = "Moves the client laptop's offline anneal episodes into the server's store, and puts the server's continuity beside them for the client, through the dot-levain Syncthing folder; costs no tokens."
 enabled = true
 repo = "~/.local/share/pronis/root"
 entrypoint = "background/anneal_sync.py"
 trigger = "idle"
-gates = ["afk", "battery"]
+gates = []
 min_interval = "15m"
 
 # Copies a calendar added on Home into a calendar of a connected mail account over

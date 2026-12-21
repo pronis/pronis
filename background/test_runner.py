@@ -1352,9 +1352,10 @@ def test_a_run_that_reports_its_work_is_announced_quietly(tmp_path, monkeypatch)
 
 
 
-def test_anneal_sync_is_not_gated_on_the_senses_queue():
+def test_anneal_sync_runs_ungated():
+    # Gated on afk + battery, a laptop's push never ran in 13 days.
     jobs = {j.id: j for j in load_jobs(Path(runner.__file__).with_name("jobs.toml"))}
-    assert jobs["anneal-sync"].gates == ("afk", "battery")
+    assert jobs["anneal-sync"].gates == ()
 
 
 
