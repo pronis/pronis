@@ -12,7 +12,7 @@
 # refused one is, whoever sent it: a friend over the rate limit, or a visitor from the LAN or behind the
 # router's hairpin refused by the country filter, leaves their address and path here (docs/how-to/web-access.md).
 # A probe (a path only a scanner asks for) is answered 404 here and logged with its address and path.
-# Headers (cookies included) are cut from every line. The Desktop senses "Web door" check (plan 5e) reads this file; it is built on the senses repo branch `web-door`, pull request pending.
+# Headers (cookies included) are cut from every line. The Desktop senses "Web door" check (plan 5e) reads this file.
 {
 	# A user service cannot bind 443: the router forwards the outside 443 here.
 	https_port 18443
