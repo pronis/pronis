@@ -331,6 +331,25 @@ def test_what_the_sign_in_proxy_answers_to_anyone_is_not_reachable_but_the_sign_
     hidden = ["/ping", "/ready", "/metrics", "/robots.txt", "/oauth2/static/css/bulma.css", "/oauth2/userinfo", "/oauth2/auth", "/oauth2/", "/oauth2"]
     with running_site(tmp_path) as get:
         assert [get(path) for path in hidden] == ["closed"] * len(hidden)
-        for flow in ("/oauth2/start", "/oauth2/callback", "/oauth2/sign_in", "/oauth2/sign_out", "/chat", "/agent/x"):
+        for flow in ("/oauth2/start", "/oauth2/callback", "/oauth2/sign_in", "/chat", "/agent/x"):
             assert get(flow) == 200, flow
+        assert get("/oauth2/sign_out") == 403  # a sign-out from another site is refused by the site block, not hidden
     assert (tmp_path / "state" / "refused.log").read_text() == ""  # a probe of these paths leaves no line
+
+
+@needs_caddy
+def test_scanner_probes_get_404_and_a_probe_line_and_the_real_site_is_untouched(tmp_path):
+    probes = ["/.env", "/.env.production", "/.git/config", "/.aws/credentials", "/.ssh/id_rsa", "/wp-login.php", "/blog/wp-admin/x", "/index.php", "/x/Shell.PHP",
+              "/cgi-bin/test", "/phpmyadmin/", "/admin", "/admin/login", "/.ENV"]  # fmt: skip
+    site = ["/", "/chat", "/talk", "/agent/x", "/v1/chat/completions", "/oauth2/start", "/oauth2/callback", "/oauth2/sign_in", "/.well-known/x", "/environment", "/gitlab", "/wp"]
+    with running_site(tmp_path) as get:
+        assert [get(p, "81.82.1.5") for p in probes] == [404] * len(probes)
+        assert [get(p, "81.82.1.6") for p in site] == [200] * len(site)
+        flood = [get("/.env", "81.82.1.7") for _ in range(40)]  # a flooding scanner still meets the rate limit
+        assert 429 in flood
+    lines = [json.loads(line) for line in (tmp_path / "state" / "refused.log").read_text().splitlines()]
+    probed = [line for line in lines if line["reason"] == "probe"]
+    assert [(line["status"], line["request"]["uri"], line["request"]["client_ip"]) for line in probed[: len(probes)]] == [(404, p, "81.82.1.5") for p in probes]
+    assert {line["reason"] for line in lines} == {"probe", "rate"}
+    assert len(lines) == len(probes) + len([a for a in flood if a != "closed"]) and all(line["request"]["client_ip"] != "81.82.1.6" for line in lines)
+    assert sum(1 for line in lines if line["reason"] == "rate") == flood.count(429) and all(line["status"] == 429 for line in lines if line["reason"] == "rate")
