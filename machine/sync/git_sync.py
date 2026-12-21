@@ -376,7 +376,8 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 #: Extras `uv sync` must keep, restated from install.sh's `extras_for`.
-EXTRAS = {"engine": ("--extra", "server", "--extra", "documents", "--extra", "browser")}
+EXTRAS = {"engine": ("--extra", "server", "--extra", "documents", "--extra", "browser"),
+          "senses": ("--extra", "bridge")}
 
 #: voice's engines live in their own environment, restated from install.sh's
 #: step 3: `uv sync` prunes what the groups it is given do not name (voice
@@ -1349,12 +1350,13 @@ def engine_copies_stale(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         source = project.get("tool", {}).get("uv", {}).get("sources", {}).get("openjarvis")
         if not isinstance(source, dict) or source.get("path") != "../engine":
             continue
-        needs = project.get("project", {}).get("dependencies", [])
-        # Only behind an extra (senses): a sync without that extra leaves the copy as it is, and install.sh
-        # never asks for it, so a copy there was put by hand.
+        environment, groups = ENVIRONMENTS.get(repo.name, (None, EXTRAS.get(repo.name, ())))
+        # An extra install.sh never asks for is one a sync leaves as it is, so a copy behind it was put by hand.
+        optional = project.get("project", {}).get("optional-dependencies", {})
+        needs = [*project.get("project", {}).get("dependencies", []),
+                 *(d for e in groups[1::2] for d in optional.get(e, []))]
         if not any(re.match(r"openjarvis\b", d) for d in needs):
             continue
-        environment, groups = ENVIRONMENTS.get(repo.name, (None, EXTRAS.get(repo.name, ())))
         venv = repo / (environment or ".venv")
         if not any(venv.glob("lib/python*/site-packages/openjarvis-*.dist-info")):
             continue  # not installed on this box (an extra), or never set up: install.sh's step

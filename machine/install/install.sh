@@ -87,6 +87,8 @@ extras_for() {
     # browser: Playwright for the browser_* tools (its Chromium is downloaded below).
     EvolveJarvis) echo "--extra server --extra dev --extra documents --extra browser" ;;
     voice) [ "$HAS_GPU" = 1 ] && echo "--group gpu" || echo "" ;;
+    # bridge: openjarvis, which senses-sources' tests import through senses.channel on this venv.
+    senses) echo "--extra dev --extra bridge" ;;
     *) echo "--extra dev" ;;
   esac
 }

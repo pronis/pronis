@@ -2501,12 +2501,12 @@ def test_a_pass_on_a_box_whose_folders_have_not_moved_makes_no_second_folder(tmp
     assert (home / ".local/share/hai/root").is_symlink()
 
 
-def engine_copy(root: Path, name: str = "texting", installed: bool = True, extra: bool = False) -> Path:
+def engine_copy(root: Path, name: str = "texting", installed: bool = True, extra: str = "") -> Path:
     """A sidecar that copies openjarvis from ../engine (a uv path source), as texting does; with
-    `extra`, only behind an optional extra, as senses does."""
+    `extra`, only behind that optional extra, as senses does behind `bridge`."""
     repo = root / name
     repo.mkdir(exist_ok=True)
-    needs = '[project.optional-dependencies]\nbridge = ["openjarvis"]\n' if extra else ""
+    needs = f'[project.optional-dependencies]\n{extra} = ["openjarvis"]\n' if extra else ""
     (repo / "pyproject.toml").write_text(f'[project]\nname = "{name}"\n'
                                          f'dependencies = {"[]" if extra else '["openjarvis"]'}\n{needs}'
                                          '[tool.uv.sources]\nopenjarvis = { path = "../engine" }\n')
@@ -2571,11 +2571,11 @@ def test_only_a_unit_running_from_the_sidecar_venv_restarts_and_an_extra_only_co
         composition, no_real_units, monkeypatch):
     """The gateway lists research's src/ but runs from the engine's venv: restarting it here, before
     the engine's own uv.lock sync and Rust build, put it on new code with old dependencies (review,
-    2026-12-12). senses copies the engine only behind an extra install.sh never asks for: a sync
-    without that extra does not reinstall it, so it is not this step's to stamp."""
+    2026-12-12). A copy behind an extra install.sh never asks for is left: a sync without that extra
+    does not reinstall it, so it is not this step's to stamp."""
     engine_checkout(composition)
     engine_copy(composition, "research")
-    engine_copy(composition, "senses", extra=True)
+    engine_copy(composition, "voice", extra="matrix")
     monkeypatch.setattr(git_sync, "unit_started", lambda unit: STARTED if unit == "pronis-gateway" else None)
     monkeypatch.setattr(git_sync, "holders", lambda unit: pytest.fail(f"asked {unit}, which runs elsewhere"))
     synced = []
@@ -2584,6 +2584,25 @@ def test_only_a_unit_running_from_the_sidecar_venv_restarts_and_an_extra_only_co
     assert git_sync.engine_copies_stale(composition) == ["research: reinstalled the engine it copies"]
     assert synced == ["research"] and restarted(no_real_units) == []
 
+
+
+def test_senses_copy_behind_the_bridge_extra_install_asks_for_is_reinstalled_with_it(
+        composition, no_real_units, monkeypatch):
+    """senses-sources' tests import senses.channel, which needs openjarvis behind senses' `bridge`
+    extra; install.sh's exact sync without it stripped the copy and its gate went red (2026-12-21).
+    install.sh now asks for `bridge`, so the copy is kept level with the engine like texting's."""
+    engine_checkout(composition)
+    engine_copy(composition, "senses", extra="bridge")
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+    synced = []
+    monkeypatch.setattr(git_sync, "_uv_sync", lambda path, groups, environment=None, reinstall=None:
+                        synced.append((path.name, groups, reinstall)) or True)
+    assert git_sync.engine_copies_stale(composition) == ["senses: reinstalled the engine it copies"]
+    assert synced == [("senses", ("--extra", "bridge"), "openjarvis")]
+    assert git_sync.EXTRAS["senses"] == tuple(
+        subprocess.run(["bash", "-c", 'source <(sed -n "/^extras_for()/,/^}/p" "$1"); extras_for senses',
+                        "_", str(Path(git_sync.__file__).parents[1] / "install" / "install.sh")],
+                       capture_output=True, text=True, check=True).stdout.replace("--extra dev", "").split())
 
 def test_a_systemctl_that_outlasts_its_timeout_reads_as_failed_not_a_crashed_pass(monkeypatch):
     """`try-restart` of a unit slow to stop raised TimeoutExpired and aborted the whole pass
