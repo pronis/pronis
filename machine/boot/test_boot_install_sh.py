@@ -224,17 +224,24 @@ def test_full_setup_decides_before_it_writes_box_state(tmp_path):
     assert "--is-new" in script and script.index("--is-new") < script.index(" --bridge\n")
     assert 'run "sh $ROOT/machine/boot/install.sh$OBSERVER_SETUP"' in script
     # Setup runs on system Python before an engine venv is available.
+    # A copy outside the checkout: on a box whose scheduler has run, the real script sits
+    # beside jobs_status.json and jobs.local.toml, which it rightly reads as an old box.
+    copy = tmp_path / "checkout"
+    for rel in ("background/observe_timer.py", "machine/install/migrate_pronis.py", "machine/box_paths.py"):
+        (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+        (copy / rel).write_bytes((ROOT / rel).read_bytes())
+    is_new = [sys.executable, "-ES", str(copy / "background/observe_timer.py"), "--is-new"]
     check = [sys.executable, "-ES", str(ROOT / "background/observe_timer.py"), "--is-new"]
     env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"], "PYTHONDONTWRITEBYTECODE": "1"}
-    assert subprocess.run(check, env=env).returncode == 0
+    assert subprocess.run(is_new, env=env).returncode == 0
     previous = tmp_path / ".local/state/pronis"
     previous.mkdir(parents=True)
     (previous / "setup-head").touch()
-    assert subprocess.run(check, env=env).returncode != 0
+    assert subprocess.run(is_new, env=env).returncode != 0
     fresh = tmp_path / "fresh"
     fresh.mkdir()
     env["HOME"] = str(fresh)
-    assert subprocess.run(check, env=env).returncode == 0
+    assert subprocess.run(is_new, env=env).returncode == 0
     units = fresh / ".config/systemd/user"
     units.mkdir(parents=True)
     for unit in ("pronis-scheduler.timer", "pronis-scheduler.service", "pronis-observe.timer", "pronis-observe.service"):
