@@ -113,8 +113,8 @@
 		respond @probe 404
 		# 5. oauth2-proxy answers some paths to anyone (/ping, /ready, /metrics, /robots.txt, its static
 		#    files, /oauth2/auth, /oauth2/userinfo): each tells a scanner what runs here. Only the sign-in
-		#    flow is reachable from outside. Closed with no answer and not logged: the refused log holds
-		#    only country, blocklist and rate, and a probe of these paths is not worth a line.
+		#    flow is reachable from outside. Closed with no answer and not logged: these paths are the
+		#    proxy's own, not a scanner's guess, and not worth a line.
 		@proxy_internal {
 			path /ping /ready /metrics /robots.txt /oauth2 /oauth2/*
 			not path /oauth2/start /oauth2/callback /oauth2/sign_in /oauth2/sign_out
