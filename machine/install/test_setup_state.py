@@ -522,6 +522,39 @@ def test_a_box_that_takes_updates_starts_a_waiting_setup_change_when_the_card_re
     assert started == [box]  # once per root commit, however often the card reads
 
 
+def test_saved_browser_site_settings_start_setup_by_itself_once_per_settings(box, monkeypatch, capsys):
+    """Switching the browser site on (or a new domain) in the Sharing panel waited for a Run setup press
+    nothing asked for (owner, 2026-12-21): its save starts install.sh, once per saved settings, Update automatically or not."""
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=box, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "set up")
+    monkeypatch.setenv("PRONIS_REPOS", str(box))
+    started = []
+    running = [False]
+
+    def spawn(root, line):
+        started.append(root)
+        running[0] = True
+    monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", spawn)
+    monkeypatch.setattr(setup_state.git_sync, "setup_running", lambda: running[0])
+
+    def ask(key):
+        assert setup_state.main(["web-setup", key]) == 0
+        return json.loads(capsys.readouterr().out)["setup"]
+
+    assert ask("abcd1234") == "running" and started == [box]
+    assert ask("abcd1234") == "running" and started == [box]  # never a second run beside the first
+    running[0] = False
+    assert ask("abcd1234") == "failed" and started == [box]  # the run ended and the site is still not applied
+    assert ask("beef5678") == "running" and started == [box, box]  # settings saved again: one more try
+    assert setup_state.main(["web-setup", "x;y"]) == 2
+    # A code update waiting on the same commit still starts its own run: the web run's attempt is not the commit's.
+    assert setup_state.git_sync.setup_started_for(box) is False
+
+
 def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(setup_state.git_sync, "SETTINGS", tmp_path / "pronis/sync.toml")
     monkeypatch.setenv("PRONIS_REPOS", str(box))

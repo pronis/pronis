@@ -949,6 +949,8 @@ def no_real_units(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "no-config"))  # never this box's unit links
+    # Nor its ~/.config/pronis, ~/.local/state/pronis: the browser site on here rebuilt (or failed to) in every pass test.
+    monkeypatch.setenv("HOME", str(tmp_path / "box"))
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(git_sync, "systemctl", lambda *args: calls.append(args)
                         or subprocess.CompletedProcess(args, 0, "", ""))

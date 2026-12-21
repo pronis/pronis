@@ -30,6 +30,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -428,9 +429,29 @@ def _unit_field(text: str):
     return field
 
 
+def web_setup(root: Path, key: str) -> dict:
+    """Start install.sh for the browser site's new settings unless a run is going or one already ran for
+    them: `setup` is `running`, or `failed` (that run ended and the site is still not applied), with
+    `note`, git_sync's line on why nothing started, when neither."""
+    key = f"web {key}"
+    if not git_sync.setup_running() and not git_sync.setup_started_for(root, key):
+        note = git_sync.setup_by_itself(root, ["the browser site's saved settings"], key=key)
+        if not git_sync.setup_started_for(root, key):
+            return {"setup": "", "note": note}
+    return {"setup": "running" if git_sync.setup_running() else "failed"}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     # `auto-update on|off`: the card's "Update automatically" tick (surface's setup.auto_update).
+    # `web-setup KEY`: the browser site's saved settings, KEY a hash of them, differ from what setup applied
+    # (surface's web_door decides that): saving them is the ask, so install.sh starts once per KEY.
+    if args[:1] == ["web-setup"]:
+        if len(args) != 2 or not re.fullmatch(r"[0-9a-f]{8,64}", args[1]):
+            print("usage: setup_state.py web-setup HEXKEY", file=sys.stderr)
+            return 2
+        print(json.dumps(web_setup(Path(pronis_env("PRONIS_REPOS") or DEFAULT_ROOT).expanduser(), args[1])))
+        return 0
     if args[:1] == ["auto-update"]:
         if args[1:] not in (["on"], ["off"]):
             print("usage: setup_state.py auto-update on|off", file=sys.stderr)

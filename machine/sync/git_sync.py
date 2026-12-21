@@ -1772,10 +1772,11 @@ def _spawn_setup(root: Path, line: str) -> None:
         raise OSError((done.stderr or done.stdout).strip() or f"{cmd[0]} exit {done.returncode}")
 
 
-def setup_started_for(root: Path) -> bool:
-    """Whether `setup_by_itself` already started install.sh for the root's current commit."""
+def setup_started_for(root: Path, key: str = "") -> bool:
+    """Whether `setup_by_itself` already started install.sh for the root's current commit (with `key`,
+    for that cause on it: the browser site's saved settings)."""
     try:
-        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
+        return SETUP_ATTEMPT.expanduser().read_text().strip() == _attempt(root, key)
     except OSError:
         return False
 
@@ -1792,11 +1793,15 @@ def setup_running() -> bool:
         return False
 
 
-def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> str:
+def _attempt(root: Path, key: str) -> str:
+    return " ".join(filter(None, (git(root, "rev-parse", "HEAD", check=False), key)))
+
+
+def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False, key: str = "") -> str:
     """Run install.sh in the background for an update that changed setup, once per root commit (D.193).
     Its last step (`--restart-only`) restarts only the units with nothing running in them; the rest
     wait for a later tick or the cockpit's restart button."""
-    head = git(root, "rev-parse", "HEAD")
+    head = " ".join(filter(None, (git(root, "rev-parse", "HEAD"), key)))  # as `_attempt`, but raises outside a checkout
     attempt = SETUP_ATTEMPT.expanduser()
     titles = "; ".join(pending)
     box = BOX_ROOT.expanduser()
@@ -1808,7 +1813,7 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False) -> st
     if setup_running():
         return (f"{root.name}: this update changed setup ({titles}): setup is already running "
                 f"({SETUP_WHERE}); the restarts wait for it to finish")
-    if setup_started_for(root):
+    if setup_started_for(root, key):
         return (f"{root.name}: setup for this update already started by itself ({SETUP_WHERE}); "
                 "the restarts wait for it to finish; Run setup if it did not")
     if dry_run:
