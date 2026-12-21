@@ -45,6 +45,7 @@ def settings(tmp_path: Path, monkeypatch) -> Path:
     # Nor the real stamp install.sh writes: absent here, as on a box set up before it (`stamp` below).
     monkeypatch.setattr(git_sync, "SETUP_HEAD", tmp_path / "setup-head")
     monkeypatch.setattr(git_sync, "SETUP_ATTEMPT", tmp_path / "setup-attempt")
+    monkeypatch.setattr(git_sync, "SETUP_ATTEMPT_KEYED", tmp_path / "setup-attempt-keyed")
     # Nor the checkout this box runs: absent, as on a box install.sh never linked, so any root may start setup.
     monkeypatch.setattr(git_sync, "BOX_ROOT", tmp_path / "no-root-link")
     # Nor a real install.sh run in the background: a test that wants it stands in its own.

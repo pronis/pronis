@@ -553,6 +553,16 @@ def test_saved_browser_site_settings_start_setup_by_itself_once_per_settings(box
     assert setup_state.main(["web-setup", "x;y"]) == 2
     # A code update waiting on the same commit still starts its own run: the web run's attempt is not the commit's.
     assert setup_state.git_sync.setup_started_for(box) is False
+    # ...and its record never erases the web run's, nor the web run's its: the two never retrigger each other.
+    running[0] = False
+    monkeypatch.setattr(setup_state.git_sync, "_spawn_setup", lambda root, line: None)
+    setup_state.git_sync.setup_by_itself(box, ["a code update"])
+    assert setup_state.git_sync.setup_started_for(box) is True
+    assert ask("beef5678") == "failed" and started == [box, box]
+    assert setup_state.git_sync.setup_started_for(box) is True
+    # A new commit is no reason to retry settings whose run already failed: only a new save is.
+    git("commit", "-q", "--allow-empty", "-m", "an unrelated commit")
+    assert ask("beef5678") == "failed" and started == [box, box]
 
 
 def test_the_cards_tick_writes_the_setting_the_sync_reads(box, tmp_path, monkeypatch, capsys):

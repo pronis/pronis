@@ -1709,6 +1709,9 @@ SETUP_UNIT = "pronis-setup"
 #: The root commit that unit was last started for: one start per commit, so a run that failed is
 #: not retried every tick; Run setup (or a newer commit) tries again.
 SETUP_ATTEMPT = Path("~/.local/state/pronis/setup-attempt")
+#: A run for another cause than the commit (`key`: the browser site's saved settings) is recorded apart, by
+#: its key alone: the two never erase each other's record, and a new commit never retries a failed key.
+SETUP_ATTEMPT_KEYED = Path("~/.local/state/pronis/setup-attempt-keyed")
 #: The checkout this box runs (install.sh's ROOT_LINK): setup starts by itself only for it, never for a
 #: worktree whose own tests or doctor read its setup state.
 BOX_ROOT = Path("~/.local/share/pronis/root")
@@ -1776,7 +1779,9 @@ def setup_started_for(root: Path, key: str = "") -> bool:
     """Whether `setup_by_itself` already started install.sh for the root's current commit (with `key`,
     for that cause on it: the browser site's saved settings)."""
     try:
-        return SETUP_ATTEMPT.expanduser().read_text().strip() == _attempt(root, key)
+        if key:
+            return SETUP_ATTEMPT_KEYED.expanduser().read_text().strip() == key
+        return SETUP_ATTEMPT.expanduser().read_text().strip() == git(root, "rev-parse", "HEAD", check=False)
     except OSError:
         return False
 
@@ -1793,16 +1798,12 @@ def setup_running() -> bool:
         return False
 
 
-def _attempt(root: Path, key: str) -> str:
-    return " ".join(filter(None, (git(root, "rev-parse", "HEAD", check=False), key)))
-
-
 def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False, key: str = "") -> str:
     """Run install.sh in the background for an update that changed setup, once per root commit (D.193).
     Its last step (`--restart-only`) restarts only the units with nothing running in them; the rest
     wait for a later tick or the cockpit's restart button."""
-    head = " ".join(filter(None, (git(root, "rev-parse", "HEAD"), key)))  # as `_attempt`, but raises outside a checkout
-    attempt = SETUP_ATTEMPT.expanduser()
+    head = git(root, "rev-parse", "HEAD")  # raises outside a checkout
+    attempt = (SETUP_ATTEMPT_KEYED if key else SETUP_ATTEMPT).expanduser()
     titles = "; ".join(pending)
     box = BOX_ROOT.expanduser()
     if box.exists() and box.resolve() != root.resolve():
@@ -1821,7 +1822,7 @@ def setup_by_itself(root: Path, pending: list[str], dry_run: bool = False, key: 
     # Recorded before the start, so a write that fails never lets the next tick start a second run.
     attempt.parent.mkdir(parents=True, exist_ok=True)
     tmp = attempt.with_suffix(".tmp")
-    tmp.write_text(head + "\n")
+    tmp.write_text((key or head) + "\n")
     os.replace(tmp, attempt)
     try:
         _spawn_setup(root, updating(setup_changed(root, paths=())))
