@@ -2196,7 +2196,9 @@ def git(repo: Path, *args: str, timeout: float | None = None, env: dict[str, str
     proc = subprocess.run(
         ["git", "-C", str(repo), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
          "-c", "user.name=pronis-coder", "-c", "user.email=coder@pronis.invalid",
-         "-c", "commit.gpgsign=false", *args],
+         "-c", "commit.gpgsign=false",
+         # Diffs are read for `diff --git a/<name>`; a host's mnemonicPrefix or noprefix renames those.
+         "-c", "diff.mnemonicPrefix=false", "-c", "diff.noprefix=false", *args],
         capture_output=True,
         text=True,
         timeout=timeout,
