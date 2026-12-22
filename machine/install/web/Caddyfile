@@ -58,7 +58,7 @@
 		Referrer-Policy same-origin
 		X-Frame-Options DENY
 		# no third party past sign-in: the browser refuses any other host, analytics included
-		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-F4BURz9d0f7iayIPFF2DsUdQpGkWbgkeM3uAINzjw18='; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; object-src 'none'"
 		Permissions-Policy "camera=(), geolocation=(), interest-cohort=()"
 		-Server
 	}

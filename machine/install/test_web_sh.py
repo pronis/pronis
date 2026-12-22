@@ -3,6 +3,7 @@ systemctl, curl and site build, so it never touches the box's units or the netwo
 
 from __future__ import annotations
 
+import base64
 import gzip
 import hashlib
 import io
@@ -581,6 +582,17 @@ def test_caddy_strips_the_headers_only_oauth2_proxy_may_set():
     for field in ("-X-Auth-Request-*", "-X-Forwarded-Access-Token", "-X-Forwarded-User", "-X-Forwarded-Email",
                   "-X-Forwarded-Preferred-Username", "-Authorization"):
         assert f"request_header {field}" in text, field
+
+
+def test_the_site_policy_runs_only_the_engines_close_tab_script():
+    # The engine's sign-in return pages close their tab with one fixed script (EvolveJarvis
+    # `CLOSE_TAB_SCRIPT`); the policy allows exactly that text by its hash and no other inline one.
+    script = "setTimeout(()=>window.close(),3000)"
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    policy = re.search(r'Content-Security-Policy "([^"]*)"', caddyfile()).group(1)
+
+    assert f"script-src 'self' 'sha256-{digest}';" in policy
+    assert "unsafe-inline' ;" not in policy and "script-src 'self' 'unsafe" not in policy
 
 
 def test_the_site_does_not_serve_dotfiles():
