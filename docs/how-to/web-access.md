@@ -19,7 +19,19 @@ The optional keys of `web.json` limit who can even reach the sign-in page:
 - `"countries": ["BE"]` lets only those countries (two-letter codes) get an answer. Leave the key out for no filter; an empty or malformed list stops setup with a message and changes nothing, so a typo never opens the door or locks you out.
 - `"rate_per_minute"` (default 300) and `"rate_burst"` (default 60 in 10 seconds) set how many requests one address may make. Over either, the answer is `429`. A chat is one request, so these are generous for people and tight for scanners.
 
-When your home IP address changes, update the `A` record by hand. Nothing does it for you yet.
+## Keeping the address right when your home IP changes
+
+A home connection's public address changes now and then, and the site is unreachable until the `A` records follow. Pronis can move them for you at the registrar, so this is optional, off by default and available only for domains at Ingram Domains (`domains.ingram.tech`) for now. For another registrar, update the two `A` records by hand when the **Web door** row in Watching says the domain points somewhere else.
+
+1. At [domains.ingram.tech/settings/tokens](https://domains.ingram.tech/settings/tokens), create an API token with the write scope. Mind what that means: a token cannot be limited to one domain, so it can change the DNS records of every domain on your account, and delete them. Pronis uses it only for the two `A` records below, but anyone who can read the file can do more.
+2. Save the token alone in `~/.config/pronis/web/ddns-token` and make it readable by you only: `chmod 600 ~/.config/pronis/web/ddns-token`. A token file readable by others is not used.
+3. Add `"ddns": {"provider": "ingram-domains"}` to `~/.config/pronis/web.json` (an optional `"ttl"`, from 60 to 86400 seconds, sets the records' lifetime; the default is 300), then press **Run setup** or wait for it to start by itself. Setup then enables `pronis-web-ddns.timer`, listed in the Background panel as `web-ddns`. With no `ddns` key, or no token file, the job is not installed and nothing is ever sent to the registrar; setup says so when only one of the two is present.
+
+Every five minutes (with up to half a minute of jitter) the job asks two unrelated services, `api.ipify.org` and `ifconfig.me`, for this connection's address. It acts only when both answer, agree, and give a public IPv4 address; otherwise it changes nothing and says why. It then reads the domain's records, and when the apex and `www.` records already hold exactly that address it does nothing more. When they do not, it first adds the new `A` record and only after the registrar accepted it removes the old one, so a failed step leaves the working record in place. It never touches any other record: no `AAAA`, `MX`, `TXT` and no other name. The token is read by the job itself and appears in no command line, environment variable or log line.
+
+What it last did is in one file, `~/.local/state/pronis/web/ddns.json`: `state` is `ok`, `skipped` (the two services disagree, or there is no token) or `failed`, with a `message` and the address. A failed run also shows as a failed unit in the Background panel. The job raises no alert of its own: the **Web door** check in Watching still alerts when the domain points somewhere else for 10 minutes, which now happens only when the job cannot fix it.
+
+A domain whose nameservers are not Ingram's has no hosted zone there; the registrar answers `409` and the job reports it as failed.
 
 ## What a stranger gets
 

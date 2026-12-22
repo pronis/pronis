@@ -3,7 +3,8 @@
 # and the Google client's secret is in ~/.config/pronis/web/google-client-secret, or the JSON Google
 # lets you download for a Web application client is at ~/.config/pronis/web/google-client.json
 # (its id fills a blank google_client_id, its secret is copied to that file). Optional keys:
-# "countries" (["BE"]: other countries get no answer), "rate_per_minute", "rate_burst".
+# "countries" (["BE"]: other countries get no answer), "rate_per_minute", "rate_burst", and
+# "ddns" ({"provider": "ingram-domains"}: with a token in web/ddns-token, pronis-web-ddns.timer keeps the A records right).
 # On: oauth2-proxy at a pinned, checksummed release; Caddy built here from pinned sources (Go and
 # xcaddy downloaded to a cache, no sudo) with a rate limiter and a country filter; the country
 # database, the blocklist and the sign-in list written (machine/install/web_lists.py); a cookie
@@ -49,14 +50,16 @@ def count(key):
     if key not in c: return "-"
     v = c[key]
     return str(v) if type(v) is int and 0 < v <= 1000000 else "bad"
+dd = c.get("ddns", "-")
+if dd != "-": dd = dd["provider"] if isinstance(dd, dict) and dd.get("provider") in ("ingram-domains",) else "bad"
 cc = c.get("countries", "-")
 if cc != "-": cc = ",".join(cc) if isinstance(cc, list) and cc and all(isinstance(x, str) and re.fullmatch("[A-Z]{2}", x) for x in cc) else "bad"
 print("on" if c.get("on") is True else "off",
       ok(c.get("domain"), r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+") or "-",
       ok(c.get("google_client_id"), r"[A-Za-z0-9._-]+\.apps\.googleusercontent\.com") or "-",
-      count("rate_per_minute"), count("rate_burst"), cc)' "$WEB_JSON")
+      count("rate_per_minute"), count("rate_burst"), cc, dd)' "$WEB_JSON")
   WEB="$1"; WEB_DOMAIN="${2#-}"; WEB_CLIENT_ID="${3#-}"
-  WEB_RATE_PER_MINUTE="$4"; WEB_RATE_BURST="$5"; WEB_COUNTRIES="$6"
+  WEB_RATE_PER_MINUTE="$4"; WEB_RATE_BURST="$5"; WEB_COUNTRIES="$6"; WEB_DDNS="$7"
 }
 
 # $1 url, $2 sha256, $3 file to write; the file exists only when the checksum matched.
@@ -176,7 +179,7 @@ web_install() {
   if [ "$WEB" != on ]; then
     # Only a box that had it on has anything to stop.
     [ -e "$WEB_ENV" ] || return 0
-    run "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path || true"
+    run "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path pronis-web-ddns.timer || true"
     # The sign-in list holds friends' addresses and the cookie secret signs their sessions; neither
     # has a use while the site is off, and a later "on" makes both again. The Google client secret is the owner's own input and stays.
     run "rm -f $WEB_ENV $WEB_DIR/authenticated-emails $WEB_DIR/cookie-secret $WEB_DIR/door-secret $WEB_DIR/secret-applied $WEB_DIR/edge-applied"
@@ -297,6 +300,23 @@ EOF
   run "systemctl --user enable --now pronis-web-lists.timer pronis-web-emails.path"
   run "umask 077 && sha256sum < $WEB_DIR/google-client-secret > $WEB_DIR/secret-applied"
   run "umask 077 && printf '%s\\n' '$_edge' > $WEB_DIR/edge-applied"
+  # The dynamic-DNS job acts on its own, so it is on only for a box that asked (a ddns setting) and gave a token.
+  if [ "$WEB_DDNS" = - ]; then
+    run "systemctl --user disable --now pronis-web-ddns.timer || true"
+  elif [ "$WEB_DDNS" = bad ]; then
+    # A typo here never takes the site down: only the job stays off.
+    run "systemctl --user disable --now pronis-web-ddns.timer || true"
+    note "WARNING: web.json has a wrong ddns setting (it must be an object with provider ingram-domains); dynamic DNS stays off"
+    INCOMPLETE="$INCOMPLETE
+   web.json has a wrong ddns setting, so dynamic DNS is off"
+  elif [ -s "$WEB_DIR/ddns-token" ]; then
+    run "systemctl --user enable --now pronis-web-ddns.timer"
+  else
+    run "systemctl --user disable --now pronis-web-ddns.timer || true"
+    note "WARNING: web.json asks for dynamic DNS but $WEB_DIR/ddns-token is missing; it stays off (docs/how-to/web-access.md)"
+    INCOMPLETE="$INCOMPLETE
+   dynamic DNS is switched on in web.json but has no token in $WEB_DIR/ddns-token, so it is off"
+  fi
   note "the router must forward TCP 443 to this box's port 18443 (docs/how-to/web-access.md)"
   # A firewall with a default deny (ufw on Ubuntu) drops the forwarded port. `limit` also refuses an address
   # opening 6 connections in 30 s, before TLS, which the rate limit inside Caddy cannot do; IPv4 only, as no

@@ -1,0 +1,19 @@
+[Unit]
+Description=Point the browser site's domain at this connection's public address (machine/install/web_ddns.py; docs/how-to/web-access.md)
+# Standalone like the lists refresh. Installed only while web.json has a ddns setting; the token file is the second switch.
+ConditionPathExists=%h/.config/pronis/web/ddns-token
+
+[Service]
+Type=oneshot
+# Each registrar and address call has its own timeout and retries; this bounds the whole run.
+TimeoutStartSec=300
+ExecStart=/usr/bin/env python3 %h/.local/share/pronis/root/machine/install/web_ddns.py update
+# Sandboxing: only what the user manager enforces (see pronis-web-lists.service).
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

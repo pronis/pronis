@@ -335,10 +335,57 @@ def test_turning_it_off_stops_the_units_and_closes_contexts_port(tmp_path):
     box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
     _, calls = box.run()
     assert calls == [
-        "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path",
+        "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path pronis-web-ddns.timer",
         "systemctl --user try-restart pronis-context.service",
     ]
     assert not (box.cfg / "web.env").exists()
+
+
+DDNS_ON = "systemctl --user enable --now pronis-web-ddns.timer"
+DDNS_OFF = "systemctl --user disable --now pronis-web-ddns.timer"
+
+
+def test_ddns_is_off_by_default_and_the_timer_is_stopped(tmp_path):
+    box = Box(tmp_path)
+    box.on()
+    _, calls = box.run()
+    assert DDNS_ON not in calls and DDNS_OFF in calls
+
+
+def test_ddns_setting_with_a_token_enables_the_timer_and_a_rerun_is_the_same(tmp_path):
+    box = Box(tmp_path)
+    box.on(ddns={"provider": "ingram-domains"})
+    (box.cfg / "web").mkdir(exist_ok=True)
+    (box.cfg / "web" / "ddns-token").write_text("t\n")
+    out, calls = box.run()
+    assert DDNS_ON in calls and DDNS_OFF not in calls and "INCOMPLETE=[]" in out
+    _, again = box.run()
+    assert DDNS_ON in again and DDNS_OFF not in again
+
+
+def test_ddns_setting_without_a_token_stays_off_and_says_so(tmp_path):
+    box = Box(tmp_path)
+    box.on(ddns={"provider": "ingram-domains"})
+    out, calls = box.run()
+    assert DDNS_ON not in calls and DDNS_OFF in calls
+    assert "ddns-token is missing" in out and "no token" in out
+
+
+@pytest.mark.parametrize("ddns", [{"provider": "other"}, "ingram-domains", {}])
+def test_a_wrong_ddns_setting_turns_only_ddns_off_never_the_site(tmp_path, ddns):
+    box = Box(tmp_path)
+    box.on(ddns=ddns)
+    (box.cfg / "web").mkdir(exist_ok=True)
+    (box.cfg / "web" / "ddns-token").write_text("t\n")
+    out, calls = box.run()
+    assert DDNS_ON not in calls and "wrong ddns setting" in out
+    assert any(c.startswith("systemctl --user enable pronis-web-auth.service") for c in calls)
+
+
+def test_ddns_unit_installs_nothing_without_its_token_file():
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-ddns.service").read_text()
+    assert "ConditionPathExists=%h/.config/pronis/web/ddns-token" in unit
+    assert "EnvironmentFile" not in unit and "ddns-token" not in unit.split("ExecStart=")[1]
 
 
 def test_turning_it_off_removes_the_friends_addresses_and_the_cookie_secret_but_not_the_owners_google_secret(tmp_path):
@@ -766,7 +813,8 @@ def test_the_session_cookie_lasts_a_day_and_is_never_refreshed():
 SANDBOX = ("NoNewPrivileges=yes", "RestrictNamespaces=yes", "LockPersonality=yes", "RestrictSUIDSGID=yes",
            "SystemCallArchitectures=native", "RestrictRealtime=yes", "MemoryDenyWriteExecute=yes")
 FAMILIES = {"pronis-web.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", "pronis-web-auth.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
-            "pronis-web-lists.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", "pronis-web-emails.service": "AF_UNIX"}
+            "pronis-web-lists.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", "pronis-web-emails.service": "AF_UNIX",
+            "pronis-web-ddns.service": "AF_UNIX AF_INET AF_INET6 AF_NETLINK"}
 
 
 def test_every_web_unit_carries_the_sandbox_options_checked_under_the_user_manager():

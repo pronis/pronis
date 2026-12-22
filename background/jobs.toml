@@ -316,6 +316,11 @@ timer = "pronis-web-lists.timer"
 trigger = "timer"
 every = "1d"
 
+[jobs.web-ddns]
+description = "Every five minutes, checks this connection's public IPv4 address with two services and, when it changed, moves the browser site's domain and www A records to it at the registrar (Ingram Domains); does nothing unless web.json has a ddns setting and the token file exists (machine/install/web_ddns.py)."
+timer = "pronis-web-ddns.timer"
+trigger = "timer"
+
 [jobs.tiiny-login]
 description = "Every minute, checks whether the Tiiny inference box needs unlocking and unlocks it with the key from the setup card; does nothing on a box without a Tiiny."
 timer = "pronis-tiiny-login.timer"
