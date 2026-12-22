@@ -635,17 +635,31 @@ def build_tree(tmp_path: Path) -> tuple[Path, Path, dict]:
     (boot / "modern-node.sh").chmod(0o755)
     (tmp_path / "out").mkdir()
     seen = tmp_path / "seen"
-    (tools / "npx").write_text(f'#!/bin/sh\necho "$*" >> {tmp_path / "npx-calls"}\nenv | grep "^VITE_" | sort > {seen}\nexit 0\n')
+    (tools / "npx").write_text(f"""#!/bin/sh
+echo "$PWD $*" >> {tmp_path / "npx-calls"}
+case "$*" in
+  *" ci "*) [ ! -e {tmp_path / "offline"} ] || {{ echo "npm error network"; exit 1; }}; mkdir -p node_modules ;;
+  *"run build"*)
+    env | grep "^VITE_" | sort > {seen}
+    out="$(echo "$*" | sed 's/.*--outDir \\([^ ]*\\).*/\\1/')"
+    tar --exclude=node_modules -cf - . | tar -xf - -C "$out"   # the stub's "bundle" is the tree it was run in
+    echo '<html>' > "$out/index.html" ;;
+esac
+exit 0
+""")
     (tools / "npx").chmod(0o755)
     engine = tmp_path / "EvolveJarvis"
     (engine / "frontend" / "node_modules").mkdir(parents=True)
     (engine / "frontend" / "package-lock.json").write_text("{}")
+    (engine / "frontend" / "src").mkdir()
+    (engine / "frontend" / "src" / "app.txt").write_text("committed")
+    (engine / ".gitignore").write_text("node_modules\n*.local.ts\n")
     (engine / "frontend" / "node_modules" / ".package-lock.json").write_text("{}")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(engine)]
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "add", "."], check=True)
     subprocess.run([*git, "commit", "-qm", "x"], check=True)
-    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin"}
+    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin", "XDG_CACHE_HOME": str(tmp_path / "cache")}
     return boot / "build-webui.sh", engine / "frontend", env
 
 
@@ -674,48 +688,94 @@ def test_the_site_build_names_the_engine_commit_it_was_built_from(tmp_path):
     script, frontend, env = build_tree(tmp_path)
     assert build(tmp_path, script, env).returncode == 0
     assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
-    (frontend / "extra.txt").write_text("uncommitted")
-    out = build(tmp_path, script, env)
-    assert out.returncode == 0 and "web UI built" in out.stdout, "a checkout turning dirty rebuilds the site"
-    assert f"VITE_BUILD_COMMIT={head(frontend)}-dirty\n" in (tmp_path / "seen").read_text()
     (tmp_path / "seen").unlink()
     assert build(tmp_path, script, env, public=False).returncode == 0
     assert "VITE_BUILD_COMMIT" not in (tmp_path / "seen").read_text()
 
 
-def test_dirty_means_a_change_under_frontend_including_gitignored_files_but_not_the_builds_own(tmp_path):
-    """A gitignored file under frontend/ is baked into the build and absent from a verifier's clone; node_modules, dist and files outside frontend/ do not count."""
+def commit_all(frontend: Path, msg: str = "c") -> None:
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(frontend.parent)]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", msg], check=True)
+
+
+def ci_runs(tmp_path: Path) -> list[str]:
+    return [l for l in (tmp_path / "npx-calls").read_text().splitlines() if " ci " in l]
+
+
+def test_a_public_build_is_the_commit_whatever_the_working_tree_holds(tmp_path):
+    """An uncommitted edit and a gitignored file under frontend/ are on no verifier's clone, so they never reach the site; node_modules, dist and files outside frontend/ change nothing."""
     script, frontend, env = build_tree(tmp_path)
-
-    def commit() -> str:
-        assert build(tmp_path, script, env).returncode == 0
-        return next(l for l in (tmp_path / "seen").read_text().splitlines() if l.startswith("VITE_BUILD_COMMIT="))
-
-    clean = f"VITE_BUILD_COMMIT={head(frontend)}"
-    (frontend.parent / "README.md").write_text("outside frontend")
-    (frontend / "dist").mkdir()
-    (frontend / "dist" / "x.js").write_text("built")
-    (frontend / "node_modules" / "extra.js").write_text("installed")
-    assert commit() == clean
-    (frontend.parent / ".gitignore").write_text("*.local.ts\n")
-    subprocess.run(["git", "-C", str(frontend.parent), "add", ".gitignore"], check=True)
-    subprocess.run(["git", "-C", str(frontend.parent), "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "ignore"], check=True)
-    assert commit() == f"VITE_BUILD_COMMIT={head(frontend)}"
-    (frontend / "src").mkdir()
+    (frontend / "src" / "app.txt").write_text("edited, not committed")
     (frontend / "src" / "secret.local.ts").write_text("export const a = 1")
-    assert commit() == f"VITE_BUILD_COMMIT={head(frontend)}-dirty", "an ignored file under frontend/ is dirty"
+    (frontend / "extra.txt").write_text("untracked")
+    (frontend / "dist").mkdir()
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0, out.stdout + out.stderr
+    site = tmp_path / "out"
+    assert (site / "src" / "app.txt").read_text() == "committed"
+    assert not (site / "src" / "secret.local.ts").exists() and not (site / "extra.txt").exists()
+    assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
 
 
-def test_a_public_build_always_runs_npm_ci_a_local_one_only_when_node_modules_is_stale(tmp_path):
-    """The host builds from a clean install of the lockfile, as a verifier's clone does; the local page keeps the fast path."""
+def test_a_public_build_never_touches_the_checkouts_node_modules(tmp_path):
+    """The desktop and phone builds and vitest use frontend/node_modules; the site's npm ci works in its own folder."""
+    script, frontend, env = build_tree(tmp_path)
+    keep = frontend / "node_modules" / "keep.js"
+    keep.write_text("x")
+    assert build(tmp_path, script, env).returncode == 0
+    assert keep.read_text() == "x"
+    cwds = {l.split(" ", 1)[0] for l in (tmp_path / "npx-calls").read_text().splitlines()}
+    assert cwds and all(not c.startswith(str(frontend.parent)) for c in cwds), cwds
+
+
+def test_a_commit_outside_frontend_does_not_rebuild_a_frontend_commit_does(tmp_path):
+    script, frontend, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    first = head(frontend)
+    (frontend.parent / "README.md").write_text("outside")
+    commit_all(frontend, "outside frontend")
+    calls = (tmp_path / "npx-calls").read_text()
+    out = build(tmp_path, script, env)
+    assert "web UI up to date" in out.stdout and (tmp_path / "npx-calls").read_text() == calls
+    assert f"VITE_BUILD_COMMIT={first}\n" in (tmp_path / "seen").read_text(), "build.json keeps naming the commit it was built from"
+    (frontend / "src" / "app.txt").write_text("v2")
+    commit_all(frontend, "frontend")
+    out = build(tmp_path, script, env)
+    assert "web UI built" in out.stdout, out.stdout
+    assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
+    assert (tmp_path / "out" / "src" / "app.txt").read_text() == "v2"
+
+
+def test_a_public_build_runs_npm_ci_only_when_the_lockfile_changes_and_needs_no_network_otherwise(tmp_path):
+    script, frontend, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    assert len(ci_runs(tmp_path)) == 1
+    (tmp_path / "offline").write_text("")
+    (frontend / "src" / "app.txt").write_text("v2")
+    commit_all(frontend)
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0 and "web UI built" in out.stdout, "unchanged lockfile, no network: still builds"
+    assert len(ci_runs(tmp_path)) == 1
+    (frontend / "package-lock.json").write_text('{"changed": 1}')
+    commit_all(frontend)
+    out = build(tmp_path, script, env)
+    assert out.returncode != 0 and "web UI build failed" in out.stdout, "a new lockfile needs the network"
+    (tmp_path / "offline").unlink()
+    assert build(tmp_path, script, env).returncode == 0, "a failed install is retried, not recorded as done"
+    assert len(ci_runs(tmp_path)) == 3
+    (frontend / "src" / "app.txt").write_text("v3")
+    commit_all(frontend)
+    assert build(tmp_path, script, env).returncode == 0 and len(ci_runs(tmp_path)) == 3
+
+
+def test_a_local_build_installs_only_when_node_modules_is_stale(tmp_path):
+    """The engine's own page keeps the fast path in the checkout."""
     script, frontend, env = build_tree(tmp_path)
     calls = tmp_path / "npx-calls"
     os.utime(frontend / "package-lock.json", (1, 1))
     assert build(tmp_path, script, env, public=False).returncode == 0
     assert " ci " not in calls.read_text(), "fresh node_modules: no install locally"
-    calls.unlink()
-    assert build(tmp_path, script, env, public=True).returncode == 0
-    assert " ci " in calls.read_text(), "public build installs even when node_modules looks fresh"
 
 
 def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
@@ -724,18 +784,21 @@ def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
     for name in (".env", ".env.local", ".env.production", ".env.production.local", ".env.staging"):
         for line in ("VITE_SECRET_THING=abc", "export VITE_SECRET_THING = abc", "  VITE_X="):
             (frontend / name).write_text(f"# a comment\nOTHER=1\n{line}\n")
+            commit_all(frontend)
             out = build(tmp_path, script, env)
             assert out.returncode != 0, (name, line)
             assert f"frontend/{name}" in out.stdout and "VITE_" in out.stdout and "public" in out.stdout, out.stdout
             assert "abc" not in out.stdout, "a value is never printed"
             assert not (tmp_path / "seen").exists(), "nothing was built"
         (frontend / name).unlink()
+        commit_all(frontend)
 
 
 def test_a_local_build_proceeds_with_the_same_env_file_the_public_build_refuses(tmp_path):
     """openjarvis-open.sh builds the engine's own page on every box; a developer's frontend/.env is theirs there."""
     script, frontend, env = build_tree(tmp_path)
     (frontend / ".env").write_text("VITE_SECRET_THING=abc\n")
+    commit_all(frontend)
     assert build(tmp_path, script, env, public=True).returncode != 0
     out = build(tmp_path, script, env, public=False)
     assert out.returncode == 0, out.stdout + out.stderr

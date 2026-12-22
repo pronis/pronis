@@ -21,23 +21,27 @@ for v in $(env | sed -n 's/^\(VITE_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; don
 # Vite also reads frontend/.env, .env.local and .env.<mode>[.local] itself and bakes every VITE_ key in them into the
 # bundle; the browser site is public, so for it (web.sh and git_sync set PRONIS_PUBLIC_BUILD=1) a file that defines one
 # stops the build (the key is named, never its value). The engine's own local page is not public: a developer's .env stays theirs.
-for f in "$ENGINE"/frontend/.env*; do
-  [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ] || break
-  [ -f "$f" ] || continue
-  keys="$(sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\(VITE_[A-Za-z0-9_]*\)[[:space:]]*=.*/\2/p' "$f" | tr '\n' ' ')"
-  [ -z "$keys" ] || { echo "build-webui: frontend/$(basename "$f") defines $keys; Vite would bake it into the public site. Remove it, or pass the setting as VITE_NAME=value to this script"; exit 2; }
-done
+# A public build reads only the committed files, so it checks the exported copy of them (below), not the working tree.
+env_keys_refused() { # DIR: refuse a frontend .env* file under DIR that defines a VITE_ key
+  for f in "$1"/.env*; do
+    [ -f "$f" ] || continue
+    keys="$(sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\(VITE_[A-Za-z0-9_]*\)[[:space:]]*=.*/\2/p' "$f" | tr '\n' ' ')"
+    [ -z "$keys" ] || { echo "build-webui: frontend/$(basename "$f") defines $keys; Vite would bake it into the public site. Remove it, or pass the setting as VITE_NAME=value to this script"; return 2; }
+  done
+}
 # The public site names the engine commit it was built from (Settings, and build.json at the site root) so a visitor can
-# rebuild that commit and compare (EvolveJarvis/scripts/verify-website.sh). "-dirty" marks an engine checkout with
-# uncommitted changes under frontend/, which nobody else can rebuild: --ignored counts a gitignored file there too, since
-# the build bakes it in and a verifier's clone lacks it (node_modules and dist are the build's own and are not counted). The commit is part of the rebuild stamp: HEAD moving means a rebuild.
+# rebuild that commit and compare (EvolveJarvis/scripts/verify-website.sh). So a public build never reads the working
+# tree: it exports HEAD's frontend/ into a private folder and builds that, and its output is the commit's by construction
+# (an uncommitted or gitignored file under frontend/, which nobody else has, cannot reach the site). The rebuild stamp is
+# the tree hash of HEAD:frontend plus the settings, so a commit that touches nothing under frontend/ does not rebuild;
+# build.json then keeps naming the commit the files were really built from, which reproduces them.
 if [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ]; then
-  COMMIT="$(git -C "$ENGINE" rev-parse HEAD)"
-  [ -z "$(git -C "$ENGINE" status --porcelain --ignored -- frontend ':!frontend/node_modules' ':!frontend/dist')" ] || COMMIT="$COMMIT-dirty"
-  set -- "$@" "VITE_BUILD_COMMIT=$COMMIT"
+  SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend) $*"
+  set -- "$@" "VITE_BUILD_COMMIT=$(git -C "$ENGINE" rev-parse HEAD)"
+else
+  # the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
+  SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend)$(git -C "$ENGINE" status --porcelain -- frontend/src frontend/index.html frontend/package.json | sha1sum | cut -c1-12) $*"
 fi
-# the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
-SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend)$(git -C "$ENGINE" status --porcelain -- frontend/src frontend/index.html frontend/package.json | sha1sum | cut -c1-12) $*"
 if [ -f "$OUT/index.html" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$SOURCE" ]; then
   echo "web UI up to date"; exit 0
 fi
@@ -49,12 +53,30 @@ PATH="$NODE_BIN:$PATH"
 # node_modules is not synced between boxes, so a box can lack it or hold one
 # older than the lockfile (a dependency added since); npm records the installed
 # tree in node_modules/.package-lock.json. The frontend's .npmrc is
-# engine-strict and asks for an npm newer than node ships. A public build always runs npm ci, so
-# the host builds from the lockfile's tree exactly as a verifier's fresh clone does.
+# engine-strict and asks for an npm newer than node ships.
 NPM='npx -y npm@^11.19.0'
 # a good build prints its chunk-size and PWA warnings every time and they are upstream's; only a failed one is shown
 BUILD_LOG="$(mktemp)"
-if ! (cd "$ENGINE/frontend" && { { [ "${PRONIS_PUBLIC_BUILD:-}" != 1 ] && [ node_modules/.package-lock.json -nt package-lock.json ]; } || $NPM ci --no-audit --no-fund; } && env "$@" $NPM run build -- --outDir "$OUT" --emptyOutDir) >"$BUILD_LOG" 2>&1; then
+if [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ]; then
+  # The private build folder holds the exported commit (replaced each build) and its own node_modules, which npm ci
+  # refills only when the lockfile's hash differs from the one recorded at the last good install (or it is missing), so an
+  # unchanged lockfile needs no network and the checkout's node_modules, which the desktop and phone builds use, is never touched.
+  BUILD="${XDG_CACHE_HOME:-$HOME/.cache}/pronis/web-build"
+  SRC="$BUILD/src"
+  mkdir -p "$SRC"
+  command -v flock >/dev/null 2>&1 && { exec 9>"$BUILD/lock"; flock 9; }
+  if ! {
+    find "$SRC" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} + &&
+    git -C "$ENGINE" archive HEAD:frontend | tar -x -C "$SRC" &&
+    env_keys_refused "$SRC" &&
+    LOCK="$(sha256sum "$SRC/package-lock.json" | cut -d' ' -f1)" &&
+    { [ -d "$SRC/node_modules" ] && [ "$(cat "$BUILD/lock-hash" 2>/dev/null)" = "$LOCK" ] || {
+        rm -f "$BUILD/lock-hash"; (cd "$SRC" && $NPM ci --no-audit --no-fund) && printf '%s\n' "$LOCK" > "$BUILD/lock-hash"; }; } &&
+    (cd "$SRC" && env "$@" $NPM run build -- --outDir "$OUT" --emptyOutDir)
+  } >"$BUILD_LOG" 2>&1; then
+    cat "$BUILD_LOG"; rm -f "$BUILD_LOG"; echo "web UI build failed"; exit 1
+  fi
+elif ! (cd "$ENGINE/frontend" && { [ node_modules/.package-lock.json -nt package-lock.json ] || $NPM ci --no-audit --no-fund; } && env "$@" $NPM run build -- --outDir "$OUT" --emptyOutDir) >"$BUILD_LOG" 2>&1; then
   cat "$BUILD_LOG"; rm -f "$BUILD_LOG"; echo "web UI build failed"; exit 1
 fi
 rm -f "$BUILD_LOG"
