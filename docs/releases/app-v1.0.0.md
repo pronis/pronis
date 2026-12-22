@@ -1,4 +1,11 @@
-Pronis is an AI assistant shared by people who trust each other: friends, a family, or a whole community pooling their computers. One of you runs it on a Linux computer at home, and the others use it from this app.
+Pronis is an AI assistant shared by people who trust each other: friends, a family, or a whole community pooling their computers.
+
+It is meant both for people who like to experiment and for people who just want an assistant that works, so it comes in two forms:
+
+- **The full Pronis** runs on a Linux computer: the cockpit, research, mail, coding agents, and sharing with your group. On Windows or a Mac it runs in a Linux virtual machine ([how](https://github.com/pronis/pronis/blob/main/docs/how-to/run-in-a-vm.md)).
+- **The app** is the simpler way in. It stays close to the OpenJarvis desktop app it comes from, with what you would expect from a modern application: it updates itself, it has a phone version, and it can use a friend's Pronis instead of a model of your own.
+
+The whole project is built around getting more out of local AI, small models included: the README explains [how](https://github.com/pronis/pronis#how-it-gets-the-most-out-of-a-small-model).
 
 This is the first release of the app, for Windows, Linux and Android.
 
