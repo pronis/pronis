@@ -29,7 +29,7 @@
       <!-- 403 is also an expired sign-in tab or a blocked cookie, so the cause is not asserted; signing out first
            ends a session the Sharing list no longer allows, which would otherwise loop back here. -->
       <h1>Sign-in didn't go through</h1>
-      <p>Try again. If it keeps failing, your Google account may not be on this site's invite list: ask the person who runs it to add it.</p>
+      <p>Try again in this same window. Sign-in fails when it ends in another window or browser profile than the one it started in (Chrome can switch profile when you pick another Google account): start from this site in the window where you finish. If it keeps failing, your Google account may not be on this site's invite list: ask the person who runs it to add it.</p>
       <a class="button" href="{{.ProxyPrefix}}/sign_out?rd=/">Try again</a>
       {{ else }}
       <h1>Something went wrong</h1>
