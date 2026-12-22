@@ -165,6 +165,22 @@ def test_opening_a_socket_without_an_egress_allowlist_is_refused(tmp_path):
     assert "CONNECTED" not in result.stdout, "an empty network namespace must not reach out"
 
 
+def test_the_sandbox_does_not_learn_the_box_name(tmp_path):
+    """`--unshare-uts` alone copies the host's name into the new namespace: `hostname` inside
+    must read the sandbox's own name, never the box's (a friend's engine runs here)."""
+    import socket
+
+    repo_copy = tmp_path / "repo"
+    repo_copy.mkdir()
+    box = socket.gethostname()
+    assert box and box != "sandbox"
+    _skip_if_bwrap_unusable()
+    cmd = ["/usr/bin/sh", "-c", "cat /proc/sys/kernel/hostname; uname -n"]
+    result = subprocess.run(sandbox.bwrap_argv(cmd, repo_copy), capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["sandbox", "sandbox"]
+
+
 def test_writing_to_the_origin_repo_instead_of_the_clone_is_refused(tmp_path):
     """`bwrap_argv` is built from `repo_copy` alone; the origin repo a bench
     run cloned from must not be reachable by absolute path from inside."""

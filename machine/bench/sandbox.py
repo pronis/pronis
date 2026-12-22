@@ -280,6 +280,7 @@ def bwrap_argv(
     argv += ["bwrap", "--die-with-parent", *(["--new-session"] if new_session else [])]
     for ns in ("user", "ipc", "pid", "uts", "cgroup"):
         argv += [f"--unshare-{ns}"]
+    argv += ["--hostname", "sandbox"]  # a new UTS namespace starts with the box's name
     if not allowlist:
         argv += ["--unshare-net"]
     argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
