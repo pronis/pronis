@@ -974,7 +974,7 @@ def test_a_stranger_gets_the_welcome_page_and_a_refused_sign_in_a_plain_answer_w
                 assert time.monotonic() < deadline, "oauth2-proxy did not start"
                 time.sleep(0.1)
         assert status == 403
-        assert "example.org" in welcome and "Sign in with Google" in welcome
+        assert re.search(r"\bexample\.org\b", welcome) and "Sign in with Google" in welcome
         assert 'action="/oauth2/start"' in welcome and 'name="rd" value="/chat"' in welcome
         status, refused = get("/oauth2/callback?error=access_denied")
         assert status == 403
