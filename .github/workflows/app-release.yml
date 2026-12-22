@@ -3,8 +3,10 @@
 # download from. Runs only on an `app-v*` tag or by hand.
 #
 # Cut a release:
-#   0. Put the engine commit to build in docs/releases/engine-commit (its full id) and the
-#      notes in docs/releases/app-vX.Y.Z.md, through a pull request like any change.
+#   0. Put the engine commit to build in docs/releases/engine-commit (its full id), the
+#      pronis/research commit the app bundles for research on its own in
+#      docs/releases/research-commit (full id, on research's main), and the notes in
+#      docs/releases/app-vX.Y.Z.md, through a pull request like any change.
 #   1. One-time, engine's `scripts/release/make-signing-secrets.sh pronis/pronis`: it puts these in the `release`
 #      environment, which only `app-v*` tags and `main` may use (a manual run without them
 #      still builds, unsigned, and says so in each job's summary; a tag run refuses to):
@@ -48,6 +50,7 @@ env:
   VITE_UPDATES: github
   OPENJARVIS_UPDATES_URL: https://github.com/pronis/pronis/releases/latest/download/latest.json
   OPENJARVIS_ENGINE_REPO: https://github.com/pronis/engine.git
+  OPENJARVIS_RESEARCH_REPO: https://github.com/pronis/research.git
   # Each build job points its local `main` at the pinned commit, so the bundled engine is that
   # commit; an app that lost its bundle clones engine's main.
   OPENJARVIS_ENGINE_BRANCH: main
@@ -59,6 +62,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       engine: ${{ steps.v.outputs.engine }}
+      research: ${{ steps.v.outputs.research }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -79,9 +83,19 @@ jobs:
           # The build jobs hand the signing keys to this commit's scripts: only reviewed engine code, on its main.
           status="$(gh api "repos/pronis/engine/compare/$e...main" -q .status)" || { echo "engine commit '$e' not found in pronis/engine" >&2; exit 1; }
           [ "$status" = ahead ] || [ "$status" = identical ] || { echo "engine commit '$e' is not on pronis/engine main ($status)" >&2; exit 1; }
+          # The research the app runs on its own (no friend's Pronis): bundled at this commit, from its main.
+          r="$(tr -d '[:space:]' < docs/releases/research-commit 2>/dev/null || true)"
+          if [ -n "$r" ]; then
+            [[ "$r" =~ ^[0-9a-f]{40}$ ]] || { echo "research commit '$r' is not a full commit id" >&2; exit 1; }
+            status="$(gh api "repos/pronis/research/compare/$r...main" -q .status)" || { echo "research commit '$r' not found in pronis/research" >&2; exit 1; }
+            [ "$status" = ahead ] || [ "$status" = identical ] || { echo "research commit '$r' is not on pronis/research main ($status)" >&2; exit 1; }
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "A tagged release needs docs/releases/research-commit: without it the app on its own has no Pronis research." >&2; exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "engine=$e" >> "$GITHUB_OUTPUT"
-          echo "Pronis $v from pronis/engine@$e" >> "$GITHUB_STEP_SUMMARY"
+          echo "research=$r" >> "$GITHUB_OUTPUT"
+          echo "Pronis $v from pronis/engine@$e, research ${r:-not bundled}" >> "$GITHUB_STEP_SUMMARY"
 
   linux:
     needs: version
@@ -91,6 +105,7 @@ jobs:
     timeout-minutes: 90
     env:
       OPENJARVIS_APP_VERSION: ${{ needs.version.outputs.version }}
+      OPENJARVIS_RESEARCH_COMMIT: ${{ needs.version.outputs.research }}
       APPIMAGE_EXTRACT_AND_RUN: '1'
     defaults:
       run:
@@ -140,10 +155,24 @@ jobs:
             echo "Linux: UNSIGNED, no TAURI_SIGNING_PRIVATE_KEY secret or TAURI_SIGNING_PUBLIC_KEY variable: the app's updater is off." >> "$GITHUB_STEP_SUMMARY"
             if [ "$GITHUB_REF_TYPE" = tag ]; then echo "A tagged release needs the updater key (TAURI_SIGNING_PRIVATE_KEY secret, TAURI_SIGNING_PUBLIC_KEY variable): without it installed apps never update." >&2; exit 1; fi
           fi
+      - name: Engine can bundle research
+        if: env.OPENJARVIS_RESEARCH_COMMIT != ''
+        run: |
+          test -f scripts/bundle-research.sh || { echo "engine ${{ needs.version.outputs.engine }} predates bundled research; bump docs/releases/engine-commit or clear docs/releases/research-commit" >&2; exit 1; }
       - name: Build
         env:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: scripts/linux/build-installer.sh
+      - name: Research bundled
+        if: env.OPENJARVIS_RESEARCH_COMMIT != ''
+        run: |
+          set -euo pipefail
+          v=dist/linux-engine/vendor/research
+          [ "$(cat "$v/.research-commit")" = "$OPENJARVIS_RESEARCH_COMMIT" ] || { echo "the installer does not carry research $OPENJARVIS_RESEARCH_COMMIT" >&2; exit 1; }
+          # A pin from before research#15 merged ships the owner-box path, the vault tools or Ollama's 4k window.
+          grep -q PRONIS_RESEARCH_NUM_CTX "$v/research/synth.py" || { echo "research $OPENJARVIS_RESEARCH_COMMIT predates the app's own research (research#15)" >&2; exit 1; }
+          test -f "$v/LICENSE" && test -f "$v/NOTICE"
+          echo "linux: research $OPENJARVIS_RESEARCH_COMMIT bundled." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
@@ -161,6 +190,7 @@ jobs:
     timeout-minutes: 120
     env:
       OPENJARVIS_APP_VERSION: ${{ needs.version.outputs.version }}
+      OPENJARVIS_RESEARCH_COMMIT: ${{ needs.version.outputs.research }}
     defaults:
       run:
         working-directory: engine
@@ -214,10 +244,24 @@ jobs:
             echo "Windows: UNSIGNED, no TAURI_SIGNING_PRIVATE_KEY secret or TAURI_SIGNING_PUBLIC_KEY variable: the app's updater is off. (Authenticode signing is not done either way: SmartScreen will warn.)" >> "$GITHUB_STEP_SUMMARY"
             if [ "$GITHUB_REF_TYPE" = tag ]; then echo "A tagged release needs the updater key (TAURI_SIGNING_PRIVATE_KEY secret, TAURI_SIGNING_PUBLIC_KEY variable): without it installed apps never update." >&2; exit 1; fi
           fi
+      - name: Engine can bundle research
+        if: env.OPENJARVIS_RESEARCH_COMMIT != ''
+        run: |
+          test -f scripts/bundle-research.sh || { echo "engine ${{ needs.version.outputs.engine }} predates bundled research; bump docs/releases/engine-commit or clear docs/releases/research-commit" >&2; exit 1; }
       - name: Build
         env:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: scripts/windows/build-installer.sh
+      - name: Research bundled
+        if: env.OPENJARVIS_RESEARCH_COMMIT != ''
+        run: |
+          set -euo pipefail
+          v=dist/windows-engine/vendor/research
+          [ "$(cat "$v/.research-commit")" = "$OPENJARVIS_RESEARCH_COMMIT" ] || { echo "the installer does not carry research $OPENJARVIS_RESEARCH_COMMIT" >&2; exit 1; }
+          # A pin from before research#15 merged ships the owner-box path, the vault tools or Ollama's 4k window.
+          grep -q PRONIS_RESEARCH_NUM_CTX "$v/research/synth.py" || { echo "research $OPENJARVIS_RESEARCH_COMMIT predates the app's own research (research#15)" >&2; exit 1; }
+          test -f "$v/LICENSE" && test -f "$v/NOTICE"
+          echo "windows: research $OPENJARVIS_RESEARCH_COMMIT bundled." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows
