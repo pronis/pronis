@@ -67,6 +67,7 @@ CHAIN_BREAKERS = frozenset(
         "HTTPError", "URLError", "Timeout", "Limits", "URL", "Response", "Headers",
         "Cookies", "QueryParams", "ASGITransport", "MockTransport", "HTTPStatus",
         "urlsplit", "urlunsplit", "urlparse", "urlunparse", "urljoin", "urlencode", "quote",
+        "parse_qs", "parse_qsl",
         "unquote", "error", "gethostname",
         # A listening socket sends nothing until a caller connects in: inbound, not a route.
         "create_server",
@@ -290,6 +291,16 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             LOCAL,
             "a voice clip sent to the pronis-whisper worker on this card (127.0.0.1:18714 by"
             " default, PRONIS_SPEECH_GPU_URL); the text comes back, nothing leaves the box",
+        ),
+        ("context/guests.py", "google_token"): (
+            UNFENCED_BY_DESIGN,
+            "a friend's own Google sign-in finished or renewed (D.209 chunk 6): the friend's"
+            " engine posts to the door's /as/<key>/google/token, and the door POSTs that form"
+            " to Google's token endpoint (oauth2.googleapis.com) with the owner's web client"
+            " secret added. Only the grant types authorization_code (with the site's own"
+            " callback) and refresh_token pass, per login at most"
+            " PRONIS_WEB_GOOGLE_TOKEN_CALLS_PER_HOUR. Nothing of the owner's but the client"
+            " secret is in it; the tokens that come back are the friend's",
         ),
         ("context/guests.py", "create_guest_app.search"): (
             LOCAL,
@@ -721,9 +732,10 @@ def test_cloud_bound_retrieval_cannot_default_its_provenance_filter() -> None:
 
 
 def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
-    """Three routes leave the box without the fence, all in research's ingress lane
-    (the third is the DNS lookup that vets the host fetch_page reads).
-    A third one is a decision, not an edit."""
+    """Four routes leave the box without the fence: three in research's ingress lane
+    (the third is the DNS lookup that vets the host fetch_page reads), and the door's
+    Google token call for a friend's own Google sign-in (D.209 chunk 6, decided by the
+    owner 2026-12-22). Another one is a decision, not an edit."""
     unfenced = {
         (repo, key)
         for repo, routes in ROUTES.items()
@@ -734,4 +746,5 @@ def test_the_unfenced_routes_are_only_the_research_ingress_lane() -> None:
         ("research", ("research/fetch.py", "fetch_page")),
         ("research", ("research/fetch.py", "_check_public")),
         ("research", ("research/search.py", "_ddgs_text")),
+        ("context", ("context/guests.py", "google_token")),
     }
