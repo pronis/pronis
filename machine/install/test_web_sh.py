@@ -881,15 +881,15 @@ def _web_auth_proxy():
             f.replace("%h", home).replace("${WEB_GOOGLE_CLIENT_ID}", "id.apps.googleusercontent.com")
              .replace("${WEB_DOMAIN}", "example.org") for f in flags]
         proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        deadline = time.monotonic() + 10
-        while True:
-            try:
-                socket.create_connection(("127.0.0.1", port), timeout=1).close()
-                break
-            except ConnectionError:
-                assert proc.poll() is None and time.monotonic() < deadline, proc.stderr.read() if proc.poll() is not None else "oauth2-proxy did not start"
-                time.sleep(0.1)
         try:
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                    break
+                except OSError:
+                    assert proc.poll() is None and time.monotonic() < deadline, proc.stderr.read() if proc.poll() is not None else "oauth2-proxy did not start"
+                    time.sleep(0.1)
             yield port
         finally:
             proc.terminate()
@@ -918,13 +918,15 @@ def test_a_second_sign_in_start_does_not_void_the_first():
 def test_sign_in_starts_keep_a_bounded_number_of_csrf_cookies():
     """Each sign-in start adds a CSRF cookie; a browser left retrying piles them up until the request
     headers grow too large (431), so the proxy drops the oldest past a limit."""
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    limit = int(re.search(r"--cookie-csrf-per-request-limit=(\d+)", unit).group(1))
     jar = {}
     with _web_auth_proxy() as port:
-        for _ in range(12):
+        for _ in range(limit + 6):
             for c in _sign_in_start(port, cookies=[f"{k}={v}" for k, v in jar.items()]):
                 name, value = c.split(";", 1)[0].split("=", 1)
                 if value and "max-age=0" not in c.lower() and "1970" not in c:
                     jar[name] = value
                 else:
                     jar.pop(name, None)
-    assert jar and len(jar) <= 6, sorted(jar)  # the unit's limit of 5 prunes old ones, then the new start adds its own
+    assert len(jar) == limit + 1, sorted(jar)  # the limit prunes old ones, then the new start adds its own
