@@ -1222,3 +1222,21 @@ def test_a_stranger_gets_the_welcome_page_and_a_refused_sign_in_a_plain_answer_w
     finally:
         server.terminate()
         server.wait(timeout=5)
+
+
+def test_a_commit_without_the_frontend_fails_with_a_reason(tmp_path):
+    """git_sync shows the last stdout line; git's own error goes to stderr and left it empty."""
+    script, frontend, env = build_tree(tmp_path)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(frontend.parent)]
+    subprocess.run([*git, "rm", "-rq", "--cached", "frontend"], check=True)
+    subprocess.run([*git, "commit", "-qm", "no frontend"], check=True)
+    out = build(tmp_path, script, env)
+    assert out.returncode != 0 and "has no frontend/" in out.stdout.strip().splitlines()[-1], out.stdout
+
+
+def test_the_build_limits_fit_inside_git_syncs_cap():
+    """git_sync kills the build at 900 s: the lock wait plus both bounded steps (each at most limit + 10 s kill) must end first."""
+    text = (ROOT / "machine" / "boot" / "build-webui.sh").read_text()
+    limit = int(re.search(r'PRONIS_WEB_BUILD_TIMEOUT:-(\d+)', text).group(1))
+    wait = int(re.search(r'PRONIS_WEB_BUILD_LOCK_WAIT:-(\d+)', text).group(1))
+    assert wait + 2 * (limit + 10) < 900

@@ -46,7 +46,8 @@ if [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ]; then
     COMMIT="$(git -C "$ENGINE" rev-parse HEAD)"
     echo "build-webui: warning: the engine has no upstream, so the site names commit $COMMIT, which visitors may not find"
   fi
-  SOURCE="$(git -C "$ENGINE" rev-parse "$COMMIT:frontend") $*"
+  TREE="$(git -C "$ENGINE" rev-parse -q --verify "$COMMIT:frontend")" || { echo "build-webui: engine commit $COMMIT has no frontend/"; exit 1; }
+  SOURCE="$TREE $*"
   set -- "$@" "VITE_BUILD_COMMIT=$COMMIT"
 else
   # the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
@@ -67,8 +68,8 @@ PATH="$NODE_BIN:$PATH"
 NPM='npx -y npm@^11.19.0'
 # a good build prints its chunk-size and PWA warnings every time and they are upstream's; only a failed one is shown
 BUILD_LOG="$(mktemp)"
-# npm and vite are bounded below git_sync's 900 s, so a hung one fails the build instead of holding the lock
-LIMIT="${PRONIS_WEB_BUILD_TIMEOUT:-840}"
+# npm and vite are each bounded so the lock wait plus both fit inside git_sync's 900 s, and a hung one fails the build
+LIMIT="${PRONIS_WEB_BUILD_TIMEOUT:-400}"
 if [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ]; then
   # The private build folder holds the exported commit (replaced each build) and its own node_modules, which npm ci
   # refills only when the hash of the lockfile and node's version differs from the one recorded at the last good install
