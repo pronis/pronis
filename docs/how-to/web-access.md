@@ -60,6 +60,7 @@ The contract is written at the top of `machine/install/web/Caddyfile`; the Deskt
 
 ## If it does not work
 
+- **Caddy's log keeps reporting a failed certificate for `www.` and your domain.** The domain has no `www` record pointing at your home IP (step 1). The site itself is not affected; add the record and the error stops at Caddy's next try.
 - **The browser warns the certificate is not valid, or the page does not load.** Caddy could not get its certificate. Check that the `A` record shows your current public IP, that the router forwards 443 to port 18443 of this computer, that you are not behind carrier-grade NAT (step 2), and that your provider does not block port 443 at home. Then press **Run setup** again.
 - **Google shows `redirect_uri_mismatch`.** The redirect URI of the Web application client is not exactly `https://ai.example.org/oauth2/callback` with your domain. Fix it in the console; it can take a few minutes to apply.
 - **Google shows "Access blocked: app not verified" or "not a test user".** The friend's address is missing from **Test users** (step 8), or they signed in with a different Google account than the one you added.

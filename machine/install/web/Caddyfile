@@ -155,7 +155,13 @@
 # A friend who types www. before the domain reaches the site: this name gets its own certificate and
 # only a redirect, so the domain's www record must point at this box too (docs/how-to/web-access.md).
 www.{$WEB_DOMAIN}:18443 {
-	redir https://{$WEB_DOMAIN}{uri} permanent
+	header -Server
+	# the same networks and countries the site refuses get no answer here either
+	route {
+		import {$WEB_CONF}/blocklist.caddy
+		import {$WEB_CONF}/refuse-geo.caddy
+		redir https://{$WEB_DOMAIN}{uri} permanent
+	}
 }
 
 # The app's files, reached only through oauth2-proxy, which passes the public domain as the Host

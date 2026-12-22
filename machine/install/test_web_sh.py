@@ -788,8 +788,8 @@ def test_the_www_name_redirects_to_the_site_with_the_real_caddy(tmp_path):
         pytest.skip("no built Caddy on this box")
     conf = tmp_path / "conf"
     conf.mkdir()
-    for name in ("blocklist.caddy", "refuse-geo.caddy"):
-        (conf / name).write_text("")
+    (conf / "blocklist.caddy").write_text("@drop remote_ip 192.0.2.0/24\nabort @drop\n")
+    (conf / "refuse-geo.caddy").write_text("")
     env = {**os.environ, "WEB_DOMAIN": "example.org", "WEB_SITE": str(tmp_path), "WEB_CONF": str(conf),
            "WEB_STATE": str(tmp_path), "WEB_RATE_BURST": "30", "WEB_RATE_PER_MINUTE": "120",
            "XDG_RUNTIME_DIR": str(tmp_path), "DOOR": "x"}
@@ -800,4 +800,9 @@ def test_the_www_name_redirects_to_the_site_with_the_real_caddy(tmp_path):
     assert routes
     www = [r for r in routes if any("www.example.org" in m.get("host", []) for m in r.get("match", []))]
     assert www, "no site for www.example.org"
-    assert '"Location":["https://example.org{http.request.uri}"]' in json.dumps(www, separators=(",", ":"))
+    flat = json.dumps(www, separators=(",", ":"))
+    assert '"Location":["https://example.org{http.request.uri}"]' in flat
+    assert '"status_code":301' in flat
+    assert "reverse_proxy" not in flat
+    assert "192.0.2.0/24" in flat, "the www site skips the blocklist"
+    assert '"Server":null' in flat or '"delete":["Server"]' in flat
