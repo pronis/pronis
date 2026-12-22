@@ -357,6 +357,7 @@ def test_ddns_setting_with_a_token_enables_the_timer_and_a_rerun_is_the_same(tmp
     box.on(ddns={"provider": "ingram-domains"})
     (box.cfg / "web").mkdir(exist_ok=True)
     (box.cfg / "web" / "ddns-token").write_text("t\n")
+    (box.cfg / "web" / "ddns-token").chmod(0o600)
     out, calls = box.run()
     assert DDNS_ON in calls and DDNS_OFF not in calls and "INCOMPLETE=[]" in out
     _, again = box.run()
@@ -377,6 +378,7 @@ def test_a_wrong_ddns_setting_turns_only_ddns_off_never_the_site(tmp_path, ddns)
     box.on(ddns=ddns)
     (box.cfg / "web").mkdir(exist_ok=True)
     (box.cfg / "web" / "ddns-token").write_text("t\n")
+    (box.cfg / "web" / "ddns-token").chmod(0o600)
     out, calls = box.run()
     assert DDNS_ON not in calls and "wrong ddns setting" in out
     assert any(c.startswith("systemctl --user enable pronis-web-auth.service") for c in calls)
@@ -900,3 +902,13 @@ def test_the_app_listener_serves_a_site_kept_under_a_dot_folder_with_the_real_ca
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_ddns_token_readable_by_others_keeps_the_job_off_with_a_message(tmp_path):
+    box = Box(tmp_path)
+    box.on(ddns={"provider": "ingram-domains"})
+    (box.cfg / "web").mkdir(exist_ok=True)
+    (box.cfg / "web" / "ddns-token").write_text("t\n")
+    (box.cfg / "web" / "ddns-token").chmod(0o644)
+    out, calls = box.run()
+    assert DDNS_ON not in calls and DDNS_OFF in calls and "readable by others" in out

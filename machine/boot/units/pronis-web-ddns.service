@@ -6,7 +6,7 @@ ConditionPathExists=%h/.config/pronis/web/ddns-token
 [Service]
 Type=oneshot
 # Each registrar and address call has its own timeout and retries; this bounds the whole run.
-TimeoutStartSec=300
+TimeoutStartSec=600
 ExecStart=/usr/bin/env python3 %h/.local/share/pronis/root/machine/install/web_ddns.py update
 # Sandboxing: only what the user manager enforces (see pronis-web-lists.service).
 NoNewPrivileges=yes

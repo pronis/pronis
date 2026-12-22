@@ -303,12 +303,18 @@ EOF
   # The dynamic-DNS job acts on its own, so it is on only for a box that asked (a ddns setting) and gave a token.
   if [ "$WEB_DDNS" = - ]; then
     run "systemctl --user disable --now pronis-web-ddns.timer || true"
+    run "rm -f $WEB_STATE/ddns.json"
   elif [ "$WEB_DDNS" = bad ]; then
     # A typo here never takes the site down: only the job stays off.
     run "systemctl --user disable --now pronis-web-ddns.timer || true"
     note "WARNING: web.json has a wrong ddns setting (it must be an object with provider ingram-domains); dynamic DNS stays off"
     INCOMPLETE="$INCOMPLETE
    web.json has a wrong ddns setting, so dynamic DNS is off"
+  elif [ -s "$WEB_DIR/ddns-token" ] && [ "$(stat -c %a "$WEB_DIR/ddns-token")" != 600 ] && [ "$(stat -c %a "$WEB_DIR/ddns-token")" != 400 ]; then
+    run "systemctl --user disable --now pronis-web-ddns.timer || true"
+    note "WARNING: $WEB_DIR/ddns-token is readable by others and is not used; run chmod 600 on it"
+    INCOMPLETE="$INCOMPLETE
+   $WEB_DIR/ddns-token is readable by others, so dynamic DNS is off (chmod 600 it)"
   elif [ -s "$WEB_DIR/ddns-token" ]; then
     run "systemctl --user enable --now pronis-web-ddns.timer"
   else

@@ -170,7 +170,7 @@ def test_changed_ip_posts_the_new_record_then_deletes_the_old_for_apex_and_www(b
     reg.put("mail", OLD)  # another name on the same address: must survive
     code, _ = box.run(monkeypatch, capsys)
     assert code == 0
-    assert reg.writes() == [("POST", "", NEW), ("DELETE", "", OLD), ("POST", "www", NEW), ("DELETE", "www", OLD)]
+    assert reg.writes() == [("POST", "", NEW), ("POST", "www", NEW), ("DELETE", "", OLD), ("DELETE", "www", OLD)]
     assert reg.a("") == [NEW] and reg.a("www") == [NEW] and reg.a("mail") == [OLD]
     assert [r for r in reg.zone if r["type"] == "TXT"], "a record of another type is never touched"
     post = next(c for c in reg.calls if c[0] == "POST")
@@ -284,7 +284,7 @@ def test_the_other_spelling_of_a_listed_record_is_read_too(box, reg, monkeypatch
     reg.put("", OLD)
     reg.put("www", OLD)
     code, _ = box.run(monkeypatch, capsys)
-    assert code == 0 and reg.writes() == [("POST", "", NEW), ("DELETE", "", OLD), ("POST", "www", NEW), ("DELETE", "www", OLD)]
+    assert code == 0 and reg.writes() == [("POST", "", NEW), ("POST", "www", NEW), ("DELETE", "", OLD), ("DELETE", "www", OLD)]
 
 
 def test_a_zone_shape_it_cannot_read_changes_nothing(box, reg, monkeypatch, capsys):
@@ -312,3 +312,61 @@ def test_the_token_is_in_no_output_status_or_argument_vector(box, reg, tmp_path)
     assert done.returncode == 0 and reg.a("") == [NEW]
     assert TOKEN not in done.stdout + done.stderr + (box.state / "ddns.json").read_text()
     assert TOKEN not in " ".join(done.args)
+
+
+def test_a_token_over_several_lines_is_refused_before_any_request(box, reg, monkeypatch, capsys):
+    box.on()
+    (box.cfg / "web" / "ddns-token").write_text(TOKEN + "\nextra\n")
+    (box.cfg / "web" / "ddns-token").chmod(0o600)
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 0 and reg.calls == [] and TOKEN not in out and box.status()["state"] == "skipped"
+
+
+def test_an_a_record_whose_address_cannot_be_read_fails_and_writes_nothing(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.zone.append({"subdomain": "", "type": "A", "address": OLD})  # a spelling this job does not know
+    code, _ = box.run(monkeypatch, capsys)
+    assert code == 1 and reg.writes() == [] and box.status()["state"] == "failed"
+
+
+def test_a_cname_at_www_fails_and_writes_nothing(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.put("", OLD)
+    reg.put("www", "example.org.", "CNAME")
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 1 and reg.writes() == [] and "CNAME" in out
+
+
+def test_an_unexpected_error_still_writes_a_failed_status_and_never_the_token(box, reg, monkeypatch, capsys):
+    box.on()
+
+    def boom(*a, **k):
+        raise ValueError(f"Invalid header value b'Bearer {TOKEN}'")
+
+    monkeypatch.setattr(dd, "public_ip", boom)
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 1 and TOKEN not in out and TOKEN not in (box.state / "ddns.json").read_text()
+    assert box.status()["state"] == "failed"
+
+
+def test_switching_ddns_off_removes_the_old_status_file(box, reg, monkeypatch, capsys):
+    box.on()
+    (box.state / "ddns.json").write_text("{}")
+    box.web()  # no ddns key
+    code, _ = box.run(monkeypatch, capsys)
+    assert code == 0 and not (box.state / "ddns.json").exists()
+
+
+def test_the_default_address_services_are_ipv4_only_hosts():
+    assert dd.IP_URLS == ("https://api.ipify.org", "https://ipv4.icanhazip.com")
+
+
+def test_the_state_folder_follows_xdg_state_home(box, reg, monkeypatch, capsys, tmp_path):
+    box.on()
+    reg.put("", NEW)
+    reg.put("www", NEW)
+    monkeypatch.delenv("WEB_STATE", raising=False)
+    box.env = {k: v for k, v in box.env.items() if k != "WEB_STATE"}
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg"))
+    code, _ = box.run(monkeypatch, capsys)
+    assert code == 0 and (tmp_path / "xdg" / "pronis" / "web" / "ddns.json").exists()

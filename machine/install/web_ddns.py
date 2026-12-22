@@ -25,6 +25,7 @@ Run: python3 web_ddns.py update [--config DIR]
 from __future__ import annotations
 
 import argparse
+import http.client
 import ipaddress
 import json
 import os
@@ -40,9 +41,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PROVIDERS = ("ingram-domains",)
-# Overridable (environment) so a test can serve them. ifconfig.me and ipify are run by unrelated parties.
+# Overridable (environment) so a test can serve them. ipify and icanhazip are run by unrelated parties.
 API = "https://domains.ingram.tech"
-IP_URLS = ("https://api.ipify.org", "https://ifconfig.me/ip")
+# Both are IPv4-only hosts: a dual-stack answer (ifconfig.me, api64.ipify.org) would be IPv6 on most home lines.
+IP_URLS = ("https://api.ipify.org", "https://ipv4.icanhazip.com")
 TIMEOUT = 20
 TRIES = 3  # a passing failure is tried this many times, RETRY_WAIT seconds apart
 RETRY_WAIT = 5
@@ -116,9 +118,15 @@ def read_token(config: Path) -> str:
         raise Skip(f"ddns has no token: save one in {path}") from None
     if mode & 0o077:
         raise Skip(f"{path} is readable by others and is not used: chmod 600 it")
-    token = path.read_text().strip()
+    try:
+        token = path.read_text().strip()
+    except (OSError, ValueError):
+        raise Skip(f"ddns has no token: {path} could not be read") from None
     if not token:
         raise Skip(f"ddns has no token: {path} is empty")
+    # One printable line: anything else would make the HTTP library raise with the token in its message.
+    if not token.isascii() or not token.isprintable() or " " in token:
+        raise Skip(f"{path} must hold the token alone on one line")
     return token
 
 
@@ -177,7 +185,7 @@ def api_call(method: str, domain: str, token: str, *, query: dict | None = None,
             pass
         message = f"registrar answered {err.code} to {method}" + (f": {detail}" if detail else "")
         raise (Transient if err.code >= 500 or err.code == 429 else Failed)(message) from None
-    except (urllib.error.URLError, OSError) as err:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as err:
         raise Transient(f"registrar did not answer {method} ({type(err).__name__})") from None
     try:
         reply = json.loads(text)
@@ -220,8 +228,16 @@ def current_a_records(zone: dict, domain: str) -> dict[str, list[str]]:
             continue
         typed += 1
         host = host_of(record, domain)
-        value = next((record[f] for f in ("value", "content", "data") if isinstance(record.get(f), str)), None)
-        if record["type"].upper() == "A" and host in found and value:
+        if host not in found:
+            continue
+        kind = record["type"].upper()
+        if kind == "CNAME":
+            raise Failed(f"{host or 'the apex'} is a CNAME at the registrar, which cannot sit beside an A record; nothing was changed")
+        if kind == "A":
+            value = next((record[f] for f in ("value", "content", "data") if isinstance(record.get(f), str)), None)
+            if not value:
+                # Never guess: an A record whose address cannot be read would be added again on every run.
+                raise Failed("registrar listed an A record whose address this job cannot read; nothing was changed")
             found[host].append(value.strip())
     if records and not typed:
         raise Failed("registrar listed records in a shape this job does not know; nothing was changed")
@@ -233,16 +249,16 @@ def update(domain: str, ttl: int, token: str, ip: str) -> bool:
     zone = retrying(lambda: api_call("GET", domain, token))
     have = current_a_records(zone, domain)
     wrote = False
-    for host in HOSTS:
-        old = have[host]
-        if old == [ip]:
+    todo = {host: have[host] for host in HOSTS if have[host] != [ip]}
+    for host, old in todo.items():
+        if ip in old:
             continue
-        if ip not in old:
-            body = {"subdomain": host, "type": "A", "value": ip, "ttl": ttl}
-            key = f"pronis-ddns-{uuid.uuid4()}"  # one per intended write, shared by its retries
-            retrying(lambda: api_call("POST", domain, token, body=body, key=key))
-            wrote = True
-        # Only after the new record was accepted: a failed POST leaves the working one in place.
+        body = {"subdomain": host, "type": "A", "value": ip, "ttl": ttl}
+        key = f"pronis-ddns-{uuid.uuid4()}"  # one per intended write, shared by its retries
+        retrying(lambda: api_call("POST", domain, token, body=body, key=key))
+        wrote = True
+    # Only after every new record was accepted: a failed POST leaves the working records in place.
+    for host, old in todo.items():
         for value in old:
             if value == ip:
                 continue
@@ -273,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("update",))
     parser.add_argument("--config", type=Path, default=Path.home() / ".config/pronis", help="folder of web.json and web/ddns-token")
     args = parser.parse_args(argv)
-    state_dir = Path(os.environ.get("WEB_STATE") or Path.home() / ".local/state/pronis/web")
+    state_dir = Path(os.environ.get("WEB_STATE") or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "pronis/web")
     say = lambda line: print(line, file=sys.stderr)  # noqa: E731
     token = ""
     try:
@@ -283,12 +299,15 @@ def main(argv: list[str] | None = None) -> int:
         changed = update(domain, ttl, token, ip)
     except Skip as err:
         say(str(err))
-        # "off" leaves no status file: there is no job to report on.
-        if not str(err).startswith("ddns is off"):
+        # "off" leaves no status file (and removes an old one): there is no job to report on.
+        if str(err).startswith("ddns is off"):
+            (state_dir / "ddns.json").unlink(missing_ok=True)
+        else:
             write_status(state_dir, "skipped", str(err))
         return 0
-    except Failed as err:
-        message = str(err).replace(token, "***") if token else str(err)
+    except Exception as err:  # noqa: BLE001 -- last resort: a status file and no traceback, which could quote the token
+        message = str(err) if isinstance(err, Failed) else f"unexpected {type(err).__name__}"
+        message = message.replace(token, "***") if token else message
         say(message)
         write_status(state_dir, "failed", message)
         return 1

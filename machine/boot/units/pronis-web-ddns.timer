@@ -2,8 +2,9 @@
 Description=Check every five minutes that the browser site's domain still points at this connection
 
 [Timer]
-OnBootSec=2min
-OnUnitInactiveSec=5min
+# OnCalendar, not OnUnitInactiveSec=: a run the ConditionPathExists skips never activates the unit, so an
+# inactive-anchored timer would never fire again (as pronis-git-sync.timer explains).
+OnCalendar=*:0/5
 # A little jitter, so boxes do not all ask the registrar on the same second.
 RandomizedDelaySec=30
 Unit=pronis-web-ddns.service
