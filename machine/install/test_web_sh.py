@@ -981,6 +981,16 @@ def test_a_stranger_gets_the_welcome_page_and_a_refused_sign_in_a_plain_answer_w
         assert "invite list" in refused and 'href="/oauth2/sign_out?rd=/"' in refused
         _, signin = get("/oauth2/sign_in?rd=https://evil.example")
         assert 'name="rd" value="/"' in signin
+        class NoFollow(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args):
+                return None
+        try:
+            urllib.request.build_opener(NoFollow).open(urllib.request.Request(
+                f"http://127.0.0.1:{port}/oauth2/sign_out?rd=/", headers={"Cookie": "_oauth2_proxy=stale"}), timeout=2)
+            raise AssertionError("sign_out did not redirect")
+        except urllib.error.HTTPError as e:
+            assert e.code == 302 and e.headers["Location"] == "/"
+            assert "Max-Age=0" in e.headers.get("Set-Cookie", "") or "Expires=" in e.headers.get("Set-Cookie", "")
         status, broken = get("/oauth2/callback?code=a&state=b")
         assert status == 500 and "Something went wrong" in broken and "Oops" not in broken
         for page in (welcome, refused, signin, broken):
