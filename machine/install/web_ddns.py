@@ -13,7 +13,8 @@ as the Authorization header: never an argument, an environment variable or a lin
 
 Ingram Domains (https://domains.ingram.tech/api/v1/openapi.json) has no update route, so a changed
 address is a POST of the new record and, only once a second read of the zone lists it, a DELETE of the old ones
-(a POST is answered "Pending" and may fail later).
+(a POST is answered "Pending" and may fail later). The registrar's list route returns the zone as
+its upstream holds it, so a record shows only once the upstream has it; a pending POST is not listed.
 The one status file, `$WEB_STATE/ddns.json` (default ~/.local/state/pronis/web), says what happened
 last: state ok / skipped / failed, the address, a message. Exit 1 only for a failure, so the unit
 shows red where the owner looks; "skipped" (the two services disagree, no token) is exit 0.
@@ -107,6 +108,9 @@ def read_setting(config: Path) -> tuple[str, int]:
         raise Skip("ddns is off: no web.json") from None
     except ValueError:
         raise Skip("ddns is off: web.json is not valid JSON") from None
+    if isinstance(web, dict) and web.get("on") is not True:
+        # A leftover timer must not keep writing DNS for a site that is switched off.
+        raise Skip("ddns is not used: the site is off in web.json")
     if not isinstance(web, dict) or "ddns" not in web:
         raise Skip("ddns is off: web.json has no ddns setting")
     ddns = web["ddns"]
@@ -144,9 +148,9 @@ def read_token(config: Path) -> str:
 def fetch_text(url: str) -> str:
     request = urllib.request.Request(url, headers={"User-Agent": "pronis-web-ddns"})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
+        with OPENER.open(request, timeout=TIMEOUT) as answer:
             return answer.read(256).decode("ascii", "replace").strip()
-    except (urllib.error.URLError, OSError) as err:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as err:
         raise Transient(f"{urllib.parse.urlsplit(url).netloc} did not answer ({type(err).__name__})") from None
 
 
@@ -282,7 +286,7 @@ def update(domain: str, ttl: int, token: str, ip: str) -> tuple[bool, list[str]]
         if ip not in have[host]:
             waiting.append(host or "the apex")
             continue
-        for value in have[host]:
+        for value in dict.fromkeys(have[host]):
             if value == ip:
                 continue
             query = {"subdomain": host, "type": "A", "value": value}

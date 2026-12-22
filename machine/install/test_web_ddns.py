@@ -54,6 +54,14 @@ class Registrar:
 
             def do_GET(self):
                 url = urllib.parse.urlparse(self.path)
+                if url.path == "/redir":
+                    self.send_response(302)
+                    self.send_header("Location", f"{outer.url}/ip1")
+                    self.send_header("Content-Length", "0")
+                    return self.end_headers()
+                if url.path == "/garbage":
+                    self.wfile.write(b"NOT HTTP\r\n\r\n")
+                    return
                 if url.path in outer.ips:
                     outer.ip_auth.append(self.headers.get("Authorization"))
                     return self.reply(200, outer.ips[url.path]) if outer.ips[url.path] is not None else self.reply(503, "no")
@@ -424,6 +432,34 @@ def test_a_redirect_from_the_registrar_is_not_followed_and_the_token_goes_nowher
     assert code == 1 and reg.writes() == [] and TOKEN not in out
     assert not any(h for h in reg.ip_auth if h and TOKEN in h), "the redirect target never saw the token"
     assert box.status()["state"] == "failed"
+
+
+def test_a_redirect_from_an_address_service_is_not_followed(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.put("", OLD)
+    reg.put("www", OLD)
+    # /ip1 answers 302 to the other service: a followed redirect would read it as that service's answer.
+    box.env["WEB_DDNS_IP_URLS"] = f"{reg.url}/redir {reg.url}/ip2"
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 0 and reg.writes() == [], "a followed redirect would have read /ip1's answer and written"
+
+
+def test_a_malformed_answer_from_an_address_service_is_a_failure_not_a_traceback(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.put("", OLD)
+    box.env["WEB_DDNS_IP_URLS"] = f"{reg.url}/garbage {reg.url}/ip2"
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 0 and "Traceback" not in out and reg.writes() == []
+    assert box.status()["state"] == "skipped"
+
+
+def test_a_site_that_is_off_is_not_kept_pointed_by_a_leftover_timer(box, reg, monkeypatch, capsys):
+    box.on()
+    box.web(on=False, ddns={"provider": "ingram-domains"})
+    reg.put("", OLD)
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 0 and reg.calls == [] and "site is off" in out
+    assert box.status()["state"] == "skipped"
 
 
 def test_an_unwritable_state_folder_does_not_turn_a_skip_into_a_traceback(box, reg, monkeypatch, capsys):

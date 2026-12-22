@@ -161,7 +161,8 @@ echo "INCOMPLETE=[$INCOMPLETE]"
 def test_a_box_that_never_turned_it_on_does_nothing(tmp_path):
     box = Box(tmp_path)
     out, calls = box.run()
-    assert calls == []
+    # Only the idempotent stop of a timer that may have been enabled and never run.
+    assert calls == ["systemctl --user disable --now pronis-web-ddns.timer"]
     assert "INCOMPLETE=[]" in out
     assert not (box.cfg / "web.env").exists()
 
@@ -335,6 +336,7 @@ def test_turning_it_off_stops_the_units_and_closes_contexts_port(tmp_path):
     box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
     _, calls = box.run()
     assert calls == [
+        "systemctl --user disable --now pronis-web-ddns.timer",
         "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path pronis-web-ddns.timer",
         "systemctl --user try-restart pronis-context.service",
     ]
@@ -466,7 +468,7 @@ def test_a_web_json_that_does_not_parse_is_named_and_reads_as_off(tmp_path):
     (box.cfg / "web.json").write_text('{"on": true, "domain": ')
     out, calls = box.run()
     assert f"WARNING: {box.cfg}/web.json could not be read" in out and "the browser site is off" in out
-    assert not calls
+    assert calls == ["systemctl --user disable --now pronis-web-ddns.timer"]
     # a file that is not there is just off, and says nothing
     (box.cfg / "web.json").unlink()
     out, _ = box.run()

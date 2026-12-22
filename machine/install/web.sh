@@ -179,11 +179,9 @@ web_install() {
   echo
   note "web — the guest assistant in a browser: $WEB${WEB_DOMAIN:+ at https://$WEB_DOMAIN}"
   if [ "$WEB" != on ]; then
-    # The job's status file outlives web.env: a box that has one has a timer to stop, whatever else is gone.
-    if [ -e "$WEB_STATE/ddns.json" ]; then
-      run "systemctl --user disable --now pronis-web-ddns.timer || true"
-      [ "$DRY" = 1 ] || rm -f "$WEB_STATE/ddns.json"
-    fi
+    # The timer can outlive web.env (enabled, never run): stop it whatever else is gone.
+    run "systemctl --user disable --now pronis-web-ddns.timer || true"
+    [ "$DRY" = 1 ] || rm -f "$WEB_STATE/ddns.json"
     # Only a box that had it on has anything to stop.
     [ -e "$WEB_ENV" ] || return 0
     run "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path pronis-web-ddns.timer || true"
@@ -317,7 +315,7 @@ EOF
     note "WARNING: web.json has a wrong ddns setting (it must be an object with provider ingram-domains and, if set, a ttl from 60 to 86400); dynamic DNS stays off"
     INCOMPLETE="$INCOMPLETE
    web.json has a wrong ddns setting, so dynamic DNS is off"
-  elif [ -s "$WEB_DIR/ddns-token" ] && case "$(stat -c %a "$WEB_DIR/ddns-token")" in *00) false;; *) true;; esac; then
+  elif [ -s "$WEB_DIR/ddns-token" ] && case "$(stat -c %a "$WEB_DIR/ddns-token")" in 0|*00) false;; *) true;; esac; then
     # The same rule as web_ddns.py: any group or other permission and the token is not used.
     run "systemctl --user disable --now pronis-web-ddns.timer || true"
     note "WARNING: $WEB_DIR/ddns-token is readable by others and is not used; run chmod 600 on it"
