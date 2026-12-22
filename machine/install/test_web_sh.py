@@ -7,6 +7,7 @@ import base64
 import gzip
 import hashlib
 import contextlib
+import fcntl
 import http.client
 import io
 import json
@@ -635,17 +636,36 @@ def build_tree(tmp_path: Path) -> tuple[Path, Path, dict]:
     (boot / "modern-node.sh").chmod(0o755)
     (tmp_path / "out").mkdir()
     seen = tmp_path / "seen"
-    (tools / "npx").write_text(f'#!/bin/sh\nenv | grep "^VITE_" | sort > {seen}\nexit 0\n')
+    (tools / "npx").write_text(f"""#!/bin/sh
+echo "$PWD $*" >> {tmp_path / "npx-calls"}
+case "$*" in
+  *" ci "*) [ ! -e {tmp_path / "offline"} ] || {{ echo "npm error network"; exit 1; }}; mkdir -p node_modules ;;
+  *"run build"*)
+    env | grep "^VITE_" | sort > {seen}
+    env | grep -E "^(TAURI_ENV_PLATFORM|NODE_ENV)=" > {tmp_path / "seen-mode"}
+    ls -l /proc/$$/fd >> {tmp_path / "fds"}
+    [ ! -e {tmp_path / "hang"} ] || exec sleep 30
+    out="$(echo "$*" | sed 's/.*--outDir \\([^ ]*\\).*/\\1/')"
+    tar --exclude=node_modules -cf - . | tar -xf - -C "$out"   # the stub's "bundle" is the tree it was run in
+    echo '<html>' > "$out/index.html" ;;
+esac
+exit 0
+""")
     (tools / "npx").chmod(0o755)
+    (tools / "node").write_text(f'#!/bin/sh\ncat {tmp_path / "nodever"} 2>/dev/null || echo v22.0.0\n')
+    (tools / "node").chmod(0o755)
     engine = tmp_path / "EvolveJarvis"
     (engine / "frontend" / "node_modules").mkdir(parents=True)
     (engine / "frontend" / "package-lock.json").write_text("{}")
+    (engine / "frontend" / "src").mkdir()
+    (engine / "frontend" / "src" / "app.txt").write_text("committed")
+    (engine / ".gitignore").write_text("node_modules\n*.local.ts\n")
     (engine / "frontend" / "node_modules" / ".package-lock.json").write_text("{}")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(engine)]
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "add", "."], check=True)
     subprocess.run([*git, "commit", "-qm", "x"], check=True)
-    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin"}
+    env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin", "XDG_CACHE_HOME": str(tmp_path / "cache")}
     return boot / "build-webui.sh", engine / "frontend", env
 
 
@@ -661,7 +681,192 @@ def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
     script, _, env = build_tree(tmp_path)
     out = build(tmp_path, script, {**env, "VITE_OPENJARVIS_API_KEY": "leak", "VITE_SUPABASE_URL": "leak"})
     assert out.returncode == 0, out.stdout + out.stderr
-    assert (tmp_path / "seen").read_text() == "VITE_REMOTE_AGENT=1\n"
+    seen = (tmp_path / "seen").read_text().splitlines()
+    assert [l for l in seen if not l.startswith("VITE_BUILD_COMMIT=")] == ["VITE_REMOTE_AGENT=1"]
+
+
+def head(frontend: Path) -> str:
+    return subprocess.run(["git", "-C", str(frontend), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_the_site_build_names_the_engine_commit_it_was_built_from(tmp_path):
+    """A visitor rebuilds that commit with the engine's verify-website.sh and compares; only the public build carries it."""
+    script, frontend, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
+    (tmp_path / "seen").unlink()
+    assert build(tmp_path, script, env, public=False).returncode == 0
+    assert "VITE_BUILD_COMMIT" not in (tmp_path / "seen").read_text()
+
+
+def commit_all(frontend: Path, msg: str = "c") -> None:
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(frontend.parent)]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", msg], check=True)
+
+
+def ci_runs(tmp_path: Path) -> list[str]:
+    return [l for l in (tmp_path / "npx-calls").read_text().splitlines() if " ci " in l]
+
+
+def test_a_public_build_is_the_commit_whatever_the_working_tree_holds(tmp_path):
+    """An uncommitted edit and a gitignored file under frontend/ are on no verifier's clone, so they never reach the site; node_modules, dist and files outside frontend/ change nothing."""
+    script, frontend, env = build_tree(tmp_path)
+    (frontend / "src" / "app.txt").write_text("edited, not committed")
+    (frontend / "src" / "secret.local.ts").write_text("export const a = 1")
+    (frontend / "extra.txt").write_text("untracked")
+    (frontend / "dist").mkdir()
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0, out.stdout + out.stderr
+    site = tmp_path / "out"
+    assert (site / "src" / "app.txt").read_text() == "committed"
+    assert not (site / "src" / "secret.local.ts").exists() and not (site / "extra.txt").exists()
+    assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
+
+
+def test_a_public_build_never_touches_the_checkouts_node_modules(tmp_path):
+    """The desktop and phone builds and vitest use frontend/node_modules; the site's npm ci works in its own folder."""
+    script, frontend, env = build_tree(tmp_path)
+    keep = frontend / "node_modules" / "keep.js"
+    keep.write_text("x")
+    assert build(tmp_path, script, env).returncode == 0
+    assert keep.read_text() == "x"
+    cwds = {l.split(" ", 1)[0] for l in (tmp_path / "npx-calls").read_text().splitlines()}
+    assert cwds and all(not c.startswith(str(frontend.parent)) for c in cwds), cwds
+
+
+def test_a_commit_outside_frontend_does_not_rebuild_a_frontend_commit_does(tmp_path):
+    script, frontend, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    first = head(frontend)
+    (frontend.parent / "README.md").write_text("outside")
+    commit_all(frontend, "outside frontend")
+    calls = (tmp_path / "npx-calls").read_text()
+    out = build(tmp_path, script, env)
+    assert "web UI up to date" in out.stdout and (tmp_path / "npx-calls").read_text() == calls
+    assert f"VITE_BUILD_COMMIT={first}\n" in (tmp_path / "seen").read_text(), "build.json keeps naming the commit it was built from"
+    (frontend / "src" / "app.txt").write_text("v2")
+    commit_all(frontend, "frontend")
+    out = build(tmp_path, script, env)
+    assert "web UI built" in out.stdout, out.stdout
+    assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
+    assert (tmp_path / "out" / "src" / "app.txt").read_text() == "v2"
+
+
+def test_a_public_build_runs_npm_ci_only_when_the_lockfile_changes_and_needs_no_network_otherwise(tmp_path):
+    script, frontend, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    assert len(ci_runs(tmp_path)) == 1
+    (tmp_path / "offline").write_text("")
+    (frontend / "src" / "app.txt").write_text("v2")
+    commit_all(frontend)
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0 and "web UI built" in out.stdout, "unchanged lockfile, no network: still builds"
+    assert len(ci_runs(tmp_path)) == 1
+    (frontend / "package-lock.json").write_text('{"changed": 1}')
+    commit_all(frontend)
+    out = build(tmp_path, script, env)
+    assert out.returncode != 0 and "web UI build failed" in out.stdout, "a new lockfile needs the network"
+    (tmp_path / "offline").unlink()
+    assert build(tmp_path, script, env).returncode == 0, "a failed install is retried, not recorded as done"
+    assert len(ci_runs(tmp_path)) == 3
+    (frontend / "src" / "app.txt").write_text("v3")
+    commit_all(frontend)
+    assert build(tmp_path, script, env).returncode == 0 and len(ci_runs(tmp_path)) == 3
+
+
+def git_in(engine: Path, *args: str) -> str:
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(engine), *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def publish(frontend: Path, tmp_path: Path) -> None:
+    """Give the engine an origin and an upstream, as the real checkout has."""
+    git_in(frontend.parent, "init", "-q", "--bare", str(tmp_path / "origin.git"))
+    git_in(frontend.parent, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    git_in(frontend.parent, "push", "-q", "-u", "origin", "HEAD")
+
+
+def test_a_public_build_is_the_newest_published_commit_not_a_local_one(tmp_path):
+    """A visitor clones the public repository: a local commit nobody can fetch is not what the site may name."""
+    script, frontend, env = build_tree(tmp_path)
+    publish(frontend, tmp_path)
+    published = head(frontend)
+    (frontend / "src" / "app.txt").write_text("local only")
+    commit_all(frontend, "unpushed")
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert f"VITE_BUILD_COMMIT={published}\n" in (tmp_path / "seen").read_text()
+    assert (tmp_path / "out" / "src" / "app.txt").read_text() == "committed"
+    assert "warning" not in out.stdout
+
+
+def test_a_public_build_without_an_upstream_builds_head_and_warns(tmp_path):
+    script, frontend, env = build_tree(tmp_path)
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
+    assert "warning" in out.stdout and "may not find" in out.stdout
+
+
+def test_a_public_build_drops_the_modes_that_change_the_vite_output(tmp_path):
+    """TAURI_ENV_PLATFORM turns the PWA plugin off and NODE_ENV changes the bundle; the verifier's shell has neither."""
+    script, _, env = build_tree(tmp_path)
+    out = build(tmp_path, script, {**env, "TAURI_ENV_PLATFORM": "linux", "NODE_ENV": "development"})
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (tmp_path / "seen-mode").read_text() == ""
+
+
+def test_a_node_upgrade_reinstalls_node_modules(tmp_path):
+    """node_modules holds native builds for the node that installed them."""
+    script, frontend, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    (frontend / "src" / "app.txt").write_text("v2")
+    commit_all(frontend)
+    assert build(tmp_path, script, env).returncode == 0 and len(ci_runs(tmp_path)) == 1
+    (tmp_path / "nodever").write_text("v24.0.0\n")
+    (frontend / "src" / "app.txt").write_text("v3")
+    commit_all(frontend)
+    assert build(tmp_path, script, env).returncode == 0 and len(ci_runs(tmp_path)) == 2
+
+
+def test_a_build_waits_a_bounded_time_for_another_one_and_says_so(tmp_path):
+    script, _, env = build_tree(tmp_path)
+    lock = tmp_path / "cache" / "pronis" / "web-build" / "lock"
+    lock.parent.mkdir(parents=True)
+    with lock.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        started = time.monotonic()
+        out = build(tmp_path, script, {**env, "PRONIS_WEB_BUILD_LOCK_WAIT": "1"})
+    assert out.returncode != 0 and "another build holds the lock" in out.stdout, out.stdout + out.stderr
+    assert time.monotonic() - started < 10
+    assert not (tmp_path / "npx-calls").exists()
+
+
+def test_what_a_build_starts_does_not_hold_its_lock(tmp_path):
+    """A hung npm that outlives a killed build must not keep every later build waiting."""
+    script, _, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    fds = (tmp_path / "fds").read_text()
+    assert fds.strip() and "web-build/lock" not in fds, fds
+
+
+def test_a_build_that_hangs_is_stopped_at_the_setting_and_fails_visibly(tmp_path):
+    script, _, env = build_tree(tmp_path)
+    (tmp_path / "hang").write_text("")
+    started = time.monotonic()
+    out = build(tmp_path, script, {**env, "PRONIS_WEB_BUILD_TIMEOUT": "1"})
+    assert out.returncode != 0 and out.stdout.strip().splitlines()[-1] == "web UI build failed", out.stdout
+    assert time.monotonic() - started < 20
+
+
+def test_a_local_build_installs_only_when_node_modules_is_stale(tmp_path):
+    """The engine's own page keeps the fast path in the checkout."""
+    script, frontend, env = build_tree(tmp_path)
+    calls = tmp_path / "npx-calls"
+    os.utime(frontend / "package-lock.json", (1, 1))
+    assert build(tmp_path, script, env, public=False).returncode == 0
+    assert " ci " not in calls.read_text(), "fresh node_modules: no install locally"
 
 
 def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
@@ -670,18 +875,22 @@ def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
     for name in (".env", ".env.local", ".env.production", ".env.production.local", ".env.staging"):
         for line in ("VITE_SECRET_THING=abc", "export VITE_SECRET_THING = abc", "  VITE_X="):
             (frontend / name).write_text(f"# a comment\nOTHER=1\n{line}\n")
+            commit_all(frontend)
             out = build(tmp_path, script, env)
-            assert out.returncode != 0, (name, line)
+            assert out.returncode == 2, (name, line)
+            assert out.stdout.strip().splitlines()[-1].startswith(f"build-webui: frontend/{name} defines"), out.stdout
             assert f"frontend/{name}" in out.stdout and "VITE_" in out.stdout and "public" in out.stdout, out.stdout
             assert "abc" not in out.stdout, "a value is never printed"
             assert not (tmp_path / "seen").exists(), "nothing was built"
         (frontend / name).unlink()
+        commit_all(frontend)
 
 
 def test_a_local_build_proceeds_with_the_same_env_file_the_public_build_refuses(tmp_path):
     """openjarvis-open.sh builds the engine's own page on every box; a developer's frontend/.env is theirs there."""
     script, frontend, env = build_tree(tmp_path)
     (frontend / ".env").write_text("VITE_SECRET_THING=abc\n")
+    commit_all(frontend)
     assert build(tmp_path, script, env, public=True).returncode != 0
     out = build(tmp_path, script, env, public=False)
     assert out.returncode == 0, out.stdout + out.stderr
@@ -1013,3 +1222,21 @@ def test_a_stranger_gets_the_welcome_page_and_a_refused_sign_in_a_plain_answer_w
     finally:
         server.terminate()
         server.wait(timeout=5)
+
+
+def test_a_commit_without_the_frontend_fails_with_a_reason(tmp_path):
+    """git_sync shows the last stdout line; git's own error goes to stderr and left it empty."""
+    script, frontend, env = build_tree(tmp_path)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(frontend.parent)]
+    subprocess.run([*git, "rm", "-rq", "--cached", "frontend"], check=True)
+    subprocess.run([*git, "commit", "-qm", "no frontend"], check=True)
+    out = build(tmp_path, script, env)
+    assert out.returncode != 0 and "has no frontend/" in out.stdout.strip().splitlines()[-1], out.stdout
+
+
+def test_the_build_limits_fit_inside_git_syncs_cap():
+    """git_sync kills the build at 900 s: the lock wait plus both bounded steps (each at most limit + 10 s kill) must end first."""
+    text = (ROOT / "machine" / "boot" / "build-webui.sh").read_text()
+    limit = int(re.search(r'PRONIS_WEB_BUILD_TIMEOUT:-(\d+)', text).group(1))
+    wait = int(re.search(r'PRONIS_WEB_BUILD_LOCK_WAIT:-(\d+)', text).group(1))
+    assert wait + 2 * (limit + 10) < 900
