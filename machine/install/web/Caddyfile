@@ -152,6 +152,12 @@
 }
 
 
+# A friend who types www. before the domain reaches the site: this name gets its own certificate and
+# only a redirect, so the domain's www record must point at this box too (docs/how-to/web-access.md).
+www.{$WEB_DOMAIN}:18443 {
+	redir https://{$WEB_DOMAIN}{uri} permanent
+}
+
 # The app's files, reached only through oauth2-proxy, which passes the public domain as the Host
 # header. This listener is bound to loopback and has no other site, so it answers every Host: a
 # block named `127.0.0.1` would match none of them and serve an empty 200. A page path such as

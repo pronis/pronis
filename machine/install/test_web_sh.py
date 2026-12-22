@@ -14,6 +14,8 @@ import subprocess
 import tarfile
 from pathlib import Path
 
+import pytest
+
 WEB_SH = Path(__file__).parent / "web.sh"
 DOMAIN = "ai.example.org"
 CLIENT = "123-abc.apps.googleusercontent.com"
@@ -777,3 +779,25 @@ def test_no_web_unit_sets_an_option_that_only_looks_like_it_worked():
         text = unit.read_text()
         for option in ("ProtectSystem", "ProtectHome", "PrivateTmp", "ProtectKernel", "ProtectControlGroups", "PrivateUsers"):
             assert f"\n{option}" not in text, (unit.name, option)
+
+
+def test_the_www_name_redirects_to_the_site_with_the_real_caddy(tmp_path):
+    # A friend types www.<domain>: it must reach the site, not a certificate error or a refused name.
+    caddy = Path.home() / ".local/share/pronis/web/bin/caddy"
+    if not caddy.exists():
+        pytest.skip("no built Caddy on this box")
+    conf = tmp_path / "conf"
+    conf.mkdir()
+    for name in ("blocklist.caddy", "refuse-geo.caddy"):
+        (conf / name).write_text("")
+    env = {**os.environ, "WEB_DOMAIN": "example.org", "WEB_SITE": str(tmp_path), "WEB_CONF": str(conf),
+           "WEB_STATE": str(tmp_path), "WEB_RATE_BURST": "30", "WEB_RATE_PER_MINUTE": "120",
+           "XDG_RUNTIME_DIR": str(tmp_path), "DOOR": "x"}
+    caddyfile = Path(__file__).parent / "web" / "Caddyfile"
+    done = subprocess.run([str(caddy), "adapt", "--config", str(caddyfile)], env=env, capture_output=True, text=True, timeout=30, check=False)
+    assert done.returncode == 0, done.stderr
+    routes = [r for s in json.loads(done.stdout)["apps"]["http"]["servers"].values() for r in s.get("routes", [])]
+    assert routes
+    www = [r for r in routes if any("www.example.org" in m.get("host", []) for m in r.get("match", []))]
+    assert www, "no site for www.example.org"
+    assert '"Location":["https://example.org{http.request.uri}"]' in json.dumps(www, separators=(",", ":"))
