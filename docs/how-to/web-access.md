@@ -27,6 +27,8 @@ Once the site is on, each friend can connect their own Google account from **Set
 
 The web client's secret stays with your box's door. A friend's assistant holds only a stand-in, and the door adds the real secret to the two calls that need it (finishing a sign-in and renewing access), and only for a sign-in that came back to your site. While your Google app is in Testing mode, Google ends a connection after 7 days and the friend presses **Connect Google** again.
 
+Two settings of the door (`context`) limit what one friend can take of your Google app. `PRONIS_WEB_GOOGLE_SIGN_INS` is how many Google sign-ins one friend may have started and not finished at once (default 8, never less than 1); past it their oldest is forgotten, never another friend's. `PRONIS_WEB_GOOGLE_TOKEN_CALLS_PER_HOUR` is how many times one friend's assistant may finish a sign-in or renew its access through the door in an hour (default 60); past it the door answers "too many" without asking Google, and `0` blocks every such call, so no friend's Google works.
+
 ## What a stranger gets
 
 A scanner or a curious visitor is stopped in this order, and every step costs it a lookup and gives away nothing:

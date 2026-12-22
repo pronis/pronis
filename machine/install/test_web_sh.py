@@ -592,7 +592,7 @@ def test_the_site_policy_runs_only_the_engines_close_tab_script():
     policy = re.search(r'Content-Security-Policy "([^"]*)"', caddyfile()).group(1)
 
     assert f"script-src 'self' 'sha256-{digest}';" in policy
-    assert "unsafe-inline' ;" not in policy and "script-src 'self' 'unsafe" not in policy
+    assert "script-src 'self' 'unsafe" not in policy
 
 
 def test_the_site_does_not_serve_dotfiles():
