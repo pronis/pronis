@@ -896,7 +896,7 @@ def _web_auth_proxy():
             proc.wait(5)
 
 
-def _sign_in_start(port, path="/", cookies=()):
+def _sign_in_start(port, path="/oauth2/start?rd=%2F", cookies=()):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     conn.request("GET", path, headers={"Cookie": "; ".join(cookies)} if cookies else {})
     resp = conn.getresponse()
@@ -907,11 +907,11 @@ def _sign_in_start(port, path="/", cookies=()):
 
 
 def test_a_second_sign_in_start_does_not_void_the_first():
-    """Every signed-out request (a favicon, a second tab) starts a sign-in; with one shared CSRF cookie the
-    later start replaced the earlier one, and Google's return to the first failed as "CSRF token mismatch"
+    """Each sign-in start (the welcome page's button, pressed in two tabs) sets a CSRF cookie; with one shared cookie
+    the later start replaced the earlier one, and Google's return to the first failed as "CSRF token mismatch"
     (a friend's sign-in, 2026-12-22). Run against the installed oauth2-proxy binary."""
     with _web_auth_proxy() as port:
-        names = [c.split("=", 1)[0] for path in ("/", "/favicon.ico") for c in _sign_in_start(port, path)]
+        names = [c.split("=", 1)[0] for _tab in range(2) for c in _sign_in_start(port)]
     assert len(names) == 2 and names[0] != names[1], names
 
 
@@ -930,3 +930,60 @@ def test_sign_in_starts_keep_a_bounded_number_of_csrf_cookies():
                 else:
                     jar.pop(name, None)
     assert len(jar) == limit + 1, sorted(jar)  # the limit prunes old ones, then the new start adds its own
+
+
+def test_a_stranger_gets_the_welcome_page_and_a_refused_sign_in_a_plain_answer_with_the_real_oauth2_proxy(tmp_path):
+    # The unit's own page flags, run on the real binary: a visitor who is not signed in sees what the site is and a
+    # button, and a sign-in Google turns down gets the site's own words; neither names oauth2-proxy or its version,
+    # loads anything from another host, or carries a script the site's CSP would refuse.
+    proxy = Path.home() / ".local/share/pronis/web/bin/oauth2-proxy"
+    if not proxy.exists():
+        pytest.skip("no oauth2-proxy on this box")
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    page_flags = [
+        line.strip().rstrip("\\").strip()
+            .replace("%h/.local/share/pronis/root", str(ROOT)).replace("${WEB_DOMAIN}", "example.org")
+        for line in unit.splitlines()
+        if line.strip().startswith(("--custom-templates-dir=", "--skip-provider-button=", "--banner=", "--footer="))
+    ]
+    assert any(f.startswith("--custom-templates-dir=") for f in page_flags), page_flags
+    (tmp_path / "emails").write_text("friend@example.org\n")
+    (tmp_path / "secret").write_text("x" * 32)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = subprocess.Popen(
+        [str(proxy), "--provider=google", "--client-id=test.apps.googleusercontent.com",
+         f"--client-secret-file={tmp_path / 'secret'}", f"--cookie-secret-file={tmp_path / 'secret'}",
+         f"--authenticated-emails-file={tmp_path / 'emails'}", f"--http-address=127.0.0.1:{port}",
+         "--redirect-url=https://example.org/oauth2/callback", "--upstream=http://127.0.0.1:9/", *page_flags],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        def get(path):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=2) as r:
+                    return r.status, r.read().decode()
+            except urllib.error.HTTPError as e:
+                return e.code, e.read().decode()
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                status, welcome = get("/chat")
+                break
+            except (urllib.error.URLError, ConnectionError):
+                assert time.monotonic() < deadline, "oauth2-proxy did not start"
+                time.sleep(0.1)
+        assert status == 403
+        assert "example.org" in welcome and "Sign in with Google" in welcome
+        assert 'action="/oauth2/start"' in welcome and 'name="rd" value="/chat"' in welcome
+        status, refused = get("/oauth2/callback?error=access_denied")
+        assert status == 403
+        assert "invite" in refused and 'href="/"' in refused
+        for page in (welcome, refused):
+            assert "OAuth2 Proxy" not in page and "oauth2-proxy" not in page.lower()
+            assert "<script" not in page and "<link" not in page
+            assert "http://" not in page and "https://" not in page
+            assert '<meta name="viewport"' in page
+    finally:
+        server.terminate()
+        server.wait(timeout=5)

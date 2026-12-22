@@ -277,7 +277,7 @@ EOF
   fi
   # A Caddyfile or unit a sync brought in applies only when the edge restarts.
   _edge="$(cat "$ROOT/machine/install/web/Caddyfile" "$ROOT/machine/boot/units/pronis-web.service" \
-    "$ROOT/machine/boot/units/pronis-web-auth.service" 2>/dev/null | sha256sum)"
+    "$ROOT/machine/boot/units/pronis-web-auth.service" "$ROOT"/machine/install/web/templates/*.html 2>/dev/null | sha256sum)"
   if [ "$(cat "$WEB_ENV" 2>/dev/null)" != "$_full" ]; then
     run "umask 077 && { printf '%s\\n' '$_want'; printf 'PRONIS_WEB_DOOR_SECRET=%s\\n' \"\$(cat $WEB_DIR/door-secret)\"; } > $WEB_ENV.new && mv $WEB_ENV.new $WEB_ENV"
     # context opens its web port only at start; its door drains guest chats first.
