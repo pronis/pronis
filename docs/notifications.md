@@ -27,6 +27,15 @@ The assistant has a `notify` tool for something that cannot wait, such as a back
 
 Nothing is written under the orb: no line saying what the box is doing (the orb's own label says thinking, listening or speaking), no answer and no unseen notification. Only a failure you need to know about, such as speech that could not be transcribed or an approval that was not recorded, comes up as a popup card from Pronis.
 
+## Web sign-ins
+
+While the browser site is on (see [How to open your assistant to friends in a browser](how-to/web-access.md)), each Google sign-in attempt gets one Activity line titled "Web sign-in: <address>", read from the sign-in proxy's journal by the Web door check of [Desktop senses](desktop-senses.md):
+
+- **"Signed in at 10:14."** is a quiet row: no popup, no orange line.
+- **"Refused at 10:14: not on the Sharing list."** is an ordinary notification with a popup, so you see a stranger trying. A sign-in that failed for another reason says "Sign-in failed at 10:14", with a short reason when it is a known one; the proxy's own text is never copied, so no code, cookie or token reaches the line.
+
+The same address with the same outcome inside 10 minutes shows once, so a session renewing is not repeated; the window is `"signin_repeat_s"` (seconds, default 600) under `web` in `checks` in `~/.config/pronis/senses.json`. An attempt that names no address (a visitor who never reached Google) has no line and only counts toward the failed sign-ins of the day. A line missed while the box is off is not shown afterwards, but one that could not be sent while the cockpit was down is tried again. The address stays on this box; the lines never leave it. Switching the Web door check off in Watching stops them.
+
 ## Which one stays on the orange line
 
 The line keeps the most important notification rather than the newest, so a message from a person is still there after a dozen automatic ones arrived on top of it. Importance is a simple rule, with no model involved:

@@ -272,9 +272,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--urgency", choices=list(URGENCY), default="normal")
     parser.add_argument("--key", default="", help="names the job to the Claude a double-click opens")
     parser.add_argument("--ref", default="", help="a later notice with the same ref takes its row")
+    parser.add_argument("--quiet", action="store_true", help="an Activity row only, no popup")
     args = parser.parse_args(argv)
     try:
-        send(args.title, args.body, args.urgency, key=args.key, ref=args.ref)
+        send(args.title, args.body, args.urgency, key=args.key, ref=args.ref, quiet=args.quiet)
     except Exception as exc:  # noqa: BLE001 - whatever stopped it, the caller tries again later
         print(f"notice not sent: {exc}", file=sys.stderr)
         return 1

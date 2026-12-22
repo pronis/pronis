@@ -263,7 +263,14 @@ def test_a_program_that_cannot_import_this_sends_one_notice(monkeypatch, capsys)
              "--key=health:disk:/", "--ref=health:disk:/"]
     assert notify.main(asked) == 0
     assert sent == [(("Little disk space", "--key=x", "critical"),
-                     {"key": "health:disk:/", "ref": "health:disk:/"})]
+                     {"key": "health:disk:/", "ref": "health:disk:/", "quiet": False})]
+
+
+def test_the_command_line_can_ask_for_an_activity_row_without_a_popup(monkeypatch):
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda *a, **k: sent.append((a, k)))
+    assert notify.main(["--title=t", "--body=b", "--quiet"]) == 0
+    assert sent == [(("t", "b", "normal"), {"key": "", "ref": "", "quiet": True})]
 
 
 def test_the_command_line_says_when_a_notice_went_nowhere(monkeypatch, capsys):
