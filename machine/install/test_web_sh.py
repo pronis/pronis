@@ -661,7 +661,26 @@ def test_the_site_build_drops_vite_variables_it_was_not_given(tmp_path):
     script, _, env = build_tree(tmp_path)
     out = build(tmp_path, script, {**env, "VITE_OPENJARVIS_API_KEY": "leak", "VITE_SUPABASE_URL": "leak"})
     assert out.returncode == 0, out.stdout + out.stderr
-    assert (tmp_path / "seen").read_text() == "VITE_REMOTE_AGENT=1\n"
+    seen = (tmp_path / "seen").read_text().splitlines()
+    assert [l for l in seen if not l.startswith("VITE_BUILD_COMMIT=")] == ["VITE_REMOTE_AGENT=1"]
+
+
+def head(frontend: Path) -> str:
+    return subprocess.run(["git", "-C", str(frontend), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_the_site_build_names_the_engine_commit_it_was_built_from(tmp_path):
+    """A visitor rebuilds that commit with the engine's verify-website.sh and compares; only the public build carries it."""
+    script, frontend, env = build_tree(tmp_path)
+    assert build(tmp_path, script, env).returncode == 0
+    assert f"VITE_BUILD_COMMIT={head(frontend)}\n" in (tmp_path / "seen").read_text()
+    (frontend / "extra.txt").write_text("uncommitted")
+    out = build(tmp_path, script, env)
+    assert out.returncode == 0 and "web UI built" in out.stdout, "a checkout turning dirty rebuilds the site"
+    assert f"VITE_BUILD_COMMIT={head(frontend)}-dirty\n" in (tmp_path / "seen").read_text()
+    (tmp_path / "seen").unlink()
+    assert build(tmp_path, script, env, public=False).returncode == 0
+    assert "VITE_BUILD_COMMIT" not in (tmp_path / "seen").read_text()
 
 
 def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):

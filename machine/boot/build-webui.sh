@@ -27,6 +27,14 @@ for f in "$ENGINE"/frontend/.env*; do
   keys="$(sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\(VITE_[A-Za-z0-9_]*\)[[:space:]]*=.*/\2/p' "$f" | tr '\n' ' ')"
   [ -z "$keys" ] || { echo "build-webui: frontend/$(basename "$f") defines $keys; Vite would bake it into the public site. Remove it, or pass the setting as VITE_NAME=value to this script"; exit 2; }
 done
+# The public site names the engine commit it was built from (Settings, and build.json at the site root) so a visitor can
+# rebuild that commit and compare (EvolveJarvis/scripts/verify-website.sh). "-dirty" marks an engine checkout with
+# uncommitted changes, which nobody else can rebuild. The commit is part of the rebuild stamp: HEAD moving means a rebuild.
+if [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ]; then
+  COMMIT="$(git -C "$ENGINE" rev-parse HEAD)"
+  [ -z "$(git -C "$ENGINE" status --porcelain)" ] || COMMIT="$COMMIT-dirty"
+  set -- "$@" "VITE_BUILD_COMMIT=$COMMIT"
+fi
 # the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
 SOURCE="$(git -C "$ENGINE" rev-parse HEAD:frontend)$(git -C "$ENGINE" status --porcelain -- frontend/src frontend/index.html frontend/package.json | sha1sum | cut -c1-12) $*"
 if [ -f "$OUT/index.html" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$SOURCE" ]; then
