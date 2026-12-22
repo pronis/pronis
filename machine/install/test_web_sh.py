@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import contextlib
 import http.client
 import io
 import json
@@ -856,10 +857,9 @@ def test_the_app_listener_serves_a_site_kept_under_a_dot_folder_with_the_real_ca
         server.wait(timeout=10)
 
 
-def test_a_second_sign_in_start_does_not_void_the_first():
-    """Every signed-out request (a favicon, a second tab) starts a sign-in; with one shared CSRF cookie the
-    later start replaced the earlier one, and Google's return to the first failed as "CSRF token mismatch"
-    (a friend's sign-in, 2026-12-22). Run against the installed oauth2-proxy binary."""
+@contextlib.contextmanager
+def _web_auth_proxy():
+    """The installed oauth2-proxy binary, started with the unit's own ExecStart flags on a free port."""
     binary = Path.home() / ".local" / "share" / "pronis" / "web" / "bin" / "oauth2-proxy"
     if not binary.exists():
         pytest.skip("oauth2-proxy is not installed on this box")
@@ -881,23 +881,50 @@ def test_a_second_sign_in_start_does_not_void_the_first():
             f.replace("%h", home).replace("${WEB_GOOGLE_CLIENT_ID}", "id.apps.googleusercontent.com")
              .replace("${WEB_DOMAIN}", "example.org") for f in flags]
         proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                break
+            except ConnectionError:
+                assert proc.poll() is None and time.monotonic() < deadline, proc.stderr.read() if proc.poll() is not None else "oauth2-proxy did not start"
+                time.sleep(0.1)
         try:
-            names = []
-            deadline = time.monotonic() + 10
-            for path in ("/", "/favicon.ico"):
-                while True:
-                    try:
-                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-                        conn.request("GET", path)
-                        resp = conn.getresponse()
-                        break
-                    except ConnectionError:
-                        assert proc.poll() is None and time.monotonic() < deadline, proc.stderr.read() if proc.poll() is not None else "oauth2-proxy did not start"
-                        time.sleep(0.1)
-                assert resp.status == 302, (path, resp.status)
-                names += [c.split("=", 1)[0] for c in resp.headers.get_all("Set-Cookie") or [] if "csrf" in c]
-                conn.close()
+            yield port
         finally:
             proc.terminate()
             proc.wait(5)
+
+
+def _sign_in_start(port, path="/", cookies=()):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", path, headers={"Cookie": "; ".join(cookies)} if cookies else {})
+    resp = conn.getresponse()
+    set_cookies = [c for c in resp.headers.get_all("Set-Cookie") or [] if "csrf" in c]
+    conn.close()
+    assert resp.status == 302, (path, resp.status)
+    return set_cookies
+
+
+def test_a_second_sign_in_start_does_not_void_the_first():
+    """Every signed-out request (a favicon, a second tab) starts a sign-in; with one shared CSRF cookie the
+    later start replaced the earlier one, and Google's return to the first failed as "CSRF token mismatch"
+    (a friend's sign-in, 2026-12-22). Run against the installed oauth2-proxy binary."""
+    with _web_auth_proxy() as port:
+        names = [c.split("=", 1)[0] for path in ("/", "/favicon.ico") for c in _sign_in_start(port, path)]
     assert len(names) == 2 and names[0] != names[1], names
+
+
+def test_sign_in_starts_keep_a_bounded_number_of_csrf_cookies():
+    """Each sign-in start adds a CSRF cookie; a browser left retrying piles them up until the request
+    headers grow too large (431), so the proxy drops the oldest past a limit."""
+    jar = {}
+    with _web_auth_proxy() as port:
+        for _ in range(12):
+            for c in _sign_in_start(port, cookies=[f"{k}={v}" for k, v in jar.items()]):
+                name, value = c.split(";", 1)[0].split("=", 1)
+                if value and "max-age=0" not in c.lower() and "1970" not in c:
+                    jar[name] = value
+                else:
+                    jar.pop(name, None)
+    assert jar and len(jar) <= 6, sorted(jar)  # the unit's limit of 5 prunes old ones, then the new start adds its own

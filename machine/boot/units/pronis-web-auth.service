@@ -24,6 +24,7 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --cookie-secure=true \
   --cookie-samesite=lax \
   --cookie-csrf-per-request=true \
+  --cookie-csrf-per-request-limit=5 \
   --cookie-expire=24h \
   --authenticated-emails-file=%h/.config/pronis/web/authenticated-emails \
   --http-address=127.0.0.1:18718 \
