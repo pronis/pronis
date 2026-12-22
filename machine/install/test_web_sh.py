@@ -10,8 +10,12 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tarfile
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -581,7 +585,7 @@ def test_caddy_strips_the_headers_only_oauth2_proxy_may_set():
 
 def test_the_site_does_not_serve_dotfiles():
     site = squash(caddyfile().split("http://:18740", 1)[1])
-    assert "file_server { hide .* }" in site
+    assert "file_server { hide {$WEB_SITE}/.* }" in site
 
 
 def test_both_web_units_cannot_gain_privileges():
@@ -806,3 +810,45 @@ def test_the_www_name_redirects_to_the_site_with_the_real_caddy(tmp_path):
     assert "reverse_proxy" not in flat
     assert "192.0.2.0/24" in flat, "the www site skips the blocklist"
     assert '"Server":null' in flat or '"delete":["Server"]' in flat
+
+
+def test_the_app_listener_serves_a_site_kept_under_a_dot_folder_with_the_real_caddy(tmp_path):
+    # Setup builds the site into ~/.local/share/...: a dot in a parent folder must not hide the pages.
+    caddy = Path.home() / ".local/share/pronis/web/bin/caddy"
+    if not caddy.exists():
+        pytest.skip("no built Caddy on this box")
+    site = tmp_path / ".local" / "site"
+    site.mkdir(parents=True)
+    (site / "index.html").write_text("<p>app</p>")
+    (site / ".built-from").write_text("stamp")
+    text = (Path(__file__).parent / "web" / "Caddyfile").read_text()
+    block = text[text.index("http://:18740 {"):]
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    config = tmp_path / "Caddyfile"
+    config.write_text("{\n\tadmin off\n}\n" + block.replace("http://:18740", f"http://:{port}", 1))
+    env = {**os.environ, "WEB_SITE": str(site), "XDG_DATA_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}
+    server = subprocess.Popen([str(caddy), "run", "--adapter", "caddyfile", "--config", str(config)], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        def get(path):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=2) as r:
+                    return r.status, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, b""
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                status = get("/")
+                break
+            except OSError:
+                assert time.monotonic() < deadline, "caddy did not start"
+                time.sleep(0.05)
+        assert status == (200, b"<p>app</p>")
+        assert get("/chat")[0] == 200  # an app route serves index.html
+        assert get("/.built-from")[0] == 404
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

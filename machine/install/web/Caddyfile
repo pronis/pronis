@@ -172,8 +172,10 @@ http://:18740 {
 	bind 127.0.0.1
 	root * {$WEB_SITE}
 	try_files {path} /index.html
-	# a dotfile (the build's .built-from stamp) is not a page; try_files rewrites only to index.html
+	# a dotfile (the build's .built-from stamp) is not a page; try_files rewrites only to index.html.
+	# The pattern holds the site's folder: a bare `.*` is matched against every folder in the path,
+	# and the site lives under ~/.local, so it hid every page.
 	file_server {
-		hide .*
+		hide {$WEB_SITE}/.*
 	}
 }
