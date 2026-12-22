@@ -105,6 +105,23 @@ A search of your private notes is a question only the cockpit may answer: the en
 
 **A held message from another session.** When Claude Code in a cockpit terminal holds a message that another Claude session sent it, a card titled "Held message from another session" shows the message and the name its sender gives itself, and asks "Deliver it to that session's Claude?". The cockpit reads the text off that terminal's screen, where Claude Code cuts long lines and long messages; a last line giving the message's full length in lines and characters means part of it is missing. If the text cannot be read, the card tells you to open the terminal and read it there. Approve delivers the whole message; Deny drops it. The cockpit answers by typing the choice into that terminal, and only while the message shown there is still the one on the card. The card goes away within a few seconds of the question closing, with a line in Activity: you answered it in the terminal, or nobody answered and Claude Code dropped the message. It does that after 5 minutes unless you change "Dialog expiry" in Claude Code's `/config`; a dropped message is lost, and its sender is told. If the question closes or changes just as you answer, the cockpit opens that terminal and says so in Activity.
 
+## Sending private data to a model
+
+Picking a friend's model chooses who answers. It does not give that computer permission to receive private data. If a request is blocked for that reason, **Send private data?** asks whether the engine may try that request again with your permission. Choose **Deny** if you are unsure, or use a model on your own devices.
+
+Read **Flagged this turn** for what raised the warning, then **What this request sends** for the messages about to go out. For example, a search of your notes may have raised the warning earlier. The list can tell you which message carries a search result, but it does not show the note or prove what is private. The check can miss things. It does not remove anything.
+
+**Send private data** allows the send. Check the duration on the card:
+
+- **This request only** means the next private send needs another answer. This applies when the destination can change or is not recognised, and whenever the input includes a picture, even in an older message. A different model may answer a request with a picture.
+- **The rest of this turn** means the same agent run can send more data, including new tool results, to the same destination with the same privacy flags. A different model or tag, a different set of flags or another run needs a new answer. A shared model's name is a label, not proof of who runs it.
+
+There is no “always allow” for this question. Denying it or letting it expire blocks the send. **Turning off tool confirmation blocks private sends that need approval** (`security.enforce_tool_confirmation = false`). It does not give permission.
+
+If no approver is configured, the engine blocks the send immediately. There is no card to wait for. On an older box, open Setup and review the missing `always_ask_approvers` setting. The standard setup uses `always_ask_approvers = ["cockpit"]` under `[security]`. An empty list means nobody can approve. Check an existing list before changing it: it also controls who can approve searches of your private notes. Restart the engine after a manual change.
+
+See [the card on the orb and in the cockpit](../surface/docs/window-options.md#when-a-model-asks-for-private-data) for what the counts cover.
+
 ## What costs money
 
 Local models cost nothing per call. The daily token limit above exists so background work cannot keep the machine busy all day: at 80% of it dreaming switches to short answers, and at 100% it stops until the next day.

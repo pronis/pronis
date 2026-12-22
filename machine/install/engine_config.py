@@ -198,7 +198,7 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "any agent's token can connect or disconnect your mail and other accounts",
             check="connectors_write_principals"),
         Key("always_ask_approvers", "security", {"always_ask_approvers": '["cockpit"]'},
-            "nobody can approve a search of your private notes, so the avatar never runs one",
+            "nobody can approve a search of your private notes or a request to send private data to a model",
             check="always_ask_approvers"),
         Key("sandboxed", "security.approval_policy", {"sandboxed": f'"{bars.sandboxed}"'},
             "the coder lane's sandboxed runs ask you about every call",
