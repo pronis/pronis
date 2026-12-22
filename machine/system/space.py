@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -51,6 +52,9 @@ CACHES = (
 DOCKER = Cache("docker", "", "Docker images",
                ("docker", "image", "prune", "--all", "--force"),
                "Removes every image no container uses. One built on this computer has to be built again.")
+DOCKER_BUILD = Cache("docker-build", "", "What Docker kept from building images, to build them faster next time",
+                     ("docker", "builder", "prune", "--force"),
+                     "Removes what no image build uses now; the next build of an image takes longer.")
 
 #: What a folder is, where its name does not say. A folder not here is listed all the same.
 KNOWN = {
@@ -149,17 +153,24 @@ def sizes(folders: list[Path]) -> dict[Path, int]:
     return found
 
 
-def docker() -> dict | None:
-    """What Docker's images take and how much no container uses; None without Docker."""
+def docker() -> list[dict]:
+    """What Docker's images and its build cache take, each with how much of it nothing uses;
+    none without Docker."""
     try:
         done = subprocess.run(["docker", "system", "df", "--format", "{{json .}}"],
                               capture_output=True, text=True, timeout=30)
-        rows = [json.loads(line) for line in done.stdout.splitlines()]
-        images = next(row for row in rows if row.get("Type") == "Images")
-        size, free = parse_size(images["Size"]), parse_size(images["Reclaimable"].split(" ")[0])
-    except (OSError, subprocess.TimeoutExpired, ValueError, StopIteration, KeyError):
-        return None
-    return row(DOCKER.id, "Docker", size, DOCKER.what, DOCKER, frees=free)
+        kinds = {kind.get("Type"): kind for kind in map(json.loads, done.stdout.splitlines())}
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
+        return []
+    found = []
+    for type_, name, cache in (("Images", "Docker", DOCKER), ("Build Cache", "Docker build cache", DOCKER_BUILD)):
+        try:
+            size = parse_size(kinds[type_]["Size"])
+            free = parse_size(kinds[type_]["Reclaimable"].split(" ")[0])
+        except (KeyError, ValueError, AttributeError):
+            continue
+        found.append(row(cache.id, name, size, cache.what, cache, frees=free))
+    return found
 
 
 def parse_size(text: str) -> int:
@@ -284,8 +295,14 @@ def scan() -> dict:
     # Parts of one btrfs disk have a device number each, and the same total size.
     folders = {p for p, device in found.items() if device == found[home] or disk_size(p) == disk_size(home)}
     rows = held_open({found[p] for p in folders})
-    # The deepest first, so each folder is measured without those inside it that have a row.
-    measured = sizes(sorted(folders, key=lambda p: (-len(p.parts), p)))
+    # The deepest first, so each folder is measured without those inside it that have a row. The
+    # places outside home share no folder with it, so a second `du` measures them meanwhile: after
+    # home in one `du`, a home too large to walk in time left them out.
+    deepest = sorted(folders, key=lambda p: (-len(p.parts), p))
+    with ThreadPoolExecutor(2) as pool:
+        inside, outside = pool.map(sizes, ([p for p in deepest if p.is_relative_to(home)],
+                                           [p for p in deepest if not p.is_relative_to(home)]))
+    measured = {**inside, **outside}
     grew, since = growth({shown_name(p): size for p, size in measured.items()}, date.today().isoformat())
     git_until = time.monotonic() + GIT_TIMEOUT_S
     for folder, size in fold(measured).items():
@@ -307,8 +324,7 @@ def scan() -> dict:
                     None: "A working copy of code; git cannot say whether its work is saved"}[is_saved(folder, git_until)]
         rows.append({**row(cache.id if cache else name, name, size, what, usable),
                      "grew": grew.get(name)})
-    if (images := docker()) and images["bytes"] >= LEAST_BYTES:
-        rows.append(images)
+    rows += [found for found in docker() if found["bytes"] >= LEAST_BYTES]
     disk = shutil.disk_usage(home)
     return {"at": time.time(), "free": disk.free, "total": disk.total, "since": since,
             "folders": sorted(rows, key=lambda r: -r["bytes"]),
@@ -318,7 +334,7 @@ def scan() -> dict:
 
 def clean(id_: str) -> dict:
     """Runs one cache's own cleaning command, and measures what came free."""
-    cache = next((c for c in (*CACHES, DOCKER) if c.id == id_), None)
+    cache = next((c for c in (*CACHES, DOCKER, DOCKER_BUILD) if c.id == id_), None)
     if cache is None:
         return {"error": f"{id_!r} is not a cache this can clean"}
     before = shutil.disk_usage(Path.home()).free
@@ -336,7 +352,7 @@ def clean(id_: str) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--clean", metavar="ID", help="clean one cache: uv, npm or docker")
+    parser.add_argument("--clean", metavar="ID", help="clean one cache: uv, npm, docker or docker-build")
     parser.add_argument("--json", action="store_true", help="print JSON")
     args = parser.parse_args(argv)
     # A service's PATH is the system's; uv and npm are often in the person's own.

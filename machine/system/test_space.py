@@ -317,6 +317,33 @@ def test_a_folder_too_slow_to_measure_is_named_with_those_after_it(home, monkeyp
     assert shown["unmeasured"] == ["~", "~/.cache", "~/.cache/slow", "~/.cache/zzz", "~/bin"]
 
 
+def test_a_place_outside_home_is_measured_while_a_slow_home_runs_out_of_time(
+        home, tmp_path_factory, monkeypatch):
+    """/tmp came after every home folder in one `du`, so a home too large to walk in two minutes
+    left it out on the very disk it was filling."""
+    outside = tmp_path_factory.mktemp("outside")
+    fill(outside, "scratch")
+    monkeypatch.setattr(space, "OUTSIDE", {str(outside): "Temporary files"})
+    fill(home, ".cache/big")
+    real_du = (home / "bin/du").resolve()
+    (home / "bin/du").unlink()
+    tool(home, "du", f'case "$*" in *"{home}"*) exec /bin/sleep 5;; esac\nexec {real_du} "$@"')
+    monkeypatch.setattr(space, "DU_TIMEOUT_S", 1)
+    shown = space.scan()
+    assert [row["name"] for row in shown["folders"]] == [str(outside)]
+    assert shown["folders"][0]["what"] == "Temporary files"
+    assert "~/.cache/big" in shown["unmeasured"]
+
+
+def test_dockers_build_cache_has_a_row_and_a_clean_of_its_own(home):
+    rows = [{"Type": "Images", "Size": "50kB", "Reclaimable": "0B (0%)"},
+            {"Type": "Build Cache", "Size": "18.96GB", "Reclaimable": "7.31GB"}]
+    tool(home, "docker", "\n".join(f"echo '{json.dumps(r)}'" for r in rows))
+    (only,) = space.scan()["folders"]
+    assert (only["id"], only["bytes"], only["frees"]) == ("docker-build", 18_960_000_000, 7_310_000_000)
+    assert only["clean"]["command"] == "docker builder prune --force"
+
+
 def test_docker_says_what_its_unused_images_would_free(home):
     images = {"Type": "Images", "Size": "29.3GB", "Reclaimable": "15.2GB (51%)"}
     tool(home, "docker", f"echo '{json.dumps(images)}'")
