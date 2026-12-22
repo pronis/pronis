@@ -12,7 +12,8 @@ Off unless web.json has `"ddns": {"provider": "ingram-domains"}` and the token f
 as the Authorization header: never an argument, an environment variable or a line of output.
 
 Ingram Domains (https://domains.ingram.tech/api/v1/openapi.json) has no update route, so a changed
-address is a POST of the new record and, only after that was accepted, a DELETE of the old ones.
+address is a POST of the new record and, only once a second read of the zone lists it, a DELETE of the old ones
+(a POST is answered "Pending" and may fail later).
 The one status file, `$WEB_STATE/ddns.json` (default ~/.local/state/pronis/web), says what happened
 last: state ok / skipped / failed, the address, a message. Exit 1 only for a failure, so the unit
 shows red where the owner looks; "skipped" (the two services disagree, no token) is exit 0.
@@ -59,6 +60,16 @@ class Skip(Exception):
 
 class Failed(Exception):
     """Gave up; exit 1."""
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an error, never followed: urllib would copy the Authorization header to the target."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
 
 
 class Transient(Exception):
@@ -175,7 +186,7 @@ def api_call(method: str, domain: str, token: str, *, query: dict | None = None,
         headers["Idempotency-Key"] = key
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
+        with OPENER.open(request, timeout=TIMEOUT) as answer:
             text = answer.read(1 << 20).decode("utf-8", "replace")
     except urllib.error.HTTPError as err:
         detail = ""
@@ -244,29 +255,41 @@ def current_a_records(zone: dict, domain: str) -> dict[str, list[str]]:
     return found
 
 
-def update(domain: str, ttl: int, token: str, ip: str) -> bool:
-    """Make the apex and www hold exactly `ip`. True when anything was written."""
+def update(domain: str, ttl: int, token: str, ip: str) -> tuple[bool, list[str]]:
+    """Make the apex and www hold exactly `ip`: (anything written, names whose new record is not listed yet).
+
+    The API answers a POST with "Pending" and may fail it later, so an old record is deleted only once a second
+    read of the zone lists the new one at that name; otherwise the next run deletes it.
+    """
     zone = retrying(lambda: api_call("GET", domain, token))
     have = current_a_records(zone, domain)
     wrote = False
-    todo = {host: have[host] for host in HOSTS if have[host] != [ip]}
-    for host, old in todo.items():
-        if ip in old:
+    todo = [host for host in HOSTS if have[host] != [ip]]
+    posted = False
+    for host in todo:
+        if ip in have[host]:
             continue
         body = {"subdomain": host, "type": "A", "value": ip, "ttl": ttl}
-        key = f"pronis-ddns-{uuid.uuid4()}"  # one per intended write, shared by its retries
+        # Stable within the hour: a record still pending next run is posted again with the same key, which the
+        # registrar replays instead of adding a second one. A fresh hour starts a fresh key.
+        key = f"pronis-ddns-{host or '@'}-{ip}-{int(time.time() // 3600)}"
         retrying(lambda: api_call("POST", domain, token, body=body, key=key))
-        wrote = True
-    # Only after every new record was accepted: a failed POST leaves the working records in place.
-    for host, old in todo.items():
-        for value in old:
+        wrote = posted = True
+    if posted:
+        have = current_a_records(retrying(lambda: api_call("GET", domain, token)), domain)
+    waiting = []
+    for host in todo:
+        if ip not in have[host]:
+            waiting.append(host or "the apex")
+            continue
+        for value in have[host]:
             if value == ip:
                 continue
             query = {"subdomain": host, "type": "A", "value": value}
             key = f"pronis-ddns-{uuid.uuid4()}"
             retrying(lambda: api_call("DELETE", domain, token, query=query, key=key))
             wrote = True
-    return wrote
+    return wrote, waiting
 
 
 def write_status(state_dir: Path, state: str, message: str, ip: str | None = None, changed: bool = False) -> None:
@@ -284,6 +307,14 @@ def write_status(state_dir: Path, state: str, message: str, ip: str | None = Non
         raise
 
 
+def try_status(state_dir: Path, say, *args, **kwargs) -> None:
+    """A status file that cannot be written is said, never a traceback over the real outcome."""
+    try:
+        write_status(state_dir, *args, **kwargs)
+    except OSError as err:
+        say(f"could not write {state_dir / 'ddns.json'} ({type(err).__name__})")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("update",))
@@ -296,24 +327,29 @@ def main(argv: list[str] | None = None) -> int:
         domain, ttl = read_setting(args.config)
         token = read_token(args.config)
         ip = public_ip()
-        changed = update(domain, ttl, token, ip)
+        changed, waiting = update(domain, ttl, token, ip)
     except Skip as err:
         say(str(err))
         # "off" leaves no status file (and removes an old one): there is no job to report on.
         if str(err).startswith("ddns is off"):
-            (state_dir / "ddns.json").unlink(missing_ok=True)
+            try:
+                (state_dir / "ddns.json").unlink(missing_ok=True)
+            except OSError:
+                pass
         else:
-            write_status(state_dir, "skipped", str(err))
+            try_status(state_dir, say, "skipped", str(err))
         return 0
     except Exception as err:  # noqa: BLE001 -- last resort: a status file and no traceback, which could quote the token
         message = str(err) if isinstance(err, Failed) else f"unexpected {type(err).__name__}"
         message = message.replace(token, "***") if token else message
         say(message)
-        write_status(state_dir, "failed", message)
+        try_status(state_dir, say, "failed", message)
         return 1
     message = f"the domain's A records were set to {ip}" if changed else f"the domain's A records already hold {ip}"
+    if waiting:
+        message += f"; the new record at {' and '.join(waiting)} is not listed yet, so the old one stays until the next run"
     say(message)
-    write_status(state_dir, "ok", message, ip, changed)
+    try_status(state_dir, say, "ok", message, ip, changed)
     return 0
 
 

@@ -36,6 +36,9 @@ class Registrar:
         self.ips = {"/ip1": NEW + "\n", "/ip2": NEW + "\n"}
         self.fail_post = False
         self.list_style = "subdomain"
+        self.pending = False  # a POST is accepted ("Pending") but the zone does not list it yet
+        self.redirect: str | None = None
+        self.ip_auth: list[str | None] = []
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -52,10 +55,17 @@ class Registrar:
             def do_GET(self):
                 url = urllib.parse.urlparse(self.path)
                 if url.path in outer.ips:
+                    outer.ip_auth.append(self.headers.get("Authorization"))
                     return self.reply(200, outer.ips[url.path]) if outer.ips[url.path] is not None else self.reply(503, "no")
                 outer.calls.append(("GET", url.path, {}, dict(self.headers)))
                 if self.headers.get("Authorization") != f"Bearer {TOKEN}":
                     return self.reply(401, {"error": "Unauthorized"})
+                if outer.redirect:
+                    self.send_response(302)
+                    self.send_header("Location", outer.redirect)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 if outer.list_style == "name":
                     records = [{"name": (r["subdomain"] + "." if r["subdomain"] else "") + DOMAIN + ".", "type": r["type"], "content": r["value"]} for r in outer.zone]
                 else:
@@ -67,7 +77,8 @@ class Registrar:
                 outer.calls.append(("POST", urllib.parse.urlparse(self.path).path, body, dict(self.headers)))
                 if outer.fail_post:
                     return self.reply(500, {"error": "boom"})
-                outer.zone.append({"subdomain": body["subdomain"], "type": body["type"], "value": body["value"], "ttl": body.get("ttl", 300)})
+                if not outer.pending:
+                    outer.zone.append({"subdomain": body["subdomain"], "type": body["type"], "value": body["value"], "ttl": body.get("ttl", 300)})
                 self.reply(201, {"domain": DOMAIN, "record": body, "result": {"STATUS": "Pending"}})
 
             def do_DELETE(self):
@@ -108,6 +119,9 @@ def reg(_registrar):
     _registrar.ips = {"/ip1": NEW + "\n", "/ip2": NEW + "\n"}
     _registrar.fail_post = False
     _registrar.list_style = "subdomain"
+    _registrar.pending = False
+    _registrar.redirect = None
+    _registrar.ip_auth.clear()
     return _registrar
 
 
@@ -370,3 +384,54 @@ def test_the_state_folder_follows_xdg_state_home(box, reg, monkeypatch, capsys, 
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg"))
     code, _ = box.run(monkeypatch, capsys)
     assert code == 0 and (tmp_path / "xdg" / "pronis" / "web" / "ddns.json").exists()
+
+
+def test_a_post_the_registrar_has_not_listed_yet_deletes_nothing(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.put("", OLD)
+    reg.put("www", OLD)
+    reg.pending = True
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 0
+    assert reg.writes() == [("POST", "", NEW), ("POST", "www", NEW)], "no DELETE while the new record is not listed"
+    assert reg.a("") == [OLD] and reg.a("www") == [OLD]
+    assert box.status()["state"] == "ok" and "not listed" in box.status()["message"]
+
+
+def test_a_pending_record_is_not_posted_twice_and_the_old_goes_once_it_is_listed(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.put("", OLD)
+    reg.put("www", OLD)
+    reg.pending = True
+    box.run(monkeypatch, capsys)
+    box.run(monkeypatch, capsys)
+    keys = [c[3]["Idempotency-Key"] for c in reg.calls if c[0] == "POST"]
+    assert len(keys) == 4 and keys[0] == keys[2] and keys[1] == keys[3] and keys[0] != keys[1], "a re-post of the same record replays the same key"
+    reg.pending = False
+    reg.put("", NEW)
+    reg.put("www", NEW)
+    reg.calls.clear()
+    code, _ = box.run(monkeypatch, capsys)
+    assert code == 0 and reg.writes() == [("DELETE", "", OLD), ("DELETE", "www", OLD)]
+    assert reg.a("") == [NEW] and reg.a("www") == [NEW]
+
+
+def test_a_redirect_from_the_registrar_is_not_followed_and_the_token_goes_nowhere_else(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.put("", OLD)
+    reg.redirect = f"{reg.url}/ip1"
+    code, out = box.run(monkeypatch, capsys)
+    assert code == 1 and reg.writes() == [] and TOKEN not in out
+    assert not any(h for h in reg.ip_auth if h and TOKEN in h), "the redirect target never saw the token"
+    assert box.status()["state"] == "failed"
+
+
+def test_an_unwritable_state_folder_does_not_turn_a_skip_into_a_traceback(box, reg, monkeypatch, capsys):
+    box.on()
+    reg.ips = {"/ip1": NEW + "\n", "/ip2": "1.0.0.1\n"}
+    box.state.chmod(0o500)
+    try:
+        code, out = box.run(monkeypatch, capsys)
+    finally:
+        box.state.chmod(0o700)
+    assert code == 0 and "disagree" in out

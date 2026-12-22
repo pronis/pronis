@@ -372,7 +372,7 @@ def test_ddns_setting_without_a_token_stays_off_and_says_so(tmp_path):
     assert "ddns-token is missing" in out and "no token" in out
 
 
-@pytest.mark.parametrize("ddns", [{"provider": "other"}, "ingram-domains", {}])
+@pytest.mark.parametrize("ddns", [{"provider": "other"}, "ingram-domains", {}, {"provider": "ingram-domains", "ttl": 30}, {"provider": "ingram-domains", "ttl": "300"}, {"provider": "ingram-domains", "ttl": 90000}])
 def test_a_wrong_ddns_setting_turns_only_ddns_off_never_the_site(tmp_path, ddns):
     box = Box(tmp_path)
     box.on(ddns=ddns)
@@ -912,3 +912,26 @@ def test_ddns_token_readable_by_others_keeps_the_job_off_with_a_message(tmp_path
     (box.cfg / "web" / "ddns-token").chmod(0o644)
     out, calls = box.run()
     assert DDNS_ON not in calls and DDNS_OFF in calls and "readable by others" in out
+
+
+def test_ddns_token_mode_rule_is_the_jobs_own_no_group_or_other_bits(tmp_path):
+    for mode, on in ((0o700, True), (0o400, True), (0o640, False), (0o604, False)):
+        box = Box(tmp_path / f"m{mode:o}")
+        box.on(ddns={"provider": "ingram-domains"})
+        (box.cfg / "web").mkdir(exist_ok=True)
+        (box.cfg / "web" / "ddns-token").write_text("t\n")
+        (box.cfg / "web" / "ddns-token").chmod(mode)
+        _, calls = box.run()
+        assert (DDNS_ON in calls) is on, oct(mode)
+
+
+def test_site_off_and_web_env_gone_still_stops_the_ddns_timer_and_drops_its_status(tmp_path):
+    box = Box(tmp_path)
+    box.config(on=False, domain=DOMAIN, google_client_id=CLIENT)
+    status = box.state / "pronis" / "web" / "ddns.json"
+    status.parent.mkdir(parents=True)
+    status.write_text("{}")
+    assert not (box.cfg / "web.env").exists()
+    _, calls = box.run()
+    assert DDNS_OFF + " || true" in " ".join(calls) or DDNS_OFF in calls
+    assert not status.exists()

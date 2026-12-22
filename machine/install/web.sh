@@ -51,7 +51,9 @@ def count(key):
     v = c[key]
     return str(v) if type(v) is int and 0 < v <= 1000000 else "bad"
 dd = c.get("ddns", "-")
-if dd != "-": dd = dd["provider"] if isinstance(dd, dict) and dd.get("provider") in ("ingram-domains",) else "bad"
+if dd != "-":
+    good = isinstance(dd, dict) and dd.get("provider") in ("ingram-domains",) and ("ttl" not in dd or (type(dd["ttl"]) is int and 60 <= dd["ttl"] <= 86400))
+    dd = dd["provider"] if good else "bad"
 cc = c.get("countries", "-")
 if cc != "-": cc = ",".join(cc) if isinstance(cc, list) and cc and all(isinstance(x, str) and re.fullmatch("[A-Z]{2}", x) for x in cc) else "bad"
 print("on" if c.get("on") is True else "off",
@@ -177,6 +179,11 @@ web_install() {
   echo
   note "web — the guest assistant in a browser: $WEB${WEB_DOMAIN:+ at https://$WEB_DOMAIN}"
   if [ "$WEB" != on ]; then
+    # The job's status file outlives web.env: a box that has one has a timer to stop, whatever else is gone.
+    if [ -e "$WEB_STATE/ddns.json" ]; then
+      run "systemctl --user disable --now pronis-web-ddns.timer || true"
+      [ "$DRY" = 1 ] || rm -f "$WEB_STATE/ddns.json"
+    fi
     # Only a box that had it on has anything to stop.
     [ -e "$WEB_ENV" ] || return 0
     run "systemctl --user disable --now pronis-web.service pronis-web-auth.service pronis-web-lists.timer pronis-web-emails.path pronis-web-ddns.timer || true"
@@ -303,14 +310,15 @@ EOF
   # The dynamic-DNS job acts on its own, so it is on only for a box that asked (a ddns setting) and gave a token.
   if [ "$WEB_DDNS" = - ]; then
     run "systemctl --user disable --now pronis-web-ddns.timer || true"
-    run "rm -f $WEB_STATE/ddns.json"
+    [ "$DRY" = 1 ] || rm -f "$WEB_STATE/ddns.json"
   elif [ "$WEB_DDNS" = bad ]; then
     # A typo here never takes the site down: only the job stays off.
     run "systemctl --user disable --now pronis-web-ddns.timer || true"
-    note "WARNING: web.json has a wrong ddns setting (it must be an object with provider ingram-domains); dynamic DNS stays off"
+    note "WARNING: web.json has a wrong ddns setting (it must be an object with provider ingram-domains and, if set, a ttl from 60 to 86400); dynamic DNS stays off"
     INCOMPLETE="$INCOMPLETE
    web.json has a wrong ddns setting, so dynamic DNS is off"
-  elif [ -s "$WEB_DIR/ddns-token" ] && [ "$(stat -c %a "$WEB_DIR/ddns-token")" != 600 ] && [ "$(stat -c %a "$WEB_DIR/ddns-token")" != 400 ]; then
+  elif [ -s "$WEB_DIR/ddns-token" ] && case "$(stat -c %a "$WEB_DIR/ddns-token")" in *00) false;; *) true;; esac; then
+    # The same rule as web_ddns.py: any group or other permission and the token is not used.
     run "systemctl --user disable --now pronis-web-ddns.timer || true"
     note "WARNING: $WEB_DIR/ddns-token is readable by others and is not used; run chmod 600 on it"
     INCOMPLETE="$INCOMPLETE
