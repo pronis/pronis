@@ -37,6 +37,8 @@ Caddy tells browsers to use HTTPS for the domain and every subdomain of it for a
 
 A sign-in lasts 24 hours, not oauth2-proxy's default of seven days, and is not refreshed: Google gives a refresh token only at the first consent, so most sessions would have none, and the friends list is checked on every request in any case. A friend signs in again each day.
 
+Each sign-in attempt, and a stranger refused for not being on the Sharing list, shows in the cockpit's Activity panel with the address ([Notifications](../notifications.md#web-sign-ins)).
+
 Caddy and oauth2-proxy are pinned in `machine/install/web.sh` and never update themselves. The `web-release-watch` job (Background panel, off by default) tells you in Activity when either has published a release at least a day old that is newer than the pin; you then read its notes and move the pin and its checksum. The four web units also carry the systemd limits that the user manager enforces here (no new privileges, no namespaces, no writable-executable memory, only the network families each needs); the file-system limits such as `ProtectSystem` are not set, because the user manager on this kind of Ubuntu accepts them without applying them.
 
 The country check acts after the TLS handshake and not at the port, because Let's Encrypt checks the certificate from several countries and a filter before TLS would break renewal.
