@@ -173,6 +173,24 @@ jobs:
           grep -q PRONIS_RESEARCH_NUM_CTX "$v/research/synth.py" || { echo "research $OPENJARVIS_RESEARCH_COMMIT predates the app's own research (research#15)" >&2; exit 1; }
           test -f "$v/LICENSE" && test -f "$v/NOTICE"
           echo "linux: research $OPENJARVIS_RESEARCH_COMMIT bundled." >> "$GITHUB_STEP_SUMMARY"
+      - name: Engine installs as the app installs it
+        run: |
+          # The app's first start runs this sync on the bundled copy; a build that cannot
+          # install here leaves every new install stuck at its first start.
+          set -euo pipefail
+          e="$RUNNER_TEMP/first-start"
+          rm -rf "$e" && cp -r dist/linux-engine "$e"
+          uv="$(realpath "$(ls dist/linux-uv/*/uv | head -1)")"
+          extra=()
+          [ -d "$e/vendor/research" ] && extra=(--extra research)
+          (cd "$e" && "$uv" sync -q --extra desktop --extra inference-cloud --extra inference-google \
+            --group desktop-native --inexact "${extra[@]}" --no-sources --find-links "$GITHUB_WORKSPACE/engine/dist/linux-wheel")
+          (cd "$RUNNER_TEMP" && "$e/.venv/bin/python" -c 'import openjarvis')
+          if [ -d "$e/vendor/research" ]; then
+            (cd "$RUNNER_TEMP" && PYTHONPATH="$e/vendor/research" PRONIS_RESEARCH_ROOT="$e/vendor/research" PRONIS_RESEARCH_STANDALONE=1 \
+              "$e/.venv/bin/python" -c 'import research.plugin; from openjarvis.core.registry import ToolRegistry as R; n = sorted(k for k in R.keys() if "research" in k or "vault" in k); assert n == ["research"], n')
+          fi
+          echo "linux: the bundled engine installs as the app installs it." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
