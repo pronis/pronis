@@ -8,7 +8,7 @@
     <meta name="robots" content="noindex">
     <title>{{.SignInMessage}}</title>
     <style>
-      :root { color-scheme: light dark; --bg: #f9f9f9; --text: #09090b; --muted: #71717a; --accent: #0891b2; --accent-hover: #0e7490; --rule: #e4e4e7; }
+      :root { color-scheme: light dark; --bg: #f9f9f9; --text: #09090b; --muted: #71717a; --accent: #0e7490; --accent-hover: #155e75; --rule: #e4e4e7; }
       @media (prefers-color-scheme: dark) { :root { --bg: #0a0a0b; --text: #fafafa; --muted: #a1a1aa; --accent: #22d3ee; --accent-hover: #67e8f9; --rule: #27272a; } }
       * { box-sizing: border-box; }
       body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; background: var(--bg); color: var(--text);
@@ -32,7 +32,7 @@
         <input type="hidden" name="rd" value="{{.Redirect}}">
         <button type="submit" class="button">Sign in with {{.ProviderName}}</button>
       </form>
-      <p class="note">Only Google accounts the owner invited get in. Signing in shares your name and email address with this site, nothing else.</p>
+      <p class="note">Only {{.ProviderName}} accounts the owner invited get in. Signing in shares your name and email address with this site, nothing else.</p>
     </main>
   </body>
 </html>

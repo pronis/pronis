@@ -978,8 +978,12 @@ def test_a_stranger_gets_the_welcome_page_and_a_refused_sign_in_a_plain_answer_w
         assert 'action="/oauth2/start"' in welcome and 'name="rd" value="/chat"' in welcome
         status, refused = get("/oauth2/callback?error=access_denied")
         assert status == 403
-        assert "invite" in refused and 'href="/"' in refused
-        for page in (welcome, refused):
+        assert "invite list" in refused and 'href="/oauth2/sign_out?rd=/"' in refused
+        _, signin = get("/oauth2/sign_in?rd=https://evil.example")
+        assert 'name="rd" value="/"' in signin
+        status, broken = get("/oauth2/callback?code=a&state=b")
+        assert status == 500 and "Something went wrong" in broken and "Oops" not in broken
+        for page in (welcome, refused, signin, broken):
             assert "OAuth2 Proxy" not in page and "oauth2-proxy" not in page.lower()
             assert "<script" not in page and "<link" not in page
             assert "http://" not in page and "https://" not in page
