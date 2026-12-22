@@ -13,4 +13,6 @@ WorkingDirectory=%h/.local/share/pronis/root
 Environment=PRONIS_ANNEAL_DB=%h/.local/state/pronis/anneal/memory.db
 Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/pronis/root/.hai-shared/memoryfield
 EnvironmentFile=-%h/.config/pronis/surface.env
+# The box's own SearXNG, as pronis-scheduler.service hands every job; research falls back to ddgs when it is down.
+Environment=PRONIS_RESEARCH_SEARXNG_URL=http://127.0.0.1:18711
 ExecStart=%h/.local/share/pronis/root/engine/.venv/bin/python %h/.local/share/pronis/root/background/observe_timer.py --publish
