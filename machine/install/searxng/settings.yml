@@ -28,8 +28,15 @@ server:
 # requests, duckduckgo CAPTCHA) and research steps found nothing at all, so PrivacyWall is on
 # too: tried that day, it answered; qwant (access denied) and yep (HTTP error) did not, and
 # mojeek and startpage are inactive upstream behind a proof-of-work CAPTCHA.
+# On 2026-12-22 Bing answered every query with pages about its first word only and Brave's
+# links had become encrypted redirects, so both are off; Yahoo, tried that day, answered every
+# query on topic and keeps search alive when google cse is refused.
 engines:
   - name: bing
-    disabled: false
+    disabled: true
+  - name: brave
+    disabled: true
   - name: privacywall
+    disabled: false
+  - name: yahoo
     disabled: false
