@@ -33,4 +33,3 @@ To run a Pronis for your own group, see the [README](https://github.com/pronis/p
 - **Android** asks once to allow installs from your browser or file manager.
 
 Pronis is built on [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), forked as [pronis/engine](https://github.com/pronis/engine). It is not endorsed by the OpenJarvis authors.
-
