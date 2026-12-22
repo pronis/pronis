@@ -635,7 +635,7 @@ def build_tree(tmp_path: Path) -> tuple[Path, Path, dict]:
     (boot / "modern-node.sh").chmod(0o755)
     (tmp_path / "out").mkdir()
     seen = tmp_path / "seen"
-    (tools / "npx").write_text(f'#!/bin/sh\nenv | grep "^VITE_" | sort > {seen}\nexit 0\n')
+    (tools / "npx").write_text(f'#!/bin/sh\necho "$*" >> {tmp_path / "npx-calls"}\nenv | grep "^VITE_" | sort > {seen}\nexit 0\n')
     (tools / "npx").chmod(0o755)
     engine = tmp_path / "EvolveJarvis"
     (engine / "frontend" / "node_modules").mkdir(parents=True)
@@ -681,6 +681,41 @@ def test_the_site_build_names_the_engine_commit_it_was_built_from(tmp_path):
     (tmp_path / "seen").unlink()
     assert build(tmp_path, script, env, public=False).returncode == 0
     assert "VITE_BUILD_COMMIT" not in (tmp_path / "seen").read_text()
+
+
+def test_dirty_means_a_change_under_frontend_including_gitignored_files_but_not_the_builds_own(tmp_path):
+    """A gitignored file under frontend/ is baked into the build and absent from a verifier's clone; node_modules, dist and files outside frontend/ do not count."""
+    script, frontend, env = build_tree(tmp_path)
+
+    def commit() -> str:
+        assert build(tmp_path, script, env).returncode == 0
+        return next(l for l in (tmp_path / "seen").read_text().splitlines() if l.startswith("VITE_BUILD_COMMIT="))
+
+    clean = f"VITE_BUILD_COMMIT={head(frontend)}"
+    (frontend.parent / "README.md").write_text("outside frontend")
+    (frontend / "dist").mkdir()
+    (frontend / "dist" / "x.js").write_text("built")
+    (frontend / "node_modules" / "extra.js").write_text("installed")
+    assert commit() == clean
+    (frontend.parent / ".gitignore").write_text("*.local.ts\n")
+    subprocess.run(["git", "-C", str(frontend.parent), "add", ".gitignore"], check=True)
+    subprocess.run(["git", "-C", str(frontend.parent), "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "ignore"], check=True)
+    assert commit() == f"VITE_BUILD_COMMIT={head(frontend)}"
+    (frontend / "src").mkdir()
+    (frontend / "src" / "secret.local.ts").write_text("export const a = 1")
+    assert commit() == f"VITE_BUILD_COMMIT={head(frontend)}-dirty", "an ignored file under frontend/ is dirty"
+
+
+def test_a_public_build_always_runs_npm_ci_a_local_one_only_when_node_modules_is_stale(tmp_path):
+    """The host builds from a clean install of the lockfile, as a verifier's clone does; the local page keeps the fast path."""
+    script, frontend, env = build_tree(tmp_path)
+    calls = tmp_path / "npx-calls"
+    os.utime(frontend / "package-lock.json", (1, 1))
+    assert build(tmp_path, script, env, public=False).returncode == 0
+    assert " ci " not in calls.read_text(), "fresh node_modules: no install locally"
+    calls.unlink()
+    assert build(tmp_path, script, env, public=True).returncode == 0
+    assert " ci " in calls.read_text(), "public build installs even when node_modules looks fresh"
 
 
 def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):

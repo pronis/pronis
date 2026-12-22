@@ -29,10 +29,11 @@ for f in "$ENGINE"/frontend/.env*; do
 done
 # The public site names the engine commit it was built from (Settings, and build.json at the site root) so a visitor can
 # rebuild that commit and compare (EvolveJarvis/scripts/verify-website.sh). "-dirty" marks an engine checkout with
-# uncommitted changes, which nobody else can rebuild. The commit is part of the rebuild stamp: HEAD moving means a rebuild.
+# uncommitted changes under frontend/, which nobody else can rebuild: --ignored counts a gitignored file there too, since
+# the build bakes it in and a verifier's clone lacks it (node_modules and dist are the build's own and are not counted). The commit is part of the rebuild stamp: HEAD moving means a rebuild.
 if [ "${PRONIS_PUBLIC_BUILD:-}" = 1 ]; then
   COMMIT="$(git -C "$ENGINE" rev-parse HEAD)"
-  [ -z "$(git -C "$ENGINE" status --porcelain)" ] || COMMIT="$COMMIT-dirty"
+  [ -z "$(git -C "$ENGINE" status --porcelain --ignored -- frontend ':!frontend/node_modules' ':!frontend/dist')" ] || COMMIT="$COMMIT-dirty"
   set -- "$@" "VITE_BUILD_COMMIT=$COMMIT"
 fi
 # the frontend's committed tree plus any uncommitted edit under it, and the settings: any one changing means a rebuild
@@ -48,11 +49,12 @@ PATH="$NODE_BIN:$PATH"
 # node_modules is not synced between boxes, so a box can lack it or hold one
 # older than the lockfile (a dependency added since); npm records the installed
 # tree in node_modules/.package-lock.json. The frontend's .npmrc is
-# engine-strict and asks for an npm newer than node ships
+# engine-strict and asks for an npm newer than node ships. A public build always runs npm ci, so
+# the host builds from the lockfile's tree exactly as a verifier's fresh clone does.
 NPM='npx -y npm@^11.19.0'
 # a good build prints its chunk-size and PWA warnings every time and they are upstream's; only a failed one is shown
 BUILD_LOG="$(mktemp)"
-if ! (cd "$ENGINE/frontend" && { [ node_modules/.package-lock.json -nt package-lock.json ] || $NPM ci --no-audit --no-fund; } && env "$@" $NPM run build -- --outDir "$OUT" --emptyOutDir) >"$BUILD_LOG" 2>&1; then
+if ! (cd "$ENGINE/frontend" && { { [ "${PRONIS_PUBLIC_BUILD:-}" != 1 ] && [ node_modules/.package-lock.json -nt package-lock.json ]; } || $NPM ci --no-audit --no-fund; } && env "$@" $NPM run build -- --outDir "$OUT" --emptyOutDir) >"$BUILD_LOG" 2>&1; then
   cat "$BUILD_LOG"; rm -f "$BUILD_LOG"; echo "web UI build failed"; exit 1
 fi
 rm -f "$BUILD_LOG"
