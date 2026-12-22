@@ -10,6 +10,8 @@ EnvironmentFile=%h/.config/pronis/web.env
 # The door's paths go to context's web port, which reads X-Forwarded-Email as the login; the rest
 # to Caddy's loopback file server. A client's own X-Forwarded-Email is stripped (default on) and Caddy deletes it first; only Caddy, on
 # loopback, may set X-Forwarded-* (--trusted-proxy-ip).
+# Each sign-in start gets its own CSRF cookie: with one shared cookie, any signed-out request (a favicon, a
+# second tab) started a new sign-in and voided the one at Google, whose return then failed.
 # A session lasts 24 hours (the default is 7 days), with no refresh option: Google gives a refresh token only at
 # first consent, so most sessions have none to refresh, and the Sharing list is checked on every request anyway.
 # Only the Sharing list's logins pass sign-in: web_lists.py writes authenticated-emails from
@@ -21,6 +23,7 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --cookie-secret-file=%h/.config/pronis/web/cookie-secret \
   --cookie-secure=true \
   --cookie-samesite=lax \
+  --cookie-csrf-per-request=true \
   --cookie-expire=24h \
   --authenticated-emails-file=%h/.config/pronis/web/authenticated-emails \
   --http-address=127.0.0.1:18718 \

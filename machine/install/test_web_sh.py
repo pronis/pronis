@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -13,6 +14,7 @@ import shutil
 import socket
 import subprocess
 import tarfile
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -852,3 +854,50 @@ def test_the_app_listener_serves_a_site_kept_under_a_dot_folder_with_the_real_ca
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_a_second_sign_in_start_does_not_void_the_first():
+    """Every signed-out request (a favicon, a second tab) starts a sign-in; with one shared CSRF cookie the
+    later start replaced the earlier one, and Google's return to the first failed as "CSRF token mismatch"
+    (a friend's sign-in, 2026-12-22). Run against the installed oauth2-proxy binary."""
+    binary = Path.home() / ".local" / "share" / "pronis" / "web" / "bin" / "oauth2-proxy"
+    if not binary.exists():
+        pytest.skip("oauth2-proxy is not installed on this box")
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    lines = unit.split("ExecStart=", 1)[1].splitlines()
+    command = lines[: next(i for i, line in enumerate(lines) if not line.endswith("\\")) + 1]
+    flags = [f for f in " ".join(command).split() if f.startswith("--")]
+    with tempfile.TemporaryDirectory() as home:
+        web = Path(home, ".config", "pronis", "web")
+        web.mkdir(parents=True)
+        (web / "google-client-secret").write_text("secret")
+        (web / "cookie-secret").write_text("0123456789abcdef0123456789abcdef")
+        (web / "authenticated-emails").write_text("test-harness@hai.invalid\n")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        argv = [str(binary)] + [
+            f"--http-address=127.0.0.1:{port}" if f.startswith("--http-address=") else
+            f.replace("%h", home).replace("${WEB_GOOGLE_CLIENT_ID}", "id.apps.googleusercontent.com")
+             .replace("${WEB_DOMAIN}", "example.org") for f in flags]
+        proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        try:
+            names = []
+            deadline = time.monotonic() + 10
+            for path in ("/", "/favicon.ico"):
+                while True:
+                    try:
+                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                        conn.request("GET", path)
+                        resp = conn.getresponse()
+                        break
+                    except ConnectionError:
+                        assert proc.poll() is None and time.monotonic() < deadline, proc.stderr.read() if proc.poll() is not None else "oauth2-proxy did not start"
+                        time.sleep(0.1)
+                assert resp.status == 302, (path, resp.status)
+                names += [c.split("=", 1)[0] for c in resp.headers.get_all("Set-Cookie") or [] if "csrf" in c]
+                conn.close()
+        finally:
+            proc.terminate()
+            proc.wait(5)
+    assert len(names) == 2 and names[0] != names[1], names
