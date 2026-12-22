@@ -3,13 +3,13 @@ Pronis is an AI assistant shared by people who trust each other: friends, a fami
 It is meant both for people who like to experiment and for people who just want an assistant that works, so it comes in two forms:
 
 - **The full Pronis** runs on a Linux computer: the cockpit, research, mail, coding agents, and sharing with your group. On Windows or a Mac it runs in a Linux virtual machine ([how](https://github.com/pronis/pronis/blob/main/docs/how-to/run-in-a-vm.md)).
-- **The app** is the simpler way in. It stays close to the OpenJarvis desktop app it comes from, with what you would expect from a modern application: it updates itself, it has a phone version, and it can use a friend's Pronis instead of a model of your own.
+- **The app** is the simpler way in. It stays close to the OpenJarvis desktop app it comes from, with what you would expect from a modern application: it updates itself, it has a phone version, and it can use a friend's Pronis instead of a model of your own, on top of the AI improvements.
 
-The whole project is built around getting more out of local AI, small models included: the README explains [how](https://github.com/pronis/pronis#how-it-gets-the-most-out-of-a-small-model).
+The whole project is built around getting more out of local AI, small models included: the README explains [how](https://github.com/pronis/pronis#how-it-gets-the-most-out-of-a-small-model). This includes a more advanced research algorithm and general behavior whilst also making it do a lot which you can see instead of just giving you an answer.
 
 This is the first release of the app, for Windows, Linux and Android.
 
-The Pronis we run ourselves is at [cocobrain.eu](https://cocobrain.eu). If you are on its sharing list, you can also use it in a browser there, signing in with Google.
+The Pronis we run ourselves is at [cocobrain.eu](https://cocobrain.eu). If you are on its sharing list, you can also use it in a browser there, signing in with Google. If you're not on the list yet, just ask me.
 
 On first launch the desktop app asks where its answers come from:
 
@@ -19,7 +19,7 @@ On first launch the desktop app asks where its answers come from:
 
 The Android app has no model of its own: it connects to a Pronis, yours or a friend's.
 
-To run a Pronis for your own group, see the [README](https://github.com/pronis/pronis#readme).
+To run a Pronis for your own group, see the [README](https://github.com/pronis/pronis#readme). Or just talk to me.
 
 ## Download
 
@@ -31,6 +31,6 @@ To run a Pronis for your own group, see the [README](https://github.com/pronis/p
 
 - **Windows** shows a SmartScreen warning: the installer is not code-signed yet. Choose "More info", then "Run anyway".
 - **Android** asks once to allow installs from your browser or file manager.
-- **Had an earlier build from a friend?** On Android, uninstall it first. On the desktop, install this one, then uninstall the old app with "delete the application data" unticked, so your settings and chats carry over.
 
 Pronis is built on [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), forked as [pronis/engine](https://github.com/pronis/engine). It is not endorsed by the OpenJarvis authors.
+
