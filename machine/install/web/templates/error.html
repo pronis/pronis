@@ -1,0 +1,42 @@
+{{define "error.html"}}<!DOCTYPE html>
+<!-- What a visitor sees when sign-in fails or is refused (D.209), in the site's words, never the proxy's. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{{ if eq .StatusCode 403 }}Sign-in didn't go through{{ else }}Something went wrong{{ end }}</title>
+    <style>
+      :root { color-scheme: light dark; --bg: #f9f9f9; --text: #09090b; --muted: #71717a; --accent: #0e7490; --accent-hover: #155e75; --rule: #e4e4e7; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #0a0a0b; --text: #fafafa; --muted: #a1a1aa; --accent: #22d3ee; --accent-hover: #67e8f9; --rule: #27272a; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; background: var(--bg); color: var(--text);
+        font: 17px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      main { width: 100%; max-width: 26rem; margin: 0 auto; padding: 2rem 1.5rem; }
+      h1 { margin: 0 0 0.75rem; font-size: clamp(2rem, 9vw, 2.75rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+      p { margin: 0 0 1.5rem; }
+      .note { margin: 1.5rem 0 0; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.875rem; }
+      .button { display: inline-block; width: 100%; padding: 0.875rem 1.25rem; border: 0; border-radius: 0.625rem; background: var(--accent);
+        color: #fff; font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+      .button:hover { background: var(--accent-hover); }
+      .button:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+      @media (prefers-color-scheme: dark) { .button { color: #09090b; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      {{ if eq .StatusCode 403 }}
+      <!-- 403 is also an expired sign-in tab or a blocked cookie, so the cause is not asserted; signing out first
+           ends a session the Sharing list no longer allows, which would otherwise loop back here. -->
+      <h1>Sign-in didn't go through</h1>
+      <p>Try again. If it keeps failing, your Google account may not be on this site's invite list: ask the person who runs it to add it.</p>
+      <a class="button" href="{{.ProxyPrefix}}/sign_out?rd=/">Try again</a>
+      {{ else }}
+      <h1>Something went wrong</h1>
+      <p>The site could not finish this. Try again in a moment.</p>
+      <a class="button" href="/">Try again</a>
+      {{ end }}
+    </main>
+  </body>
+</html>
+{{end}}
