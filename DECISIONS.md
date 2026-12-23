@@ -3319,3 +3319,17 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Verified.** `background/test_coder_look.py` (27 tests, no network: a fake for GitHub's API and a local bare repository standing in for the chosen project), each guard broken once and seen red; the coder suites and `machine/bench` pass. The first real look is the greenfield test's eighth lane run.
 
 **Who:** the owner, 2026-12-04 (direction and approval); design and build by Claude.
+
+## D.212 — The app signs in through the friend's website and holds a token per device
+
+**Date:** 2026-12-23 · **Files:** `docs/plans/2026-12-23-app-sign-in.md`, context `src/context/guests.py`, `machine/install/web/Caddyfile`
+
+**Decision.** The desktop and Android app reach a friend's Pronis through the friend's website (D.209) as well as over Tailscale. The app opens the system browser on the site's `/app/link`; the person signs in with Google there and presses Allow; the site returns a one-time code to the app (a loopback address on the desktop, `pronis://link` on Android), which the app exchanges with its PKCE verifier for a token for that device. The app sends the token as a bearer; Caddy passes such requests straight to context's web listener, which maps the token to the login and applies the guest door exactly as for a tailnet login. Tokens are stored hashed, expire after 30 days unused, are capped at 5 per login, and are revoked from the Sharing panel or by the app's sign-out. The owner's email is refused, as on the site.
+
+**Why.** Tailscale is where people stop (D.209); a browser sign-in is what most apps do.
+
+**Rejected.** Google sign-in inside the app: Google refuses embedded web views, and each box has its own Google project, so the public app would need a client id per box. oauth2-proxy's bearer mode (`skip_jwt_bearer_tokens`) with Google ID tokens: the same per-box client id problem, and ID tokens last an hour. Loading the site inside the app's web view: Google refuses the sign-in there on Android. Tailscale Funnel alone: it removes no step for the person.
+
+**Tradeoff.** The device route skips oauth2-proxy, so context's token check is the only gate on it. A stolen token works until revoked or idle for 30 days.
+
+**Who:** the owner, 2026-12-23 ("logging in online that's what most apps do"; desktop and Android; "go for it fully"); the device-link shape suggested by Claude.

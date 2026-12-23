@@ -46,6 +46,22 @@
 	}
 }
 
+# The app's own route to context's web listener (D.212): a visitor's identity headers are dropped, the
+# app's token is kept for context to check, and the door secret is added as on the sign-in path.
+(device_to_context) {
+	request_header -X-Auth-Request-*
+	request_header -X-Forwarded-Access-Token
+	request_header -X-Forwarded-User
+	request_header -X-Forwarded-Email
+	request_header -X-Forwarded-Preferred-Username
+	request_header -Tailscale-User-Login
+	request_header -X-Door-Secret
+	request_header X-Door-Secret {env.PRONIS_WEB_DOOR_SECRET}
+	reverse_proxy 127.0.0.1:18717 {
+		flush_interval -1
+	}
+}
+
 {$WEB_DOMAIN}:18443 {
 	encode zstd gzip
 	# context's own chat cap is 4 MiB; an upload to /agent can be a document
@@ -58,7 +74,7 @@
 		Referrer-Policy same-origin
 		X-Frame-Options DENY
 		# no third party past sign-in: the browser refuses any other host, analytics included
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-F4BURz9d0f7iayIPFF2DsUdQpGkWbgkeM3uAINzjw18='; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-F4BURz9d0f7iayIPFF2DsUdQpGkWbgkeM3uAINzjw18='; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com http://127.0.0.1:* pronis:; object-src 'none'"
 		Permissions-Policy "camera=(), geolocation=(), interest-cohort=()"
 		-Server
 	}
@@ -127,6 +143,35 @@
 		# request from this site itself (Sec-Fetch-Site, or for an old browser that sends none, its Origin) passes.
 		@foreign_signout expression `{path} == '/oauth2/sign_out' && {header.Sec-Fetch-Site} != 'same-origin' && !({header.Sec-Fetch-Site} == '' && {header.Origin} == 'https://{$WEB_DOMAIN}')`
 		respond @foreign_signout 403
+		# The app signs in once through the site (D.212) and then sends its own token: a request carrying
+		# one, the token exchange and the app's CORS preflights go straight to context's web listener,
+		# which checks the token itself; everything else signs in through oauth2-proxy below.
+		@device_token {
+			path /app/token
+			method POST DELETE OPTIONS
+		}
+		@device_bearer {
+			path /agent /agent/* /v1/* /mcp /owner /queue /reviews /reviews/*
+			header_regexp Authorization ^Bearer\x20pdt_[A-Za-z0-9_-]{43}$
+		}
+		@device_preflight {
+			method OPTIONS
+			path /agent /agent/* /v1/* /mcp /owner /queue /reviews /reviews/*
+			header_regexp Origin ^(https?://tauri\.localhost|tauri://localhost)$
+		}
+		route @device_token {
+			# no sign-in in front of it: a code and a verifier fit in 4KB
+			request_body {
+				max_size 4KB
+			}
+			import device_to_context
+		}
+		route @device_bearer {
+			import device_to_context
+		}
+		route @device_preflight {
+			import device_to_context
+		}
 		# Only oauth2-proxy sets these toward the door; a browser never may.
 		request_header -X-Auth-Request-*
 		request_header -X-Forwarded-Access-Token
