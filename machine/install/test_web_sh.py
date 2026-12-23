@@ -873,14 +873,14 @@ def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
     """Vite reads .env, .env.local, .env.<mode> and .env.<mode>.local itself and bakes each VITE_ key into the public site."""
     script, frontend, env = build_tree(tmp_path)
     for name in (".env", ".env.local", ".env.production", ".env.production.local", ".env.staging"):
-        for line in ("VITE_SECRET_THING=abc", "export VITE_SECRET_THING = abc", "  VITE_X="):
+        for line in ("VITE_SECRET_THING=zq-value", "export VITE_SECRET_THING = zq-value", "  VITE_X="):
             (frontend / name).write_text(f"# a comment\nOTHER=1\n{line}\n")
             commit_all(frontend)
             out = build(tmp_path, script, env)
             assert out.returncode == 2, (name, line)
             assert out.stdout.strip().splitlines()[-1].startswith(f"build-webui: frontend/{name} defines"), out.stdout
             assert f"frontend/{name}" in out.stdout and "VITE_" in out.stdout and "public" in out.stdout, out.stdout
-            assert "abc" not in out.stdout, "a value is never printed"
+            assert "zq-value" not in out.stdout, "a value is never printed"
             assert not (tmp_path / "seen").exists(), "nothing was built"
         (frontend / name).unlink()
         commit_all(frontend)
