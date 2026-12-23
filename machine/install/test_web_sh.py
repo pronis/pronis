@@ -1246,7 +1246,7 @@ def test_the_site_lets_its_consent_form_send_the_browser_back_to_the_app():
     # Browsers apply form-action to the redirect after a form post: /app/link's Allow ends at the app (D.212).
     policy = re.search(r'Content-Security-Policy "([^"]*)"', caddyfile()).group(1)
     form = re.search(r"form-action ([^;]*);", policy).group(1).split()
-    assert form == ["'self'", "https://accounts.google.com", "http://127.0.0.1:*", "http://localhost:*", "pronis:"]
+    assert form == ["'self'", "https://accounts.google.com", "http://127.0.0.1:*", "pronis:"]
 
 
 def test_oauth2_proxy_sends_the_link_page_to_context():

@@ -18,7 +18,7 @@ app ──Authorization: Bearer pdt_…──> Caddy (refusals, rate limit, then
 ```
 
 - **The token stands for a tailnet login, guest only.** Each request re-checks the login against the Sharing list and limits, exactly as `Tailscale-User-Login` is checked; the owner's email is refused at linking and at use (`owner_on_web`, D.209), so his door is never one Google password from the internet.
-- **The code is useless when caught.** One-time, 120 s, bound to the app's PKCE challenge (S256): a program that catches the redirect (another app claiming `pronis://`) lacks the verifier. The first `/app/token` call takes the code whatever the verifier, so it cannot be guessed at.
+- **The code is useless when caught.** One-time, 120 s, bound to the app's PKCE challenge (S256): a program that catches the redirect (another app claiming `pronis://`) lacks the verifier. The first `/app/token` call takes the code whatever the verifier, so it cannot be guessed at. PKCE covers interception only: a program on the friend's own device can start its own flow with its own verifier, so the consent page, which names the device and the account and says to allow only a sign-in just started in the app, is the defence against that (an https App Link on Android could replace `pronis://` later).
 - **Consent page.** The site shows which device is being linked to which account and links only on **Allow** (a same-origin POST), so a link URL someone else crafted does not link silently.
 - **Stored hashed.** `~/.local/state/pronis/web-devices.json` holds the SHA-256 of each token, the login, the device name, created and last used; written atomically by context only. A token unused for `PRONIS_WEB_DEVICE_IDLE_DAYS` (30) stops working; a login keeps at most `PRONIS_WEB_DEVICES_PER_LOGIN` (5), the least recently used goes first.
 - **Revoked from both ends.** The Sharing panel lists each friend's devices with a two-press **Revoke**; the app's sign-out deletes its own token (`DELETE /app/token`). Removing a friend from the Sharing list stops all their devices at once.
@@ -44,7 +44,7 @@ Each verified before the next starts; each repo's gate closing line quoted.
 - The owner's email at `/app/link` or with a token: refused (`owner_on_web`).
 - A request carrying both `X-Forwarded-Email` and a bearer: 400. A bearer on the oauth2-proxy path never arrives (Caddy strips it).
 - A code used twice, after 120 s, with a wrong verifier, or with `plain` instead of S256: refused, and the code is gone after the first try.
-- A redirect that is not `http://127.0.0.1:<port>/…`, `http://localhost:<port>/…` or `pronis://link`: refused before the consent page.
+- A redirect that is not `http://127.0.0.1:<port>/callback` or `pronis://link`: refused before the consent page.
 - `/app/link` POST from another site (cross-site form): refused by the same-origin check.
 - A crafted link the friend did not start: the consent page names the device; nothing links without Allow.
 - `/as/<key>`, `/owner`, `/updates/` with a bearer: not found.
