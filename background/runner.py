@@ -813,16 +813,26 @@ class _Unreadable(ValueError):
     """The memory store exists but is not what `record_memory` writes."""
 
 
+def _aware(at: datetime) -> datetime:
+    """A stored time without a zone is read as UTC, the zone every writer here uses."""
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
 def _memory_runs(store: Path) -> dict[str, list[tuple[datetime, float]]]:
     try:
-        text = store.read_text()
+        text = store.read_text(encoding="utf-8")
     except FileNotFoundError:
         return {}
+    except ValueError as bad:  # not UTF-8
+        raise _Unreadable(f"{store} is unreadable: {bad}") from bad
     try:
-        return {j: [(datetime.fromisoformat(at), float(gb)) for at, gb in runs]
-                for j, runs in json.loads(text).items()}
+        runs = {j: [(_aware(datetime.fromisoformat(at)), float(gb)) for at, gb in r]
+                for j, r in json.loads(text).items()}
     except (ValueError, TypeError, AttributeError) as bad:
         raise _Unreadable(f"{store} is unreadable: {bad}") from bad
+    if not all(math.isfinite(gb) and gb >= 0 for r in runs.values() for _, gb in r):
+        raise _Unreadable(f"{store} holds a peak that is not a size")
+    return runs
 
 
 def job_memory(store: Path, job_id: str, now: datetime | None = None) -> float:
@@ -844,8 +854,8 @@ def record_memory(store: Path, job_id: str, gb: float, now: datetime | None = No
         try:
             runs = _memory_runs(store)
         except _Unreadable as err:
-            print(f"{err}; kept as {store.name}.bad, starting anew", file=sys.stderr)
-            os.replace(store, store.with_name(store.name + ".bad"))
+            print(f"{err}; kept aside as {store.name}.<time>.bad, starting anew", file=sys.stderr)
+            os.replace(store, store.with_name(f"{store.name}.{_utcnow():%Y%m%dT%H%M%S}.bad"))
             runs = {}
         at = (now or _utcnow()).isoformat()
         kept = [[t.isoformat(), g] for t, g in runs.get(job_id, [])]
@@ -1080,7 +1090,7 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
         for job_id, entry in (before.items() if isinstance(before, dict) else ()):
             try:
                 if job_id in statuses:  # a job gone from the manifest is dropped
-                    held[job_id] = {"since": datetime.fromisoformat(entry["since"]).isoformat(),
+                    held[job_id] = {"since": _aware(datetime.fromisoformat(entry["since"])).isoformat(),
                                     "told": bool(entry.get("told"))}
             except (KeyError, TypeError, ValueError):
                 continue  # a malformed entry is dropped, never left to stop the others
@@ -1092,7 +1102,7 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
         for job_id, entry in held.items():
             if after_days is None or entry["told"] or statuses.get(job_id) != "skipped (busy)":
                 continue
-            since = datetime.fromisoformat(entry["since"])
+            since = _aware(datetime.fromisoformat(entry["since"]))
             if now - since >= timedelta(days=after_days):
                 entry["told"] = True
                 try:
@@ -1106,6 +1116,17 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
             _atomic_write(store, held)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
         print(f"could not check for held jobs: {err}", file=sys.stderr)
+
+
+def _clear_held(manifest: Path, job_id: str) -> None:
+    """A Run now is a run: the job's held clock restarts. Best effort, like the notice."""
+    store = manifest.with_name(HELD_STORE)
+    try:
+        held = json.loads(store.read_text(encoding="utf-8"))
+        if isinstance(held, dict) and held.pop(job_id, None) is not None:
+            _atomic_write(store, held)
+    except (OSError, ValueError):
+        pass  # no clock, or one _notice_held drops itself
 
 
 class JobRunError(Exception):
@@ -1213,6 +1234,7 @@ def run_now(manifest: Path, job_id: str) -> int:
     finally:
         if job.min_interval is not None:
             _stamp_last_run(store_path, job.id, _utcnow())
+    _clear_held(manifest, job.id)
     print(f"{job_id}: ran")
     return 0
 

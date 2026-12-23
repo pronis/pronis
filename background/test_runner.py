@@ -1364,11 +1364,17 @@ def test_a_run_records_its_peak_and_the_need_is_the_largest_of_the_last_runs(tmp
     assert runner.job_memory(store, "huge", now=day + timedelta(days=29)) == 30.0
     assert runner.job_memory(store, "huge", now=day + timedelta(days=31)) == 0.0
     # A torn store is said, read as unknown, and kept aside rather than overwritten in place.
-    store.write_text("not json")
-    assert runner.job_memory(store, "heavy", now=day) == 0.0
-    runner.record_memory(store, "heavy", 2.0, now=day)
-    assert (tmp_path / "jobs_memory.json.bad").read_text() == "not json"
-    assert runner.job_memory(store, "heavy", now=day) == 2.0
+    for torn in (b"not json", b"\xff\xfe", b'{"heavy": [["2026-12-01T00:00:00", NaN]]}'):
+        store.write_bytes(torn)
+        assert runner.job_memory(store, "heavy", now=day) == 0.0
+        runner.record_memory(store, "heavy", 2.0, now=day)
+        assert torn in [p.read_bytes() for p in tmp_path.glob("jobs_memory.json.*.bad")]
+        assert runner.job_memory(store, "heavy", now=day) == 2.0
+        for bad in tmp_path.glob("jobs_memory.json.*.bad"):
+            bad.unlink()
+    # A time stored without a zone is read as UTC, not a crash.
+    store.write_text('{"heavy": [["2026-12-01T00:00:00", 4.0]]}')
+    assert runner.job_memory(store, "heavy", now=day) == 4.0
 
 
 def test_a_run_cut_at_its_timeout_still_records_its_peak(tmp_path, monkeypatch):
@@ -1415,6 +1421,10 @@ def test_a_job_held_for_room_is_told_once_after_the_notice_delay(tmp_path, monke
                                                          "dependabot-merge": {"since": "nope"}}))
     runner._notice_held(manifest, held, start + timedelta(days=20), 3)
     assert set(json.loads((tmp_path / "jobs_held.json").read_text())) == {"dependabot-merge"}
+    # A time stored without a zone is read as UTC.
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"dependabot-merge": {"since": "2026-12-01T00:00:00"}}))
+    runner._notice_held(manifest, held, start, 3)
+    assert len(sent) == 4
     # No delay set: never told.
     runner._notice_held(tmp_path / "other.toml", held, start, None)
 
@@ -1445,6 +1455,11 @@ def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_r
     assert [(r["job"], r["status"]) for r in rows] == [("held", "running"), ("held", "done")]
     assert "held" in json.loads((tmp_path / "jobs_last_run.json").read_text())
     assert "held" in json.loads((tmp_path / "jobs_memory.json").read_text())
+    # A Run now restarts the job's held clock, whether or not it has a cadence floor.
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"held": {"since": "2026-01-01T00:00:00+00:00"}}))
+    assert main(["--manifest", str(manifest), "--run", "held"]) == 0
+    assert json.loads((tmp_path / "jobs_held.json").read_text()) == {}
+    capsys.readouterr()
     assert not (tmp_path / "jobs_status.json").exists()
     assert main(["--manifest", str(manifest), "--run", "nope"]) == 2
     assert "no job 'nope'" in capsys.readouterr().err
