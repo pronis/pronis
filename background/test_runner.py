@@ -1352,14 +1352,35 @@ def test_a_run_records_its_peak_and_the_need_is_the_largest_of_the_last_runs(tmp
     runner._launch(job, on_peak=lambda job_id, gb: peaks.append((job_id, gb)))
     assert peaks and peaks[0][0] == "heavy" and 0.11 < peaks[0][1] < 0.5
     store = tmp_path / "jobs_memory.json"
+    day = datetime(2026, 12, 1, tzinfo=UTC)
     for gb in [3.0, *[1.0] * 9]:
-        runner.record_memory(store, "heavy", gb)
-    assert runner.job_memory(store, "heavy") == 3.0
-    runner.record_memory(store, "heavy", 1.0)  # the 3.0 run is now older than the last ten
-    assert runner.job_memory(store, "heavy") == 1.0
-    assert runner.job_memory(store, "never-ran") == 0.0
-    (tmp_path / "jobs_memory.json").write_text("not json")
-    assert runner.job_memory(store, "heavy") == 0.0
+        runner.record_memory(store, "heavy", gb, now=day)
+    assert runner.job_memory(store, "heavy", now=day) == 3.0
+    runner.record_memory(store, "heavy", 1.0, now=day)  # the 3.0 run is now older than the last ten
+    assert runner.job_memory(store, "heavy", now=day) == 1.0
+    assert runner.job_memory(store, "never-ran", now=day) == 0.0
+    # A peak the box never has room for is forgotten after 30 days, so the job is not held for good.
+    runner.record_memory(store, "huge", 30.0, now=day)
+    assert runner.job_memory(store, "huge", now=day + timedelta(days=29)) == 30.0
+    assert runner.job_memory(store, "huge", now=day + timedelta(days=31)) == 0.0
+    # A torn store is said, read as unknown, and kept aside rather than overwritten in place.
+    store.write_text("not json")
+    assert runner.job_memory(store, "heavy", now=day) == 0.0
+    runner.record_memory(store, "heavy", 2.0, now=day)
+    assert (tmp_path / "jobs_memory.json.bad").read_text() == "not json"
+    assert runner.job_memory(store, "heavy", now=day) == 2.0
+
+
+def test_a_run_cut_at_its_timeout_still_records_its_peak(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "SAMPLE_EVERY_S", 0.1)
+    job = Job(id="slow", repo=tmp_path, entrypoint="", trigger="idle", timeout=timedelta(seconds=1),
+              command=f"{sys.executable} -c 'import time; b = bytearray(80 * 1024**2); time.sleep(30)'")
+    peaks = []
+    started = time.monotonic()
+    with pytest.raises(subprocess.CalledProcessError) as cut:
+        runner._launch(job, on_peak=lambda job_id, gb: peaks.append(gb))
+    assert cut.value.returncode == 124 and time.monotonic() - started < 5
+    assert peaks and peaks[0] > 0.07
 
 
 def test_a_job_held_for_room_is_told_once_after_the_notice_delay(tmp_path, monkeypatch):
@@ -1382,11 +1403,23 @@ def test_a_job_held_for_room_is_told_once_after_the_notice_delay(tmp_path, monke
     assert len(sent) == 1
     runner._notice_held(manifest, held, start + timedelta(days=9), 3)
     assert len(sent) == 2
+    # Told only while room is what holds it now; a Run now (then `min-interval`) restarts the clock.
+    runner._notice_held(manifest, {"dependabot-merge": "skipped (min-interval)"}, start + timedelta(days=10), 3)
+    runner._notice_held(manifest, held, start + timedelta(days=11), 3)
+    runner._notice_held(manifest, {"dependabot-merge": "skipped (afk)"}, start + timedelta(days=15), 3)
+    assert len(sent) == 2
+    runner._notice_held(manifest, held, start + timedelta(days=15, hours=1), 3)
+    assert len(sent) == 3
+    # A malformed entry or a job gone from the manifest is dropped, not left to stop the rest.
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"x": "bad", "gone": {"since": start.isoformat()},
+                                                         "dependabot-merge": {"since": "nope"}}))
+    runner._notice_held(manifest, held, start + timedelta(days=20), 3)
+    assert set(json.loads((tmp_path / "jobs_held.json").read_text())) == {"dependabot-merge"}
     # No delay set: never told.
     runner._notice_held(tmp_path / "other.toml", held, start, None)
 
 
-def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys):
+def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys, monkeypatch):
     """The cockpit's Run now: a disabled job behind a gate no port can pass still
     runs when asked for by name, is recorded like a scheduled run, counts toward
     its floor, and a name the manifest lacks is refused."""
@@ -1405,11 +1438,13 @@ def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_r
         min_interval = "7d"
         """,
     )
+    monkeypatch.setattr(runner, "group_memory_gb", lambda pgid: 1.0)  # the job exits before a real sample
     assert main(["--manifest", str(manifest), "--run", "held"]) == 0
     assert "held: ran" in capsys.readouterr().out
     rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
     assert [(r["job"], r["status"]) for r in rows] == [("held", "running"), ("held", "done")]
     assert "held" in json.loads((tmp_path / "jobs_last_run.json").read_text())
+    assert "held" in json.loads((tmp_path / "jobs_memory.json").read_text())
     assert not (tmp_path / "jobs_status.json").exists()
     assert main(["--manifest", str(manifest), "--run", "nope"]) == 2
     assert "no job 'nope'" in capsys.readouterr().err

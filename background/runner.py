@@ -770,17 +770,20 @@ def _wait_measuring(child: subprocess.Popen, timeout_s: float, peak: list[float]
     while True:
         peak[0] = max(peak[0], group_memory_gb(child.pid))
         left = deadline - time.monotonic()
-        if left <= 0:
-            raise subprocess.TimeoutExpired(child.args, timeout_s)
+        step = min(SAMPLE_EVERY_S, max(left, 0.0))
         try:
-            return child.wait(timeout=min(SAMPLE_EVERY_S, left))
+            return child.wait(timeout=step)
         except subprocess.TimeoutExpired:
-            continue
+            if step >= left:
+                raise
 
 
 def group_memory_gb(pgid: int) -> float:
-    """Memory (GB) the processes of group `pgid` hold, in RAM or swapped (`Pss` + `SwapPss`, so a
-    page shared between them counts once). A process that started its own session is not counted."""
+    """Memory (GB) the processes of group `pgid` hold that the kernel cannot drop: their own and
+    shared-memory pages, in RAM or swapped (`Pss_Anon` + `Pss_Shmem` + `SwapPss`, so a page shared
+    between them counts once). Mapped files are left out: `MemAvailable` already counts them as
+    free to reclaim. A process that started its own session, or work handed to another service
+    (systemd-run, docker), is not counted."""
     kib = 0
     for proc in Path("/proc").iterdir():
         if not proc.name.isdigit():
@@ -790,38 +793,65 @@ def group_memory_gb(pgid: int) -> float:
             if int((proc / "stat").read_text().rsplit(")", 1)[1].split()[2]) != pgid:
                 continue
             for line in (proc / "smaps_rollup").read_text().splitlines():
-                if line.startswith(("Pss:", "SwapPss:")):
+                if line.startswith(("Pss_Anon:", "Pss_Shmem:", "SwapPss:")):
                     kib += int(line.split()[1])
         except (OSError, IndexError, ValueError):
             continue  # gone between the listing and the read, or not ours to read
     return kib / 1024**2
 
 
-#: Each job's peak memory over its last runs, beside the manifest.
+#: Each job's peak memory over its last runs, beside the manifest: `{job: [[iso, gb], ...]}`.
 MEMORY_STORE = "jobs_memory.json"
-#: How many runs a job's need is taken over: one heavy run is remembered this long.
+#: A job's need is its largest peak over this many runs, ignoring any older than `MEMORY_KEPT_FOR`:
+#: a peak the box never has room for would otherwise hold the job for good, since only a run
+#: replaces it.
 MEMORY_RUNS_KEPT = 10
+MEMORY_KEPT_FOR = timedelta(days=30)
 
 
-def _memory_runs(store: Path) -> dict[str, list[float]]:
+class _Unreadable(ValueError):
+    """The memory store exists but is not what `record_memory` writes."""
+
+
+def _memory_runs(store: Path) -> dict[str, list[tuple[datetime, float]]]:
     try:
-        raw = json.loads(store.read_text())
-        return {j: [float(gb) for gb in runs] for j, runs in raw.items()}
-    except (OSError, ValueError, TypeError, AttributeError):
+        text = store.read_text()
+    except FileNotFoundError:
         return {}
+    try:
+        return {j: [(datetime.fromisoformat(at), float(gb)) for at, gb in runs]
+                for j, runs in json.loads(text).items()}
+    except (ValueError, TypeError, AttributeError) as bad:
+        raise _Unreadable(f"{store} is unreadable: {bad}") from bad
 
 
-def job_memory(store: Path, job_id: str) -> float:
-    """The most memory (GB) the job used over its last `MEMORY_RUNS_KEPT` runs; 0 when unknown."""
-    return max(_memory_runs(store).get(job_id) or [0.0])
+def job_memory(store: Path, job_id: str, now: datetime | None = None) -> float:
+    """The most memory (GB) the job used over its last runs; 0 when unknown. An unreadable store
+    is said on stderr and read as unknown: the job then waits only for the margin."""
+    try:
+        runs = _memory_runs(store).get(job_id, [])
+    except (OSError, _Unreadable) as err:
+        print(f"{job_id}: its memory need is unknown: {err}", file=sys.stderr)
+        return 0.0
+    oldest = (now or _utcnow()) - MEMORY_KEPT_FOR
+    return max((gb for at, gb in runs if at >= oldest), default=0.0)
 
 
-def record_memory(store: Path, job_id: str, gb: float) -> None:
+def record_memory(store: Path, job_id: str, gb: float, now: datetime | None = None) -> None:
+    """Add one run's peak. An unreadable store is moved aside to `.bad`, said, and started anew."""
     with open(store.with_name(store.name + ".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        runs = _memory_runs(store)
-        runs[job_id] = [*runs.get(job_id, []), round(gb, 3)][-MEMORY_RUNS_KEPT:]
-        _atomic_write(store, runs)
+        try:
+            runs = _memory_runs(store)
+        except _Unreadable as err:
+            print(f"{err}; kept as {store.name}.bad, starting anew", file=sys.stderr)
+            os.replace(store, store.with_name(store.name + ".bad"))
+            runs = {}
+        at = (now or _utcnow()).isoformat()
+        kept = [[t.isoformat(), g] for t, g in runs.get(job_id, [])]
+        payload = {j: [[t.isoformat(), g] for t, g in r] for j, r in runs.items()}
+        payload[job_id] = [*kept, [at, round(gb, 3)]][-MEMORY_RUNS_KEPT:]
+        _atomic_write(store, payload)
 
 
 def _kill_group(child: subprocess.Popen) -> None:
@@ -1031,34 +1061,45 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> 
 
 
 HELD_STORE = "jobs_held.json"
+#: Holds that end a held job's clock: it is not due, or not meant to run.
+CLOCK_STOPS = ("min-interval", "disabled", "folder", "change")
 
 
 def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_days: float | None) -> None:
-    """One notice once a due job has been held for room `after_days` without running, so a job the
-    box never has room for does not stop unseen; the clock restarts when it runs. Best effort."""
+    """One notice once a job has been due `after_days` without running and is held for room now, so a
+    job the box never has room for does not stop unseen. The clock starts at its first `busy` hold,
+    keeps going through other holds while it stays due (away, sessions), and restarts once it runs,
+    fails, is not due (`min-interval`, which also follows a Run now) or is switched off. Best effort."""
     store = manifest.with_name(HELD_STORE)
     try:
         try:
             before = json.loads(store.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             before = {}
-        held = {j: dict(e) for j, e in before.items()} if isinstance(before, dict) else {}
+        held: dict[str, dict] = {}
+        for job_id, entry in (before.items() if isinstance(before, dict) else ()):
+            try:
+                if job_id in statuses:  # a job gone from the manifest is dropped
+                    held[job_id] = {"since": datetime.fromisoformat(entry["since"]).isoformat(),
+                                    "told": bool(entry.get("told"))}
+            except (KeyError, TypeError, ValueError):
+                continue  # a malformed entry is dropped, never left to stop the others
         for job_id, status in statuses.items():
-            if not status.startswith("skipped"):
+            if status in ("ran", "FAILED") or status in {f"skipped ({g})" for g in CLOCK_STOPS}:
                 held.pop(job_id, None)
             elif status == "skipped (busy)" and job_id not in held:
                 held[job_id] = {"since": now.isoformat(), "told": False}
         for job_id, entry in held.items():
-            if after_days is None or entry.get("told") or job_id not in statuses:
+            if after_days is None or entry["told"] or statuses.get(job_id) != "skipped (busy)":
                 continue
             since = datetime.fromisoformat(entry["since"])
             if now - since >= timedelta(days=after_days):
                 entry["told"] = True
                 try:
                     NOTIFY(f"{job_id} is waiting for room",
-                           f"It has been due since {since.astimezone():%a %d %b %H:%M} but the machine never had"
-                           " enough free memory or a low enough load to start it. Closing big apps for a while"
-                           " lets it run; the Background panel shows its row.", "normal")
+                           f"It has been due since {since.astimezone():%a %d %b %H:%M} without running, and right now"
+                           " the machine has too little free memory or too much load for it. Closing big apps for a"
+                           " while lets it run; the Background panel shows its row.", "normal")
                 except Exception as err:  # noqa: BLE001 - a lost notice must not stop the tick
                     print(f"{job_id}: could not announce the hold: {err}", file=sys.stderr)
         if held != before:
