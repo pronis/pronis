@@ -36,6 +36,10 @@ While the browser site is on (see [How to open your assistant to friends in a br
 
 The same address with the same outcome inside 10 minutes shows once, so a session renewing is not repeated; the window is `"signin_repeat_s"` (seconds, default 600) under `web` in `checks` in `~/.config/pronis/senses.json`. An attempt that names no address (a visitor who never reached Google) has no line and only counts toward the failed sign-ins of the day. At most 10 popups an hour go out across all addresses (`"signin_popups_per_hour"`, same place); past that the lines are quiet rows, so a scan cannot bury the desktop. A line missed while the box is off is not shown afterwards. One the sender refused is kept in `~/.local/state/pronis/senses/web-signins.json`, up to 50, and tried again after 5 minutes (`"signin_retry_s"`), also after a restart; a box whose state folder is wiped loses them. The address stays on this box; the lines never leave it. Switching the Web door check off in Watching stops them.
 
+## Problem reports from friends
+
+When a friend sends a chat as a problem report, from the browser site or a guest app, Activity gets a notification titled "Feedback from a friend", with a popup. It names no one: the report is stored without the friend's login (see [Sharing](sharing.md)). Several reports arriving within the same minute share one line with their count. Each report is kept for 72 hours. The Web door check of [Desktop senses](desktop-senses.md) watches for them, whether the browser site is on or off.
+
 ## Which one stays on the orange line
 
 The line keeps the most important notification rather than the newest, so a message from a person is still there after a dozen automatic ones arrived on top of it. Importance is a simple rule, with no model involved:
