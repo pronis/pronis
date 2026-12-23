@@ -1084,7 +1084,7 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
     try:
         try:
             before = json.loads(store.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             before = {}
         held: dict[str, dict] = {}
         for job_id, entry in (before.items() if isinstance(before, dict) else ()):

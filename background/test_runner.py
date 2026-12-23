@@ -1426,8 +1426,21 @@ def test_a_job_held_for_room_is_told_once_after_the_notice_delay(tmp_path, monke
     (tmp_path / "jobs_held.json").write_text(json.dumps({"dependabot-merge": {"since": "2026-12-01T00:00:00"}}))
     runner._notice_held(manifest, held, start, 3)
     assert len(sent) == 4
+    # A torn store starts the clocks over rather than stopping the pass.
+    (tmp_path / "jobs_held.json").write_text("[" * 100000)
+    runner._notice_held(manifest, held, start, 3)
+    assert set(json.loads((tmp_path / "jobs_held.json").read_text())) == {"dependabot-merge"}
+
     # No delay set: never told.
     runner._notice_held(tmp_path / "other.toml", held, start, None)
+
+
+def test_a_failed_run_now_restarts_the_held_clock(tmp_path, capsys):
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text('[jobs.broken]\ntrigger = "idle"\nrepo = "."\ncommand = "exit 1"\n')
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"broken": {"since": "2026-01-01T00:00:00+00:00"}}))
+    assert main(["--manifest", str(manifest), "--run", "broken"]) == 1
+    assert json.loads((tmp_path / "jobs_held.json").read_text()) == {}
 
 
 def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys, monkeypatch):
