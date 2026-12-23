@@ -452,6 +452,9 @@ class GateAdapters:
     dial: Dial
     #: How many coding sessions at work a gated job runs beside; None, no limit.
     max_coding_sessions: int | None = None
+    #: Free memory (GB) and 5-minute load per core a gated job starts within; None, no limit.
+    min_free_gb: float | None = None
+    max_load_per_core: float | None = None
 
 
 def load_gate_adapters(
@@ -487,6 +490,12 @@ def load_gate_adapters(
         isinstance(max_sessions, bool) or not isinstance(max_sessions, int) or max_sessions < 1
     ):
         raise GateConfigError(f"max_coding_sessions must be a whole number from 1, not {max_sessions!r}")
+    limits: dict[str, float | None] = {}
+    for key in ("min_free_gb", "max_load_per_core"):
+        value = gates.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int | float) or value <= 0):
+            raise GateConfigError(f"{key} must be a number above 0, not {value!r}")
+        limits[key] = None if value is None else float(value)
     if battery_spec != "upower":
         raise GateConfigError(f"unrecognised battery gate spec {battery_spec!r}")
     if signed_in_spec != "loginctl":
@@ -514,6 +523,7 @@ def load_gate_adapters(
         afk_minutes=afk_minutes,
         dial=dial,
         max_coding_sessions=max_sessions,
+        **limits,
     )
 
 

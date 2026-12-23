@@ -32,6 +32,7 @@ from runner import (
     Job,
     JobManifestError,
     JobRunError,
+    box_room,
     build_gate_ports,
     check_job_gates,
     coding_sessions,
@@ -1255,6 +1256,28 @@ def test_a_gated_job_waits_above_the_coding_session_limit(tmp_path):
     check_job_gates(job, GatePorts(coding_sessions=lambda: 2, max_coding_sessions=2))
     free = Job(id="free", repo=Path("."), entrypoint="e.py", trigger="idle", gates=())
     check_job_gates(free, busy)
+
+
+def test_a_gated_job_waits_while_the_box_is_short_of_memory_or_loaded(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("afk",))
+    short = GatePorts(room=lambda: (1.5, 0.2), min_free_gb=2.0, max_load_per_core=0.5)
+    with pytest.raises(TickBlocked, match="1.5 GB of memory free, below 2"):
+        check_job_gates(job, short)
+    assert run_job(job, short) is False and not marker.exists()
+    with pytest.raises(TickBlocked, match="load 0.80 per core, above 0.5"):
+        check_job_gates(job, GatePorts(room=lambda: (8.0, 0.8), min_free_gb=2.0, max_load_per_core=0.5))
+    with pytest.raises(TickBlocked, match="busy"):
+        check_job_gates(job, GatePorts(room=lambda: None, min_free_gb=2.0))
+    # At the limits it runs; an ungated job, or a box with neither limit set, never asks.
+    check_job_gates(job, GatePorts(room=lambda: (2.0, 0.5), min_free_gb=2.0, max_load_per_core=0.5))
+    check_job_gates(job, GatePorts(room=lambda: None))
+    free = Job(id="free", repo=Path("."), entrypoint="e.py", trigger="idle", gates=())
+    check_job_gates(free, short)
+
+
+def test_box_room_reads_this_machine():
+    free_gb, load = box_room()
+    assert free_gb > 0 and load >= 0
 
 
 def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys):
