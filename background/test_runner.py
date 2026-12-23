@@ -1261,7 +1261,7 @@ def test_a_gated_job_waits_above_the_coding_session_limit(tmp_path):
 def test_a_gated_job_waits_while_the_box_is_short_of_memory_or_loaded(tmp_path):
     job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("afk",))
     short = GatePorts(room=lambda: (1.5, 0.2), min_free_gb=2.0, max_load_per_core=0.5)
-    with pytest.raises(TickBlocked, match="1.5 GB of memory free, below 2"):
+    with pytest.raises(TickBlocked, match="1.5 GB of memory free, below 2.0"):
         check_job_gates(job, short)
     assert run_job(job, short) is False and not marker.exists()
     with pytest.raises(TickBlocked, match="load 0.80 per core, above 0.5"):
@@ -1288,7 +1288,7 @@ def test_box_room_reads_memavailable_in_gb_and_refuses_a_file_without_it(tmp_pat
     assert box_room(tmp_path / "absent") is None
 
 
-@pytest.mark.parametrize("key", ["min_free_gb = 2.0", "max_load_per_core = 0.5"])
+@pytest.mark.parametrize("key", ["min_free_gb = 2.0", "max_load_per_core = 0.5", "busy_notice_days = 3"])
 @pytest.mark.parametrize("bad", ["0", "-1", "true", '"2"', "nan", "inf"])
 def test_a_bad_room_limit_stops_the_runner_rather_than_guessing(tmp_path, key, bad):
     dream = tmp_path / "dream.toml"
@@ -1302,9 +1302,148 @@ def test_a_bad_room_limit_stops_the_runner_rather_than_guessing(tmp_path, key, b
 def test_the_shipped_room_limits_reach_the_ports(tmp_path):
     ports = build_gate_ports(Path(runner.__file__).with_name("dream.toml"))
     assert (ports.min_free_gb, ports.max_load_per_core, ports.room) == (2.0, 0.5, box_room)
+    assert ports.busy_notice_days == 3
 
 
-def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys):
+def test_a_gated_job_waits_for_its_own_peak_plus_the_margin(tmp_path):
+    job, marker = _entrypoint_job(tmp_path, trigger="idle", gates=("afk",))
+    heavy = GatePorts(room=lambda: (6.0, 0.1), min_free_gb=2.0, job_memory=lambda job_id: 5.7)
+    with pytest.raises(TickBlocked, match=r"6.0 GB of memory free, below 7.7: 5.7 this job last peaked at plus 2 to spare"):
+        check_job_gates(job, heavy)
+    assert run_job(job, heavy) is False and not marker.exists()
+    check_job_gates(job, replace(heavy, room=lambda: (7.7, 0.1)))
+    # A job never measured needs only the margin.
+    check_job_gates(job, replace(heavy, job_memory=lambda job_id: 0.0))
+
+
+def test_a_job_not_due_yet_is_never_reported_as_held_for_room(tmp_path):
+    """`busy` must mean "due, but no room": the held notice counts on it."""
+    job, _ = _entrypoint_job(tmp_path, trigger="idle", gates=("afk",))
+    job = replace(job, min_interval=timedelta(days=1))
+    short = GatePorts(room=lambda: (0.5, 0.1), min_free_gb=2.0)
+    now = datetime(2026, 12, 23, 12, tzinfo=UTC)
+    with pytest.raises(TickBlocked) as blocked:
+        check_job_gates(job, short, last_run=now - timedelta(hours=1), now=now)
+    assert blocked.value.gate == "min-interval"
+    with pytest.raises(TickBlocked) as blocked:
+        check_job_gates(job, replace(short, afk=lambda: False), last_run=now - timedelta(days=2), now=now)
+    assert blocked.value.gate == "afk"
+
+
+def test_group_memory_sums_every_process_of_the_job(tmp_path):
+    hold = "import time; b = bytearray(150 * 1024**2); print(1, flush=True); time.sleep(30)"
+    lead = subprocess.Popen(
+        [sys.executable, "-c", f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {hold!r}]); {hold}"],
+        stdout=subprocess.PIPE, start_new_session=True, text=True)
+    try:
+        lead.stdout.readline(); lead.stdout.readline()
+        assert runner.group_memory_gb(lead.pid) > 0.28
+        assert runner.group_memory_gb(2**22 + 7) == 0.0
+    finally:
+        os.killpg(lead.pid, 9)
+        lead.wait()
+
+
+def test_a_run_records_its_peak_and_the_need_is_the_largest_of_the_last_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "SAMPLE_EVERY_S", 0.1)
+    job = Job(id="heavy", repo=tmp_path, entrypoint="", trigger="idle",
+              command=f"{sys.executable} -c 'import time; b = bytearray(120 * 1024**2); time.sleep(1)'")
+    peaks: list[tuple[str, float]] = []
+    runner._launch(job, on_peak=lambda job_id, gb: peaks.append((job_id, gb)))
+    assert peaks and peaks[0][0] == "heavy" and 0.11 < peaks[0][1] < 0.5
+    store = tmp_path / "jobs_memory.json"
+    day = datetime(2026, 12, 1, tzinfo=UTC)
+    for gb in [3.0, *[1.0] * 9]:
+        runner.record_memory(store, "heavy", gb, now=day)
+    assert runner.job_memory(store, "heavy", now=day) == 3.0
+    runner.record_memory(store, "heavy", 1.0, now=day)  # the 3.0 run is now older than the last ten
+    assert runner.job_memory(store, "heavy", now=day) == 1.0
+    assert runner.job_memory(store, "never-ran", now=day) == 0.0
+    # A peak the box never has room for is forgotten after 30 days, so the job is not held for good.
+    runner.record_memory(store, "huge", 30.0, now=day)
+    assert runner.job_memory(store, "huge", now=day + timedelta(days=29)) == 30.0
+    assert runner.job_memory(store, "huge", now=day + timedelta(days=31)) == 0.0
+    # A torn store is said, read as unknown, and kept aside rather than overwritten in place.
+    for torn in (b"not json", b"\xff\xfe", b'{"heavy": [["2026-12-01T00:00:00", NaN]]}',
+                 b'{"heavy": [["2026-12-01T00:00:00", ' + b"9" * 400 + b"]]}", b"[" * 100000):
+        store.write_bytes(torn)
+        assert runner.job_memory(store, "heavy", now=day) == 0.0
+        runner.record_memory(store, "heavy", 2.0, now=day)
+        assert torn in [p.read_bytes() for p in tmp_path.glob("jobs_memory.json.*.bad")]
+        assert runner.job_memory(store, "heavy", now=day) == 2.0
+        for bad in tmp_path.glob("jobs_memory.json.*.bad"):
+            bad.unlink()
+    # A time stored without a zone is read as UTC, not a crash.
+    store.write_text('{"heavy": [["2026-12-01T00:00:00", 4.0]]}')
+    assert runner.job_memory(store, "heavy", now=day) == 4.0
+
+
+def test_a_run_cut_at_its_timeout_still_records_its_peak(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "SAMPLE_EVERY_S", 0.1)
+    job = Job(id="slow", repo=tmp_path, entrypoint="", trigger="idle", timeout=timedelta(seconds=1),
+              command=f"{sys.executable} -c 'import time; b = bytearray(80 * 1024**2); time.sleep(30)'")
+    peaks = []
+    started = time.monotonic()
+    with pytest.raises(subprocess.CalledProcessError) as cut:
+        runner._launch(job, on_peak=lambda job_id, gb: peaks.append(gb))
+    assert cut.value.returncode == 124 and time.monotonic() - started < 5
+    assert peaks and peaks[0] > 0.07
+
+
+def test_a_job_held_for_room_is_told_once_after_the_notice_delay(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest = tmp_path / "jobs.toml"
+    start = datetime(2026, 12, 23, 12, tzinfo=UTC)
+    held = {"dependabot-merge": "skipped (busy)"}
+    runner._notice_held(manifest, held, start, 3)
+    runner._notice_held(manifest, {"dependabot-merge": "skipped (afk)"}, start + timedelta(days=2), 3)
+    runner._notice_held(manifest, held, start + timedelta(days=2, hours=23), 3)
+    assert sent == []
+    runner._notice_held(manifest, held, start + timedelta(days=3), 3)
+    runner._notice_held(manifest, held, start + timedelta(days=4), 3)
+    assert len(sent) == 1 and "dependabot-merge" in sent[0][0]
+    # It runs: the clock starts over.
+    runner._notice_held(manifest, {"dependabot-merge": "ran"}, start + timedelta(days=5), 3)
+    runner._notice_held(manifest, held, start + timedelta(days=6), 3)
+    runner._notice_held(manifest, held, start + timedelta(days=8), 3)
+    assert len(sent) == 1
+    runner._notice_held(manifest, held, start + timedelta(days=9), 3)
+    assert len(sent) == 2
+    # Told only while room is what holds it now; a Run now (then `min-interval`) restarts the clock.
+    runner._notice_held(manifest, {"dependabot-merge": "skipped (min-interval)"}, start + timedelta(days=10), 3)
+    runner._notice_held(manifest, held, start + timedelta(days=11), 3)
+    runner._notice_held(manifest, {"dependabot-merge": "skipped (afk)"}, start + timedelta(days=15), 3)
+    assert len(sent) == 2
+    runner._notice_held(manifest, held, start + timedelta(days=15, hours=1), 3)
+    assert len(sent) == 3
+    # A malformed entry or a job gone from the manifest is dropped, not left to stop the rest.
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"x": "bad", "gone": {"since": start.isoformat()},
+                                                         "dependabot-merge": {"since": "nope"}}))
+    runner._notice_held(manifest, held, start + timedelta(days=20), 3)
+    assert set(json.loads((tmp_path / "jobs_held.json").read_text())) == {"dependabot-merge"}
+    # A time stored without a zone is read as UTC.
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"dependabot-merge": {"since": "2026-12-01T00:00:00"}}))
+    runner._notice_held(manifest, held, start, 3)
+    assert len(sent) == 4
+    # A torn store starts the clocks over rather than stopping the pass.
+    (tmp_path / "jobs_held.json").write_text("[" * 100000)
+    runner._notice_held(manifest, held, start, 3)
+    assert set(json.loads((tmp_path / "jobs_held.json").read_text())) == {"dependabot-merge"}
+
+    # No delay set: never told.
+    runner._notice_held(tmp_path / "other.toml", held, start, None)
+
+
+def test_a_failed_run_now_restarts_the_held_clock(tmp_path, capsys):
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text('[jobs.broken]\ntrigger = "idle"\nrepo = "."\ncommand = "exit 1"\n')
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"broken": {"since": "2026-01-01T00:00:00+00:00"}}))
+    assert main(["--manifest", str(manifest), "--run", "broken"]) == 1
+    assert json.loads((tmp_path / "jobs_held.json").read_text()) == {}
+
+
+def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys, monkeypatch):
     """The cockpit's Run now: a disabled job behind a gate no port can pass still
     runs when asked for by name, is recorded like a scheduled run, counts toward
     its floor, and a name the manifest lacks is refused."""
@@ -1323,11 +1462,18 @@ def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_r
         min_interval = "7d"
         """,
     )
+    monkeypatch.setattr(runner, "group_memory_gb", lambda pgid: 1.0)  # the job exits before a real sample
     assert main(["--manifest", str(manifest), "--run", "held"]) == 0
     assert "held: ran" in capsys.readouterr().out
     rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
     assert [(r["job"], r["status"]) for r in rows] == [("held", "running"), ("held", "done")]
     assert "held" in json.loads((tmp_path / "jobs_last_run.json").read_text())
+    assert "held" in json.loads((tmp_path / "jobs_memory.json").read_text())
+    # A Run now restarts the job's held clock, whether or not it has a cadence floor.
+    (tmp_path / "jobs_held.json").write_text(json.dumps({"held": {"since": "2026-01-01T00:00:00+00:00"}}))
+    assert main(["--manifest", str(manifest), "--run", "held"]) == 0
+    assert json.loads((tmp_path / "jobs_held.json").read_text()) == {}
+    capsys.readouterr()
     assert not (tmp_path / "jobs_status.json").exists()
     assert main(["--manifest", str(manifest), "--run", "nope"]) == 2
     assert "no job 'nope'" in capsys.readouterr().err
