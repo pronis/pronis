@@ -1348,7 +1348,8 @@ def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_
         assert path == "/v1/chat/completions" and seen["authorization"] == f"Bearer {token}"
         assert seen["x-door-secret"] == "door-secret-for-test"
         assert "x-forwarded-email" not in seen and "tailscale-user-login" not in seen
-        for path in ("/agent/v1/chat", "/agent", "/v1/models", "/mcp", "/queue", "/reviews", "/reviews/owner"):
+        # /owner too: the app asks it of every door, and context answers a device 404 (not the owner)
+        for path in ("/agent/v1/chat", "/agent", "/v1/models", "/mcp", "/queue", "/reviews", "/reviews/owner", "/owner"):
             assert call("GET", path, {"Authorization": f"Bearer {token}"}) == (200, "context"), path
 
         # the exchange, a sign-out and the app's preflights reach context with no sign-in
@@ -1356,6 +1357,7 @@ def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_
         assert call("DELETE", "/app/token", {"Authorization": f"Bearer {token}"}) == (200, "context")
         for origin in ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"):
             assert call("OPTIONS", "/agent/v1/chat", {"Origin": origin}) == (200, "context"), origin
+            assert call("OPTIONS", "/owner", {"Origin": origin}) == (200, "context"), origin
             assert call("OPTIONS", "/app/token", {"Origin": origin}) == (200, "context"), origin
 
         # everything else goes through the sign-in, with the visitor's Authorization removed
@@ -1364,7 +1366,6 @@ def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_
             ("GET", "/v1/models", {"Authorization": f"Bearer {token}x"}),
             ("GET", "/v1/models", {"Authorization": f"Basic {token}"}),
             ("GET", "/updates/x.apk", {"Authorization": f"Bearer {token}"}),
-            ("GET", "/owner", {"Authorization": f"Bearer {token}"}),
             ("GET", "/as/key/v1/models", {"Authorization": f"Bearer {token}"}),
             ("GET", "/app/token", {}),
             ("GET", "/app/link?challenge=c", {}),
