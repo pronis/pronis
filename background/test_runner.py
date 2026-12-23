@@ -1268,6 +1268,8 @@ def test_a_gated_job_waits_while_the_box_is_short_of_memory_or_loaded(tmp_path):
         check_job_gates(job, GatePorts(room=lambda: (8.0, 0.8), min_free_gb=2.0, max_load_per_core=0.5))
     with pytest.raises(TickBlocked, match="busy"):
         check_job_gates(job, GatePorts(room=lambda: None, min_free_gb=2.0))
+    with pytest.raises(TickBlocked, match="busy"):
+        check_job_gates(job, GatePorts(room=lambda: None, max_load_per_core=0.5))
     # At the limits it runs; an ungated job, or a box with neither limit set, never asks.
     check_job_gates(job, GatePorts(room=lambda: (2.0, 0.5), min_free_gb=2.0, max_load_per_core=0.5))
     check_job_gates(job, GatePorts(room=lambda: None))
@@ -1286,12 +1288,14 @@ def test_box_room_reads_memavailable_in_gb_and_refuses_a_file_without_it(tmp_pat
     assert box_room(tmp_path / "absent") is None
 
 
+@pytest.mark.parametrize("key", ["min_free_gb = 2.0", "max_load_per_core = 0.5"])
 @pytest.mark.parametrize("bad", ["0", "-1", "true", '"2"', "nan", "inf"])
-def test_a_bad_room_limit_stops_the_runner_rather_than_guessing(tmp_path, bad):
+def test_a_bad_room_limit_stops_the_runner_rather_than_guessing(tmp_path, key, bad):
     dream = tmp_path / "dream.toml"
     shipped = (Path(runner.__file__).with_name("dream.toml")).read_text()
-    dream.write_text(shipped.replace("min_free_gb = 2.0", f"min_free_gb = {bad}"))
-    with pytest.raises(GateConfigError, match="min_free_gb"):
+    name = key.split(" =")[0]
+    dream.write_text(shipped.replace(key, f"{name} = {bad}"))
+    with pytest.raises(GateConfigError, match=name):
         build_gate_ports(dream)
 
 
