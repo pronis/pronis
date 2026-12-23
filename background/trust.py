@@ -57,8 +57,9 @@ class Dial(Enum):
     PARTNER = "partner"
     #: Above Partner, not beside it: the gateway's approval bars are unchanged
     #: (still Partner's), and the one thing this dial position adds is that
-    #: `surface/terminal.py` drops `--dangerously-skip-permissions` into
-    #: `[terminals.claude]`'s argv — the owner's own Claude Code, on this box
+    #: `surface/terminal.py` drops `--allow-dangerously-skip-permissions` into
+    #: `[terminals.claude]`'s argv, so bypass mode can be switched on but is never
+    #: where a tab starts — the owner's own Claude Code, on this box
     #: only. It never touches the cloud lane: `context`'s `escalate()` gate
     #: (app.py) still refuses every principal but `gateway`, dial or no dial.
     EXPERIMENTAL = "experimental"
