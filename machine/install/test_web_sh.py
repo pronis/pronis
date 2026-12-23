@@ -1363,6 +1363,11 @@ def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_
             assert call("OPTIONS", "/agent/v1/chat", {"Origin": origin}) == (200, "context"), origin
             assert call("OPTIONS", "/owner", {"Origin": origin}) == (200, "context"), origin
             assert call("OPTIONS", "/app/token", {"Origin": origin}) == (200, "context"), origin
+            # the app with no key yet (or a cleared one) must read context's 401 to start a sign-in:
+            # oauth2-proxy's sign-in page carries no CORS header, so the app's fetch would throw
+            assert call("GET", "/agent/health", {"Origin": origin, "X-Forwarded-Email": "x@example.org"}) == (200, "context"), origin
+            (_, _, seen), = context.seen
+            assert "x-forwarded-email" not in seen and seen["x-door-secret"] == "door-secret-for-test"
 
         # everything else goes through the sign-in, with the visitor's Authorization removed
         for method, path, headers in (
@@ -1374,6 +1379,9 @@ def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_
             ("GET", "/app/token", {}),
             ("GET", "/app/link?challenge=c", {}),
             ("OPTIONS", "/agent/v1/chat", {"Origin": "https://evil.example"}),
+            ("GET", "/agent/health", {"Origin": "https://evil.example"}),
+            ("GET", "/", {"Origin": "tauri://localhost"}),
+            ("GET", "/app/link?challenge=c", {"Origin": "tauri://localhost"}),
             ("GET", "/", {}),
         ):
             assert call(method, path, headers) == (200, "proxy"), (method, path, headers)

@@ -159,6 +159,12 @@
 			path /agent /agent/* /v1/* /mcp /owner /queue /reviews /reviews/*
 			header_regexp Origin ^(https?://tauri\.localhost|tauri://localhost)$
 		}
+		# The app before it has a token (or after it lost one): context answers it a 401 the app can
+		# read and start a sign-in from; oauth2-proxy's sign-in page has no CORS header for it.
+		@device_app {
+			path /agent /agent/* /v1/* /mcp /owner /queue /reviews /reviews/*
+			header_regexp Origin ^(https?://tauri\.localhost|tauri://localhost)$
+		}
 		route @device_token {
 			# no sign-in in front of it: a code and a verifier fit in 4KB
 			request_body {
@@ -170,6 +176,9 @@
 			import device_to_context
 		}
 		route @device_preflight {
+			import device_to_context
+		}
+		route @device_app {
 			import device_to_context
 		}
 		# Only oauth2-proxy sets these toward the door; a browser never may.
