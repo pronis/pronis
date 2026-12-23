@@ -12,7 +12,7 @@ This note answers five questions about running many long-lived Claude Code sessi
 
 **Which model.** Claude Sonnet 5 by default; `CLAUDE_CODE_AUTO_MODE_MODEL` (v2.1.302+) overrides it ([permission modes](https://code.claude.com/docs/en/permission-modes.md)).
 
-**Cost.** This is the answer to the owner's concern:
+**Cost.** Whether auto mode costs plan usage:
 
 - On Pro, Max, Ultra and Team plans, Anthropic states it is "no longer charging Claude Code users on Pro, Max, Ultra, and Team plans for that classifier overhead" ([Anthropic blog, 2026-08-07](https://claude.com/blog/auto-mode-default-in-claude-code)). The billing page adds that on those plans you never see the "not eligible" notice ([classifier billing](https://code.claude.com/docs/en/auto-mode-classifier-billing.md)).
 - Classifier requests do count toward token usage on Enterprise and on API, Bedrock, Vertex and Foundry accounts ([permission modes](https://code.claude.com/docs/en/permission-modes.md)).
@@ -74,11 +74,11 @@ The docs also say the sandbox "isn't a security boundary" and that anyone choosi
 
 ## 5. Easily applicable here (all suggested by Claude)
 
-1. **Strict sandbox plus an owner-written exclusion list.** Set `sandbox.allowUnsandboxedCommands: false` and add narrow `excludedCommands` (`git *`, the test runners, `ps *`, server starts). Protects: the model can no longer choose to leave the sandbox. Breaks: anything unlisted fails until listed; `cd x && git` forms stay sandboxed. Cost: zero. Prerequisite: first list the commands behind the 73% from the call log.
-2. **Interim, if (1) is too strict:** ask rule `Bash(dangerouslyDisableSandbox:true)` so each escape reaches the phone hook. Breaks: one approval per escape. Cost: zero. Phone-hook delivery unverified.
+1. **Strict sandbox plus a hand-written exclusion list.** Set `sandbox.allowUnsandboxedCommands: false` and add narrow `excludedCommands` (`git *`, the test runners, `ps *`, server starts). Protects: the model can no longer choose to leave the sandbox. Breaks: anything unlisted fails until listed; `cd x && git` forms stay sandboxed. Cost: zero. Prerequisite: first list the commands behind the 73% from the call log.
+2. **Interim, if (1) is too strict:** ask rule `Bash(dangerouslyDisableSandbox:true)` so each escape reaches the cockpit's approval hook. Breaks: one approval per escape. Cost: zero. Delivery to that hook unverified.
 3. **Retire the flag.** `permissions.disableBypassPermissionsMode: "disable"` and `defaultMode: "acceptEdits"` with `sandbox.autoAllowBashIfSandboxed: true`. Protects: restores allow, ask and deny rules and prompts for unsandboxed or unmatched commands. Breaks: prompts return, routed to the phone hook. Cost: zero.
-4. **Close the read gap.** `permissions.blockReadsOutsideWorkingDirectories: true`, plus `sandbox.filesystem.denyRead` and `Read(...)` deny rules for `~/.config/pronis`, the private vault and browser profiles. Breaks: cross-repo reads need `additionalDirectories`. Cost: zero.
+4. **Close the read gap.** `permissions.blockReadsOutsideWorkingDirectories: true`, plus `sandbox.filesystem.denyRead` and `Read(...)` deny rules for `~/.config/pronis`, personal note folders and browser profiles. Breaks: cross-repo reads need `additionalDirectories`. Cost: zero.
 5. **`sandbox.failIfUnavailable: true`**, so a broken sandbox stops commands instead of running them unsandboxed. Cost: zero.
-6. **Auto mode as an optional extra** (instead of 3's prompts). Cost: classifier calls, which Anthropic says are not charged on his plan; confirm in `/status` that the server row reads `Enabled`. Not a boundary ([sandbox environments](https://code.claude.com/docs/en/sandbox-environments.md)).
+6. **Auto mode as an optional extra** (instead of 3's prompts). Cost: classifier calls, which Anthropic says are not charged on Pro, Max, Ultra and Team plans; confirm in `/status` that the server row reads `Enabled`. Not a boundary ([sandbox environments](https://code.claude.com/docs/en/sandbox-environments.md)).
 7. **Do not apply the documented `bwrap` AppArmor profile or the sysctl as an `apply-seccomp` fix:** no evidence they work and they widen host exposure. Keep `allowAllUnixSockets: true` with the `denyRead` socket entries until #43454 or #428 moves.
 8. **Higher effort, stronger:** the dev container or `srt claude` for the unattended tabs. Outer-layer cost is setup time, not usage.

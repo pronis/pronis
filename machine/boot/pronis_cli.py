@@ -476,7 +476,7 @@ def cmd_trust(action: str | None) -> int:
     if action == "unlock-unsafe":
         trust.unlock_unsafe()
         print(f"unsafe unlocked on this box ({trust.unsafe_flag()}): the cockpit's trust dial can now be set to unsafe, "
-              "where Claude Code runs without permission prompts. Undo with: pronis trust lock-unsafe")
+              "where Claude Code can be switched to run without permission prompts. Undo with: pronis trust lock-unsafe")
         return 0
     if action == "lock-unsafe":
         trust.lock_unsafe()

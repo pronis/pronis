@@ -129,7 +129,8 @@ class TrustBudget:
     auto_approve_tiers: frozenset[str]
     max_proactive_items: int
     approval_bars: ApprovalBars
-    #: Whether `[terminals.claude]` runs with no permission gate at all. False
+    #: Whether `[terminals.claude]` may be switched to run with no permission gate
+    #: at all (bypass mode, offered but never where a tab starts). False
     #: for every dial but Experimental — this is the one field that loosens
     #: something `security_toml` does not already cover (Claude Code's own
     #: prompt, not the gateway's approval policy), so it stays a separate flag
