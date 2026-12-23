@@ -32,6 +32,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -488,8 +489,15 @@ class GatePorts:
     #: Free memory in GB and the 5-minute load per core (`box_room`), None when unreadable,
     #: and the limits a gated job starts within; None is no limit.
     room: Callable[[], tuple[float, float] | None] = lambda: None
+    #: The margin kept free on top of what the job itself last peaked at (`job_memory`).
     min_free_gb: float | None = None
     max_load_per_core: float | None = None
+    #: The most memory (GB) a job used in its last runs, 0 for one never measured, and
+    #: where a run's peak is recorded.
+    job_memory: Callable[[str], float] = lambda job_id: 0.0
+    record_memory: Callable[[str, float], None] = lambda job_id, gb: None
+    #: Days a due job may be held for room before one notice says so; None, never.
+    busy_notice_days: float | None = None
     #: Whether the owner's own calls hold the model a job would use (`owner_holds_model`).
     owner_holds_model: Callable[[], bool | None] = lambda: False
 
@@ -525,6 +533,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         room=box_room,
         min_free_gb=adapters.min_free_gb,
         max_load_per_core=adapters.max_load_per_core,
+        busy_notice_days=adapters.busy_notice_days,
         owner_holds_model=owner_holds_model,
     )
 
@@ -564,17 +573,6 @@ def check_job_gates(
             raise TickBlocked(
                 "sessions", f"{at_work} coding sessions at work, above {ports.max_coding_sessions}"
             )
-    # The same for the box as a whole: a job started on a loaded or memory-short box
-    # pushes the owner's own work into swap (a Dependabot gate peaked at 5.7 GB, 2026-12-23).
-    if wanted and (ports.min_free_gb is not None or ports.max_load_per_core is not None):
-        room = ports.room()
-        if room is None:
-            raise TickBlocked("busy", "memory and load could not be read: not assuming a quiet box")
-        free_gb, load = room
-        if ports.min_free_gb is not None and free_gb < ports.min_free_gb:
-            raise TickBlocked("busy", f"{free_gb:.1f} GB of memory free, below {ports.min_free_gb:g}")
-        if ports.max_load_per_core is not None and load > ports.max_load_per_core:
-            raise TickBlocked("busy", f"load {load:.2f} per core, above {ports.max_load_per_core:g}")
     try:
         check_gates(
             change_gate=_ALWAYS_TRUE,
@@ -603,6 +601,21 @@ def check_job_gates(
             raise TickBlocked(
                 "min-interval", f"last ran {elapsed} ago, floor is {job.min_interval}"
             )
+    # The same for the box as a whole: a job started on a loaded or memory-short box
+    # pushes the owner's own work into swap (a Dependabot gate peaked at 5.7 GB, 2026-12-23).
+    # It needs room for what it last used plus the margin. Asked after the cadence floor,
+    # so `busy` always means a due job held for room, which `_notice_held` counts on.
+    if wanted and (ports.min_free_gb is not None or ports.max_load_per_core is not None):
+        room = ports.room()
+        if room is None:
+            raise TickBlocked("busy", "memory and load could not be read: not assuming a quiet box")
+        free_gb, load = room
+        need = ports.job_memory(job.id)
+        if ports.min_free_gb is not None and free_gb < need + ports.min_free_gb:
+            raise TickBlocked("busy", f"{free_gb:.1f} GB of memory free, below {need + ports.min_free_gb:.1f}:"
+                              f" {need:.1f} this job last peaked at plus {ports.min_free_gb:g} to spare")
+        if ports.max_load_per_core is not None and load > ports.max_load_per_core:
+            raise TickBlocked("busy", f"load {load:.2f} per core, above {ports.max_load_per_core:g}")
     # A model job started behind the owner's own calls waits for all of them under his
     # `background_wait` `absolute`: a two-hour scan held two jobs to their kill (2026-12-14).
     if wanted and job.model and ports.owner_holds_model() is True:
@@ -676,11 +689,15 @@ def run_job(
         if on_blocked is not None:
             on_blocked(blocked.gate)
         return False
-    _launch(job, ports.owner_holds_model if job.gates else None)
+    _launch(job, ports.owner_holds_model if job.gates else None, on_peak=ports.record_memory)
     return True
 
 
-def _launch(job: Job, owner_holds: Callable[[], bool | None] | None = None) -> None:
+def _launch(
+    job: Job,
+    owner_holds: Callable[[], bool | None] | None = None,
+    on_peak: Callable[[str, float], None] | None = None,
+) -> None:
     """Subprocess the job's entrypoint and record the run, as `run_job` does once
     its gates say yes and as `--run` does without asking them. A model job cut at its
     timeout while `owner_holds` says the owner holds the model is recorded `waited` and
@@ -698,6 +715,7 @@ def _launch(job: Job, owner_holds: Callable[[], bool | None] | None = None) -> N
         env[KIND_ENV] = job.kind
     status = "failed"
     argv = job.argv
+    peak = [0.0]
     try:
         try:
             child = subprocess.Popen(argv, cwd=job.repo, env=env,  # noqa: S603
@@ -713,7 +731,7 @@ def _launch(job: Job, owner_holds: Callable[[], bool | None] | None = None) -> N
         row = {**row, "pid": child.pid, "argv": argv}
         _record_job_run(row)
         try:
-            code = child.wait(timeout=job.timeout.total_seconds())
+            code = _wait_measuring(child, job.timeout.total_seconds(), peak)
         except subprocess.TimeoutExpired:
             _kill_group(child)
             if job.model and owner_holds is not None and owner_holds() is True:
@@ -733,7 +751,77 @@ def _launch(job: Job, owner_holds: Callable[[], bool | None] | None = None) -> N
     finally:
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
         _record_job_run({**row, "status": status, "seconds": seconds})
+        if on_peak is not None and peak[0] > 0:
+            try:
+                on_peak(job.id, peak[0])
+            except OSError as err:
+                print(f"{job.id}: could not record its memory peak: {err}", file=sys.stderr)
         report.unlink(missing_ok=True)
+
+
+#: Seconds between two looks at a running job's memory: a run shorter than this is never
+#: measured, and needs only the margin.
+SAMPLE_EVERY_S = 5.0
+
+
+def _wait_measuring(child: subprocess.Popen, timeout_s: float, peak: list[float]) -> int:
+    """`child.wait(timeout_s)`, keeping in `peak[0]` the most memory its process group held."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        peak[0] = max(peak[0], group_memory_gb(child.pid))
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise subprocess.TimeoutExpired(child.args, timeout_s)
+        try:
+            return child.wait(timeout=min(SAMPLE_EVERY_S, left))
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def group_memory_gb(pgid: int) -> float:
+    """Memory (GB) the processes of group `pgid` hold, in RAM or swapped (`Pss` + `SwapPss`, so a
+    page shared between them counts once). A process that started its own session is not counted."""
+    kib = 0
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            # The group id is the 3rd field after the parenthesised name, which may hold spaces.
+            if int((proc / "stat").read_text().rsplit(")", 1)[1].split()[2]) != pgid:
+                continue
+            for line in (proc / "smaps_rollup").read_text().splitlines():
+                if line.startswith(("Pss:", "SwapPss:")):
+                    kib += int(line.split()[1])
+        except (OSError, IndexError, ValueError):
+            continue  # gone between the listing and the read, or not ours to read
+    return kib / 1024**2
+
+
+#: Each job's peak memory over its last runs, beside the manifest.
+MEMORY_STORE = "jobs_memory.json"
+#: How many runs a job's need is taken over: one heavy run is remembered this long.
+MEMORY_RUNS_KEPT = 10
+
+
+def _memory_runs(store: Path) -> dict[str, list[float]]:
+    try:
+        raw = json.loads(store.read_text())
+        return {j: [float(gb) for gb in runs] for j, runs in raw.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def job_memory(store: Path, job_id: str) -> float:
+    """The most memory (GB) the job used over its last `MEMORY_RUNS_KEPT` runs; 0 when unknown."""
+    return max(_memory_runs(store).get(job_id) or [0.0])
+
+
+def record_memory(store: Path, job_id: str, gb: float) -> None:
+    with open(store.with_name(store.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        runs = _memory_runs(store)
+        runs[job_id] = [*runs.get(job_id, []), round(gb, 3)][-MEMORY_RUNS_KEPT:]
+        _atomic_write(store, runs)
 
 
 def _kill_group(child: subprocess.Popen) -> None:
@@ -942,6 +1030,43 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> 
         print(f"could not check for failing jobs: {err}", file=sys.stderr)
 
 
+HELD_STORE = "jobs_held.json"
+
+
+def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_days: float | None) -> None:
+    """One notice once a due job has been held for room `after_days` without running, so a job the
+    box never has room for does not stop unseen; the clock restarts when it runs. Best effort."""
+    store = manifest.with_name(HELD_STORE)
+    try:
+        try:
+            before = json.loads(store.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            before = {}
+        held = {j: dict(e) for j, e in before.items()} if isinstance(before, dict) else {}
+        for job_id, status in statuses.items():
+            if not status.startswith("skipped"):
+                held.pop(job_id, None)
+            elif status == "skipped (busy)" and job_id not in held:
+                held[job_id] = {"since": now.isoformat(), "told": False}
+        for job_id, entry in held.items():
+            if after_days is None or entry.get("told") or job_id not in statuses:
+                continue
+            since = datetime.fromisoformat(entry["since"])
+            if now - since >= timedelta(days=after_days):
+                entry["told"] = True
+                try:
+                    NOTIFY(f"{job_id} is waiting for room",
+                           f"It has been due since {since.astimezone():%a %d %b %H:%M} but the machine never had"
+                           " enough free memory or a low enough load to start it. Closing big apps for a while"
+                           " lets it run; the Background panel shows its row.", "normal")
+                except Exception as err:  # noqa: BLE001 - a lost notice must not stop the tick
+                    print(f"{job_id}: could not announce the hold: {err}", file=sys.stderr)
+        if held != before:
+            _atomic_write(store, held)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
+        print(f"could not check for held jobs: {err}", file=sys.stderr)
+
+
 class JobRunError(Exception):
     """One or more jobs exited non-zero. Raised only after every job has been
     offered a turn and the last-run store is written, so a broken job neither
@@ -1038,8 +1163,9 @@ def run_now(manifest: Path, job_id: str) -> int:
         print(f"no job {job_id!r} in {manifest.name}", file=sys.stderr)
         return 2
     store_path = manifest.with_name("jobs_last_run.json")
+    memory = manifest.with_name(MEMORY_STORE)
     try:
-        _launch(job)
+        _launch(job, on_peak=lambda job_id, gb: record_memory(memory, job_id, gb))
     except subprocess.CalledProcessError:
         print(f"{job_id}: FAILED", file=sys.stderr)
         return 1
@@ -1086,6 +1212,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"runner could not start: {bad_gates}", file=sys.stderr)
         return 2
     store_path = args.manifest.with_name("jobs_last_run.json")
+    memory = args.manifest.with_name(MEMORY_STORE)
+    ports.job_memory = lambda job_id: job_memory(memory, job_id)
+    ports.record_memory = lambda job_id, gb: record_memory(memory, job_id, gb)
     skip_reasons: dict[str, str] = {}
     failures: dict[str, subprocess.CalledProcessError] = {}
     try:
@@ -1100,6 +1229,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
     _notice_failing(args.manifest, statuses, _utcnow())
+    _notice_held(args.manifest, statuses, _utcnow(), ports.busy_notice_days)
     for job_id, status in statuses.items():
         print(f"{job_id}: {status}")
     if failures:
