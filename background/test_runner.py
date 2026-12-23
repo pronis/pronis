@@ -1270,11 +1270,23 @@ def test_a_gated_job_waits_while_the_box_is_short_of_memory_or_loaded(tmp_path):
         check_job_gates(job, GatePorts(room=lambda: None, min_free_gb=2.0))
     with pytest.raises(TickBlocked, match="busy"):
         check_job_gates(job, GatePorts(room=lambda: None, max_load_per_core=0.5))
-    # At the limits it runs; an ungated job, or a box with neither limit set, never asks.
+    # At the limits it runs; a box with neither limit set never asks.
     check_job_gates(job, GatePorts(room=lambda: (2.0, 0.5), min_free_gb=2.0, max_load_per_core=0.5))
     check_job_gates(job, GatePorts(room=lambda: None))
-    free = Job(id="free", repo=Path("."), entrypoint="e.py", trigger="idle", gates=())
-    check_job_gates(free, short)
+
+
+def test_an_ungated_job_waits_for_memory_but_never_for_load(tmp_path):
+    free, marker = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    short = GatePorts(room=lambda: (6.0, 0.2), min_free_gb=2.0, max_load_per_core=0.5,
+                      job_memory=lambda job_id: 5.7)
+    with pytest.raises(TickBlocked, match="6.0 GB of memory free, below 7.7"):
+        check_job_gates(free, short)
+    assert run_job(free, short) is False and not marker.exists()
+    # The owner at work keeps the load high: a job meant to run on time still runs.
+    check_job_gates(free, replace(short, room=lambda: (8.0, 3.0)))
+    # A reading that failed does not hold it either, where a gated job is held.
+    check_job_gates(free, replace(short, room=lambda: None))
+    assert run_job(free, replace(short, room=lambda: (8.0, 3.0))) is True and marker.exists()
 
 
 def test_box_room_reads_memavailable_in_gb_and_refuses_a_file_without_it(tmp_path, monkeypatch):

@@ -34,9 +34,9 @@ afk_minutes = 10.0
 # work (an agent mid-turn, or its subagents still running): each holds gigabytes
 # of RAM. A job with `gates = []` is never held.
 max_coding_sessions = 2
-# And while the box itself is short: less memory free (GB, MemAvailable) than the job
-# itself used at its peak over its last runs plus this margin, or a 5-minute load average
-# above this per core. A key absent from both this file and dream.local.toml is no limit.
+# Every job, ungated ones too, waits while less memory is free (GB, MemAvailable) than
+# it used at its peak over its last runs plus this margin; a gated job also waits while
+# the 5-minute load average is above this per core. A key absent from both this file and dream.local.toml is no limit.
 min_free_gb = 2.0
 max_load_per_core = 0.5
 # Days a due job may be held for room before one notice says so; absent, never.

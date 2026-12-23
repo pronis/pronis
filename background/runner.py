@@ -605,17 +605,23 @@ def check_job_gates(
     # pushes the owner's own work into swap (a Dependabot gate peaked at 5.7 GB, 2026-12-23).
     # It needs room for what it last used plus the margin. Asked after the cadence floor,
     # so `busy` always means a due job held for room, which `_notice_held` counts on.
-    if wanted and (ports.min_free_gb is not None or ports.max_load_per_core is not None):
+    # The memory half holds every job, ungated ones too: one that does not fit has no
+    # business starting. The load half holds gated jobs only: this box sits near the
+    # limit while its owner works, so it would keep a job meant to run on time from running.
+    load_limit = ports.max_load_per_core if wanted else None
+    if ports.min_free_gb is not None or load_limit is not None:
         room = ports.room()
         if room is None:
-            raise TickBlocked("busy", "memory and load could not be read: not assuming a quiet box")
+            if wanted:
+                raise TickBlocked("busy", "memory and load could not be read: not assuming a quiet box")
+            room = (math.inf, 0.0)  # an ungated job is not held on a reading that failed
         free_gb, load = room
         need = ports.job_memory(job.id)
         if ports.min_free_gb is not None and free_gb < need + ports.min_free_gb:
             raise TickBlocked("busy", f"{free_gb:.1f} GB of memory free, below {need + ports.min_free_gb:.1f}:"
                               f" {need:.1f} this job last peaked at plus {ports.min_free_gb:g} to spare")
-        if ports.max_load_per_core is not None and load > ports.max_load_per_core:
-            raise TickBlocked("busy", f"load {load:.2f} per core, above {ports.max_load_per_core:g}")
+        if load_limit is not None and load > load_limit:
+            raise TickBlocked("busy", f"load {load:.2f} per core, above {load_limit:g}")
     # A model job started behind the owner's own calls waits for all of them under his
     # `background_wait` `absolute`: a two-hour scan held two jobs to their kill (2026-12-14).
     if wanted and job.model and ports.owner_holds_model() is True:
