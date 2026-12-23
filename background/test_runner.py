@@ -1364,7 +1364,8 @@ def test_a_run_records_its_peak_and_the_need_is_the_largest_of_the_last_runs(tmp
     assert runner.job_memory(store, "huge", now=day + timedelta(days=29)) == 30.0
     assert runner.job_memory(store, "huge", now=day + timedelta(days=31)) == 0.0
     # A torn store is said, read as unknown, and kept aside rather than overwritten in place.
-    for torn in (b"not json", b"\xff\xfe", b'{"heavy": [["2026-12-01T00:00:00", NaN]]}'):
+    for torn in (b"not json", b"\xff\xfe", b'{"heavy": [["2026-12-01T00:00:00", NaN]]}',
+                 b'{"heavy": [["2026-12-01T00:00:00", ' + b"9" * 400 + b"]]}", b"[" * 100000):
         store.write_bytes(torn)
         assert runner.job_memory(store, "heavy", now=day) == 0.0
         runner.record_memory(store, "heavy", 2.0, now=day)

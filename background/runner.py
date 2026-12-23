@@ -828,7 +828,7 @@ def _memory_runs(store: Path) -> dict[str, list[tuple[datetime, float]]]:
     try:
         runs = {j: [(_aware(datetime.fromisoformat(at)), float(gb)) for at, gb in r]
                 for j, r in json.loads(text).items()}
-    except (ValueError, TypeError, AttributeError) as bad:
+    except (ValueError, TypeError, AttributeError, ArithmeticError, RecursionError) as bad:
         raise _Unreadable(f"{store} is unreadable: {bad}") from bad
     if not all(math.isfinite(gb) and gb >= 0 for r in runs.values() for _, gb in r):
         raise _Unreadable(f"{store} holds a peak that is not a size")
@@ -855,7 +855,7 @@ def record_memory(store: Path, job_id: str, gb: float, now: datetime | None = No
             runs = _memory_runs(store)
         except _Unreadable as err:
             print(f"{err}; kept aside as {store.name}.<time>.bad, starting anew", file=sys.stderr)
-            os.replace(store, store.with_name(f"{store.name}.{_utcnow():%Y%m%dT%H%M%S}.bad"))
+            os.replace(store, store.with_name(f"{store.name}.{_utcnow():%Y%m%dT%H%M%S%f}.bad"))
             runs = {}
         at = (now or _utcnow()).isoformat()
         kept = [[t.isoformat(), g] for t, g in runs.get(job_id, [])]
@@ -1125,7 +1125,7 @@ def _clear_held(manifest: Path, job_id: str) -> None:
         held = json.loads(store.read_text(encoding="utf-8"))
         if isinstance(held, dict) and held.pop(job_id, None) is not None:
             _atomic_write(store, held)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass  # no clock, or one _notice_held drops itself
 
 
@@ -1234,7 +1234,7 @@ def run_now(manifest: Path, job_id: str) -> int:
     finally:
         if job.min_interval is not None:
             _stamp_last_run(store_path, job.id, _utcnow())
-    _clear_held(manifest, job.id)
+        _clear_held(manifest, job.id)  # failed or not, it ran
     print(f"{job_id}: ran")
     return 0
 
