@@ -153,8 +153,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <ul lang="fr"><li>Windows&nbsp;: une commande dans PowerShell.</li><li>Linux&nbsp;: quatre commandes dans un terminal.</li><li>Connectez-vous à Tailscale.</li></ul>
 <p class="go"><a href="#install" lang="en">details</a><a href="#install" lang="fr">détails</a></p></li>
 <li><b lang="en">First start</b><b lang="fr">Premier démarrage</b>
-<ul lang="en"><li>Open OpenJarvis.</li><li>Wait a few minutes, once.</li><li>Chat: nothing to set up.</li></ul>
-<ul lang="fr"><li>Ouvrez OpenJarvis.</li><li>Patientez quelques minutes, une seule fois.</li><li>Discutez : rien à régler.</li></ul>
+<ul lang="en"><li>Open Pronis.</li><li>Wait a few minutes, once.</li><li>Chat: nothing to set up.</li></ul>
+<ul lang="fr"><li>Ouvrez Pronis.</li><li>Patientez quelques minutes, une seule fois.</li><li>Discutez : rien à régler.</li></ul>
 <p class="go"><a href="#start" lang="en">details</a><a href="#start" lang="fr">détails</a></p></li>
 <li><b lang="en">Everyday use</b><b lang="fr">Usage quotidien</b>
 <ul lang="en"><li>Start from a ready-made prompt.</li><li>Attach a long document, a meeting recording or a picture.</li><li>Gmail, Drive, Calendar and Contacts, once the host agrees.</li><li>Never paste private data. Read every draft.</li></ul>
@@ -170,7 +170,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <li><strong>Make a free Tailscale account</strong> at <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. Use the email address you will keep using.</li>
 <li><strong>Send that email address to the host.</strong> The host adds you to the list and sends you a sharing link.</li>
 <li><strong>Open the sharing link</strong> the host sends you, sign in with that same Tailscale account and choose <strong>Accept</strong>. This is what lets your laptop reach the host's computer, and nothing else of theirs. The link works once.</li>
-<li><strong>Wait for the app from the host.</strong> On Windows it is a folder with two files, <code>setup-guest.ps1</code> and <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>: keep them together. On Linux it is one file, <code>OpenJarvis_&lt;version&gt;_amd64.AppImage</code>. The version number changes over time.</li>
+<li><strong>Wait for the app from the host.</strong> On Windows it is a folder with two files, <code>setup-guest.ps1</code> and <code>Pronis_&lt;version&gt;_x64-setup.exe</code>: keep them together. On Linux it is one file, <code>Pronis_&lt;version&gt;_amd64.AppImage</code>. The version number changes over time.</li>
 </ol>
 <p lang="en">Steps 2 to 4 are explained one by one in <a href="#tailscale">Tailscale, step by step</a>.</p>
 <ol lang="fr">
@@ -178,7 +178,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <li><strong>Créez un compte Tailscale gratuit</strong> sur <a href="https://login.tailscale.com/start" rel="noopener">login.tailscale.com/start</a>. Utilisez une adresse e-mail que vous garderez.</li>
 <li><strong>Envoyez cette adresse e-mail à l'hôte.</strong> L'hôte vous ajoute à la liste et vous envoie un lien de partage.</li>
 <li><strong>Ouvrez le lien de partage</strong> envoyé par l'hôte, connectez-vous avec ce même compte Tailscale et choisissez <strong>Accept</strong>. C'est ce qui permet à votre portable de joindre l'ordinateur de l'hôte, et rien d'autre chez lui. Le lien ne sert qu'une fois.</li>
-<li><strong>Attendez l'application envoyée par l'hôte.</strong> Sous Windows, c'est un dossier de deux fichiers, <code>setup-guest.ps1</code> et <code>OpenJarvis_&lt;version&gt;_x64-setup.exe</code>&nbsp;: gardez-les ensemble. Sous Linux, c'est un seul fichier, <code>OpenJarvis_&lt;version&gt;_amd64.AppImage</code>. Le numéro de version change avec le temps.</li>
+<li><strong>Attendez l'application envoyée par l'hôte.</strong> Sous Windows, c'est un dossier de deux fichiers, <code>setup-guest.ps1</code> et <code>Pronis_&lt;version&gt;_x64-setup.exe</code>&nbsp;: gardez-les ensemble. Sous Linux, c'est un seul fichier, <code>Pronis_&lt;version&gt;_amd64.AppImage</code>. Le numéro de version change avec le temps.</li>
 </ol>
 <p lang="fr">Les étapes 2 à 4 sont expliquées une par une dans <a href="#tailscale">Tailscale, pas à pas</a>.</p>
 
@@ -267,18 +267,18 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;max-width:70c
 <div class="cmd"><code>sudo tailscale up</code><button class="copy" type="button"></button></div>
 <ol start="3" lang="en"><li>Go to the folder that holds the file you received (usually Downloads) and allow it to run:</li></ol>
 <ol start="3" lang="fr"><li>Allez dans le dossier qui contient le fichier reçu (en général Téléchargements) et autorisez-le à s'exécuter&nbsp;:</li></ol>
-<div class="cmd"><code>cd ~/Downloads &amp;&amp; chmod +x OpenJarvis_*.AppImage</code><button class="copy" type="button"></button></div>
+<div class="cmd"><code>cd ~/Downloads &amp;&amp; chmod +x Pronis_*.AppImage</code><button class="copy" type="button"></button></div>
 <ol start="4" lang="en"><li>Start the app:</li></ol>
 <ol start="4" lang="fr"><li>Lancez l'application&nbsp;:</li></ol>
-<div class="cmd"><code>./OpenJarvis_*.AppImage</code><button class="copy" type="button"></button></div>
+<div class="cmd"><code>./Pronis_*.AppImage</code><button class="copy" type="button"></button></div>
 <p lang="en">If the app refuses to start and the message mentions FUSE, one small system package is missing. Install <code>libfuse2</code> (Ubuntu, Debian) or <code>fuse2</code> (Arch, Omarchy) with your system's installer, then start the app again.</p>
 <p lang="fr">Si l'application refuse de démarrer et que le message parle de FUSE, il manque un petit paquet système. Installez <code>libfuse2</code> (Ubuntu, Debian) ou <code>fuse2</code> (Arch, Omarchy) avec l'installeur de votre système, puis relancez l'application.</p>
 
 <h2 id="start"><span lang="en">First start</span><span lang="fr">Premier démarrage</span></h2>
-<p lang="en">On Windows, open the Start menu and choose <strong>OpenJarvis</strong>. On Linux, start the file as in the last install step. The first start sets up the assistant. It takes several minutes, once. Leave it running.</p>
-<p lang="en">From version 1.0.28 the app's window and its start screen are called <strong>Pronis</strong>, the name of the system. The installer, the Start menu entry and the Linux file keep the name OpenJarvis, the engine it runs on, so an update finds the app where it was.</p>
-<p lang="fr">Sous Windows, ouvrez le menu Démarrer et choisissez <strong>OpenJarvis</strong>. Sous Linux, lancez le fichier comme à la dernière étape de l'installation. Le premier démarrage prépare l'assistant. Cela prend plusieurs minutes, une seule fois. Laissez l'application ouverte.</p>
-<p lang="fr">À partir de la version 1.0.28, la fenêtre de l'application et son écran de démarrage s'appellent <strong>Pronis</strong>, le nom du système. Le programme d'installation, l'entrée du menu Démarrer et le fichier Linux gardent le nom OpenJarvis, le moteur sur lequel il tourne, pour qu'une mise à jour retrouve l'application à sa place.</p>
+<p lang="en">On Windows, open the Start menu and choose <strong>Pronis</strong>. On Linux, start the file as in the last install step. The first start sets up the assistant. It takes several minutes, once. Leave it running.</p>
+<p lang="en">Older versions installed as <strong>OpenJarvis</strong>, the engine Pronis runs on. The first update named Pronis installs beside it on Windows (and as a new package from a .deb), with your settings carried over; you can then uninstall the OpenJarvis entry.</p>
+<p lang="fr">Sous Windows, ouvrez le menu Démarrer et choisissez <strong>Pronis</strong>. Sous Linux, lancez le fichier comme à la dernière étape de l'installation. Le premier démarrage prépare l'assistant. Cela prend plusieurs minutes, une seule fois. Laissez l'application ouverte.</p>
+<p lang="fr">Les anciennes versions s'installaient sous le nom <strong>OpenJarvis</strong>, le moteur sur lequel Pronis tourne. La première mise à jour nommée Pronis s'installe à côté sous Windows (et comme un nouveau paquet depuis un .deb), avec vos réglages conservés ; vous pouvez ensuite désinstaller l'entrée OpenJarvis.</p>
 <p lang="en">Then the chat opens with the host's model and web search already set up. There is nothing to type in settings. Searches go through a search service on the host's computer. It keeps no record of searches. Each person has a daily number of searches.</p>
 <p lang="fr">Ensuite le chat s'ouvre avec le modèle de l'hôte et la recherche web déjà prêts. Il n'y a rien à saisir dans les réglages. Les recherches passent par un service de recherche sur l'ordinateur de l'hôte. Il ne garde aucune trace des recherches. Chaque personne a un nombre de recherches par jour.</p>
 <p lang="en"><strong>Voice works too.</strong> The microphone button turns what you say into text, and the assistant can read its answers aloud in French. Both run on the host's AI box, not on your laptop, so there is nothing to download. They need the host's computer on, like the chat.</p>
