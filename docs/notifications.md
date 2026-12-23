@@ -38,7 +38,7 @@ The same address with the same outcome inside 10 minutes shows once, so a sessio
 
 ## Problem reports from friends
 
-When a friend sends a chat as a problem report, from the browser site or a guest app, Activity gets a notification titled "Feedback from a friend", with a popup. It names no one: the report is stored without the friend's login (see [Sharing](sharing.md)). Reports that arrive between two looks (once a minute) share one line with their count, and past 6 popups an hour the lines are quiet rows. Each report is kept for up to 72 hours. The Web door check of [Desktop senses](desktop-senses.md) watches for them, whether the browser site is on or off, as long as that check is on in Watching.
+When a friend sends a chat as a problem report, from the browser site or a guest app, Activity gets a notification titled "Feedback from a friend", with a popup. It names no one: the report is stored without the friend's login (see [Sharing](sharing.md)). Reports that arrive between two looks (once a minute) share one line with their count, and past 6 popups an hour (counted since senses last started) the lines are quiet rows. Each report is kept for up to 72 hours. The Web door check of [Desktop senses](desktop-senses.md) watches for them, whether the browser site is on or off, as long as that check is on in Watching.
 
 ## Which one stays on the orange line
 
