@@ -1317,12 +1317,13 @@ def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_
                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     token = "pdt_" + "A" * 43
 
-    def call(method, path, headers=None):
+    def call(method, path, headers=None, body=None):
         context.seen.clear()
         proxy.seen.clear()
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         try:
-            conn.request(method, path, body=b"{}" if method == "POST" else None, headers=headers or {})
+            sent = body if body is not None else (b"{}" if method == "POST" else None)
+            conn.request(method, path, body=sent, headers=headers or {})
             response = conn.getresponse()
             body = response.read().decode()
         finally:
@@ -1354,6 +1355,9 @@ def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_
 
         # the exchange, a sign-out and the app's preflights reach context with no sign-in
         assert call("POST", "/app/token") == (200, "context")
+        # the exchange needs no sign-in, so Caddy caps its body before context reads it
+        assert call("POST", "/app/token", body=b"x" * 5000)[0] == 413
+        assert not context.seen
         assert call("DELETE", "/app/token", {"Authorization": f"Bearer {token}"}) == (200, "context")
         for origin in ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"):
             assert call("OPTIONS", "/agent/v1/chat", {"Origin": origin}) == (200, "context"), origin

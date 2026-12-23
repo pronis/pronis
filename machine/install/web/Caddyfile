@@ -160,6 +160,10 @@
 			header_regexp Origin ^(https?://tauri\.localhost|tauri://localhost)$
 		}
 		route @device_token {
+			# no sign-in in front of it: a code and a verifier fit in 4KB
+			request_body {
+				max_size 4KB
+			}
 			import device_to_context
 		}
 		route @device_bearer {
