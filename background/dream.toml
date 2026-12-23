@@ -34,6 +34,11 @@ afk_minutes = 10.0
 # work (an agent mid-turn, or its subagents still running): each holds gigabytes
 # of RAM. A job with `gates = []` is never held.
 max_coding_sessions = 2
+# And while the box itself is short: less memory free than this (GB, MemAvailable),
+# or a 5-minute load average above this per core. A key absent from both this file and
+# dream.local.toml is no limit.
+min_free_gb = 2.0
+max_load_per_core = 0.5
 # R7/R9: one dial instead of a per-limit slider set. Every ceiling comes from
 # background/trust.py's TRUST_TABLE entry for this dial, so this is the only
 # line to change when the owner's trust level changes. There is no spend

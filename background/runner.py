@@ -444,6 +444,17 @@ def owner_holds_model(*, urlopen: Callable | None = None, timeout: float = 2.0) 
         return None
 
 
+def box_room(meminfo: Path = Path("/proc/meminfo")) -> tuple[float, float] | None:
+    """Memory the kernel could hand out now (`MemAvailable`, GB) and the 5-minute load
+    average per core; None when either cannot be read."""
+    try:
+        kib = next(int(line.split()[1]) for line in meminfo.read_text().splitlines()
+                   if line.startswith("MemAvailable:"))
+        return kib / 1024**2, os.getloadavg()[1] / (os.cpu_count() or 1)
+    except (OSError, StopIteration, ValueError, IndexError):
+        return None
+
+
 class Starved(subprocess.CalledProcessError):
     """A model job cut at its timeout while the owner held the model: it waited, it did not fail."""
 
@@ -474,6 +485,11 @@ class GatePorts:
     #: job tolerates beside it; None is no limit.
     coding_sessions: Callable[[], int | None] = lambda: 0
     max_coding_sessions: int | None = None
+    #: Free memory in GB and the 5-minute load per core (`box_room`), None when unreadable,
+    #: and the limits a gated job starts within; None is no limit.
+    room: Callable[[], tuple[float, float] | None] = lambda: None
+    min_free_gb: float | None = None
+    max_load_per_core: float | None = None
     #: Whether the owner's own calls hold the model a job would use (`owner_holds_model`).
     owner_holds_model: Callable[[], bool | None] = lambda: False
 
@@ -506,6 +522,9 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         daily_usd=caps_for(adapters.dial, read_overrides(dream_toml_path)).per_day_usd,
         coding_sessions=coding_sessions,
         max_coding_sessions=adapters.max_coding_sessions,
+        room=box_room,
+        min_free_gb=adapters.min_free_gb,
+        max_load_per_core=adapters.max_load_per_core,
         owner_holds_model=owner_holds_model,
     )
 
@@ -545,6 +564,17 @@ def check_job_gates(
             raise TickBlocked(
                 "sessions", f"{at_work} coding sessions at work, above {ports.max_coding_sessions}"
             )
+    # The same for the box as a whole: a job started on a loaded or memory-short box
+    # pushes the owner's own work into swap (a Dependabot gate peaked at 5.7 GB, 2026-12-23).
+    if wanted and (ports.min_free_gb is not None or ports.max_load_per_core is not None):
+        room = ports.room()
+        if room is None:
+            raise TickBlocked("busy", "memory and load could not be read: not assuming a quiet box")
+        free_gb, load = room
+        if ports.min_free_gb is not None and free_gb < ports.min_free_gb:
+            raise TickBlocked("busy", f"{free_gb:.1f} GB of memory free, below {ports.min_free_gb:g}")
+        if ports.max_load_per_core is not None and load > ports.max_load_per_core:
+            raise TickBlocked("busy", f"load {load:.2f} per core, above {ports.max_load_per_core:g}")
     try:
         check_gates(
             change_gate=_ALWAYS_TRUE,
