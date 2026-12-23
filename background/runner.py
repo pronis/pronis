@@ -1114,8 +1114,9 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
                 try:
                     NOTIFY(f"{job_id} is waiting for room",
                            f"It has been due since {since.astimezone():%a %d %b %H:%M} without running, and right now"
-                           " the machine has too little free memory or too much load for it. Closing big apps for a"
-                           " while lets it run; the Background panel shows its row.", "normal")
+                           " the machine has too little free memory for it (or, for a job that names a gate, too"
+                           " much load). Closing big apps for a while lets it run; the Background panel shows its"
+                           " row.", "normal")
                 except Exception as err:  # noqa: BLE001 - a lost notice must not stop the tick
                     print(f"{job_id}: could not announce the hold: {err}", file=sys.stderr)
         if held != before:
