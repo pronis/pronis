@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
 from openjarvis.core.pronis import env as pronis_env
 import re
@@ -493,8 +494,10 @@ def load_gate_adapters(
     limits: dict[str, float | None] = {}
     for key in ("min_free_gb", "max_load_per_core"):
         value = gates.get(key)
-        if value is not None and (isinstance(value, bool) or not isinstance(value, int | float) or value <= 0):
-            raise GateConfigError(f"{key} must be a number above 0, not {value!r}")
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or value <= 0
+        ):
+            raise GateConfigError(f"{key} must be a finite number above 0, not {value!r}")
         limits[key] = None if value is None else float(value)
     if battery_spec != "upower":
         raise GateConfigError(f"unrecognised battery gate spec {battery_spec!r}")

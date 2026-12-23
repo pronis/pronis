@@ -1275,9 +1275,29 @@ def test_a_gated_job_waits_while_the_box_is_short_of_memory_or_loaded(tmp_path):
     check_job_gates(free, short)
 
 
-def test_box_room_reads_this_machine():
-    free_gb, load = box_room()
-    assert free_gb > 0 and load >= 0
+def test_box_room_reads_memavailable_in_gb_and_refuses_a_file_without_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner.os, "getloadavg", lambda: (9.0, 4.0, 1.0))
+    monkeypatch.setattr(runner.os, "cpu_count", lambda: 8)
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:       15916508 kB\nMemAvailable:    3145728 kB\n")
+    assert box_room(meminfo) == (3.0, 0.5)
+    meminfo.write_text("MemTotal:       15916508 kB\n")
+    assert box_room(meminfo) is None
+    assert box_room(tmp_path / "absent") is None
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "true", '"2"', "nan", "inf"])
+def test_a_bad_room_limit_stops_the_runner_rather_than_guessing(tmp_path, bad):
+    dream = tmp_path / "dream.toml"
+    shipped = (Path(runner.__file__).with_name("dream.toml")).read_text()
+    dream.write_text(shipped.replace("min_free_gb = 2.0", f"min_free_gb = {bad}"))
+    with pytest.raises(GateConfigError, match="min_free_gb"):
+        build_gate_ports(dream)
+
+
+def test_the_shipped_room_limits_reach_the_ports(tmp_path):
+    ports = build_gate_ports(Path(runner.__file__).with_name("dream.toml"))
+    assert (ports.min_free_gb, ports.max_load_per_core, ports.room) == (2.0, 0.5, box_room)
 
 
 def test_run_names_one_job_and_skips_enabled_gates_and_cadence_but_records_the_run(tmp_path, capsys):
