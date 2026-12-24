@@ -151,5 +151,6 @@ repo    = "photos"
 commit  = "947a41a899d76967388b054467cc18ae385d7b94"
 dir     = "photos"
 default = false
+art     = "photos.webp"
 stability = "experimental"
 uses = ["adb, to read photos from an Android phone over USB"]
