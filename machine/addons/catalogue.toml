@@ -143,3 +143,13 @@ stability = "beta"
 adopts  = ["bridges-update"]
 adopts_config = { messages = ["own", "friend"] }
 includes = ["Tuwunel, the Matrix server your chats are kept on", "A mautrix bridge for each chat app you connect (WhatsApp, Signal, Telegram, Slack and others)"]
+
+[addons.photos]
+name    = "Photos"
+description = "Finds the faces in your pictures where they are (a phone over USB or a folder), groups them into people and picks a person's best photo. Nothing is copied off the phone and nothing leaves the box."
+repo    = "photos"
+commit  = "947a41a899d76967388b054467cc18ae385d7b94"
+dir     = "photos"
+default = false
+stability = "experimental"
+uses = ["adb, to read photos from an Android phone over USB"]
