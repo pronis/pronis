@@ -64,6 +64,8 @@ The title's dot is the interface's own health: green while the link to the gatew
 
 The buttons left of the face run outwards in this order: the window menu (a small window: restart what changed, edit the layout and the + that opens the Marketplace on its Addons tab, then fullscreen, small orb, hide and shut down Pronis), the microphone, do not disturb (a circle with a bar across, as on a phone; a second press goes on to [focus mode](notifications.md#focus-mode)), shut down after last activity with the arrow for its daily times, the theme (a sun; hovering it lists every theme), and the model menu with the GPU dot furthest out. The music's play button (a stop square while the box talks, so the voice can be cut from any page) starts the line under them, before the playlist menu, the track and its volume.
 
+The window menu's button and its restart button turn green when this window shows older code than what is on disk: a page file of the cockpit, the orb or an add-on panel changed after the page was loaded (a pull, an add-on's own update, or an edit not yet committed), or a running service is behind its code or settings. The window checks the page files once a minute. Pressing the button restarts what changed and reloads the page; when that would cut off a running chat or job, the button is amber instead and its hover text names what.
+
 In a small window the header gives way in steps rather than letting the page buttons run under the controls beside the face:
 
 1. Every page loses its name except the open one.
