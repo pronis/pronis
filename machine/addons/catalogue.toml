@@ -146,9 +146,9 @@ includes = ["Tuwunel, the Matrix server your chats are kept on", "A mautrix brid
 
 [addons.photos]
 name    = "Photos"
-description = "Finds the faces in your pictures where they are (a phone over USB or a folder), groups them into people and picks a person's best photo. Nothing is copied off the phone and nothing leaves the box."
+description = "Finds the faces in your pictures where they are (a phone over USB or a folder), groups them into people and picks a person's best photo. Originals stay where they are; only an index of the faces is kept, and only the photo you ask for is copied out."
 repo    = "photos"
-commit  = "947a41a899d76967388b054467cc18ae385d7b94"
+commit  = "51dfcdabbe1687fdb66bec23ee0cf5288b29a64f"
 dir     = "photos"
 default = false
 art     = "photos.webp"
