@@ -72,7 +72,8 @@ On a page that has the Activity panel, the setup card (and an approval waiting o
 | › violet | a step inside a run |
 | ◇ teal | a tool call |
 | ◉ | a message from one of the senses (a desktop toast the system noticed) |
-| ▣, ▤ | a panel or a page an agent sent to the cockpit, such as a finished research answer, named by its first heading |
+| ▣ violet notification | a research run finished: "Research finished", the page's title and how many sources it read; this is the run's only line, its page does not add a ▣ line of its own |
+| ▣, ▤ | a panel or a page an agent sent to the cockpit, named by its first heading |
 
 A notification's icon takes the colour of its importance: red for the most important (a message to you alone, or anything urgent, also in bold), amber for a group chat, teal for every other one, faint grey for one marked low priority. The icon stands in for the application's name, which shows when you hover over it. Clicking or double-clicking the icon itself does nothing: it neither marks the notification read nor opens it.
 
