@@ -20,7 +20,8 @@ The review fails closed: no model configured, a model error, or an answer `judge
 is a HOLD. A HOLD from findings stays until the owner allows it; one from a review that did not
 run or could not be read is asked again after a day. The model
 is the tier `PRONIS_JOB_MODEL` names (what the Background panel picked for the job), read-only,
-in an empty folder, with web search so it can look for reports of trouble with the release;
+in an empty folder, with web search so it can look for reports of trouble with the release (a
+review whose session shows no search is a review that did not run, so a HOLD asked again);
 everything it reads from GitHub or the web is data.
 """
 
@@ -351,7 +352,42 @@ def _model(prompt: str) -> str:
                               read_only=True, web=True, kind="research", monitor=catalogue.monitor)
     if not step.ok:
         raise GateError(f"the {tier_name} run did not finish cleanly")
+    # The prompt asks for a web search; a review that made none judged the diff alone.
+    if not searched(step.session_path):
+        raise GateError(f"the {tier_name} review made no web search for reports of trouble")
     return step.text or ""
+
+
+#: The search tool's name per runner: Claude Code's, and omp's.
+SEARCH_TOOLS = frozenset({"WebSearch", "web_search"})
+
+
+def searched(session: Path | None) -> bool:
+    """Whether the run's session file records a call to a search tool: a Claude Code `tool_use`
+    part, an omp `toolCall` part, or an omp `tool_execution_start` row."""
+    if session is None:
+        return False
+    try:
+        lines = session.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue  # a torn last line
+        if not isinstance(row, dict):
+            continue
+        data = row.get("data")
+        if row.get("customType") == "tool_execution_start" and isinstance(data, dict) \
+                and data.get("toolName") in SEARCH_TOOLS:
+            return True
+        content = (row.get("message") or {}).get("content") if isinstance(row.get("message"), dict) else None
+        if isinstance(content, list) and any(
+                isinstance(part, dict) and part.get("type") in ("tool_use", "toolCall")
+                and part.get("name") in SEARCH_TOOLS for part in content):
+            return True
+    return False
 
 
 def review(name: str, repo: str, current: str, release: dict[str, Any], *,
