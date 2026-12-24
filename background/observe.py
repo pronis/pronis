@@ -535,7 +535,8 @@ def vault() -> dict:
     if not root.is_dir():
         raise FileNotFoundError(str(root))
     name = root.name
-    notes = [f for f in root.rglob("*.md") if ".obsidian" not in f.parts]
+    # Like Obsidian, skip hidden folders: .stversions (Syncthing's old copies), .trash, .obsidian.
+    notes = [f for f in root.rglob("*.md") if not any(p.startswith(".") for p in f.relative_to(root).parts)]
 
     def uri(rel: str) -> str:
         from urllib.parse import quote  # noqa: PLC0415

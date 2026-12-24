@@ -20,7 +20,7 @@ In a single memory that holds everything, a web page, a stranger's message and y
 
 Two more hold proposals waiting for you, not memory: dreaming's review directory (see [Dreaming](dreaming.md)) and the research wiki (the Research addon's page explains it).
 
-The **Memory** panel in the cockpit lists these kinds, says which are connected, counts what each holds, and says how many writes wait for your approval. Click a kind's name to open where it lives. The memoryfield opens in Obsidian (the `memoryfield` vault that setup creates). The others are database or line-per-fact files Obsidian cannot show, so they open their folder in the file manager. A kind with nothing on disk yet is not clickable. The **Knowledge** panel counts what has been read into the knowledge store by source and shows the newest pieces. The **Vault** panel lists your notes; click one to read it in the cockpit.
+The **Memory** panel in the cockpit lists these kinds, says which are connected, counts what each holds, and says how many writes wait for your approval. Click a kind's name to open where it lives. The memoryfield opens in Obsidian (the `memoryfield` vault that setup creates). The others are database or line-per-fact files Obsidian cannot show, so they open their folder in the file manager. A kind with nothing on disk yet is not clickable. The **Knowledge** panel counts what has been read into the knowledge store by source and shows the newest pieces. The **Vault** panel lists your notes; click one to read it in the cockpit. Like Obsidian, it skips hidden folders, so old copies kept by Syncthing's file versioning (`.stversions`) and Obsidian's `.trash` never show as recently changed notes.
 
 ### Facts
 

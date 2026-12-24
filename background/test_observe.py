@@ -872,3 +872,22 @@ def test_private_modes_apply_at_exclusive_creation_and_new_files_follow_umask(tm
     assert initial == [0o600, 0o600]
     assert private.stat().st_mode & 0o777 == 0o640
     assert new.stat().st_mode & 0o777 == 0o640
+
+
+def test_the_vault_tile_lists_only_notes_obsidian_shows(tmp_path):
+    """Hidden folders hold copies, not notes: Syncthing's `.stversions` keeps every
+    version a synced edit replaced, and `.trash` what Obsidian deleted. Obsidian
+    indexes neither, so neither is a recently changed note or counts as one."""
+    vault = tmp_path / "vault"
+    for rel in ("Shared/Thoughts/idea.md", "Focus point.md",
+                ".stversions/Shared/Thoughts/idea~20261224-135459.md",
+                ".trash/gone.md", ".obsidian/snippets/x.md", "Shared/.hidden/y.md"):
+        (vault / rel).parent.mkdir(parents=True, exist_ok=True)
+        (vault / rel).write_text("x")
+    # The archived copy is the newest file: it must still not appear.
+    os.utime(vault / ".stversions/Shared/Thoughts/idea~20261224-135459.md", (2e9, 2e9))
+    data, _ = run(tmp_path, PRONIS_VAULT=str(vault))
+    listed = [r["note"] for r in data["vault"]["recent"]]
+    assert listed, data["vault"]
+    assert sorted(listed) == ["Focus point.md", "Shared/Thoughts/idea.md"]
+    assert data["vault"]["notes"] == 2
