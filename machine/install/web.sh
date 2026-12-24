@@ -210,6 +210,7 @@ web_install() {
    web.json has a wrong${_bad%,}, so the browser site was not set up"
     return 0
   fi
+  [ "$WEB_COUNTRIES" != - ] || note "WARNING: the browser site answers every country: add \"countries\": [\"BE\"] (two-letter codes) to web.json to limit it (docs/how-to/web-access.md)"
   [ "$WEB_RATE_PER_MINUTE" != - ] || WEB_RATE_PER_MINUTE=300
   [ "$WEB_RATE_BURST" != - ] || WEB_RATE_BURST=60
   web_build_caddy || { INCOMPLETE="$INCOMPLETE

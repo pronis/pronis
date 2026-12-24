@@ -16,7 +16,7 @@ If you cannot use the panel, the settings are files you can write yourself; setu
 
 The optional keys of `web.json` limit who can even reach the sign-in page:
 
-- `"countries": ["BE"]` lets only those countries (two-letter codes) get an answer. Leave the key out for no filter; an empty or malformed list stops setup with a message and changes nothing, so a typo never opens the door or locks you out.
+- `"countries": ["BE"]` lets only those countries (two-letter codes) get an answer. Leave the key out for no filter, which setup's output and the Sharing panel then name ("answers every country"); an empty or malformed list stops setup with a message and changes nothing, so a typo never opens the door or locks you out.
 - `"rate_per_minute"` (default 300) and `"rate_burst"` (default 60 in 10 seconds) set how many requests one address may make. Over either, the answer is `429`. A chat is one request, so these are generous for people and tight for scanners.
 
 When your home IP address changes, update the `A` record by hand. Nothing does it for you yet.

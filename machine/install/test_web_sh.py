@@ -363,6 +363,8 @@ def test_without_countries_there_is_no_filter_and_no_database(tmp_path):
     box.on()
     out, calls = box.run()
     assert "INCOMPLETE=[]" in out, out
+    # 2026-12-24: the owner chose Belgium only, the key was never written, and nothing said so.
+    assert "answers every country" in out, out
     assert "no country filter" in (box.conf / "refuse-geo.caddy").read_text()
     assert "maxmind" not in (box.conf / "refuse-geo.caddy").read_text()
     assert not (box.conf / "dbip-country.mmdb").exists()
@@ -377,6 +379,7 @@ def test_countries_make_a_matcher_and_fetch_the_database(tmp_path):
     box.on(countries=["BE"])
     out, _ = box.run()
     assert "INCOMPLETE=[]" in out, out
+    assert "answers every country" not in out
     geo = (box.conf / "refuse-geo.caddy").read_text()
     assert "allow_countries BE" in geo and "abort @foreign" in geo and "log_append @foreign <reason country" in geo
     assert (box.conf / "dbip-country.mmdb").read_bytes().count(b"MaxMind.com") == 1
