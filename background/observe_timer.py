@@ -283,7 +283,7 @@ def publish(manifest: Path) -> int:
 
 
 if __name__ == "__main__":
-    jobs = Path(__file__).with_name("jobs.toml")
+    jobs = Path(os.environ.get("PRONIS_JOBS_TOML") or Path(__file__).with_name("jobs.toml"))
     if sys.argv[1:] == ["--publish"]:
         raise SystemExit(publish(jobs))
     if sys.argv[1:] == ["--is-new"]:
