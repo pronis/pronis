@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import threading
+import tomllib
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -31,22 +32,62 @@ SURFACE = coder.REPO / "surface"
 SKILL = "cockpit-panel"
 #: The headings the cockpit's add-panel picker lists (surface `cockpit/edit.js` CATEGORIES).
 CATEGORIES = ("Your day", "Ask the box", "Coding agents", "Trust and spend", "Memory and input", "Background", "System")
+#: What every panel level tells the agent about where it runs and what happens after it stops.
+SANDBOX = """`surface` is not in your sandbox, so `{module}.py` cannot be imported or run here, and the panel
+check is not here either: do not look for them. Write the file, read it over once against the skill, and
+stop. After you stop, the lane opens the panel in a headless browser, reloads it and presses each button;
+if that finds a fault, you are run again and shown it. The lane commits your work."""
 LEVEL = """This repository is a Pronis cockpit panel, `{id}`, started by new.py and not written yet.
 Edit `{module}.py` so the panel shows what the owner asked for:
 
 {shows}
 
 Follow the cockpit-panel skill for the function, the components and buttons. Change only `{module}.py`
-(and `addon.toml`'s description, to one sentence saying what the panel shows). `surface` is not in your
-sandbox, so `{module}.py` cannot be imported or run here, and the panel check is not here either: do not
-look for them. Write the file, read it over once against the skill, and stop. After you stop, the lane
-opens the panel in a headless browser, reloads it and presses each button; if that finds a fault, you
-are run again and shown it. The lane commits your work."""
+(and `addon.toml`'s description, to one sentence saying what the panel shows). """ + SANDBOX
+CHANGE = """This repository is a Pronis cockpit panel, `{id}`, already written and possibly turned on in
+the owner's cockpit. Change `{module}.py` as this level asks, keeping what it does not mention working,
+and following the cockpit-panel skill for the function, the components and buttons. """ + SANDBOX + """
+
+The change asked for:
+{task}"""
 
 
 def level(aid: str, shows: str) -> str:
     """The one level the lane runs for a new panel: `panel_new`'s, and the eval's."""
     return LEVEL.format(id=aid, module=aid.replace("-", "_"), shows=shows.strip())
+
+
+def panel_folder(cwd: Path) -> str | None:
+    """The id of the box-local panel addon whose repository holds `cwd`, or None. Only the box's own
+    catalogue counts (a shared addon's repo is never merged into by the lane), and only an addon whose
+    `addon.toml` has a grid panel, which is what panelcheck can judge."""
+    addons = _new_py().addons
+    local = addons.local_catalogue_path()
+    try:
+        top = Path(coder.git(cwd, "rev-parse", "--show-toplevel").strip()).resolve()
+        rows = addons._read_catalogue(local) if local.is_file() else {}
+        manifest = tomllib.loads((top / "addon.toml").read_text(encoding="utf-8"))
+    except (coder.CoderError, OSError, tomllib.TOMLDecodeError, addons.ManifestError):
+        return None
+    for aid, row in rows.items():
+        if top == (addons.repos_root() / row["dir"]).resolve():
+            grid = any(isinstance(p, dict) and p.get("place", "grid") == "grid" for p in manifest.get("panels", []))
+            return aid if grid else None
+    return None
+
+
+def changing(cwd: Path, levels: list[str]) -> tuple[list[str], dict[str, Any]]:
+    """A `code` run in a box-local panel's folder lands as `panel_new`'s first version does: each level
+    framed with the panel's sandbox facts, the skill, the confined check with its reruns, and a merge only
+    when the check passes. Anywhere else, the levels and no extra arguments."""
+    aid = panel_folder(cwd)
+    if aid is None:
+        return levels, {}
+    module = aid.replace("-", "_")
+    skill = coder.skill_catalogue().get(SKILL)
+    return ([CHANGE.format(id=aid, module=module, task=lv.strip()) for lv in levels],
+            {**({"skill": skill} if skill else {}), "land": land, "check": confined_check,
+             "tries": coder.load_catalogue().check_tries})
 
 
 def _new_py():
@@ -103,11 +144,12 @@ def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelch
             kept = f" Its work is on branch {branch}." if branch else ""
             return f"\n\nThe panel check failed, so nothing was merged:{kept}\n{lines}"
         if not branch:
-            return "\n\nThe panel check passed on the panel as new.py wrote it: the lane changed nothing."
+            return "\n\nThe panel check passed, but the lane changed nothing, so there was nothing to merge."
         coder.git(wt.top, "merge", "-q", "--ff-only", branch)
         coder.git(wt.top, "branch", "-q", "-D", branch)
         return (f"\n\nThe panel check passed ({lines.splitlines()[-1] if lines else 'ok'}), and the panel is"
-                f" merged into {wt.top}. Turn it on in the Addons panel, then restart Pronis surface.")
+                f" merged into {wt.top}. Turn it on in the Addons panel if it is off, then restart Pronis surface"
+                " to load it.")
     return after
 
 

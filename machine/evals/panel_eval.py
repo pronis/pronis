@@ -60,7 +60,31 @@ class Case:
     category: str = "System"
     shows: str = ""
     talk_only: bool = False
+    #: A panel already written, for a lane case that changes it: `shows` is then the change asked for,
+    #: run the way Talk's `code` tool runs it in a panel's folder (`panel_tool.changing`).
+    start: str = ""
 
+
+#: The uptime panel as the lane wrote it on 2026-12-25, the starting point of the `cpus` change.
+UPTIME_WRITTEN = '''"""The uptime-load panel: how long the machine has been up, and its 1-minute load."""
+
+import os
+
+from surface.panels import panel
+
+
+@panel("uptime-load")
+def uptime_load(action, message):
+    uptime_hours = round(float(open("/proc/uptime").read().split()[0]) / 3600, 1)
+    load_1m = round(os.getloadavg()[0], 2)
+    return {
+        "data": {"uptime_hours": uptime_hours, "load_1m": load_1m},
+        "tree": {"component": "panel", "children": [
+            {"component": "stat", "props": {"label": "Uptime", "value": {"path": "/uptime_hours"}, "unit": "h"}},
+            {"component": "stat", "props": {"label": "Load", "value": {"path": "/load_1m"}}},
+        ]},
+    }
+'''
 
 CASES = (
     Case("uptime", "Add a panel to my cockpit that shows how long this computer has been up and its load average.",
@@ -79,6 +103,8 @@ CASES = (
          "disk-free", "Disk space", "System",
          "The free space on / in GB with one decimal (shutil.disk_usage), and a badge that says low when"
          " under 10 GB and ok otherwise."),
+    Case("cpus", "", "uptime-load", "Uptime", "System",
+         "Add a third stat labelled CPUs: the number of processors, from os.cpu_count().", start=UPTIME_WRITTEN),
     Case("question", "How much disk space is free right now?", talk_only=True),
     Case("change", "Change my existing uptime panel so it also shows minutes.", talk_only=True),
 )
@@ -153,6 +179,14 @@ def check_uptime(answers: list[dict], probe) -> tuple[bool, str]:
     return found_up and found_load and labelled, f"uptime shown {found_up}, load shown {found_load}, labelled {labelled}"
 
 
+def check_cpus(answers: list[dict], probe) -> tuple[bool, str]:
+    kept, why = check_uptime(answers, probe)
+    nodes = flatten(answers[0])
+    cpus = [props for comp, props in nodes if comp == "stat" and "cpu" in str(props.get("label", "")).lower()]
+    shown = any(os.cpu_count() in numbers(props.get("value")) for props in cpus)
+    return kept and shown, f"{why}; CPUs stat {bool(cpus)}, value {os.cpu_count()} shown {shown}"
+
+
 def check_commits(answers: list[dict], probe) -> tuple[bool, str]:
     subjects = subprocess.run(["git", "-C", str(REPO), "log", "-5", "--format=%s"], capture_output=True,
                               text=True, check=True).stdout.splitlines()
@@ -185,7 +219,7 @@ def check_disk(answers: list[dict], probe) -> tuple[bool, str]:
 
 
 CHECKS: dict[str, Callable[[list[dict], Callable], tuple[bool, str]]] = {
-    "uptime": check_uptime, "commits": check_commits, "counter": check_counter, "disk": check_disk}
+    "uptime": check_uptime, "cpus": check_cpus, "commits": check_commits, "counter": check_counter, "disk": check_disk}
 
 
 # --- the arms ---------------------------------------------------------------------------------------------
@@ -284,18 +318,29 @@ def run_lane(case: Case, *, skill_path: Path | None, args: dict | None = None) -
     coder.skill_catalogue = lambda: {**installed(), panel_tool.SKILL: skill or coder.SkillRef(panel_tool.SKILL, "", Path(), "")}
     try:
         why = panel_tool.PanelNewTool().precheck(params)
+        if not why:
+            made = panel_tool._new_py().new(params["id"], params.get("title") or params["id"],
+                                            params.get("category") or "System")
+            folder = Path(made["folder"])
+            if case.start:
+                (folder / f"{params['id'].replace('-', '_')}.py").write_text(case.start, encoding="utf-8")
+                subprocess.run(["git", "-C", str(folder), "-c", "user.name=eval", "-c", "user.email=eval@localhost",
+                                "commit", "-qam", "the panel as written"], check=True)
+                plan, landing = panel_tool.changing(folder, [params["shows"]])
+                if skill is None:
+                    landing.pop("skill", None)  # the placeholder above only gets precheck through
+            else:
+                plan = [panel_tool.level(params["id"], params["shows"])]
+                landing = {"skill": skill, "land": panel_tool.land, "check": panel_tool.confined_check,
+                           "tries": coder.load_catalogue().check_tries}
     finally:
         coder.skill_catalogue = installed
     if why:
         result.why = why
         return result
-    made = panel_tool._new_py().new(params["id"], params.get("title") or params["id"], params.get("category") or "System")
-    folder = Path(made["folder"])
-    task = panel_tool.level(params["id"], params["shows"])
     told: list[tuple] = []
     start = time.monotonic()
-    plugin.run_plan([task], folder, notify=lambda *a: told.append(a), skill=skill, land=panel_tool.land,
-                    check=panel_tool.confined_check, tries=coder.load_catalogue().check_tries)
+    plugin.run_plan(plan, folder, notify=lambda *a: told.append(a), **landing)
     result.seconds = round(time.monotonic() - start, 1)
     result.report = "\n\n".join(f"{t[0]}\n{t[1]}" for t in told)
     if "merged into" not in result.report:
@@ -345,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit("no cockpit-panel skill found: install it, name it with --skill, or ask for --no-skill")
     results: list[Result] = []
     if args.arm == "talk":
+        cases = [c for c in cases if not c.start]  # a change case has no question of its own for Talk
         results = run_talk(cases, args.model, args.base_url)
         if args.then_lane:
             for case, talked in zip(cases, list(results)):

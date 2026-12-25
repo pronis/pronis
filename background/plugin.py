@@ -62,7 +62,7 @@ from machine import notify
 from machine.name import NAME
 from machine.system import docs
 
-from . import coder, talk_limit, talk_lookup, trust
+from . import coder, panel_tool, talk_limit, talk_lookup, trust
 from .panel_tool import PanelNewTool  # noqa: F401 - importing it registers `panel_new`
 from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
@@ -1100,9 +1100,12 @@ class CodeTool(BaseTool):
             send(title, body, urgency)
             link("code.ended", run=run, title=title, body=body)
 
+        # In a box-local panel's folder the run is checked and merged like `panel_new`'s first version.
+        framed, landing = panel_tool.changing(cwd, levels)
+
         def lane() -> None:
             try:
-                self._run(levels, cwd, runner=runner, notify=report)
+                self._run(framed, cwd, runner=runner, notify=report, **landing)
             finally:
                 # The slot is this thread's to give back: `run_plan` swallows its
                 # own failures, so nothing else will ever reach here.
@@ -1118,6 +1121,8 @@ class CodeTool(BaseTool):
                 " repository) is added to this talk as a message and shown as a desktop notice;"
                 " do not wait for it or guess what it will say. Its transcripts land in"
                 f" {SESSION_DIR}."
+                + (" This is a cockpit panel's folder: a check in a headless cockpit decides whether the change"
+                   " is merged, and the report says which." if landing else "")
             ),
             success=True,
         )

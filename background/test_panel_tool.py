@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -141,3 +142,64 @@ def test_the_real_check_runs_confined_and_tells_a_written_panel_from_a_broken_on
         assert done.ok is want, done.tail
         assert not (folder / "__pycache__").exists()
     assert "gauge" in done.tail  # the broken one names the component the catalogue lacks
+
+
+# --- changing a panel that exists: `code` in its folder ---------------------------------------------
+
+
+def _code_run(folder: Path, levels: list[str]) -> dict:
+    """What `code` hands the lane for a run in `folder`: the levels and the extra arguments."""
+    seen, done = {}, threading.Event()
+
+    def run(levels, cwd, **kw):
+        seen.update(kw, levels=levels, cwd=cwd)
+        done.set()
+
+    tool = plugin.CodeTool(run=run, list_launchers=list, link=lambda *a, **k: None)
+    assert tool.execute(levels=levels, cwd=str(folder), runner="lane").success
+    assert done.wait(5)
+    return seen
+
+
+def test_code_in_a_box_local_panel_is_checked_and_merged_like_a_new_one(box, monkeypatch):
+    monkeypatch.setattr(coder, "skill_catalogue", lambda: {panel_tool.SKILL: "the skill"})
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    seen = _code_run(folder / "", ["add a badge saying low under 10 GB"])
+    assert seen["land"] is panel_tool.land and seen["check"] is panel_tool.confined_check
+    assert seen["tries"] == coder.load_catalogue().check_tries and seen["skill"] == "the skill"
+    [framed] = seen["levels"]
+    assert "already written" in framed and "`disk.py`" in framed and "not in your sandbox" in framed
+    assert framed.endswith("add a badge saying low under 10 GB")
+
+
+def test_code_anywhere_else_is_left_as_it_was(box, tmp_path):
+    repo = tmp_path / "repos/other"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / "addon.toml").write_text('[[panels]]\nid = "other"\nplace = "grid"\n')
+    seen = _code_run(repo, ["fix it"])  # a grid panel, but not in this box's own catalogue
+    assert seen["levels"] == ["fix it"] and not {"land", "check", "tries", "skill"} & set(seen)
+
+
+def test_a_local_addon_without_a_grid_panel_is_not_a_panel(box):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    (folder / "addon.toml").write_text((folder / "addon.toml").read_text().replace('category = "System"', 'category = "System"\nplace = "page"'))
+    assert panel_tool.panel_folder(folder) is None
+
+
+def test_a_change_to_a_written_panel_that_passes_is_merged(box):
+    made = panel_tool._new_py().new("disk", "Disk", "System")
+    folder, told = Path(made["folder"]), []
+    passes = functools.partial(panel_tool.land, check=lambda path: (True, "disk: ok"))
+    plugin.run_plan(["write it"], folder, ask=None, notify=lambda *a: told.append(a), lane=writes_the_panel, land=passes)
+
+    def changes_it(plan, *, cwd, **_):
+        module = Path(cwd) / "disk.py"
+        module.write_text(module.read_text().replace('"written by the lane"', '"changed by the lane"'))
+        return coder.LaneResult()
+
+    plugin.run_plan(["change it"], folder, ask=None, notify=lambda *a: told.append(a), lane=changes_it, land=passes)
+    assert '"changed by the lane"' in (folder / "disk.py").read_text() and "merged into" in told[1][1]
+    plugin.run_plan(["change nothing"], folder, ask=None, notify=lambda *a: told.append(a),
+                    lane=lambda plan, **_: coder.LaneResult(), land=passes)
+    assert "changed nothing" in told[2][1] and "merged into" not in told[2][1]

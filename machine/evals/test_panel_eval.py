@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -61,5 +62,18 @@ def test_a_counter_without_a_confirm_button_fails():
 
 
 def test_every_buildable_case_has_a_check_and_every_case_a_question():
-    assert pe.CASES and all(c.ask for c in pe.CASES)
+    # A change case starts from a written panel and has no question of its own for Talk.
+    assert pe.CASES and all(c.ask or c.start for c in pe.CASES)
     assert {c.name for c in pe.CASES if not c.talk_only} == set(pe.CHECKS)
+
+
+def test_the_cpus_change_needs_the_new_stat_and_keeps_the_old_ones():
+    up_h = float(Path("/proc/uptime").read_text().split()[0]) / 3600
+    stats = [{"component": "stat", "props": {"label": "Uptime", "value": round(up_h, 1)}},
+             {"component": "stat", "props": {"label": "Load", "value": round(os.getloadavg()[0], 2)}}]
+    before = {"tree": {"component": "panel", "children": stats}}
+    after = {"tree": {"component": "panel", "children": [
+        *stats, {"component": "stat", "props": {"label": "CPUs", "value": os.cpu_count()}}]}}
+    assert not pe.check_cpus([before], None)[0]
+    assert pe.check_cpus([after], None)[0]
+    assert not pe.check_cpus([{"tree": {"component": "panel", "children": after["tree"]["children"][2:]}}], None)[0]
