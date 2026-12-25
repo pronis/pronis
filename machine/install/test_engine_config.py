@@ -375,3 +375,35 @@ def test_the_chat_names_itself_after_the_system_not_the_engine(tmp_path):
     name = (Path(__file__).resolve().parents[2] / "NAME").read_text().strip()
     assert name and f"you are {name}." in out
     assert "identify yourself as OpenJarvis" not in out
+
+
+def _whisper_socket(home: Path) -> None:
+    link = home / ".config/systemd/user/pronis.target.wants/pronis-whisper.socket"
+    link.parent.mkdir(parents=True)
+    link.touch()
+
+
+def test_speech_goes_to_the_door_only_where_the_gpu_worker_runs(tmp_path, monkeypatch):
+    """A box with no GPU worker may have no transcriber behind the door: its engine keeps its own."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert "speech" not in [k.id for k in engine_config.missing("", Dial.PARTNER)]
+    _whisper_socket(tmp_path)
+    assert "speech" in [k.id for k in engine_config.missing("", Dial.PARTNER)]
+
+
+def test_speech_apply_lands_where_the_engine_reads_it_and_keeps_a_chosen_backend(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _whisper_socket(tmp_path)
+    config = tmp_path / "config.toml"
+    config.write_text(BEFORE_SANDBOXED)
+    engine_config.apply(["speech"], path=config, dial=Dial.PARTNER, now=NOW)
+    assert tomllib.loads(config.read_text())["speech"] == {"backend": "openai"}
+    # An owner who picked a backend keeps it: the key counts as present.
+    chosen = '[speech]\nbackend = "faster-whisper"\n'
+    assert "speech" not in [k.id for k in engine_config.missing(chosen, Dial.PARTNER)]
+
+
+def test_a_fresh_gpu_box_gets_the_same_speech_line_as_the_key():
+    text = INSTALL_SH.read_text()
+    block = text[text.index('if [ "$HAS_GPU" = 1 ]; then\n    run "cat >> $ENGINE_CONFIG'):]
+    assert '[speech]\nbackend = \\"openai\\"' in block[:300]

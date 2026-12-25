@@ -998,6 +998,15 @@ TOML"
 
 $SECURITY_TOML
 TOML"
+  # engine_config.py's `speech` key: with the GPU worker enabled above, the engine's speech
+  # goes through the door to it (the proxy's bearer it already holds) instead of its own Whisper.
+  if [ "$HAS_GPU" = 1 ]; then
+    run "cat >> $ENGINE_CONFIG <<'TOML'
+
+[speech]
+backend = \"openai\"
+TOML"
+  fi
 else
   # An existing config is never edited here: it may carry the owner's own
   # edits. engine_config.py holds the one table of keys a config can lack and
