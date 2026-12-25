@@ -9,7 +9,7 @@ since Mysterium can publish two releases the same day and each install drops liv
 with web search (the tier the job's model picker names); on INSTALL the job pulls `<repo>:<version>` in the flavour the container runs
 (`-alpine` stays `-alpine`), recreates the container with the same settings, waits for the
 node's services to report Running, and puts the old container back if they do not. The old
-container is kept stopped as `<name>-previous` until the next update replaces it. On HOLD
+container is kept stopped as `<name>-previous` until the next update replaces it and deletes its image. On HOLD
 nothing changes: the reasons go to the job's report and the owner may override with
 `python background/release_gate.py allow myst <version>`. A version that rolled back is held too.
 
@@ -214,7 +214,11 @@ def update(run: Run = _real_run, wait_s: float = HEALTH_S, poll_s: float = 5, *,
     except ValueError as why:
         return 1, f"{name} left as it is: {why}."
     previous = f"{name}-previous"
+    older = str((_inspect(run, previous) or {}).get("Image") or "")
     run(["docker", "rm", "-f", previous])
+    if older and older not in (info.get("Image"), new.get("Id")):
+        # Each update would otherwise leave one more ~100 MB image behind; docker refuses one still in use.
+        run(["docker", "image", "rm", older])
     for step in (["docker", "rename", name, previous], ["docker", "stop", previous],
                  ["docker", "update", "--restart=no", previous]):
         if run(step).returncode != 0:
