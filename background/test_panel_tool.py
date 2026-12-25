@@ -385,33 +385,28 @@ def test_a_read_only_folder_the_check_made_is_still_removed(box, monkeypatch, mo
     assert not (folder / "c").exists()
 
 
-@pytest.mark.parametrize("locks", ["the folder", "a tracked folder", "a folder of the agent's"])
+@pytest.mark.parametrize("locks", ["the folder", "a folder inside a new one"])
 def test_a_folder_the_check_locked_is_reopened_and_what_it_hid_is_put_back(box, monkeypatch, locks):
     folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
-    (folder / "sub").mkdir()
-    (folder / "sub" / "k").write_text("kept\n")
-    git(folder, "add", "sub/k")
-    git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "sub")
-    (folder / "ag").mkdir()
-    (folder / "ag" / "mine.txt").write_text("the agent's\n")
+    (folder / "disk.py").write_text((folder / "disk.py").read_text() + "\n# the agent's edit\n")
+    ran = []
 
     def opens(argv, cwd, **_):
         cwd = Path(cwd)
+        ran.append(True)
         if locks == "the folder":
             (cwd / "new.json").write_text("{}")
             cwd.chmod(0)
-        elif locks == "a tracked folder":
-            (cwd / "sub" / "extra").write_text("x")
-            (cwd / "sub").chmod(0)
         else:
-            (cwd / "ag" / "x").mkdir()
-            (cwd / "ag" / "x" / "f").write_text("x")
-            (cwd / "ag" / "x").chmod(0)
+            (cwd / "c" / "x").mkdir(parents=True)
+            (cwd / "c" / "x" / "f").write_text("x")
+            (cwd / "c" / "x").chmod(0)
+            (cwd / "c").chmod(0)
         return coder.CheckResult(True, 0, "disk: ok")
 
     monkeypatch.setattr(coder, "run_check", opens)
     told = panel_tool.confined_check(folder)
+    assert ran, "the check never ran: the test set up a change the earlier guard refuses"
     assert not told.ok and "Could not put back" not in told.tail
-    assert (folder / "sub" / "k").read_text() == "kept\n" and (folder / "ag" / "mine.txt").exists()
-    assert not (folder / "new.json").exists() and not (folder / "sub" / "extra").exists()
-    assert not (folder / "ag" / "x" / "f").exists()
+    assert "# the agent's edit" in (folder / "disk.py").read_text()
+    assert not (folder / "new.json").exists() and not (folder / "c").exists()
