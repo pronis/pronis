@@ -1248,7 +1248,8 @@ def test_an_engine_older_than_this_doctor_is_not_run(tmp_path, monkeypatch):
     rows = doctor.engine_rows(part, token=None)
     assert calls == []
     assert [(r["name"], r["status"]) for r in rows] == [("engine doctor", doctor.MISSING)]
-    assert "older" in rows[0]["output"]
+    # The cockpit's chip shows the start of this text: the advice leads, never a path.
+    assert rows[0]["output"].startswith("the engine is older than this doctor")
     source.write_text('message = f"{n}/{m} found (--deep imports them)"\n')
     assert len(doctor.engine_rows(part, token=None)) == len(shown_sample()) and len(calls) == 1
 

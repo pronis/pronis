@@ -196,7 +196,8 @@ PARTS: tuple[Part, ...] = (
          note="up only means each program starts; a tab that still fails has a cause this "
               "check cannot see (an omp profile, a login), still unknown until a `code` run finds it"),
     # A check about the engine belongs upstream in `jarvis doctor`; this row only shows its answer.
-    # The timeout is the whole run: 2.7 s measured, and never `--deep` (it loads the speech model and imports plugins).
+    # The timeout is the whole run: 2.7 s measured for `jarvis doctor` alone (our whole doctor about 3.5 s),
+    # and never `--deep` (it loads the speech model and imports plugins).
     Part("engine doctor", "engine", "~/.local/share/pronis/root/engine/.venv/bin/jarvis",
          args=("doctor", "--json"), timeout=15.0,
          note="the engine's own checks (`jarvis doctor`), run with the gateway unit's environment"),
@@ -528,8 +529,8 @@ def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
         # No checkout beside the venv to judge (an installed wheel): run it; the anneal command is kept out anyway.
         current = True
     if not current:
-        return one(MISSING, f"{source}: the engine is older than this doctor, so its checks are not run; "
-                            "updating the engine brings them")
+        return one(MISSING, "the engine is older than this doctor, so its checks are not run; "
+                            f"updating the engine brings them ({source})")
     env = {**os.environ, **gateway_env()}
     # Never the anneal store: a plugin import would start a second server on it beside the gateway's.
     env.pop("PRONIS_ANNEAL_MCP_COMMAND", None)
