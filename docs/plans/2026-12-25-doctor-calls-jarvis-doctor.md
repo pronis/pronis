@@ -29,11 +29,13 @@ Done when: on the owner's box, `jarvis doctor --json` under the gateway unit's e
 
 Files: `machine/doctor/doctor.py`, `machine/doctor/test_doctor.py`, `machine/doctor/README.md`, the doctor's `?` page.
 
-- One part kind that runs `engine/.venv/bin/jarvis doctor --json` with the gateway unit's `PYTHONPATH` and `LLAMACPP_API_KEY` (the gateway token, read in-process, passed in the environment, never on a command line or in the JSON twin), with a timeout.
-- Each of its rows becomes one of ours, named `engine: <name>`: `ok` is up, `warn` is impaired, `info` is a note. A failed run or a timeout is one impaired row with the verbatim error.
+- One part kind that runs `engine/.venv/bin/jarvis doctor --json` with the gateway unit's environment and `LLAMACPP_API_KEY` (the doctor's own token, read in-process, passed in the environment, never on a command line or in the JSON twin), with a timeout. The gateway's anneal command is left out of it: a plugin import would start a second server on the live store.
+- Each of its rows becomes one of ours, named `engine: <name>`: `ok` is up, `warn` (advice) is the amber `missing`, `error` and `fail` are impaired, `info` rows are left out (they stay in `jarvis doctor`). A failed run or a timeout is one impaired row with the verbatim error; an engine older than this doctor is one amber row and is not run.
 - `--recheck` reruns it only when an engine row was red.
 
-Done when: our doctor prints the engine rows on the owner's box with none red that is fine; a test drives the part against a recorded `jarvis doctor --json` output copied from a real run; our doctor stays under 5 s; the README and the `?` page say where engine checks now come from.
+As built (2026-12-25): the first version mapped `warn` to impaired; the cockpit's dot turns any impaired row red and shows every `missing` row as an amber chip, so it was changed before review. The review found the engine's doctor imported every plugin, which started a second anneal server on the live store; the engine's quick doctor now only finds them (`--deep` imports them), and the cockpit names the engine's advice "advice" (pronis/surface#73).
+
+Done when: our doctor prints the engine rows on the owner's box with none red that is fine; a test drives the part against a recorded `jarvis doctor --json` output copied from a real run; our doctor stays under 5 s; the README and the `?` page (`docs/surface.md`, `docs/how-to/find-out-what-is-broken.md`) say where engine checks now come from.
 
 ## Not in this plan
 

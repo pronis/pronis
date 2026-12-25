@@ -495,6 +495,17 @@ ENGINE_NOTE = "info"
 KNOWN_ENGINE_STATUS = (*ENGINE_STATUS, ENGINE_NOTE, "error", "fail")
 
 
+#: Text only an engine whose quick doctor finds plugins without importing them carries. An older one imports
+#: every plugin (starting the memory store's server beside the gateway's) and loads the speech model on each run.
+#: shortcut: a marker in the engine's source; a version the engine reports would replace it once it has one.
+ENGINE_DOCTOR_MARKER = "--deep imports them"
+
+
+def engine_doctor_source(binary: Path) -> Path:
+    """The engine checkout's doctor module, beside the venv the binary lives in (`engine/.venv/bin/jarvis`)."""
+    return binary.parents[2] / "src/openjarvis/cli/doctor_cmd.py"
+
+
 def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
     """Run the engine's doctor and return its rows as ours, `engine: <their name>`. A run that gives no
     rows (binary absent, timeout, a crash, output that is not a list of rows) is one `engine doctor` row
@@ -508,7 +519,19 @@ def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
 
     if not binary.exists():
         return one(ABSENT, f"{binary}: not installed")
+    source = engine_doctor_source(binary)
+    try:
+        current = ENGINE_DOCTOR_MARKER in source.read_text(encoding="utf-8")
+    except OSError:
+        current = True  # no checkout beside the venv to judge: run it
+    if not current:
+        return one(MISSING, f"{source}: the engine is older than this doctor, so its checks are not run; "
+                            "updating the engine brings them")
     env = {**os.environ, **gateway_env()}
+    # Never the anneal store: a plugin import would start a second server on it beside the gateway's.
+    env.pop("PRONIS_ANNEAL_MCP_COMMAND", None)
+    # Only this doctor's own token, never one the caller happened to have.
+    env.pop("LLAMACPP_API_KEY", None)
     if token:
         env["LLAMACPP_API_KEY"] = token
     cmd = [str(binary), *part.args]
@@ -526,7 +549,9 @@ def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
         return one(IMPAIRED, f"{binary} {' '.join(part.args)} -> exit {proc.returncode}, no rows: {said}")
     rows = []
     for row in theirs:
-        if row.get("status") == ENGINE_NOTE:
+        # A status of the wrong type (a list) is a status this doctor does not know, never a crash.
+        row = {**row, "status": str(row.get("status"))}
+        if row["status"] == ENGINE_NOTE:
             continue
         output = str(row.get("message", ""))
         if row.get("details"):
@@ -540,7 +565,8 @@ def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
             else f"{output} [engine status {row.get('status')!r}]",
             "note": part.note,
         })
-    return rows
+    # Every check a note: nothing to show, but the part still says it ran.
+    return rows or one(UP, f"{len(theirs)} checks, all notes (`jarvis doctor` lists them)")
 
 
 def is_engine_row(name: str) -> bool:

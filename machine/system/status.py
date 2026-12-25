@@ -183,7 +183,7 @@ def _notices() -> list[str]:
 
 def _run_doctor(path: Path) -> None:
     """A fresh doctor report: nothing else runs the doctor after install, so the one
-    on disk can be days old. Its probes only read (about half a second); a run that
+    on disk can be days old. Its probes only read (a few seconds, most of it the engine's own doctor); a run that
     fails or hangs leaves the last report, whose age the answer states."""
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run([str(DOCTOR), "--json", str(path)], capture_output=True, timeout=DOCTOR_TIMEOUT_S,

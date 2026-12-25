@@ -61,8 +61,8 @@
   },
   {
     "name": "Engine: lmstudio",
-    "status": "warn",
-    "message": "Unreachable",
+    "status": "info",
+    "message": "Not configured",
     "details": null
   },
   {
@@ -85,8 +85,8 @@
   },
   {
     "name": "Engine: ollama",
-    "status": "warn",
-    "message": "Unreachable",
+    "status": "info",
+    "message": "Not configured",
     "details": null
   },
   {
@@ -175,9 +175,9 @@
   },
   {
     "name": "Plugin modules",
-    "status": "warn",
-    "message": "2/4 loaded: senses.plugin, background.plugin",
-    "details": "Plugin module 'context.memory.plugin' failed to import: PRONIS_ANNEAL_MCP_COMMAND is unset: this plugin will not guess an anneal store. Set it to anneal-memory --db <path to this deployment's store> serve; Plugin module 'research.plugin' failed to import: No module named 'research.plugin'"
+    "status": "ok",
+    "message": "4/4 found (--deep imports them): senses.plugin, context.memory.plugin, research.plugin, background.plugin",
+    "details": null
   },
   {
     "name": "Security profile",

@@ -1203,3 +1203,56 @@ def test_a_unit_masked_on_this_box_is_off_and_never_the_first_red_line(tmp_path,
     fake.write_text("#!/bin/sh\nprintf 'ActiveState=failed\\nSubState=failed\\nUnitFileState=enabled\\n'\n")
     row = doctor.check(window)
     assert doctor.failures([row]) == [row]
+
+
+def test_engine_run_never_hands_the_child_the_anneal_store(tmp_path, monkeypatch):
+    """The gateway's anneal command in the child lets any plugin import start a
+    second server on the live store, which two servers must never share."""
+    monkeypatch.setattr(doctor, "gateway_env", lambda: {
+        "PYTHONPATH": "/x", "PRONIS_ANNEAL_MCP_COMMAND": "anneal-memory --db live.db serve"})
+    calls = fake_run(monkeypatch, stdout=sample_stdout())
+    doctor.engine_rows(engine_part(tmp_path), token=SECRET)
+    (_, kw), = calls
+    assert kw["env"]["PYTHONPATH"] == "/x" and "PRONIS_ANNEAL_MCP_COMMAND" not in kw["env"]
+
+
+def test_engine_run_without_a_token_drops_an_inherited_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLAMACPP_API_KEY", "someone-elses")
+    calls = fake_run(monkeypatch, stdout=sample_stdout())
+    doctor.engine_rows(engine_part(tmp_path), token=None)
+    (_, kw), = calls
+    assert "LLAMACPP_API_KEY" not in kw["env"]
+
+
+def test_an_engine_row_with_a_status_of_the_wrong_type_is_impaired_not_a_crash(tmp_path, monkeypatch):
+    fake_run(monkeypatch, stdout=json.dumps([{"name": "x", "status": ["ok"], "message": "m"}]))
+    rows = doctor.engine_rows(engine_part(tmp_path), token=None)
+    assert [r["status"] for r in rows] == [doctor.IMPAIRED]
+
+
+def test_an_engine_run_of_only_notes_is_one_up_row(tmp_path, monkeypatch):
+    fake_run(monkeypatch, stdout=json.dumps([{"name": "Engine: mlx", "status": "info", "message": "Not configured"}]))
+    rows = doctor.engine_rows(engine_part(tmp_path), token=None)
+    assert [(r["name"], r["status"]) for r in rows] == [("engine doctor", doctor.UP)]
+
+
+def test_an_engine_older_than_this_doctor_is_not_run(tmp_path, monkeypatch):
+    """An engine from before its quick doctor imports every plugin (starting the
+    memory store's server) and loads the speech model on each run."""
+    part = engine_part(tmp_path)
+    source = tmp_path / "src/openjarvis/cli/doctor_cmd.py"
+    source.parent.mkdir(parents=True)
+    monkeypatch.setattr(doctor, "engine_doctor_source", lambda binary: source)
+    calls = fake_run(monkeypatch, stdout=sample_stdout())
+    source.write_text("def doctor(): load_plugins(modules)\n")
+    rows = doctor.engine_rows(part, token=None)
+    assert calls == []
+    assert [(r["name"], r["status"]) for r in rows] == [("engine doctor", doctor.MISSING)]
+    assert "older" in rows[0]["output"]
+    source.write_text('message = f"{n}/{m} found (--deep imports them)"\n')
+    assert len(doctor.engine_rows(part, token=None)) == len(shown_sample()) and len(calls) == 1
+
+
+def test_the_engine_doctor_source_sits_in_the_engine_checkout_beside_its_venv():
+    binary = Path("/root-of-it/engine/.venv/bin/jarvis")
+    assert doctor.engine_doctor_source(binary) == Path("/root-of-it/engine/src/openjarvis/cli/doctor_cmd.py")
