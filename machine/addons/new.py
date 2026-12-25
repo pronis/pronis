@@ -9,7 +9,7 @@ the `cockpit-panel` skill. It writes `<repos>/<id>/` beside the other repos with
 addon's row to this box's own `~/.config/pronis/catalogue.local.toml`, which no other box reads.
 Nothing is enabled or restarted: the next steps it prints are the check
 (`surface/cockpit/panelcheck.py <folder>`), the switch in the cockpit's Addons panel or
-`addons.py enable <id>`, and a restart of Pronis surface, which imports a panel's Python at start.
+`addons.py enable <id>`, and a restart of the surface service, which imports a panel's Python at start.
 
 The repo has no remote, so the daily sync leaves it alone (`git_sync` skips a repo without one) and
 the row carries no pin (`commit = ""`), so `addons.py sync` never moves it. Refused, with nothing
@@ -27,7 +27,9 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import addons
+from machine.name import NAME
 
 DEFAULT_CATEGORY = "System"
 
@@ -101,7 +103,7 @@ def new(aid: str, title: str, category: str) -> dict:
     addons.load_manifest(aid, folder)  # what this writes must pass the validation enable runs
     git = ["git", "-C", str(folder)]
     for step in (["init", "--quiet", "--initial-branch=main"], ["add", "--", *files],
-                 ["-c", "user.name=Pronis", "-c", "user.email=pronis@localhost",
+                 ["-c", f"user.name={NAME}", "-c", "user.email=pronis@localhost",
                   "commit", "--quiet", "-m", f"{aid}: a cockpit panel, started by addons/new.py"]):
         subprocess.run([*git, *step], check=True, capture_output=True, timeout=30)
     add_row(addons.local_catalogue_path(), aid)
@@ -127,7 +129,7 @@ def main(argv: list[str]) -> int:
         return 1
     print(json.dumps(out, indent=1))
     print(f"next: surface/cockpit/panelcheck.py {out['folder']}; then enable it in the Addons panel "
-          f"(or addons.py enable {aid}) and restart Pronis surface", file=sys.stderr)
+          f"(or addons.py enable {aid}) and restart {NAME} surface", file=sys.stderr)
     return 0
 
 

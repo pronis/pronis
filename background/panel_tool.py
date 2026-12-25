@@ -5,7 +5,7 @@ One call, approved by the owner like every coding run: `machine/addons/new.py` s
 (`plugin.run_plan`, one level) writes the panel's Python in a worktree of that repo with the
 `cockpit-panel` skill in its prompt, and surface's `cockpit/panelcheck.py` decides: a panel that passes
 is merged into the addon's `main`, one that fails stays on the lane's branch and the report says why.
-Enabling the addon and restarting Pronis surface stay the owner's (the Addons panel), so nothing new
+Enabling the addon and restarting the surface service stay the owner's (the Addons panel), so nothing new
 runs in the cockpit until he chooses it. Docs: `docs/addons.md` ("A box-local panel").
 """
 
@@ -25,6 +25,8 @@ from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
+from machine.name import NAME
+
 from . import coder
 
 NEW_PY = coder.REPO / "machine/addons/new.py"
@@ -37,14 +39,14 @@ SANDBOX = """`surface` is not in your sandbox, so `{module}.py` cannot be import
 check is not here either: do not look for them. Write the file, read it over once against the skill, and
 stop. After you stop, the lane opens the panel in a headless browser, reloads it and presses each button;
 if that finds a fault, you are run again and shown it. The lane commits your work."""
-LEVEL = """This repository is a Pronis cockpit panel, `{id}`, started by new.py and not written yet.
+LEVEL = """This repository is a """ + NAME + """ cockpit panel, `{id}`, started by new.py and not written yet.
 Edit `{module}.py` so the panel shows what the owner asked for:
 
 {shows}
 
 Follow the cockpit-panel skill for the function, the components and buttons. Change only `{module}.py`
 (and `addon.toml`'s description, to one sentence saying what the panel shows). """ + SANDBOX
-CHANGE = """This repository is a Pronis cockpit panel, `{id}`, already written and possibly turned on in
+CHANGE = """This repository is a """ + NAME + """ cockpit panel, `{id}`, already written and possibly turned on in
 the owner's cockpit. Change `{module}.py` as this level asks, keeping what it does not mention working,
 and following the cockpit-panel skill for the function, the components and buttons. """ + SANDBOX + """
 
@@ -136,7 +138,7 @@ def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelch
     if passed and coder.git(wt.path, "status", "--porcelain").strip():
         # The agent left its last edit uncommitted; what passed the check is what lands.
         coder.git(wt.path, "add", "-A")
-        coder.git(wt.path, "-c", "user.name=Pronis", "-c", "user.email=pronis@localhost",
+        coder.git(wt.path, "-c", f"user.name={NAME}", "-c", "user.email=pronis@localhost",
                   "commit", "-q", "-m", "panel: the lane's last edit, which passed panelcheck")
 
     def after(branch: str | None) -> str:
@@ -148,7 +150,7 @@ def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelch
         coder.git(wt.top, "merge", "-q", "--ff-only", branch)
         coder.git(wt.top, "branch", "-q", "-D", branch)
         return (f"\n\nThe panel check passed ({lines.splitlines()[-1] if lines else 'ok'}), and the panel is"
-                f" merged into {wt.top}. Turn it on in the Addons panel if it is off, then restart Pronis surface"
+                f" merged into {wt.top}. Turn it on in the Addons panel if it is off, then restart {NAME} surface"
                 " to load it.")
     return after
 
@@ -248,6 +250,6 @@ class PanelNewTool(BaseTool):
             content=(f"Started the panel {aid} in {folder}: a coding run writes it now and a check in a headless"
                      " cockpit decides whether it is merged. Its report is added to this talk when it ends,"
                      " in minutes; do not wait for it or guess what it will say. The owner then turns it on"
-                     f" in the Addons panel and restarts Pronis surface. {json.dumps(made['files'])}"),
+                     f" in the Addons panel and restarts {NAME} surface. {json.dumps(made['files'])}"),
             success=True,
         )

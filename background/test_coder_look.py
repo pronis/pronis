@@ -186,8 +186,12 @@ def test_the_permissive_set_and_size_limit_are_catalogue_settings(tmp_path: Path
     edited = text
     for key, value in (("licences", '["MIT"]'), ("max_size_mb", "5"), ("tries", "1"), ("fetch_timeout_s", "30"),
                        ("check_tries", "4"), ("check_wait_s", "0")):
-        edited, n = re.subn(rf"(?m)^{key} = .*$", f"{key} = {value}", edited)
+        # Only `[look]`'s keys: `[lane]` has a check_tries of its own.
+        head, _, look = edited.partition("\n[look]\n")
+        body, sep, tail = look.partition("\n[")
+        body, n = re.subn(rf"(?m)^{key} = .*$", f"{key} = {value}", body)
         assert n == 1, key
+        edited = f"{head}\n[look]\n{body}{sep}{tail}"
     path = tmp_path / "tiers.toml"
     path.write_text(edited, encoding="utf-8")
     look = coder.load_catalogue(path).look
