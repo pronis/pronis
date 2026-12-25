@@ -101,9 +101,10 @@ def test_lock_folders_bind_mounts_and_fresh_links_stay(tmp_path):
 
 def test_mount_points_are_read_with_their_spaces(tmp_path):
     info = tmp_path / "mountinfo"
-    info.write_text("36 35 98:0 /mnt1 /tmp/my\\040drive rw - ext3 /dev/root rw\n"
+    info.write_text("35 35 98:0 /x /tmp/back\\134slash rw - ext3 /dev/root rw\n"
+                    "36 35 98:0 /mnt1 /tmp/my\\040drive rw - ext3 /dev/root rw\n"
                     "37 35 98:0 / / rw - ext4 /dev/sda1 rw\n")
-    assert clean_caches.mounts(info) == {"/tmp/my drive", "/"}
+    assert clean_caches.mounts(info) == {"/tmp/my drive", "/tmp/back\\slash", "/"}
     assert clean_caches.mounts(tmp_path / "missing") == set()
 
 

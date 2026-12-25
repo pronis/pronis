@@ -519,6 +519,7 @@ def test_a_window_keeps_its_length_from_any_start_and_may_run_past_midnight(
     ('window = "7h"', "window needs a start"),
     ('start = "23:00"\nwindow = "24h"', "under a day"),
     ('start = "23:00"\nwindow = "0m"', "under a day"),
+    ('start = "23:00"\nwindow = "30s"', "a minute to"),
 ])
 def test_manifest_window_is_parsed_and_a_bad_one_rejected(tmp_path, extra, error):
     body = """

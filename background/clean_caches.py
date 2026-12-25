@@ -10,18 +10,19 @@ without that program:
 - Files in /tmp (`PRONIS_CLEAN_TMP_ROOT`) that belong to this user and were neither changed
   nor read (where the disk records reads) for `PRONIS_CLEAN_TMP_DAYS` whole days (7 when
   unset), then the folders that leaves empty. It stays on that disk, never enters a folder
-  another user owns or a link, and keeps lock and pid files. On a box where /tmp is on disk,
+  another user owns, a link or a mount, and keeps lock and pid files and folders. On a box where /tmp is on disk,
   not in memory, nothing else empties it before a reboot.
 - Docker: dangling images and build cache older than the same number of days.
 
-Run by `runner.py`, nightly between `start` and `until` in `jobs.toml`; by hand:
+Run by `runner.py`, nightly from `start` for `window` in `jobs.toml`; by hand:
 `engine/.venv/bin/python background/clean_caches.py`. Prints what it freed, and writes the
-same line to the job's report when it freed room or a step failed.
+same line to the job's report when it freed 100 MB or more, or a step failed.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -112,8 +113,10 @@ def mounts(mountinfo: Path = Path("/proc/self/mountinfo")) -> set[str]:
         lines = mountinfo.read_text().splitlines()
     except OSError:
         return set()
-    # Field 5 is the mount point, with a space written as \040 (proc(5)).
-    return {line.split()[4].replace("\\040", " ") for line in lines if len(line.split()) > 4}
+    # Field 5 is the mount point; space, tab, newline and backslash are octal escapes (proc(5)).
+    def unescape(path: str) -> str:
+        return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), path)
+    return {unescape(line.split()[4]) for line in lines if len(line.split()) > 4}
 
 
 def clean_tmp(root: Path, days: int, now: float | None = None, uid: int | None = None,
@@ -199,7 +202,7 @@ def main() -> int:
                          ("temporary files", clean_tmp(root, days) if root.is_dir() else 0)):
         total += freed
         if freed:
-            lines.append(f"{label} {freed / 1e9:.1f} GB")
+            lines.append(f"{label} {freed / 1e9:.1f} GB" if freed >= 1e9 else f"{label} {freed // 1_000_000} MB")
     steps = (("uv cache", ["uv", "cache", "prune"]),
              ("Docker images", ["docker", "image", "prune", "-f"]),
              ("Docker build cache", ["docker", "builder", "prune", "-f", "--filter", f"until={days * 24}h"]))

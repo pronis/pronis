@@ -230,9 +230,9 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     window = parse_duration(entry["window"])
                 except JobManifestError as bad_duration:
                     raise JobManifestError(f"{job_id}: {bad_duration}") from bad_duration
-                if start is None or not timedelta(0) < window < timedelta(days=1):
+                if start is None or not timedelta(minutes=1) <= window < timedelta(days=1):
                     raise JobManifestError(
-                        f"{job_id}: window needs a start and lasts under a day, got {entry['window']!r}"
+                        f"{job_id}: window needs a start and lasts a minute to under a day, got {entry['window']!r}"
                     )
             enabled = entry.get("enabled", True)
             if not isinstance(enabled, bool):
