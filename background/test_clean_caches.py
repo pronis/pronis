@@ -112,6 +112,16 @@ def test_a_run_as_the_runner_runs_it_cleans_and_reports(tmp_path):
     assert not (tmp_path / "tmp" / "old.bin").exists()
 
 
+def test_a_tool_that_reports_on_stderr_counts_as_run(tmp_path):
+    """uv prints its prune report on stderr and nothing on stdout (uv 0.12.7, 2026-12-25)."""
+    fake = tmp_path / "no-bin" / "uv"
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\necho 'Pruning cache at: x' >&2\n")
+    fake.chmod(0o755)
+    done = run_job(tmp_path)
+    assert done.stdout.strip() == "Cleaned: uv cache pruned.", done.stdout
+
+
 def test_nothing_to_clean_writes_no_report(tmp_path):
     done = run_job(tmp_path)
     assert (done.returncode, done.stdout.strip()) == (0, "Nothing to clean.")

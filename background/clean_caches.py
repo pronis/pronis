@@ -125,15 +125,15 @@ def clean_tmp(root: Path, days: float, now: float | None = None, uid: int | None
     return freed
 
 
-def run(cmd: list[str]) -> str:
-    """Run `cmd` if its program is installed; its output, or "" when absent or failing."""
+def run(cmd: list[str]) -> bool:
+    """Run `cmd` if its program is installed; whether it ran and succeeded."""
     if not shutil.which(cmd[0]):
-        return ""
+        return False
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=COMMAND_S, check=False)
     except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return done.stdout if done.returncode == 0 else ""
+        return False
+    return done.returncode == 0  # uv reports on stderr, so the output says nothing
 
 
 def main() -> int:
@@ -154,8 +154,8 @@ def main() -> int:
         lines.append(f"temporary files {freed / 1e9:.1f} GB")
     if run(["uv", "cache", "prune"]):
         lines.append("uv cache pruned")
-    if run(["docker", "image", "prune", "-f"]) or run(
-            ["docker", "builder", "prune", "-f", "--filter", f"until={int(days * 24)}h"]):
+    images = run(["docker", "image", "prune", "-f"])
+    if run(["docker", "builder", "prune", "-f", "--filter", f"until={int(days * 24)}h"]) or images:
         lines.append("Docker dangling images and old build cache")
     said = "Cleaned: " + ", ".join(lines) + "." if lines else "Nothing to clean."
     print(said)
