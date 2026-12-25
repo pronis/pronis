@@ -346,3 +346,19 @@ def test_a_full_replacement_catalogue_has_no_local_panel(box, monkeypatch, tmp_p
     assert panel_tool.panel_folder(folder) == "disk"
     monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(tmp_path / "catalogue.toml"))
     assert panel_tool.panel_folder(folder) is None
+
+
+def test_a_tracked_file_or_a_folder_the_check_wrote_is_put_back_and_fails_the_attempt(box, monkeypatch):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+
+    def opens(argv, cwd, **_):
+        (Path(cwd) / ".gitignore").write_text("*\n")
+        nested = Path(cwd) / "cache"
+        nested.mkdir()
+        git(nested, "init", "-q")
+        return coder.CheckResult(True, 0, "disk: ok")
+
+    monkeypatch.setattr(coder, "run_check", opens)
+    told = panel_tool.confined_check(folder)
+    assert not told.ok and ".gitignore" in told.tail and "cache/" in told.tail
+    assert (folder / ".gitignore").read_text() == "__pycache__/\n" and not (folder / "cache").exists()

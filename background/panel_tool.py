@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import threading
 import tomllib
 import uuid
@@ -135,11 +136,20 @@ def _untracked(folder: Path) -> set[str]:
     return {entry[3:] for entry in out if entry.startswith("?? ")}
 
 
+def _edited(folder: Path) -> set[str]:
+    """Tracked files whose content in `folder` differs from its last commit."""
+    try:
+        return set(filter(None, coder.git(folder, "diff", "--name-only", "-z", "HEAD").split("\0")))
+    except coder.CoderError:
+        return set()
+
+
 def confined_check(folder: Path) -> coder.CheckResult:
     """surface's panelcheck.py on `folder`, in the sandbox every check of agent-written code gets: it
     imports the panel, so it runs with no network, no token and only `folder` writable. First, the files
     the run may change (`land` refuses the rest), so an agent that strayed is told and run again; after,
     the files opening the panel wrote beside its code, which are removed and make the check fail."""
+    aid = ""
     try:
         base = _start_of(folder)
         aid = tomllib.loads(coder.git(folder, "show", f"{base}:addon.toml")).get("id", "")
@@ -150,17 +160,26 @@ def confined_check(folder: Path) -> coder.CheckResult:
         return coder.CheckResult(False, 1, f"You changed files other than the panel's module: {_names(outside)}."
                                  " Undo those changes (delete files you added); only the module, and the"
                                  " description line in addon.toml, may change.")
-    before = _untracked(folder)
+    before, edited = _untracked(folder), _edited(folder)
     done = coder.run_check([str(SURFACE / ".venv/bin/python"), str(SURFACE / "cockpit/panelcheck.py"), "."], folder,
                            mounts=check_mounts(),
                            # Chrome is found under HOME's Playwright cache; bytecode would land in the panel's repo.
                            env={"HOME": str(Path.home()), "PYTHONDONTWRITEBYTECODE": "1"})
+    # A tracked file the check rewrote goes back to what the agent left first (a rewritten .gitignore would
+    # hide what it wrote beside it); the panel's own files the check itself judged are not second-guessed.
+    if rewrote := sorted(_edited(folder) - edited - {"addon.toml", f"{aid.replace('-', '_')}.py"}):
+        coder.git(folder, "checkout", "-q", "HEAD", "--", *rewrote)
     wrote = sorted(_untracked(folder) - before)
     for name in wrote:
-        (folder / name).unlink(missing_ok=True)
+        target = folder / name
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)  # a nested repository is listed as its folder
+        else:
+            target.unlink(missing_ok=True)
+    wrote = rewrote + wrote
     if wrote:
         return coder.CheckResult(False, done.exit_code or 1, f"{done.tail}\nOpening the panel wrote {_names(wrote)}"
-                                 " beside its code (removed now). Once turned on, the panel runs inside surface,"
+                                 " beside its code (put back now). Once turned on, the panel runs inside surface,"
                                  " where those paths are not its folder: keep what it must remember under"
                                  " state_dir(\"<id>\"), never a path relative to the current folder.")
     return done
