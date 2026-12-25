@@ -486,10 +486,13 @@ def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Re
         return Result(IMPAIRED, f"{module} imported, check failed — {type(exc).__name__}: {exc}")
 
 
-#: `jarvis doctor` statuses. `info` is a note (not configured, not installed), never a fault, which is what
-#: MISSING means; everything else that is not `ok` (warn, error, fail, anything new) is a fault to fix.
-ENGINE_STATUS = {"ok": UP, "info": MISSING}
-KNOWN_ENGINE_STATUS = (*ENGINE_STATUS, "warn", "error", "fail")
+#: `jarvis doctor` statuses. `warn` is their advice (a recommended setting, an engine in the config that does
+#: not answer), our amber MISSING, which no reader turns red; error, fail and anything new are faults.
+#: `info` rows (an engine not configured, a package not installed) stay in `jarvis doctor`: here each would be
+#: one more amber chip on every box, for a choice nobody has to make.
+ENGINE_STATUS = {"ok": UP, "warn": MISSING}
+ENGINE_NOTE = "info"
+KNOWN_ENGINE_STATUS = (*ENGINE_STATUS, ENGINE_NOTE, "error", "fail")
 
 
 def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
@@ -523,11 +526,14 @@ def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
         return one(IMPAIRED, f"{binary} {' '.join(part.args)} -> exit {proc.returncode}, no rows: {said}")
     rows = []
     for row in theirs:
+        if row.get("status") == ENGINE_NOTE:
+            continue
         output = str(row.get("message", ""))
         if row.get("details"):
             output += f" ({row['details']})"
         rows.append({
-            "name": f"{ENGINE_ROW}{row.get('name', '?')}",
+            # Their engine rows already read "Engine: llamacpp"; ours prefix "engine: ", so drop the double.
+            "name": f"{ENGINE_ROW}{str(row.get('name', '?')).removeprefix('Engine: ')}",
             "status": ENGINE_STATUS.get(row.get("status"), IMPAIRED),
             "wired": True, "off": False, "probe": part.target,
             "output": output if row.get("status") in KNOWN_ENGINE_STATUS

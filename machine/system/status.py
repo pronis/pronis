@@ -210,8 +210,11 @@ def _health() -> tuple[list[str], list[str]]:
     off = [f"{r.get('name', '?')} is turned off on this box on purpose: the owner's choice, "
            "not a fault. Do not suggest turning it on unless he asks." for r in rows if r.get("off")]
     # An optional program never installed (Claude Code, omp) is a note beside the health, never a fault.
-    off += [f"{r.get('name', '?')} is missing: optional programs never installed on this box, "
-            "not a fault." for r in rows if r.get("status") == doctor.MISSING]
+    # The engine's own doctor rows use `missing` for its warnings: advice, not an uninstalled program.
+    off += [f"{r.get('name', '?')} is advice from the engine's own doctor, not a fault."
+            if doctor.is_engine_row(str(r.get("name", ""))) else
+            f"{r.get('name', '?')} is missing: optional programs never installed on this box, not a fault."
+            for r in rows if r.get("status") == doctor.MISSING]
     bad = [r for r in rows if r.get("status") in (doctor.IMPAIRED, doctor.ABSENT) and not r.get("off")]
     lines = [f"{r.get('name', '?')} is {r['status']}." for r in bad]
     if off and not lines:

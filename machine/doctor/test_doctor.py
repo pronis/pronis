@@ -846,20 +846,29 @@ def fake_run(monkeypatch, stdout="", stderr="", code=0, raises=None):
     return calls
 
 
+def shown_sample() -> list[dict]:
+    """The recorded run's rows our board shows: all but their notes."""
+    return [r for r in json.loads(sample_stdout()) if r["status"] != "info"]
+
+
 def test_engine_rows_map_the_recorded_run_one_to_one(tmp_path, monkeypatch):
     theirs = json.loads(sample_stdout())
     fake_run(monkeypatch, stdout=sample_stdout())
     rows = doctor.engine_rows(engine_part(tmp_path), token=SECRET)
-    assert len(rows) == len(theirs)
+    assert {r["status"] for r in theirs} >= {"ok", "info", "warn"}, "the sample has every kind to judge"
+    shown = [r for r in theirs if r["status"] != "info"]
+    # Their notes (an engine not configured, a package not installed) stay in `jarvis doctor`: on our board
+    # each would be one more amber chip on every box, for a choice nobody has to make.
+    assert len(rows) == len(shown)
     by_name = {row["name"]: row for row in rows}
-    for row in theirs:
-        mine = by_name[f"engine: {row['name']}"]
-        assert mine["status"] == {"ok": doctor.UP, "info": doctor.MISSING, "warn": doctor.IMPAIRED}[row["status"]]
+    assert "engine: llamacpp" in by_name, "their 'Engine: ' prefix is not doubled after ours"
+    for row in shown:
+        mine = by_name[f"engine: {row['name'].removeprefix('Engine: ')}"]
+        # A warning is their advice: our amber note, never red.
+        assert mine["status"] == {"ok": doctor.UP, "warn": doctor.MISSING}[row["status"]]
         assert row["message"] in mine["output"]
         assert mine["wired"] is True and mine["off"] is False
-    # An info row is a note, never a fault; a warning is impaired and fails the exit code.
-    assert doctor.failures(rows) == [r for r in rows if r["status"] == doctor.IMPAIRED]
-    assert doctor.failures(rows)
+    assert doctor.failures(rows) == []
 
 
 def test_engine_row_statuses_error_and_fail_are_impaired_and_details_are_kept(tmp_path, monkeypatch):
@@ -870,6 +879,8 @@ def test_engine_row_statuses_error_and_fail_are_impaired_and_details_are_kept(tm
     rows = doctor.engine_rows(engine_part(tmp_path), token=None)
     assert [r["status"] for r in rows] == [doctor.IMPAIRED] * 3
     assert "why" in rows[0]["output"]
+    # Broken, not advice: each fails the exit code.
+    assert doctor.failures(rows) == rows
 
 
 def test_engine_run_carries_the_token_in_the_environment_never_the_command_line(tmp_path, monkeypatch):
@@ -926,13 +937,13 @@ def test_engine_bad_json_and_a_crash_are_one_impaired_row_saying_what_it_printed
 
 def test_engine_rows_still_count_when_the_engine_exits_nonzero_after_printing_rows(tmp_path, monkeypatch):
     fake_run(monkeypatch, stdout=sample_stdout(), code=1)
-    assert len(doctor.engine_rows(engine_part(tmp_path), token=None)) == len(json.loads(sample_stdout()))
+    assert len(doctor.engine_rows(engine_part(tmp_path), token=None)) == len(shown_sample())
 
 
 def test_collect_expands_the_engine_part_into_its_rows(tmp_path, monkeypatch):
     fake_run(monkeypatch, stdout=sample_stdout())
     rows = doctor.collect([engine_part(tmp_path)], token=SECRET)
-    assert len(rows) == len(json.loads(sample_stdout())) and rows[0]["name"].startswith("engine: ")
+    assert len(rows) == len(shown_sample()) and rows[0]["name"].startswith("engine: ")
 
 
 def test_the_real_table_has_the_engine_part_on_the_engine_venv():
@@ -951,7 +962,7 @@ def test_recheck_reruns_the_engine_doctor_once_when_an_engine_row_was_red(tmp_pa
     doctor.main(["--recheck", "--json", str(out)])
     assert len(calls) == 1
     names = [r["name"] for r in json.loads(out.read_text())["parts"]]
-    assert len(names) == len(json.loads(sample_stdout())) + 1 and names[-1] == "voice"
+    assert len(names) == len(shown_sample()) + 1 and names[-1] == "voice"
 
 
 def test_recheck_leaves_the_engine_rows_alone_when_only_notes_and_ups(tmp_path, monkeypatch):
