@@ -12,12 +12,14 @@ Run on command, never in a gate: every case spends minutes of the model box. Two
           the `cockpit-panel` skill, and surface's `panelcheck.py` deciding the merge. Then the case's
           own check reads what the merged panel answers (`panel_answer.py`): the number it shows is
           the real one, a button's count survives a restart, the commits listed are the repository's.
+          A change case (`cpus`) starts from a panel already written and committed, and runs the level
+          the way Talk's `code` tool does in a panel's folder (`panel_tool.changing`).
           Needs `PRONIS_TOKEN` in its environment, as any lane run does (docs/coding-lane.md, "Run it
           by hand"); the judge's call reads the gateway token in-process, as the `code` tool's does.
 
     engine/.venv/bin/python machine/evals/panel_eval.py --arm talk [--only CASE ...] [--out raw.json]
     systemd-run --user --collect --same-dir -E PATH -p RuntimeMaxSec=4h /bin/sh -c \\
-      'PRONIS_TOKEN="$(cat ~/.config/pronis/tokens/gateway)" exec engine/.venv/bin/python \\
+      'PRONIS_TOKEN="$(cat ~/.config/pronis/tokens/evals)" exec engine/.venv/bin/python \\
        machine/evals/panel_eval.py --arm lane --out /tmp/panel-lane.json'
 
 `--then-lane` (talk arm) builds each panel from the arguments the model chose, as `panel_new` would.
