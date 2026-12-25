@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import addons  # noqa: E402
-import new  # noqa: E402
+import addons
+import new
 
 
 @pytest.fixture

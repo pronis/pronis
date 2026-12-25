@@ -16,8 +16,9 @@ import json
 import subprocess
 import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from openjarvis.agents import turn_stop
 from openjarvis.core.registry import ToolRegistry

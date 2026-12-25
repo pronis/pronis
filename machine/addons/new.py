@@ -27,7 +27,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import addons  # noqa: E402
+import addons
 
 DEFAULT_CATEGORY = "System"
 

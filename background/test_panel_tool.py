@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from background import coder, panel_tool, plugin  # noqa: E402
+from background import coder, panel_tool, plugin
 
 
 @pytest.fixture
