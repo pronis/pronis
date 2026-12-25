@@ -2574,7 +2574,7 @@ def choose_skill(task: str, ask: Callable[[str], str]) -> SkillRef | None:
     listing = "\n".join(f"{i}. {s.name}: {' '.join(s.description.split())[:300]}" for i, s in enumerate(offered, 1))
     try:
         answer = ask(CHOOSE_SKILL_PROMPT.format(task=task[:3000], skills=listing))
-    except (OSError, ValueError, LookupError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, LookupError, subprocess.SubprocessError, CoderError) as exc:
         print(f"skill choice not asked: {exc}", file=sys.stderr)
         return None
     found = re.fullmatch(r"\D*?(\d+)\D*", (answer or "").strip().splitlines()[-1] if (answer or "").strip() else "")

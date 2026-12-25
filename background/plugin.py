@@ -244,7 +244,7 @@ def run_plan(
                       **({"check": check, "tries": tries} if check else {}))
         title, body = _report(result, plan)
         # `land` reads the worktree before it goes, and acts on the branch once it has.
-        after = land(wt) if land else None
+        after = land(wt, result=result) if land else None
     except Exception as exc:  # noqa: BLE001 - a thread that dies quietly is a run that vanished
         if runner.stopped:
             title, body = "Coding run stopped", "Stopped from the chat."

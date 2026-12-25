@@ -181,6 +181,19 @@ def test_code_anywhere_else_is_left_as_it_was(box, tmp_path):
     assert seen["levels"] == ["fix it"] and not {"land", "check", "tries", "skill"} & set(seen)
 
 
+def test_a_box_with_no_panel_check_is_refused_before_the_owner_is_asked(box, monkeypatch, tmp_path):
+    monkeypatch.setattr(panel_tool, "SURFACE", tmp_path / "old-surface")
+    why = panel_tool.PanelNewTool().precheck({"id": "disk", "title": "D", "shows": "x"})
+    assert why and "no panel check" in why
+
+
+def test_a_manifest_with_a_broken_panels_key_is_not_a_panel(box):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    text = (folder / "addon.toml").read_text()
+    (folder / "addon.toml").write_text(text[:text.index("[[panels]]")] + "panels = 1\n\n" + text[text.index("[surface]"):])
+    assert panel_tool.panel_folder(folder) is None
+
+
 def test_a_local_addon_without_a_grid_panel_is_not_a_panel(box):
     folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
     (folder / "addon.toml").write_text((folder / "addon.toml").read_text().replace('category = "System"', 'category = "System"\nplace = "page"'))
@@ -203,3 +216,72 @@ def test_a_change_to_a_written_panel_that_passes_is_merged(box):
     plugin.run_plan(["change nothing"], folder, ask=None, notify=lambda *a: told.append(a),
                     lane=lambda plan, **_: coder.LaneResult(), land=passes)
     assert "changed nothing" in told[2][1] and "merged into" not in told[2][1]
+
+
+# --- what is merged: the run's end, the files it touched, the addon's checkout -----------------------
+
+
+def _lane_that(edit):
+    """A lane whose agent writes the panel, then does `edit(cwd)` as well."""
+    def lane(plan, *, cwd, **_):
+        writes_the_panel(plan, cwd=cwd)
+        edit(Path(cwd))
+        return coder.LaneResult(verdicts=["VERDICT: pass"])
+    return lane
+
+
+def _run(folder: Path, lane, **kw) -> str:
+    told = []
+    plugin.run_plan(["write it"], folder, ask=None, notify=lambda *a: told.append(a), lane=lane,
+                    land=functools.partial(panel_tool.land, check=lambda path: (True, "disk: ok")), **kw)
+    return told[0][1]
+
+
+@pytest.mark.parametrize("edit,why", [
+    (lambda cwd: (cwd / "helper.py").write_text("import os\n"), "helper.py"),
+    (lambda cwd: (cwd / "addon.toml").write_text((cwd / "addon.toml").read_text().replace(
+        'handlers = ["disk"]', 'handlers = ["disk", "helper"]')), "addon.toml (beyond its description)"),
+    (lambda cwd: (cwd / "addon.toml").unlink(), "addon.toml"),
+])
+def test_a_run_that_touches_more_than_the_panel_is_not_merged(box, edit, why):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    before = git(folder, "rev-parse", "main")
+    said = _run(folder, _lane_that(edit))
+    assert git(folder, "rev-parse", "main") == before and "nothing was merged" in said and why in said
+
+
+def test_a_new_description_is_merged_with_the_panel(box):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    said = _run(folder, _lane_that(lambda cwd: (cwd / "addon.toml").write_text((cwd / "addon.toml").read_text().replace(
+        "The Disk panel in the cockpit.", "Free space on /."))))
+    assert "merged into" in said and "Free space on /." in (folder / "addon.toml").read_text()
+
+
+def test_a_run_that_did_not_finish_is_not_merged_even_when_the_check_passes(box):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+
+    def times_out(plan, *, cwd, **_):
+        writes_the_panel(plan, cwd=cwd)
+        return coder.LaneResult(reason="level 1 exited 124")
+
+    said = _run(folder, times_out)
+    assert "did not finish (level 1 exited 124)" in said and "written by the lane" not in (folder / "disk.py").read_text()
+
+
+@pytest.mark.parametrize("meanwhile,why", [
+    (lambda top: (top / "disk.py").write_text("# the owner's edit\n"), "changes not committed"),
+    (lambda top: git(top, "checkout", "-qb", "mine"), "on mine, not main"),
+    (lambda top: git(top, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "notes"),
+     "main moved"),
+])
+def test_a_passing_panel_is_not_forced_onto_an_addon_checkout_that_changed(box, meanwhile, why):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+
+    def lane(plan, *, cwd, **_):
+        writes_the_panel(plan, cwd=cwd)
+        meanwhile(folder)  # the owner, in the addon's own checkout, while the run goes
+        return coder.LaneResult(verdicts=["VERDICT: pass"])
+
+    said = _run(folder, lane)
+    assert "was not merged" in said and why in said and "on\n branch" not in said
+    assert any(b.startswith(coder.BRANCH_PREFIX) for b in git(folder, "branch", "--format=%(refname:short)").split())

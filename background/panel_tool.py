@@ -64,6 +64,8 @@ def panel_folder(cwd: Path) -> str | None:
     catalogue counts (a shared addon's repo is never merged into by the lane), and only an addon whose
     `addon.toml` has a grid panel, which is what panelcheck can judge."""
     addons = _new_py().addons
+    if addons.pronis_env("PRONIS_ADDONS_CATALOGUE"):
+        return None  # a full replacement catalogue: this box reads no local rows, so has no local panel
     local = addons.local_catalogue_path()
     try:
         top = Path(coder.git(cwd, "rev-parse", "--show-toplevel").strip()).resolve()
@@ -73,7 +75,9 @@ def panel_folder(cwd: Path) -> str | None:
         return None
     for aid, row in rows.items():
         if top == (addons.repos_root() / row["dir"]).resolve():
-            grid = any(isinstance(p, dict) and p.get("place", "grid") == "grid" for p in manifest.get("panels", []))
+            panels = manifest.get("panels", [])
+            grid = isinstance(panels, list) and any(isinstance(p, dict) and p.get("place", "grid") == "grid"
+                                                    for p in panels)
             return aid if grid else None
     return None
 
@@ -126,12 +130,40 @@ def panelcheck(folder: Path) -> tuple[bool, str]:
     return done.ok, done.tail.strip()[-1500:]
 
 
-def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelcheck) -> Callable[[str | None], str]:
+def _outside_the_panel(wt: coder.Worktree, base: str, module: str) -> list[str]:
+    """What the run changed besides the panel's module and `addon.toml`'s description: the code that would
+    run in the cockpit once enabled is the module the check judged, nothing an agent added beside it."""
+    changed = {line[3:] for line in coder.git(wt.path, "status", "--porcelain", "-uall").splitlines()}
+    changed |= set(coder.git(wt.path, "diff", "--name-only", base, "HEAD").split())
+    found = sorted(changed - {module, "addon.toml"})
+    if "addon.toml" in changed:
+        try:
+            before = tomllib.loads(coder.git(wt.path, "show", f"{base}:addon.toml"))
+            after = tomllib.loads((wt.path / "addon.toml").read_text(encoding="utf-8"))
+        except (coder.CoderError, OSError, tomllib.TOMLDecodeError) as exc:
+            return [*found, f"addon.toml (unreadable: {exc})"]
+        before.pop("description", None)
+        after.pop("description", None)
+        if before != after:
+            found.append("addon.toml (beyond its description)")
+    return found
+
+
+def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelcheck,
+         result: coder.LaneResult | None = None) -> Callable[[str | None], str]:
     """Check the lane's work in its worktree, before it is removed; the step that runs after removal merges
-    a passing branch into the addon's `main`. Returns that step, which reports what it did."""
-    passed, lines = check(wt.path)
+    a passing branch into the addon's `main`. Returns that step, which reports what it did. Merged only when
+    the run ended on its own, it changed nothing but the panel's module (and its description), the check
+    passes, and the addon's own checkout is on a clean `main` the branch fast-forwards."""
     module = f"{wt.top.name.replace('-', '_')}.py"
     root = coder.git(wt.path, "rev-list", "--max-parents=0", "HEAD").split()[0]
+    if result is not None and result.reason:
+        passed, lines = False, f"The run did not finish ({result.reason}), so its work is not merged."
+    elif outside := _outside_the_panel(wt, wt.base, module):
+        passed, lines = False, ("The run changed files other than the panel, so it is not merged: "
+                                f"{', '.join(outside)}.")
+    else:
+        passed, lines = check(wt.path)
     if passed and not coder.git(wt.path, "diff", root, "--", module).strip():
         # new.py's scaffold passes the check on its own; a panel nobody wrote is not the one asked for.
         passed, lines = False, f"{module} is still the panel new.py started: the lane never wrote it."
@@ -147,7 +179,18 @@ def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelch
             return f"\n\nThe panel check failed, so nothing was merged:{kept}\n{lines}"
         if not branch:
             return "\n\nThe panel check passed, but the lane changed nothing, so there was nothing to merge."
-        coder.git(wt.top, "merge", "-q", "--ff-only", branch)
+        on = coder.git(wt.top, "branch", "--show-current").strip()
+        why = (f"its checkout is on {on or 'a detached HEAD'}, not main" if on != "main"
+               else "its checkout has changes not committed" if coder.git(wt.top, "status", "--porcelain").strip()
+               else "")
+        if not why:
+            try:
+                coder.git(wt.top, "merge", "-q", "--ff-only", branch)
+            except coder.CoderError:
+                why = "main moved while the run went (a commit there since it started)"
+        if why:
+            return (f"\n\nThe panel check passed, but the panel was not merged into {wt.top}: {why}. Its work is on"
+                    f" branch {branch}; merge it there yourself, or ask for the change again.")
         coder.git(wt.top, "branch", "-q", "-D", branch)
         return (f"\n\nThe panel check passed ({lines.splitlines()[-1] if lines else 'ok'}), and the panel is"
                 f" merged into {wt.top}. Turn it on in the Addons panel if it is off, then restart {NAME} surface"
@@ -206,6 +249,9 @@ class PanelNewTool(BaseTool):
             return f"category must be one of {', '.join(CATEGORIES)}"
         if not str(params.get("shows") or "").strip():
             return "say what the panel shows in `shows`"
+        if not (SURFACE / "cockpit/panelcheck.py").is_file() or not (SURFACE / ".venv/bin/python").exists():
+            # The check decides what is merged; a surface without it would fail every attempt.
+            return "this box's surface has no panel check yet (cockpit/panelcheck.py and its .venv): update first"
         if coder.skill_catalogue().get(SKILL) is None:
             # The skill is what a local model writes the panel from; without it the run is wasted.
             return f"the {SKILL} skill is not installed on this box (memoryfield)"

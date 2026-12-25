@@ -743,6 +743,11 @@ def test_no_memory_or_a_failing_model_is_no_skill_and_the_run_goes_on(tmp_path: 
 
     _panel_skill(tmp_path, monkeypatch)
     assert coder.choose_skill("add a disk panel", down) is None
+
+    def judge_failed(prompt: str) -> str:  # an orchestrated task asks through `run(catalogue.judge, ...)`
+        raise coder.CoderError("the judge tier is out of quota")
+
+    assert coder.choose_skill("add a disk panel", judge_failed) is None
     monkeypatch.setattr(coder, "memory_hits", lambda goal, kinds=None: coder.MemoryHits(False))
     result = coder.run_levels(["one"], session_dir=tmp_path / "s", cwd=tmp_path, runner=fake_omp(),
                               ask=lambda _: "VERDICT: pass\nWHY: it did.")
