@@ -137,6 +137,21 @@ def _unlock(folder: Path) -> None:
             _unlock(Path(entry.path))
 
 
+def _reopen(folder: Path) -> None:
+    """Give back owner access to `folder` and every folder under it that the check locked (a mode with no
+    read, write or enter for the owner), `.git` aside, so git can list them and what they hold is put back."""
+    full = os.R_OK | os.W_OK | os.X_OK
+    try:
+        if not os.access(folder, full):
+            folder.chmod(0o700)
+        entries = list(os.scandir(folder))
+    except OSError:
+        return  # reported by what then cannot be read
+    for entry in entries:
+        if entry.name != ".git" and entry.is_dir(follow_symlinks=False):
+            _reopen(Path(entry.path))
+
+
 def _remove(folder: Path, name: str) -> None:
     """Remove `name` (a file or, for a nested repository, a folder) that the check wrote in `folder`, even
     inside folders it made read-only or unreadable, then the folders it leaves empty up to `folder`."""
@@ -195,6 +210,7 @@ def confined_check(folder: Path) -> coder.CheckResult:
                            env={"HOME": str(Path.home()), "PYTHONDONTWRITEBYTECODE": "1"})
     # A tracked file the check rewrote goes back to what the agent left first (a rewritten .gitignore would
     # hide what it wrote beside it); the panel's own files the check itself judged are not second-guessed.
+    _reopen(folder)
     stuck = []
     if rewrote := sorted(_edited(folder) - edited - {"addon.toml", f"{aid.replace('-', '_')}.py"}):
         try:
@@ -204,7 +220,10 @@ def confined_check(folder: Path) -> coder.CheckResult:
     wrote = sorted(_untracked(folder) - before)
     # Git lists nothing inside a folder it cannot read: a new entry at the top is caught here as well.
     listed = {Path(name).parts[0] for name in wrote}
-    wrote += sorted(set(os.listdir(folder)) - present - listed)
+    try:
+        wrote += sorted(set(os.listdir(folder)) - present - listed)
+    except OSError as exc:
+        stuck.append(f"{folder.name} ({exc.strerror})")
     for name in wrote:
         try:
             _remove(folder, name)

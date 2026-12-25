@@ -383,3 +383,35 @@ def test_a_read_only_folder_the_check_made_is_still_removed(box, monkeypatch, mo
     told = panel_tool.confined_check(folder)
     assert not told.ok and "c" in told.tail and "Could not put back" not in told.tail
     assert not (folder / "c").exists()
+
+
+@pytest.mark.parametrize("locks", ["the folder", "a tracked folder", "a folder of the agent's"])
+def test_a_folder_the_check_locked_is_reopened_and_what_it_hid_is_put_back(box, monkeypatch, locks):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    (folder / "sub").mkdir()
+    (folder / "sub" / "k").write_text("kept\n")
+    git(folder, "add", "sub/k")
+    git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "sub")
+    (folder / "ag").mkdir()
+    (folder / "ag" / "mine.txt").write_text("the agent's\n")
+
+    def opens(argv, cwd, **_):
+        cwd = Path(cwd)
+        if locks == "the folder":
+            (cwd / "new.json").write_text("{}")
+            cwd.chmod(0)
+        elif locks == "a tracked folder":
+            (cwd / "sub" / "extra").write_text("x")
+            (cwd / "sub").chmod(0)
+        else:
+            (cwd / "ag" / "x").mkdir()
+            (cwd / "ag" / "x" / "f").write_text("x")
+            (cwd / "ag" / "x").chmod(0)
+        return coder.CheckResult(True, 0, "disk: ok")
+
+    monkeypatch.setattr(coder, "run_check", opens)
+    told = panel_tool.confined_check(folder)
+    assert not told.ok and "Could not put back" not in told.tail
+    assert (folder / "sub" / "k").read_text() == "kept\n" and (folder / "ag" / "mine.txt").exists()
+    assert not (folder / "new.json").exists() and not (folder / "sub" / "extra").exists()
+    assert not (folder / "ag" / "x" / "f").exists()
