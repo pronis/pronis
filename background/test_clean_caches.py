@@ -43,6 +43,47 @@ def test_old_temporary_files_go_and_anything_recent_or_alive_stays(tmp_path):
     assert new.exists() and read.exists() and (tmp_path / "live.sock").exists()
 
 
+def test_links_locks_mounts_and_other_peoples_folders_are_safe(tmp_path, monkeypatch):
+    precious = touch(tmp_path / "home" / "notes.md", 30)
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    (temp / "to-home").symlink_to(tmp_path / "home")
+    os.utime(temp / "to-home", (time.time() - 30 * DAY,) * 2, follow_symlinks=False)
+    lock = touch(temp / ".X0-lock", 30)
+    pid = touch(temp / "server.pid", 30)
+    mounted = touch(temp / "sshfs" / "remote.txt", 30)
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):  # "sshfs" sits on another device, as a mount does
+        st = real_lstat(path, *args, **kwargs)
+        if str(path).endswith("sshfs"):
+            return os.stat_result((*st[:2], st.st_dev + 1, *st[3:]))
+        return st
+
+    monkeypatch.setattr(clean_caches.os, "lstat", lstat)
+    clean_caches.clean_tmp(temp, 7)
+    assert precious.exists() and lock.exists() and pid.exists() and mounted.exists()
+    assert not (temp / "to-home").is_symlink(), "an old link should go, without being followed"
+
+
+def test_a_root_that_is_or_holds_the_home_folder_is_refused(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    for root in (home, tmp_path, Path("/")):
+        assert clean_caches.unsafe_root(root, home), root
+    assert not clean_caches.unsafe_root(tmp_path / "tmp", home)
+
+
+def test_a_failing_tool_is_named_in_the_report(tmp_path):
+    fake = tmp_path / "no-bin" / "docker"
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n")
+    fake.chmod(0o755)
+    done = run_job(tmp_path)
+    assert done.stdout.strip() == "Nothing to clean. Failed: Docker images, Docker build cache."
+    assert (tmp_path / "report.txt").read_text() == done.stdout.strip()
+
+
 def test_files_of_another_user_are_left_alone(tmp_path):
     other = touch(tmp_path / "theirs.bin", 30)
     assert clean_caches.clean_tmp(tmp_path, 7, uid=os.getuid() + 1) == 0
@@ -94,7 +135,7 @@ def run_job(tmp_path, **env) -> subprocess.CompletedProcess[str]:
     # No uv or docker on PATH: the test must never prune the real caches of the box it runs on.
     return subprocess.run(
         [sys.executable, str(SCRIPT)], capture_output=True, text=True, timeout=60, check=False,
-        env={"HOME": str(home), "TMPDIR": str(temp), "PATH": str(tmp_path / "no-bin"),
+        env={"HOME": str(home), "PRONIS_CLEAN_TMP_ROOT": str(temp), "PATH": str(tmp_path / "no-bin"),
              "PRONIS_JOB_REPORT": str(tmp_path / "report.txt"), **env})
 
 
@@ -131,5 +172,5 @@ def test_nothing_to_clean_writes_no_report(tmp_path):
 def test_a_bad_number_of_days_stops_before_deleting_anything(tmp_path):
     old = touch(tmp_path / "tmp" / "old.bin", 30)
     done = run_job(tmp_path, PRONIS_CLEAN_TMP_DAYS="0")
-    assert done.returncode == 2 and "not a number of days" in done.stderr
+    assert done.returncode == 2 and "not a whole number of days" in done.stderr
     assert old.exists()

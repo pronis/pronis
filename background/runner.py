@@ -121,6 +121,9 @@ class Job:
     timeout: timedelta = timedelta(hours=1)
     #: Local "HH:MM" before which the job is skipped each day (`start` in the manifest).
     start: str | None = None
+    #: Local "HH:MM" from which it is skipped again (`until`); earlier than `start`, the
+    #: window runs past midnight (23:00 to 06:00 is a night).
+    until: str | None = None
     enabled: bool = True
     #: Which job goes first when several pass their gates on the same pass.
     #: Higher runs earlier; equal priorities keep manifest order. The cockpit
@@ -216,11 +219,12 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     timeout = parse_duration(entry["timeout"])
                 except JobManifestError as bad_duration:
                     raise JobManifestError(f"{job_id}: {bad_duration}") from bad_duration
-            start = entry.get("start")
-            if start is not None and not (
-                isinstance(start, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", start)
-            ):
-                raise JobManifestError(f"{job_id}: bad start {start!r}, expected 'HH:MM' (24h)")
+            start, until = entry.get("start"), entry.get("until")
+            for key, value in (("start", start), ("until", until)):
+                if value is not None and not (
+                    isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value)
+                ):
+                    raise JobManifestError(f"{job_id}: bad {key} {value!r}, expected 'HH:MM' (24h)")
             enabled = entry.get("enabled", True)
             if not isinstance(enabled, bool):
                 raise JobManifestError(f"{job_id}: enabled must be true or false, got {enabled!r}")
@@ -256,6 +260,7 @@ def load_jobs(path: Path, *, repos_base: Path = DEFAULT_REPOS_BASE) -> list[Job]
                     min_interval=min_interval,
                     timeout=timeout,
                     start=start,
+                    until=until,
                     enabled=enabled,
                     priority=priority,
                     model=str(entry.get("model") or ""),
@@ -590,10 +595,15 @@ def check_job_gates(
         budget = budget_for(ports.dial)
         if daily_budget_mode(ports.daily_tokens_spent(), budget) == "blocked":
             raise TickBlocked("soft-budget", "daily token budget exhausted")
-    if job.start is not None:
-        local = (now if now is not None else _utcnow()).astimezone()
-        if local.strftime("%H:%M") < job.start:
-            raise TickBlocked("start", f"before {job.start} local time")
+    if job.start is not None or job.until is not None:
+        clock = (now if now is not None else _utcnow()).astimezone().strftime("%H:%M")
+        start, until = job.start or "00:00", job.until
+        if until is None or start <= until:
+            inside = start <= clock and (until is None or clock < until)
+        else:  # past midnight: from start to the end of the day, then until the morning
+            inside = clock >= start or clock < until
+        if not inside:
+            raise TickBlocked("start", f"outside {start}-{until or '24:00'} local time")
     if job.min_interval is not None and last_run is not None:
         current = now if now is not None else _utcnow()
         elapsed = current - last_run

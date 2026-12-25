@@ -7,14 +7,16 @@ without that program:
 - Stremio's stream cache (the Flatpak's and a native install's) while no stream plays, and
   its web cache while Stremio is closed; its `data/` folder, which holds the login, stays.
 - `uv cache prune`: unpacked packages no environment uses any more.
-- Files in the temporary folder that belong to this user and were neither changed nor read
-  for `PRONIS_CLEAN_TMP_DAYS` days (7 when unset), then the folders that leaves empty. On a
-  box where /tmp is on disk, not in memory, nothing else empties it before a reboot.
+- Files in /tmp (`PRONIS_CLEAN_TMP_ROOT`) that belong to this user and were neither changed
+  nor read (where the disk records reads) for `PRONIS_CLEAN_TMP_DAYS` whole days (7 when
+  unset), then the folders that leaves empty. It stays on that disk, never enters a folder
+  another user owns or a link, and keeps lock and pid files. On a box where /tmp is on disk,
+  not in memory, nothing else empties it before a reboot.
 - Docker: dangling images and build cache older than the same number of days.
 
-Run by `runner.py`, nightly from the hour the panel sets; by hand:
-`engine/.venv/bin/python background/clean_caches.py`. Prints what it freed and writes the
-same line to the job's report.
+Run by `runner.py`, nightly between `start` and `until` in `jobs.toml`; by hand:
+`engine/.venv/bin/python background/clean_caches.py`. Prints what it freed, and writes the
+same line to the job's report when it freed room or a step failed.
 """
 
 from __future__ import annotations
@@ -24,7 +26,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -45,6 +46,8 @@ STREMIO_WEB = (
     ".var/app/com.stremio.Stremio/cache/Smart Code ltd",
     ".cache/Smart Code ltd/stremio",
 )
+#: Files a running program holds as a marker: deleting one lets a second copy start.
+KEEP_SUFFIXES = (".lock", "-lock", ".pid")
 #: A command run here gets this long before it is given up on.
 COMMAND_S = 600
 
@@ -83,18 +86,40 @@ def clean_stremio(home: Path = HOME, proc: Path = Path("/proc")) -> int:
     freed = 0
     for rel in targets:
         cache = home / rel
-        if cache.is_dir():
-            freed += size(cache)
+        if cache.is_dir() and not cache.is_symlink():
+            before = size(cache)
             shutil.rmtree(cache, ignore_errors=True)
+            freed += before - (size(cache) if cache.exists() else 0)
     return freed
 
 
-def clean_tmp(root: Path, days: float, now: float | None = None, uid: int | None = None) -> int:
+def unsafe_root(root: Path, home: Path) -> bool:
+    """A wrong setting must not turn the sweep onto the person's own files."""
+    home = home.resolve()
+    return root == Path("/") or root == home or root in home.parents
+
+
+def clean_tmp(root: Path, days: int, now: float | None = None, uid: int | None = None) -> int:
     """Delete this user's files under `root` untouched for `days`, then the folders left empty."""
     cutoff = (now or time.time()) - days * 86400
     uid = os.getuid() if uid is None else uid
-    freed, emptied = 0, set()
-    for parent, dirs, files in os.walk(root, topdown=False):
+    device = os.lstat(root).st_dev
+    freed, emptied, folders = 0, set(), []
+    for parent, dirs, files in os.walk(root):
+        keep = []
+        for name in dirs:
+            path = os.path.join(parent, name)
+            try:
+                st = os.lstat(path)
+            except OSError:
+                continue
+            if stat.S_ISLNK(st.st_mode):
+                files.append(name)  # a link to a folder goes like any link, never followed
+            # Another user's folder, or a mount (sshfs, a bind, an AppImage), is not entered.
+            elif st.st_uid == uid and st.st_dev == device:
+                keep.append(name)
+                folders.append(path)
+        dirs[:] = keep
         for name in files:
             path = os.path.join(parent, name)
             try:
@@ -104,31 +129,31 @@ def clean_tmp(root: Path, days: float, now: float | None = None, uid: int | None
             # A socket or fifo belongs to something running; only plain files and links go.
             if st.st_uid != uid or not (stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode)):
                 continue
-            if max(st.st_mtime, st.st_atime) < cutoff:
-                try:
-                    os.remove(path)
-                    freed += st.st_size
-                    emptied.add(parent)
-                except OSError:
-                    pass
-        for name in dirs:
-            path = os.path.join(parent, name)
+            # A link's own atime moves whenever a path through it is followed, so only mtime.
+            used = st.st_mtime if stat.S_ISLNK(st.st_mode) else max(st.st_mtime, st.st_atime)
+            if name.endswith(KEEP_SUFFIXES) or used >= cutoff:
+                continue
             try:
-                st = os.lstat(path)
-                # Deleting inside a folder makes it look new, so one this pass emptied goes too.
-                if st.st_uid == uid and stat.S_ISDIR(st.st_mode) and (
-                        st.st_mtime < cutoff or path in emptied):
-                    os.rmdir(path)  # refuses a folder that still holds anything
-                    emptied.add(parent)
+                os.remove(path)
             except OSError:
-                pass
+                continue
+            freed += st.st_size
+            emptied.add(parent)
+    for path in reversed(folders):  # deepest first
+        try:
+            # Deleting inside a folder makes it look new, so one this pass emptied goes too.
+            if path in emptied or os.lstat(path).st_mtime < cutoff:
+                os.rmdir(path)  # refuses a folder that still holds anything
+                emptied.add(os.path.dirname(path))
+        except OSError:
+            pass
     return freed
 
 
-def run(cmd: list[str]) -> bool:
-    """Run `cmd` if its program is installed; whether it ran and succeeded."""
+def run(cmd: list[str]) -> bool | None:
+    """Run `cmd`: None when its program is not installed, else whether it succeeded."""
     if not shutil.which(cmd[0]):
-        return False
+        return None
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=COMMAND_S, check=False)
     except (OSError, subprocess.TimeoutExpired):
@@ -139,28 +164,37 @@ def run(cmd: list[str]) -> bool:
 def main() -> int:
     raw = pronis_env("PRONIS_CLEAN_TMP_DAYS") or str(DEFAULT_DAYS)
     try:
-        days = float(raw)
+        days = int(raw)
     except ValueError:
         days = 0
     if days < 1:
-        print(f"clean-caches: {raw!r} is not a number of days from 1", file=sys.stderr)
+        print(f"clean-caches: {raw!r} is not a whole number of days from 1", file=sys.stderr)
         return 2
-    lines = []
+    root = Path(pronis_env("PRONIS_CLEAN_TMP_ROOT") or "/tmp").resolve()
+    if unsafe_root(root, HOME):
+        print(f"clean-caches: will not sweep {root}: it is / or holds the home folder", file=sys.stderr)
+        return 2
+    lines, failed = [], []
     freed = clean_stremio()
     if freed:
         lines.append(f"Stremio cache {freed / 1e9:.1f} GB")
-    freed = clean_tmp(Path(tempfile.gettempdir()), days)
+    freed = clean_tmp(root, days) if root.is_dir() else 0
     if freed:
         lines.append(f"temporary files {freed / 1e9:.1f} GB")
-    if run(["uv", "cache", "prune"]):
-        lines.append("uv cache pruned")
-    images = run(["docker", "image", "prune", "-f"])
-    if run(["docker", "builder", "prune", "-f", "--filter", f"until={int(days * 24)}h"]) or images:
-        lines.append("Docker dangling images and old build cache")
-    said = "Cleaned: " + ", ".join(lines) + "." if lines else "Nothing to clean."
+    steps = (("uv cache", ["uv", "cache", "prune"]),
+             ("Docker images", ["docker", "image", "prune", "-f"]),
+             ("Docker build cache", ["docker", "builder", "prune", "-f", "--filter", f"until={days * 24}h"]))
+    for label, cmd in steps:
+        ok = run(cmd)
+        if ok:
+            lines.append(f"{label} pruned")
+        elif ok is False:
+            failed.append(label)
+    said = ("Cleaned: " + ", ".join(lines) + "." if lines else "Nothing to clean.") + (
+        f" Failed: {', '.join(failed)}." if failed else "")
     print(said)
     report = pronis_env("PRONIS_JOB_REPORT")
-    if report and lines:
+    if report and (any(" GB" in line for line in lines) or failed):
         Path(report).write_text(said, encoding="utf-8")
     return 0
 

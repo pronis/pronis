@@ -491,6 +491,38 @@ def test_job_before_its_start_time_is_skipped_and_after_runs(tmp_path):
     assert marker.read_text() == "ran"
 
 
+@pytest.mark.parametrize(("start", "until", "clock", "runs"), [
+    ("23:00", "06:00", (23, 30), True),
+    ("23:00", "06:00", (2, 15), True),
+    ("23:00", "06:00", (6, 0), False),
+    ("23:00", "06:00", (14, 0), False),
+    ("09:00", "17:00", (12, 0), True),
+    ("09:00", "17:00", (17, 30), False),
+    (None, "06:00", (7, 0), False),
+])
+def test_a_window_with_an_end_may_run_past_midnight(tmp_path, start, until, clock, runs):
+    job, _ = _entrypoint_job(tmp_path, trigger="idle", gates=())
+    job = Job(**{**job.__dict__, "start": start, "until": until})
+    skipped = []
+    at = datetime(2026, 12, 25, *clock).astimezone()
+    assert run_job(job, GatePorts(), now=at, on_blocked=skipped.append) is runs
+    assert skipped == ([] if runs else ["start"])
+
+
+def test_manifest_until_is_parsed_and_a_bad_one_rejected(tmp_path):
+    body = """
+        [jobs.night]
+        repo = "pronis"
+        entrypoint = "run.py"
+        trigger = "idle"
+        start = "23:00"
+        until = "%s"
+        """
+    assert load_jobs(_write_manifest(tmp_path, body % "06:00"), repos_base=tmp_path)[0].until == "06:00"
+    with pytest.raises(JobManifestError, match="bad until"):
+        load_jobs(_write_manifest(tmp_path, body % "6am"), repos_base=tmp_path)
+
+
 def test_manifest_start_is_parsed_and_a_bad_one_rejected(tmp_path):
     body = """
         [jobs.late]
