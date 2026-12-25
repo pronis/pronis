@@ -1,0 +1,125 @@
+"""The `clean-caches` job: what it empties, what it must leave, and a run as the runner runs it."""
+
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from background import clean_caches
+
+SCRIPT = Path(__file__).with_name("clean_caches.py")
+DAY = 86400
+
+
+def touch(path: Path, age_days: float, size: int = 1000, *, read_days: float | None = None) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * size)
+    now = time.time()
+    read = age_days if read_days is None else read_days
+    os.utime(path, (now - read * DAY, now - age_days * DAY))
+    return path
+
+
+def test_old_temporary_files_go_and_anything_recent_or_alive_stays(tmp_path):
+    old = touch(tmp_path / "claude-1000" / "s" / "old-session" / "big.bin", 10, 5000)
+    new = touch(tmp_path / "pytest-of-me" / "fresh.txt", 1)
+    read = touch(tmp_path / "kept-open.log", 30, read_days=0)
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(tmp_path / "live.sock"))
+    os.utime(tmp_path / "live.sock", (time.time() - 30 * DAY,) * 2)
+    for folder in (old.parent, old.parent.parent):
+        os.utime(folder, (time.time() - 10 * DAY,) * 2)
+    assert {p.name for p in tmp_path.rglob("*")} >= {"big.bin", "fresh.txt", "kept-open.log"}
+
+    freed = clean_caches.clean_tmp(tmp_path, 7)
+
+    sock.close()
+    assert freed == 5000
+    assert not old.exists() and not old.parent.exists(), "an emptied old folder stays behind"
+    assert new.exists() and read.exists() and (tmp_path / "live.sock").exists()
+
+
+def test_files_of_another_user_are_left_alone(tmp_path):
+    other = touch(tmp_path / "theirs.bin", 30)
+    assert clean_caches.clean_tmp(tmp_path, 7, uid=os.getuid() + 1) == 0
+    assert other.exists()
+
+
+def stremio_home(tmp_path) -> tuple[Path, Path, Path]:
+    app = tmp_path / ".var/app/com.stremio.Stremio"
+    stream = touch(app / ".stremio-server/stremio-cache/abc/0", 0, 4000)
+    web = touch(app / "cache/Smart Code ltd/stremio/QtWebEngine/x", 0, 1000)
+    login = touch(app / "data/Smart Code ltd/stremio/Local Storage/leveldb/1", 0)
+    return stream, web, login
+
+
+def fake_proc(tmp_path, cmdline: bytes) -> Path:
+    proc = tmp_path / "proc"
+    (proc / "4242").mkdir(parents=True)
+    (proc / "4242" / "cmdline").write_bytes(cmdline)
+    (proc / "self").mkdir()
+    return proc
+
+
+def test_stremio_caches_go_and_its_login_stays(tmp_path):
+    stream, web, login = stremio_home(tmp_path)
+    proc = fake_proc(tmp_path, b"/usr/bin/bash\0")
+    assert clean_caches.clean_stremio(tmp_path, proc) == 5000
+    assert not stream.exists() and not web.exists() and login.exists()
+
+
+def test_a_playing_stream_keeps_every_cache(tmp_path):
+    stream, web, _ = stremio_home(tmp_path)
+    proc = fake_proc(tmp_path, b"node\0/app/libexec/stremio/server.js\0")
+    assert clean_caches.clean_stremio(tmp_path, proc) == 0
+    assert stream.exists() and web.exists()
+
+
+def test_the_idle_app_service_keeps_only_the_web_cache(tmp_path):
+    """The Flatpak's background service, running all day on the owner's box (2026-12-25)."""
+    stream, web, _ = stremio_home(tmp_path)
+    proc = fake_proc(tmp_path, b"/app/libexec/stremio/stremio\0--gapplication-service\0")
+    assert clean_caches.clean_stremio(tmp_path, proc) == 4000
+    assert not stream.exists() and web.exists()
+
+
+def run_job(tmp_path, **env) -> subprocess.CompletedProcess[str]:
+    home, temp = tmp_path / "home", tmp_path / "tmp"
+    home.mkdir(exist_ok=True)
+    temp.mkdir(exist_ok=True)
+    # No uv or docker on PATH: the test must never prune the real caches of the box it runs on.
+    return subprocess.run(
+        [sys.executable, str(SCRIPT)], capture_output=True, text=True, timeout=60, check=False,
+        env={"HOME": str(home), "TMPDIR": str(temp), "PATH": str(tmp_path / "no-bin"),
+             "PRONIS_JOB_REPORT": str(tmp_path / "report.txt"), **env})
+
+
+def test_a_run_as_the_runner_runs_it_cleans_and_reports(tmp_path):
+    big = touch(tmp_path / "tmp" / "old.bin", 30, 0)
+    os.truncate(big, 2_000_000_000)  # sparse: the size a real leftover has, none of its disk
+    os.utime(big, (time.time() - 30 * DAY,) * 2)
+
+    done = run_job(tmp_path)
+
+    assert done.returncode == 0, done.stderr
+    # Stremio's part reads the real /proc here; the unit tests above cover it.
+    assert done.stdout.startswith("Cleaned: ") and "temporary files 2.0 GB" in done.stdout, done.stdout
+    assert (tmp_path / "report.txt").read_text() == done.stdout.strip()
+    assert not (tmp_path / "tmp" / "old.bin").exists()
+
+
+def test_nothing_to_clean_writes_no_report(tmp_path):
+    done = run_job(tmp_path)
+    assert (done.returncode, done.stdout.strip()) == (0, "Nothing to clean.")
+    assert not (tmp_path / "report.txt").exists()
+
+
+def test_a_bad_number_of_days_stops_before_deleting_anything(tmp_path):
+    old = touch(tmp_path / "tmp" / "old.bin", 30)
+    done = run_job(tmp_path, PRONIS_CLEAN_TMP_DAYS="0")
+    assert done.returncode == 2 and "not a number of days" in done.stderr
+    assert old.exists()

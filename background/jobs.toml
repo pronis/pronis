@@ -290,10 +290,26 @@ repo = "~/.local/share/pronis/root"
 entrypoint = "background/trim_model_log.py"
 trigger = "idle"
 gates = []
+# Its first run on a log from before rewrites it whole, holding model calls for about a minute.
+start = "23:00"
 min_interval = "1d"
 warns = "This empties the text of model calls older than {count} days, and it cannot be brought back."
 count = "PRONIS_MODEL_LOG_DAYS"
 count_words = { before = "keeps", after = "days of text", default = "7", help = "how many days the full text is kept; empty is its default, 7" }
+
+# Off by default: it deletes on its own. Only caches that refill themselves, from 23:00 and
+# while the person is away and on mains power, so a rebuilt cache never slows their day.
+[jobs.clean-caches]
+description = "Once a night, from 23:00 while you are away, empties caches that refill themselves: Stremio's stream cache (and its web cache while Stremio is closed; your login stays), unused uv packages, your temporary files nobody changed or read for the number of days it keeps, and Docker's dangling images and old build cache. Says in Activity how much it freed. Costs no tokens."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/clean_caches.py"
+trigger = "idle"
+gates = ["afk", "battery"]
+start = "23:00"
+min_interval = "1d"
+count = "PRONIS_CLEAN_TMP_DAYS"
+count_words = { before = "keeps", after = "days of temporary files", default = "7", help = "temporary files untouched this many days are deleted; empty is its default, 7" }
 
 # Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
 # them; the Background panel shows each with its timer's last and next fire and its last
