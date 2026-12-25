@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import threading
 import tomllib
@@ -128,21 +129,24 @@ def _names(found: list[str]) -> str:
     return ", ".join(found[:20]) + (f" and {len(found) - 20} more" if len(found) > 20 else "")
 
 
-def _writable_then_retry(remove: Callable, path: str, _exc: BaseException) -> None:
-    """`shutil.rmtree`'s retry for a folder the check made read-only."""
-    Path(path).parent.chmod(0o700)
-    Path(path).chmod(0o700)
-    remove(path)
+def _unlock(folder: Path) -> None:
+    """Make `folder` and every folder under it enterable and writable, so it can be removed."""
+    folder.chmod(0o700)
+    for entry in os.scandir(folder):
+        if entry.is_dir(follow_symlinks=False):
+            _unlock(Path(entry.path))
 
 
 def _remove(folder: Path, name: str) -> None:
     """Remove `name` (a file or, for a nested repository, a folder) that the check wrote in `folder`, even
-    inside a folder it made read-only, then the folders it leaves empty up to `folder`."""
+    inside folders it made read-only or unreadable, then the folders it leaves empty up to `folder`."""
     target = folder / name
     for parent in reversed(target.relative_to(folder).parents[:-1]):
-        (folder / parent).chmod(0o700)  # git listed a file here, so these are folders the check made
+        if not os.access(folder / parent, os.W_OK | os.X_OK):
+            (folder / parent).chmod(0o700)  # one the check locked; a folder of the agent's keeps its mode
     if target.is_dir() and not target.is_symlink():
-        shutil.rmtree(target, onexc=_writable_then_retry)
+        _unlock(target)
+        shutil.rmtree(target)
     else:
         target.unlink(missing_ok=True)
     for parent in target.relative_to(folder).parents[:-1]:
@@ -184,7 +188,7 @@ def confined_check(folder: Path) -> coder.CheckResult:
         return coder.CheckResult(False, 1, f"You changed files other than the panel's module: {_names(outside)}."
                                  " Undo those changes (delete files you added); only the module, and the"
                                  " description line in addon.toml, may change.")
-    before, edited = _untracked(folder), _edited(folder)
+    before, edited, present = _untracked(folder), _edited(folder), set(os.listdir(folder))
     done = coder.run_check([str(SURFACE / ".venv/bin/python"), str(SURFACE / "cockpit/panelcheck.py"), "."], folder,
                            mounts=check_mounts(),
                            # Chrome is found under HOME's Playwright cache; bytecode would land in the panel's repo.
@@ -198,6 +202,9 @@ def confined_check(folder: Path) -> coder.CheckResult:
         except coder.CoderError:
             stuck += rewrote
     wrote = sorted(_untracked(folder) - before)
+    # Git lists nothing inside a folder it cannot read: a new entry at the top is caught here as well.
+    listed = {Path(name).parts[0] for name in wrote}
+    wrote += sorted(set(os.listdir(folder)) - present - listed)
     for name in wrote:
         try:
             _remove(folder, name)

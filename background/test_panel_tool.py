@@ -364,17 +364,22 @@ def test_a_tracked_file_or_a_folder_the_check_wrote_is_put_back_and_fails_the_at
     assert (folder / ".gitignore").read_text() == "__pycache__/\n" and not (folder / "cache").exists()
 
 
-def test_a_read_only_folder_the_check_made_is_still_removed(box, monkeypatch):
+@pytest.mark.parametrize("mode", [0o500, 0o000, 0o300])
+def test_a_read_only_folder_the_check_made_is_still_removed(box, monkeypatch, mode):
     folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
 
     def opens(argv, cwd, **_):
         locked = Path(cwd) / "c"
         locked.mkdir()
         (locked / "f").write_text("x")
-        locked.chmod(0o500)
+        git(locked, "init", "-q")  # a nested repository: listed as its folder, removed by rmtree
+        (locked / "inner").mkdir()
+        (locked / "inner" / "g").write_text("y")
+        (locked / "inner").chmod(mode)
+        locked.chmod(mode)
         return coder.CheckResult(True, 0, "disk: ok")
 
     monkeypatch.setattr(coder, "run_check", opens)
     told = panel_tool.confined_check(folder)
-    assert not told.ok and "c/f" in told.tail and "Could not put back" not in told.tail
+    assert not told.ok and "c" in told.tail and "Could not put back" not in told.tail
     assert not (folder / "c").exists()
