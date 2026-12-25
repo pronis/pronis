@@ -362,3 +362,19 @@ def test_a_tracked_file_or_a_folder_the_check_wrote_is_put_back_and_fails_the_at
     told = panel_tool.confined_check(folder)
     assert not told.ok and ".gitignore" in told.tail and "cache/" in told.tail
     assert (folder / ".gitignore").read_text() == "__pycache__/\n" and not (folder / "cache").exists()
+
+
+def test_a_read_only_folder_the_check_made_is_still_removed(box, monkeypatch):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+
+    def opens(argv, cwd, **_):
+        locked = Path(cwd) / "c"
+        locked.mkdir()
+        (locked / "f").write_text("x")
+        locked.chmod(0o500)
+        return coder.CheckResult(True, 0, "disk: ok")
+
+    monkeypatch.setattr(coder, "run_check", opens)
+    told = panel_tool.confined_check(folder)
+    assert not told.ok and "c/f" in told.tail and "Could not put back" not in told.tail
+    assert not (folder / "c").exists()

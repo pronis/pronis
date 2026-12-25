@@ -128,6 +128,30 @@ def _names(found: list[str]) -> str:
     return ", ".join(found[:20]) + (f" and {len(found) - 20} more" if len(found) > 20 else "")
 
 
+def _writable_then_retry(remove: Callable, path: str, _exc: BaseException) -> None:
+    """`shutil.rmtree`'s retry for a folder the check made read-only."""
+    Path(path).parent.chmod(0o700)
+    Path(path).chmod(0o700)
+    remove(path)
+
+
+def _remove(folder: Path, name: str) -> None:
+    """Remove `name` (a file or, for a nested repository, a folder) that the check wrote in `folder`, even
+    inside a folder it made read-only, then the folders it leaves empty up to `folder`."""
+    target = folder / name
+    for parent in reversed(target.relative_to(folder).parents[:-1]):
+        (folder / parent).chmod(0o700)  # git listed a file here, so these are folders the check made
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target, onexc=_writable_then_retry)
+    else:
+        target.unlink(missing_ok=True)
+    for parent in target.relative_to(folder).parents[:-1]:
+        try:
+            (folder / parent).rmdir()
+        except OSError:
+            break  # not empty: something tracked or kept is in it
+
+
 def _untracked(folder: Path) -> set[str]:
     try:
         out = coder.git(folder, "status", "--porcelain", "-z", "-uall").split("\0")
@@ -167,19 +191,23 @@ def confined_check(folder: Path) -> coder.CheckResult:
                            env={"HOME": str(Path.home()), "PYTHONDONTWRITEBYTECODE": "1"})
     # A tracked file the check rewrote goes back to what the agent left first (a rewritten .gitignore would
     # hide what it wrote beside it); the panel's own files the check itself judged are not second-guessed.
+    stuck = []
     if rewrote := sorted(_edited(folder) - edited - {"addon.toml", f"{aid.replace('-', '_')}.py"}):
-        coder.git(folder, "checkout", "-q", "HEAD", "--", *rewrote)
+        try:
+            coder.git(folder, "checkout", "-q", "HEAD", "--", *rewrote)
+        except coder.CoderError:
+            stuck += rewrote
     wrote = sorted(_untracked(folder) - before)
     for name in wrote:
-        target = folder / name
-        if target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target)  # a nested repository is listed as its folder
-        else:
-            target.unlink(missing_ok=True)
+        try:
+            _remove(folder, name)
+        except OSError:
+            stuck.append(name)
     wrote = rewrote + wrote
     if wrote:
+        left = f" Could not put back: {_names(stuck)}; remove them yourself." if stuck else ""
         return coder.CheckResult(False, done.exit_code or 1, f"{done.tail}\nOpening the panel wrote {_names(wrote)}"
-                                 " beside its code (put back now). Once turned on, the panel runs inside surface,"
+                                 f" beside its code (put back now).{left} Once turned on, the panel runs inside surface,"
                                  " where those paths are not its folder: keep what it must remember under"
                                  " state_dir(\"<id>\"), never a path relative to the current folder.")
     return done
