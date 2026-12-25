@@ -813,6 +813,157 @@ def test_recheck_without_a_report_writes_none(tmp_path, monkeypatch):
     assert not (tmp_path / "last.json").exists()
 
 
+# --- engine rows: `jarvis doctor --json`, shown as ours --------------------
+
+SAMPLE = Path(__file__).with_name("jarvis_doctor_sample.json")  # recorded from a real run, 2026-12-25
+SECRET = "t0ken-for-the-engine"
+
+
+def sample_stdout() -> str:
+    text = SAMPLE.read_text(encoding="utf-8")
+    assert json.loads(text), "the recorded engine output is empty"
+    return text
+
+
+def engine_part(tmp_path, **kw) -> doctor.Part:
+    jarvis = tmp_path / "jarvis"
+    jarvis.write_text("#!/bin/sh\n")
+    jarvis.chmod(0o700)
+    return doctor.Part("engine doctor", "engine", str(jarvis), args=("doctor", "--json"), timeout=15.0, **kw)
+
+
+def fake_run(monkeypatch, stdout="", stderr="", code=0, raises=None):
+    """Stands in for the child process; the calls it saw are returned."""
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        if raises:
+            raise raises
+        return subprocess.CompletedProcess(cmd, code, stdout, stderr)
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    return calls
+
+
+def test_engine_rows_map_the_recorded_run_one_to_one(tmp_path, monkeypatch):
+    theirs = json.loads(sample_stdout())
+    fake_run(monkeypatch, stdout=sample_stdout())
+    rows = doctor.engine_rows(engine_part(tmp_path), token=SECRET)
+    assert len(rows) == len(theirs)
+    by_name = {row["name"]: row for row in rows}
+    for row in theirs:
+        mine = by_name[f"engine: {row['name']}"]
+        assert mine["status"] == {"ok": doctor.UP, "info": doctor.MISSING, "warn": doctor.IMPAIRED}[row["status"]]
+        assert row["message"] in mine["output"]
+        assert mine["wired"] is True and mine["off"] is False
+    # An info row is a note, never a fault; a warning is impaired and fails the exit code.
+    assert doctor.failures(rows) == [r for r in rows if r["status"] == doctor.IMPAIRED]
+    assert doctor.failures(rows)
+
+
+def test_engine_row_statuses_error_and_fail_are_impaired_and_details_are_kept(tmp_path, monkeypatch):
+    fake_run(monkeypatch, stdout=json.dumps([
+        {"name": "A", "status": "fail", "message": "m", "details": "why"},
+        {"name": "B", "status": "error", "message": "m", "details": None},
+        {"name": "C", "status": "surprise", "message": "m", "details": None}]))
+    rows = doctor.engine_rows(engine_part(tmp_path), token=None)
+    assert [r["status"] for r in rows] == [doctor.IMPAIRED] * 3
+    assert "why" in rows[0]["output"]
+
+
+def test_engine_run_carries_the_token_in_the_environment_never_the_command_line(tmp_path, monkeypatch):
+    calls = fake_run(monkeypatch, stdout=sample_stdout())
+    rows = doctor.engine_rows(engine_part(tmp_path), token=SECRET)
+    (cmd, kw), = calls
+    assert cmd[1:] == ["doctor", "--json"] and "--deep" not in cmd
+    assert SECRET not in " ".join(cmd) and kw["env"]["LLAMACPP_API_KEY"] == SECRET
+    assert kw["timeout"] == 15.0
+    assert SECRET not in json.dumps(rows)
+
+
+def test_engine_run_takes_the_gateway_units_environment_then_addons_env(tmp_path, monkeypatch):
+    units = tmp_path / "units"
+    units.mkdir()
+    (units / "pronis-gateway.service").write_text(
+        "[Service]\nEnvironment=PYTHONPATH=%h/a:%h/b\nEnvironment=\"QUOTED=%h/x y\"\n"
+        "EnvironmentFile=-%h/.config/pronis/addons.env\nExecStart=/bin/true\n")
+    addons = tmp_path / "addons.env"
+    addons.write_text("# comment\nPYTHONPATH=/addon:/core\nOTHER='q'\n")
+    env = doctor.gateway_env(units, addons)
+    home = str(Path.home())
+    assert env["PYTHONPATH"] == "/addon:/core"
+    assert env["QUOTED"] == f"{home}/x y" and env["OTHER"] == "q"
+    (units / "pronis-gateway.service").write_text("[Service]\nEnvironment=PYTHONPATH=%h/a:%h/b\n")
+    assert doctor.gateway_env(units, tmp_path / "none.env")["PYTHONPATH"] == f"{home}/a:{home}/b"
+    assert doctor.gateway_env(tmp_path / "no-units", addons) == {"PYTHONPATH": "/addon:/core", "OTHER": "q"}
+
+
+def test_engine_binary_missing_is_absent(tmp_path):
+    part = doctor.Part("engine doctor", "engine", str(tmp_path / "nope"), args=("doctor", "--json"))
+    (row,) = doctor.engine_rows(part, token=None)
+    assert row["name"] == "engine doctor" and row["status"] == doctor.ABSENT and row["wired"] is True
+
+
+def test_engine_timeout_is_one_impaired_row_with_the_error(tmp_path, monkeypatch):
+    fake_run(monkeypatch, raises=subprocess.TimeoutExpired("jarvis", 15.0))
+    (row,) = doctor.engine_rows(engine_part(tmp_path), token=None)
+    assert row["name"] == "engine doctor" and row["status"] == doctor.IMPAIRED
+    assert "TimeoutExpired" in row["output"] and "15" in row["output"]
+
+
+def test_engine_bad_json_and_a_crash_are_one_impaired_row_saying_what_it_printed(tmp_path, monkeypatch):
+    fake_run(monkeypatch, stdout="not json at all")
+    (row,) = doctor.engine_rows(engine_part(tmp_path), token=None)
+    assert row["status"] == doctor.IMPAIRED and "not json at all" in row["output"]
+    fake_run(monkeypatch, stderr="Traceback: boom", code=2)
+    (row,) = doctor.engine_rows(engine_part(tmp_path), token=None)
+    assert row["status"] == doctor.IMPAIRED and "exit 2" in row["output"] and "boom" in row["output"]
+    fake_run(monkeypatch, stdout="[]")
+    (row,) = doctor.engine_rows(engine_part(tmp_path), token=None)
+    assert row["status"] == doctor.IMPAIRED
+
+
+def test_engine_rows_still_count_when_the_engine_exits_nonzero_after_printing_rows(tmp_path, monkeypatch):
+    fake_run(monkeypatch, stdout=sample_stdout(), code=1)
+    assert len(doctor.engine_rows(engine_part(tmp_path), token=None)) == len(json.loads(sample_stdout()))
+
+
+def test_collect_expands_the_engine_part_into_its_rows(tmp_path, monkeypatch):
+    fake_run(monkeypatch, stdout=sample_stdout())
+    rows = doctor.collect([engine_part(tmp_path)], token=SECRET)
+    assert len(rows) == len(json.loads(sample_stdout())) and rows[0]["name"].startswith("engine: ")
+
+
+def test_the_real_table_has_the_engine_part_on_the_engine_venv():
+    part = _real_part("engine doctor")
+    assert part.kind == "engine" and part.args == ("doctor", "--json") and part.target.endswith("engine/.venv/bin/jarvis")
+
+
+def test_recheck_reruns_the_engine_doctor_once_when_an_engine_row_was_red(tmp_path, monkeypatch):
+    out = tmp_path / "last.json"
+    old = [saved_row("engine: Config file", "up"), saved_row("engine: Engine: ollama", "impaired"),
+           saved_row("engine: Engine: lmstudio", "impaired"), saved_row("voice", "up")]
+    out.write_text(json.dumps({"generated_at": "then", "parts": old}))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: [engine_part(tmp_path)])
+    calls = fake_run(monkeypatch, stdout=sample_stdout())
+    monkeypatch.setenv("PRONIS_TOKEN_FILE", str(tmp_path / "no-token"))
+    doctor.main(["--recheck", "--json", str(out)])
+    assert len(calls) == 1
+    names = [r["name"] for r in json.loads(out.read_text())["parts"]]
+    assert len(names) == len(json.loads(sample_stdout())) + 1 and names[-1] == "voice"
+
+
+def test_recheck_leaves_the_engine_rows_alone_when_only_notes_and_ups(tmp_path, monkeypatch):
+    out = tmp_path / "last.json"
+    out.write_text(json.dumps({"generated_at": "then", "parts": [
+        saved_row("engine: Config file", "up"), saved_row("engine: Optional: X", "missing")]}))
+    monkeypatch.setattr(doctor, "resolve", lambda *a, **k: [engine_part(tmp_path)])
+    calls = fake_run(monkeypatch, stdout=sample_stdout())
+    doctor.main(["--recheck", "--json", str(out)])
+    assert calls == []
+
+
 def test_main_never_prints_the_token(tmp_path, monkeypatch, capsys):
     token = tmp_path / "token"
     token.write_text("t0kenvalue")

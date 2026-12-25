@@ -1,0 +1,188 @@
+[
+  {
+    "name": "Python version",
+    "status": "ok",
+    "message": "3.12.14",
+    "details": null
+  },
+  {
+    "name": "Config file",
+    "status": "ok",
+    "message": "~/.openjarvis/config.toml",
+    "details": null
+  },
+  {
+    "name": "Config parsing",
+    "status": "ok",
+    "message": "Config loaded successfully",
+    "details": null
+  },
+  {
+    "name": "Engine: apple_fm",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Engine: cloud",
+    "status": "info",
+    "message": "Remote or unknown endpoint \u2014 not probed (use --probe-remote)",
+    "details": null
+  },
+  {
+    "name": "Engine: exo",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Engine: gemma_cpp",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Engine: lemonade",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Engine: litellm",
+    "status": "info",
+    "message": "Remote or unknown endpoint \u2014 not probed (use --probe-remote)",
+    "details": null
+  },
+  {
+    "name": "Engine: llamacpp",
+    "status": "ok",
+    "message": "Reachable",
+    "details": null
+  },
+  {
+    "name": "Engine: lmstudio",
+    "status": "warn",
+    "message": "Unreachable",
+    "details": null
+  },
+  {
+    "name": "Engine: mlx",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Engine: nexa",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Engine: nim",
+    "status": "info",
+    "message": "Remote or unknown endpoint \u2014 not probed (use --probe-remote)",
+    "details": null
+  },
+  {
+    "name": "Engine: ollama",
+    "status": "warn",
+    "message": "Unreachable",
+    "details": null
+  },
+  {
+    "name": "Engine: sglang",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Engine: uzu",
+    "status": "info",
+    "message": "Not configured (something answers at its default address)",
+    "details": null
+  },
+  {
+    "name": "Engine: vllm",
+    "status": "info",
+    "message": "Not configured",
+    "details": null
+  },
+  {
+    "name": "Models: llamacpp",
+    "status": "ok",
+    "message": "any-local",
+    "details": null
+  },
+  {
+    "name": "Default model",
+    "status": "ok",
+    "message": "any-local (on llamacpp)",
+    "details": null
+  },
+  {
+    "name": "Optional: REST API server",
+    "status": "ok",
+    "message": "Installed",
+    "details": null
+  },
+  {
+    "name": "Optional: SFT/GRPO training",
+    "status": "info",
+    "message": "Not installed (pip install torch)",
+    "details": null
+  },
+  {
+    "name": "Optional: NVIDIA energy monitoring",
+    "status": "ok",
+    "message": "Installed",
+    "details": null
+  },
+  {
+    "name": "Optional: AMD energy monitoring",
+    "status": "info",
+    "message": "Not installed (openjarvis[energy-amd])",
+    "details": null
+  },
+  {
+    "name": "Optional: ColBERT memory backend",
+    "status": "info",
+    "message": "Not installed (openjarvis[memory-colbert])",
+    "details": null
+  },
+  {
+    "name": "Optional: Apple Silicon energy monitoring",
+    "status": "info",
+    "message": "Not installed (openjarvis[energy-apple])",
+    "details": null
+  },
+  {
+    "name": "Optional: Apple Foundation Models (AFM 3)",
+    "status": "info",
+    "message": "Not installed (openjarvis[afm])",
+    "details": null
+  },
+  {
+    "name": "Speech backend",
+    "status": "ok",
+    "message": "openai ready",
+    "details": null
+  },
+  {
+    "name": "Node.js",
+    "status": "ok",
+    "message": "v22.24.0",
+    "details": null
+  },
+  {
+    "name": "Plugin modules",
+    "status": "warn",
+    "message": "2/4 loaded: senses.plugin, background.plugin",
+    "details": "Plugin module 'context.memory.plugin' failed to import: PRONIS_ANNEAL_MCP_COMMAND is unset: this plugin will not guess an anneal store. Set it to anneal-memory --db <path to this deployment's store> serve; Plugin module 'research.plugin' failed to import: No module named 'research.plugin'"
+  },
+  {
+    "name": "Security profile",
+    "status": "warn",
+    "message": "No security profile set",
+    "details": "Recommended: add security.profile = 'personal' to config.toml"
+  }
+]
