@@ -275,20 +275,27 @@ def run_lane(case: Case, *, skill_path: Path | None, args: dict | None = None) -
 
     params = args or {"id": case.id, "title": case.title, "category": case.category, "shows": case.shows}
     result = Result(case.name, "lane", arguments=params)
-    if why := panel_tool.PanelNewTool().precheck(params):
-        result.why = why
-        return result
-    made = panel_tool._new_py().new(params["id"], params.get("title") or params["id"], params.get("category") or "System")
-    folder = Path(made["folder"])
-    level = panel_tool.LEVEL.format(id=params["id"], module=params["id"].replace("-", "_"), shows=params["shows"],
-                                    python=SURFACE / ".venv/bin/python", check=SURFACE / "cockpit/panelcheck.py")
     skill = None
     if skill_path:
         name, description = coder._skill_meta(skill_path)
         skill = coder.SkillRef(name or "cockpit-panel", "curated", skill_path, description)
+    # The skill is handed over by path, installed or not; the control (no skill) still runs.
+    installed = coder.skill_catalogue
+    coder.skill_catalogue = lambda: {**installed(), panel_tool.SKILL: skill or coder.SkillRef(panel_tool.SKILL, "", Path(), "")}
+    try:
+        why = panel_tool.PanelNewTool().precheck(params)
+    finally:
+        coder.skill_catalogue = installed
+    if why:
+        result.why = why
+        return result
+    made = panel_tool._new_py().new(params["id"], params.get("title") or params["id"], params.get("category") or "System")
+    folder = Path(made["folder"])
+    task = panel_tool.level(params["id"], params["shows"])
     told: list[tuple] = []
     start = time.monotonic()
-    plugin.run_plan([level], folder, notify=lambda *a: told.append(a), skill=skill, land=panel_tool.land)
+    plugin.run_plan([task], folder, notify=lambda *a: told.append(a), skill=skill, land=panel_tool.land,
+                    check=panel_tool.confined_check, tries=coder.load_catalogue().check_tries)
     result.seconds = round(time.monotonic() - start, 1)
     result.report = "\n\n".join(f"{t[0]}\n{t[1]}" for t in told)
     if "merged into" not in result.report:
@@ -333,6 +340,9 @@ def main(argv: list[str] | None = None) -> int:
     cases = [c for c in CASES if not args.only or c.name in args.only]
     assert cases, f"no case named {args.only}"
     skill = None if args.no_skill else (args.skill or default_skill())
+    if (args.arm == "lane" or args.then_lane) and not args.no_skill and not skill:
+        # A lane run without the skill is the control; it is asked for, never fallen into (2026-12-25's run).
+        sys.exit("no cockpit-panel skill found: install it, name it with --skill, or ask for --no-skill")
     results: list[Result] = []
     if args.arm == "talk":
         results = run_talk(cases, args.model, args.base_url)

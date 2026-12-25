@@ -84,7 +84,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 from datetime import UTC, datetime
 from dataclasses import dataclass, field
@@ -1013,12 +1013,18 @@ def run_levels(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     stop_on_fail: bool = True,
     skill: SkillRef | None = None,
+    check: Callable[[Path], CheckResult] | None = None,
+    tries: int = 0,
 ) -> LaneResult:
     """Run a plan, one fresh omp process per level, judging each as it lands.
 
     A level is told what the level before it concluded, and nothing else: the
     handover is the only thing that crosses the context boundary, which is what
-    makes the boundary worth having."""
+    makes the boundary worth having.
+
+    `check`, when given, runs after each level that ended cleanly; while it fails, the level runs
+    again in a fresh process, up to `tries` more times, told the check's output. An agent that
+    cannot run the check in its sandbox (panelcheck needs a browser) still sees what it found."""
     result = LaneResult()
     handover = ""
     # A caller that knows the skill (panel_new) passes it; otherwise a model picks one from a list.
@@ -1034,6 +1040,15 @@ def run_levels(
             framed, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner
         )
         result.steps.append(step)
+        for _ in range(tries if check else 0):
+            checked = check(cwd) if step.ok else None
+            if checked is None or checked.ok:
+                break
+            step = run_step(
+                f"{framed}\n\n{CHECK_FAILED.format(tail=checked.tail)}",
+                session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner,
+            )
+            result.steps.append(step)
 
         summary = read_session(step.session_path) if step.session_path else None
         try:
@@ -1052,6 +1067,12 @@ def run_levels(
             break
         handover = step.handover
     return result
+
+
+#: What a level run again after its check failed is told, below its instruction (`run_levels`).
+CHECK_FAILED = """The lane ran its check on your last attempt, after you stopped, and it failed. Your
+changes are still in the files. Fix what the check names below, then stop; it runs again after you.
+{tail}"""
 
 
 # --- the catalogue --------------------------------------------------------------
@@ -1242,6 +1263,9 @@ class Catalogue:
     concurrency: int = 2
     #: `[lane] max_tasks`: the most tasks a plan may hold; a goal split for a local tier needs more.
     max_tasks: int = MAX_TASKS
+    #: `[lane] check_tries`: how often a level with its own check (panel_new's panelcheck) runs
+    #: again, told what the check found; 0 never does.
+    check_tries: int = 3
     #: `[look]`: what a project the look step picks must meet.
     look: LookRules = field(default_factory=LookRules)
     #: `[roles] quota_wait_s`: how long a read-only claude run (planner, judge) that meets the
@@ -1397,6 +1421,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         ask=str(roles.get("ask", "")),
         concurrency=int(lane.get("concurrency", 2)),
         max_tasks=int(lane.get("max_tasks", MAX_TASKS)),
+        check_tries=int(lane.get("check_tries", 3)),
         look=_look_rules(data.get("look") or {}),
         quota_wait_s=int(roles.get("quota_wait_s", 6 * 3600)),
         test_writer=str(roles.get("test_writer", "")),
@@ -1410,6 +1435,8 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         raise CoderError("[roles] pinned_retries is a count, 0 or more (0 never retries)")
     if catalogue.concurrency < 1:
         raise CoderError("[lane] concurrency is 1 (one task at a time) or more")
+    if catalogue.check_tries < 0:
+        raise CoderError("[lane] check_tries is a count, 0 or more (0 never runs a level again)")
     if catalogue.tests not in TEST_MODES:
         raise CoderError(f"[roles] tests = {catalogue.tests!r}; it is one of {TEST_MODES}")
     # A role or rung naming a missing or blocked tier fails here, at load, rather than
@@ -2440,9 +2467,11 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
     return "\n".join(line for line in lines if line)
 
 
-def run_check(check: Sequence[str] | None, cwd: Path) -> CheckResult:
+def run_check(check: Sequence[str] | None, cwd: Path, *, mounts: Sequence[Path] = (),
+              env: Mapping[str, str] | None = None) -> CheckResult:
     """The mechanical half of accepting a task. Its exit code is the answer; its
-    output is what a judge and a retry are shown."""
+    output is what a judge and a retry are shown. `mounts` are folders the check reads,
+    bound read-only at their own paths; `env` is added to the bare one it gets."""
     if not check:
         return CheckResult(True, 0, "(no check configured)")
     # The check executes what the agent just wrote, so it gets the agent's own
@@ -2458,8 +2487,9 @@ def run_check(check: Sequence[str] | None, cwd: Path) -> CheckResult:
     try:
         argv = bwrap_argv(
             list(check), cwd,
-            env={"PATH": f"{Path(sys.prefix) / 'bin'}:/usr/bin:/bin"},
-            ro_binds=[(p, p) for p in interpreter] + ([(common, str(common))] if common else []),
+            env={"PATH": f"{Path(sys.prefix) / 'bin'}:/usr/bin:/bin", **(env or {})},
+            ro_binds=[(p, p) for p in interpreter] + ([(common, str(common))] if common else [])
+            + [(m, str(m)) for m in mounts],
         )
     except SandboxRefused as err:
         return CheckResult(False, 127, f"the check could not be confined: {err}")

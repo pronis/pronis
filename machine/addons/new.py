@@ -93,7 +93,9 @@ def new(aid: str, title: str, category: str) -> dict:
         raise addons.Refused("a title and a category are text")
     folder.mkdir(parents=True)
     files = {"addon.toml": manifest_text(aid, title, category),
-             f"{module(aid)}.py": PANEL_PY.format(id=aid, fn=module(aid))}
+             f"{module(aid)}.py": PANEL_PY.format(id=aid, fn=module(aid)),
+             # Loading the panel (panelcheck, the surface) writes bytecode beside it; never part of the panel.
+             ".gitignore": "__pycache__/\n"}
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf-8")
     addons.load_manifest(aid, folder)  # what this writes must pass the validation enable runs

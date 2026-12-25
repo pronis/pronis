@@ -29,7 +29,7 @@ def test_a_new_panel_addon_is_a_committed_repo_with_a_local_row_and_enables(box)
     local.write_text('# mine\n[addons.other]\nrepo = "other"\ncommit = ""\ndir = "other"\ndefault = false\n')
     out = new.new("disk-space", "Disk space", "System")
     folder = Path(out["folder"])
-    assert out["files"] == ["addon.toml", "disk_space.py"]
+    assert out["files"] == [".gitignore", "addon.toml", "disk_space.py"]
     assert subprocess.run(["git", "-C", str(folder), "status", "--porcelain"], capture_output=True,
                           text=True, check=True).stdout == ""
     cat = addons.load_catalogue()

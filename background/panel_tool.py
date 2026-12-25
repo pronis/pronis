@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import subprocess
 import threading
 import uuid
 from collections.abc import Callable
@@ -32,17 +31,22 @@ SURFACE = coder.REPO / "surface"
 SKILL = "cockpit-panel"
 #: The headings the cockpit's add-panel picker lists (surface `cockpit/edit.js` CATEGORIES).
 CATEGORIES = ("Your day", "Ask the box", "Coding agents", "Trust and spend", "Memory and input", "Background", "System")
-#: How long panelcheck.py may take on one panel: a headless Chrome, two loads and every button.
-CHECK_TIMEOUT_S = 240
-
 LEVEL = """This repository is a Pronis cockpit panel, `{id}`, started by new.py and not written yet.
 Edit `{module}.py` so the panel shows what the owner asked for:
 
 {shows}
 
 Follow the cockpit-panel skill for the function, the components and buttons. Change only `{module}.py`
-(and `addon.toml`'s description, to one sentence saying what the panel shows). Done when
-`{python} {check} .` prints `{id}: ok`; run it, fix what it reports, run it again. Then commit."""
+(and `addon.toml`'s description, to one sentence saying what the panel shows). `surface` is not in your
+sandbox, so `{module}.py` cannot be imported or run here, and the panel check is not here either: do not
+look for them. Write the file, read it over once against the skill, and stop. After you stop, the lane
+opens the panel in a headless browser, reloads it and presses each button; if that finds a fault, you
+are run again and shown it. The lane commits your work."""
+
+
+def level(aid: str, shows: str) -> str:
+    """The one level the lane runs for a new panel: `panel_new`'s, and the eval's."""
+    return LEVEL.format(id=aid, module=aid.replace("-", "_"), shows=shows.strip())
 
 
 def _new_py():
@@ -52,21 +56,42 @@ def _new_py():
     return module
 
 
+def check_mounts() -> list[Path]:
+    """What panelcheck reads, bound read-only in its sandbox: surface and the composition root it reads
+    files from (a worktree's root links into the live one), surface's Python, and Playwright's Chrome."""
+    surface = SURFACE.resolve()
+    root = surface.parent
+    found = {surface, root, Path.home() / ".cache/ms-playwright"}
+    found |= {p.resolve() for p in root.iterdir() if p.is_symlink() and not p.resolve().is_relative_to(root)}
+    if base := coder._venv_base(surface):
+        found.add(Path(base))
+    return sorted(p for p in found if p.exists())
+
+
+def confined_check(folder: Path) -> coder.CheckResult:
+    """surface's panelcheck.py on `folder`, in the sandbox every check of agent-written code gets: it
+    imports the panel, so it runs with no network, no token and only `folder` writable."""
+    return coder.run_check([str(SURFACE / ".venv/bin/python"), str(SURFACE / "cockpit/panelcheck.py"), "."], folder,
+                           mounts=check_mounts(),
+                           # Chrome is found under HOME's Playwright cache; bytecode would land in the panel's repo.
+                           env={"HOME": str(Path.home()), "PYTHONDONTWRITEBYTECODE": "1"})
+
+
 def panelcheck(folder: Path) -> tuple[bool, str]:
-    """surface's panelcheck.py on `folder`: passed, and its lines (the faults, or `<id>: ok`)."""
-    python = SURFACE / ".venv/bin/python"
-    try:
-        done = subprocess.run([str(python), str(SURFACE / "cockpit/panelcheck.py"), str(folder)],
-                              capture_output=True, text=True, timeout=CHECK_TIMEOUT_S, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return False, f"the panel check could not run: {exc}"
-    return done.returncode == 0, (done.stdout + done.stderr).strip()[-1500:]
+    """`confined_check`: passed, and its lines (the faults, or `<id>: ok`)."""
+    done = confined_check(folder)
+    return done.ok, done.tail.strip()[-1500:]
 
 
 def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelcheck) -> Callable[[str | None], str]:
     """Check the lane's work in its worktree, before it is removed; the step that runs after removal merges
     a passing branch into the addon's `main`. Returns that step, which reports what it did."""
     passed, lines = check(wt.path)
+    module = f"{wt.top.name.replace('-', '_')}.py"
+    root = coder.git(wt.path, "rev-list", "--max-parents=0", "HEAD").split()[0]
+    if passed and not coder.git(wt.path, "diff", root, "--", module).strip():
+        # new.py's scaffold passes the check on its own; a panel nobody wrote is not the one asked for.
+        passed, lines = False, f"{module} is still the panel new.py started: the lane never wrote it."
     if passed and coder.git(wt.path, "status", "--porcelain").strip():
         # The agent left its last edit uncommitted; what passed the check is what lands.
         coder.git(wt.path, "add", "-A")
@@ -137,6 +162,9 @@ class PanelNewTool(BaseTool):
             return f"category must be one of {', '.join(CATEGORIES)}"
         if not str(params.get("shows") or "").strip():
             return "say what the panel shows in `shows`"
+        if coder.skill_catalogue().get(SKILL) is None:
+            # The skill is what a local model writes the panel from; without it the run is wasted.
+            return f"the {SKILL} skill is not installed on this box (memoryfield)"
         return None
 
     def execute(self, **params: Any) -> ToolResult:
@@ -153,8 +181,7 @@ class PanelNewTool(BaseTool):
             plugin._running.release()
             return plugin._fail(self.tool_id, f"the panel could not be started: {exc}")
         folder = Path(made["folder"])
-        level = LEVEL.format(id=aid, module=aid.replace("-", "_"), shows=str(params["shows"]).strip(),
-                             python=SURFACE / ".venv/bin/python", check=SURFACE / "cockpit/panelcheck.py")
+        task = level(aid, str(params["shows"]))
         skill = coder.skill_catalogue().get(SKILL)
         runner = plugin.Stoppable()
         turn_stop.on_stop(runner.stop)
@@ -168,7 +195,8 @@ class PanelNewTool(BaseTool):
 
         def lane() -> None:
             try:
-                (self._run or plugin.run_plan)([level], folder, runner=runner, notify=report, skill=skill, land=land)
+                (self._run or plugin.run_plan)([task], folder, runner=runner, notify=report, skill=skill, land=land,
+                                               check=confined_check, tries=coder.load_catalogue().check_tries)
             finally:
                 plugin._running.release()
 

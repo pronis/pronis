@@ -229,6 +229,8 @@ def run_plan(
     runner: Stoppable | None = None,
     skill: coder.SkillRef | None = None,
     land: Callable[[coder.Worktree], Callable[[str | None], str]] | None = None,
+    check: Callable[[Path], coder.CheckResult] | None = None,
+    tries: int = 0,
 ) -> None:
     """Run the lane to the end, in a worktree of `cwd`'s HEAD on its own branch, and
     announce it. Never raises: nobody is waiting."""
@@ -238,7 +240,8 @@ def run_plan(
         stamp = f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
         wt = coder.add_worktree(cwd, coder.GOAL_RUNS / stamp)
         result = lane(plan, session_dir=SESSION_DIR, cwd=wt.path, ask=ask, runner=runner,
-                      **({"skill": skill} if skill else {}))
+                      **({"skill": skill} if skill else {}),
+                      **({"check": check, "tries": tries} if check else {}))
         title, body = _report(result, plan)
         # `land` reads the worktree before it goes, and acts on the branch once it has.
         after = land(wt) if land else None

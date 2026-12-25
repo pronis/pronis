@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -78,7 +79,7 @@ def test_an_uncommitted_last_edit_that_passed_is_what_lands(box):
     assert '"left"' in (folder / "disk.py").read_text() and "merged into" in told[0][1]
 
 
-def test_the_lane_is_handed_the_cockpit_panel_skill_and_the_check_command(box, monkeypatch):
+def test_the_lane_is_handed_the_cockpit_panel_skill_and_the_confined_check(box, monkeypatch):
     md = box / "skills/cockpit-panel/SKILL.md"
     ref = coder.SkillRef("cockpit-panel", "curated", md, "add a panel")
     monkeypatch.setattr(coder, "skill_catalogue", lambda: {"cockpit-panel": ref})
@@ -95,5 +96,48 @@ def test_the_lane_is_handed_the_cockpit_panel_skill_and_the_check_command(box, m
         import time
         time.sleep(0.02)
     assert result.success and seen["skill"] == ref and seen["land"] is panel_tool.land
-    assert "free GB on /" in seen["plan"][0] and "panelcheck.py ." in seen["plan"][0]
+    assert seen["check"] is panel_tool.confined_check and seen["tries"] == coder.load_catalogue().check_tries
+    # Lane run of 2026-12-25: told to run a check its sandbox lacks, each agent spent its budget hunting it.
+    assert "free GB on /" in seen["plan"][0] and "not in your" in seen["plan"][0]
+    assert "panelcheck.py" not in seen["plan"][0] and "Then commit" not in seen["plan"][0]
     assert seen["folder"] == box / "repos/disk"
+
+
+def test_a_panel_the_lane_never_wrote_is_not_merged_though_the_scaffold_passes(box):
+    made = panel_tool._new_py().new("disk", "Disk", "System")
+    folder, told = Path(made["folder"]), []
+    before = git(folder, "rev-parse", "main")
+    plugin.run_plan(["write it"], folder, ask=None, notify=lambda *a: told.append(a),
+                    lane=lambda plan, **_: coder.LaneResult(),
+                    land=functools.partial(panel_tool.land, check=lambda path: (True, "disk: ok")))
+    assert git(folder, "rev-parse", "main") == before
+    assert "nothing was merged" in told[0][1] and "never wrote it" in told[0][1]
+
+
+def test_the_scaffold_ignores_the_bytecode_loading_it_writes(box):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    (folder / "__pycache__").mkdir()
+    (folder / "__pycache__/disk.cpython-313.pyc").write_bytes(b"x")
+    assert git(folder, "status", "--porcelain") == ""
+
+
+def test_without_the_skill_installed_nothing_starts(box, monkeypatch):
+    monkeypatch.setattr(coder, "skill_catalogue", dict)
+    started = []
+    result = panel_tool.PanelNewTool(run=lambda *a, **k: started.append(a)).execute(id="disk", title="Disk", shows="x")
+    assert not result.success and "cockpit-panel skill is not installed" in result.content
+    assert not started and not (box / "repos/disk").exists()
+    assert plugin._running.acquire(blocking=False)  # the slot went back
+    plugin._running.release()
+
+
+@pytest.mark.skipif(not (panel_tool.SURFACE / ".venv/bin/python").exists(), reason="no surface checkout with its venv")
+def test_the_real_check_runs_confined_and_tells_a_written_panel_from_a_broken_one(tmp_path):
+    fixtures = panel_tool.SURFACE / "cockpit/fixtures"
+    for name, want in (("panel-addon", True), ("panel-broken", False)):
+        folder = tmp_path / name
+        shutil.copytree(fixtures / name, folder, ignore=shutil.ignore_patterns("__pycache__"))
+        done = panel_tool.confined_check(folder)
+        assert done.ok is want, done.tail
+        assert not (folder / "__pycache__").exists()
+    assert "gauge" in done.tail  # the broken one names the component the catalogue lacks

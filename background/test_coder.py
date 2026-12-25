@@ -646,6 +646,35 @@ def test_a_torn_last_line_is_a_truncated_session_not_a_crash(tmp_path: Path) -> 
 # --- the level loop --------------------------------------------------------
 
 
+def test_a_level_whose_check_fails_runs_again_told_what_it_found_until_it_passes(tmp_path: Path) -> None:
+    runner = fake_omp("wrote it")
+    answers = iter([coder.CheckResult(False, 1, "disk: opened: the panel shows nothing"),
+                    coder.CheckResult(True, 0, "disk: ok")])
+    result = coder.run_levels(["write the panel"], session_dir=tmp_path, cwd=tmp_path, runner=runner,
+                              check=lambda cwd: next(answers), tries=3)
+    assert len(runner.calls) == 2 and len(result.steps) == 2
+    assert "the panel shows nothing" not in runner.calls[0][-1]
+    again = runner.calls[1][-1]
+    assert "write the panel" in again and "the panel shows nothing" in again and "runs again after you" in again
+
+
+def test_a_level_whose_check_keeps_failing_stops_after_its_tries(tmp_path: Path) -> None:
+    runner = fake_omp("wrote it")
+    coder.run_levels(["write the panel"], session_dir=tmp_path, cwd=tmp_path, runner=runner,
+                     check=lambda cwd: coder.CheckResult(False, 1, "still broken"), tries=2)
+    assert len(runner.calls) == 3  # the level, then its two tries
+
+
+def test_check_tries_is_a_setting_and_refuses_a_negative(tmp_path: Path) -> None:
+    text = coder.TIERS.read_text(encoding="utf-8")
+    assert coder.load_catalogue().check_tries == 3
+    bad = tmp_path / "tiers.toml"
+    assert "check_tries = 3" in text
+    bad.write_text(text.replace("check_tries = 3", "check_tries = -1"), encoding="utf-8")
+    with pytest.raises(coder.CoderError, match="check_tries"):
+        coder.load_catalogue(bad)
+
+
 def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: Path) -> None:
     runner = fake_omp("level said this")
     result = coder.run_levels(
