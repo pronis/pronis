@@ -196,7 +196,7 @@ PARTS: tuple[Part, ...] = (
          note="up only means each program starts; a tab that still fails has a cause this "
               "check cannot see (an omp profile, a login), still unknown until a `code` run finds it"),
     # A check about the engine belongs upstream in `jarvis doctor`; this row only shows its answer.
-    # The timeout is the whole run: 2.7 s measured, and never `--deep` (it loads the speech model).
+    # The timeout is the whole run: 2.7 s measured, and never `--deep` (it loads the speech model and imports plugins).
     Part("engine doctor", "engine", "~/.local/share/pronis/root/engine/.venv/bin/jarvis",
          args=("doctor", "--json"), timeout=15.0,
          note="the engine's own checks (`jarvis doctor`), run with the gateway unit's environment"),
@@ -496,14 +496,16 @@ KNOWN_ENGINE_STATUS = (*ENGINE_STATUS, ENGINE_NOTE, "error", "fail")
 
 
 #: Text only an engine whose quick doctor finds plugins without importing them carries. An older one imports
-#: every plugin (starting the memory store's server beside the gateway's) and loads the speech model on each run.
+#: every plugin on each run, which starts the memory store's server beside the gateway's.
 #: shortcut: a marker in the engine's source; a version the engine reports would replace it once it has one.
 ENGINE_DOCTOR_MARKER = "--deep imports them"
 
 
-def engine_doctor_source(binary: Path) -> Path:
-    """The engine checkout's doctor module, beside the venv the binary lives in (`engine/.venv/bin/jarvis`)."""
-    return binary.parents[2] / "src/openjarvis/cli/doctor_cmd.py"
+def engine_doctor_source(binary: Path) -> Path | None:
+    """The engine checkout's doctor module, beside the venv the binary lives in (`engine/.venv/bin/jarvis`);
+    None for a binary with no checkout above it."""
+    parents = binary.parents
+    return parents[2] / "src/openjarvis/cli/doctor_cmd.py" if len(parents) > 2 else None
 
 
 def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
@@ -521,9 +523,10 @@ def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
         return one(ABSENT, f"{binary}: not installed")
     source = engine_doctor_source(binary)
     try:
-        current = ENGINE_DOCTOR_MARKER in source.read_text(encoding="utf-8")
-    except OSError:
-        current = True  # no checkout beside the venv to judge: run it
+        current = source is None or ENGINE_DOCTOR_MARKER in source.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        # No checkout beside the venv to judge (an installed wheel): run it; the anneal command is kept out anyway.
+        current = True
     if not current:
         return one(MISSING, f"{source}: the engine is older than this doctor, so its checks are not run; "
                             "updating the engine brings them")

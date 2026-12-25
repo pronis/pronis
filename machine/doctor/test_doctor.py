@@ -1237,8 +1237,8 @@ def test_an_engine_run_of_only_notes_is_one_up_row(tmp_path, monkeypatch):
 
 
 def test_an_engine_older_than_this_doctor_is_not_run(tmp_path, monkeypatch):
-    """An engine from before its quick doctor imports every plugin (starting the
-    memory store's server) and loads the speech model on each run."""
+    """An engine from before its quick doctor imports every plugin on each run,
+    which starts the memory store's server."""
     part = engine_part(tmp_path)
     source = tmp_path / "src/openjarvis/cli/doctor_cmd.py"
     source.parent.mkdir(parents=True)
@@ -1256,3 +1256,7 @@ def test_an_engine_older_than_this_doctor_is_not_run(tmp_path, monkeypatch):
 def test_the_engine_doctor_source_sits_in_the_engine_checkout_beside_its_venv():
     binary = Path("/root-of-it/engine/.venv/bin/jarvis")
     assert doctor.engine_doctor_source(binary) == Path("/root-of-it/engine/src/openjarvis/cli/doctor_cmd.py")
+
+
+def test_a_jarvis_with_no_checkout_above_it_has_no_doctor_source():
+    assert doctor.engine_doctor_source(Path("/jarvis")) is None

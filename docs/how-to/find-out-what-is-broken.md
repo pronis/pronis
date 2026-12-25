@@ -23,12 +23,12 @@ machine/doctor/doctor --require context,senses
 
 ## 2. Read the status the doctor gave you
 
-|            |                                                              |
-| ---------- | ------------------------------------------------------------ |
-| `up`       | answered the way its own supervision config expects          |
+|  |  |
+| --- | --- |
+| `up` | answered the way its own supervision config expects |
 | `impaired` | there, and answered wrongly — wedged, empty, mispermissioned |
-| `absent`   | nothing there at all: not started, not built, not minted     |
-| `missing`  | an optional program never installed here, or the engine's own advice: a note, no fault |
+| `absent` | nothing there at all: not started, not built, not minted |
+| `missing` | an optional program never installed here, or the engine's own advice: a note, no fault |
 
 The distinction that matters is between `impaired` and `absent`. `impaired` is a live process you can fix; `absent` is a missing one you must install or start. A `503` from a model server still loading its weights, a token file that exists but is world-readable, and a unit `active` whose port never opened are all `impaired`, and all invisible to a boolean health check.
 
