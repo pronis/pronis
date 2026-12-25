@@ -28,7 +28,7 @@ Top-level keys:
 
 Tables:
 
-- `[[panels]]`: cockpit surfaces. Each has `id`, `category` and `js` (all required), `html` and `css` (optional), and `place`: `grid` (the default, a panel in the cockpit grid) or `page` (no grid panel; the html goes into the page body and the script wires it, as the Messages dialog does).
+- `[[panels]]`: cockpit surfaces. Each has `id` and `category` (both required), `title`, `html`, `js` and `css` (optional), and `place`: `grid` (the default, a panel in the cockpit grid) or `page` (no grid panel; the html goes into the page body and the script wires it, as the Messages dialog does, so a page panel needs `js`). `category` is the heading the add-panel picker lists the panel under: one of the cockpit's own (`Your day`, `Ask the box`, `Coding agents`, `Trust and spend`, `Memory and input`, `Background`, `System`), or a new name, which becomes its own heading after them. `title` is the panel's heading when it has no `html` of its own (the id otherwise). A grid panel without `js` is drawn by the cockpit from what its Python answers: an `@panel` function in a `[surface] handlers` module returns an a2ui tree, buttons included (surface's `cockpit/LAYOUT.md`, "The Panel class"), so a panel can be one `addon.toml` and one Python file. `cockpit/panelcheck.py <addon folder>` in surface checks such a panel headless before it is enabled.
 - `[[pages]]`: the addon's own pages in the cockpit's library, so its documentation reaches a box only while the addon is on. Each has `id` (`[a-z][a-z-]*`, never a core page's id), `title`, `blurb` and `file` (a Markdown file in the addon, such as `docs/pages/<page>.md`), all required; `tab` (`documentation`, the default, or `how-to`); `hub`, the id of the core hub page it belongs under (`messaging`, `talk-and-models`, ...), which then lists it in a "From your addons" part drawn under the hub and never written into its file; and `panels`, the cockpit panels whose `?` opens it. The library shows these pages read-only: they change in the addon's repository. Core's own pages never link to an addon's page, because a box without the addon has no file there; they name it in words. A person without the addon reads its `docs` page from its Marketplace card instead.
 - `[jobs]`: `file`, a jobs file in the schema of `background/jobs.toml`. Its job ids must not collide with another job unless an override says so.
 - `[engine]`: `plugins` (dotted module names the engine loads), `pythonpath` (directories that must exist, added to the gateway's `PYTHONPATH`) and `tools` (tool names added to the engine's enabled list).
@@ -59,7 +59,7 @@ apps = []
 
 [[panels]]
 id = "weather"
-category = "world"
+category = "Your day"
 html = "cockpit/weather.html"
 js = "cockpit/weather.js"
 css = "cockpit/weather.css"

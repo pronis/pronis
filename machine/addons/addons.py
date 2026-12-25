@@ -296,12 +296,18 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
                         "apps": _strs(req.get("apps", []), where, "requires.apps", ID)}}
     panels = []
     for p in m.get("panels", []):
-        p = _table(p, where, "panels", {"id", "category", "html", "js", "css", "place"})
-        if not ID.fullmatch(str(p.get("id"))) or not isinstance(p.get("category"), str) or "js" not in p:
-            raise ManifestError(f"{where}: panels: needs a valid id, a category and js")
+        p = _table(p, where, "panels", {"id", "category", "title", "html", "js", "css", "place"})
+        if not ID.fullmatch(str(p.get("id"))) or not isinstance(p.get("category"), str) or not p["category"].strip():
+            raise ManifestError(f"{where}: panels: needs a valid id and a category")
+        if not isinstance(p.get("title", ""), str):
+            raise ManifestError(f"{where}: panels.{p['id']}.title must be text")
+        # A panel without js is drawn by the cockpit's generic Panel from its @panel handler's
+        # answer; a page panel has nothing to draw it, so it still needs its script.
+        if p.get("place") == "page" and "js" not in p:
+            raise ManifestError(f"{where}: panels.{p['id']}: a page panel needs js")
         if p.get("place", "grid") not in ("grid", "page"):
             raise ManifestError(f"{where}: panels.{p['id']}.place must be grid or page")
-        panels.append({"id": p["id"], "category": p["category"],
+        panels.append({"id": p["id"], "category": p["category"], **({"title": p["title"]} if p.get("title") else {}),
                        **{k: str(_rel(addon_dir, where, f"panels.{p['id']}.{k}", p[k])) if k in p else None
                           for k in ("html", "js", "css")},
                        **({"place": "page"} if p.get("place") == "page" else {})})

@@ -151,6 +151,9 @@ id = "calendar"
     ({}, "[install]\nscript = \"../outside.toml\"\n", "install.script"),
     ({}, "[install]\nrun = \"x.sh\"\n", "run"),
     ({}, '[[panels]]\nid = "p"\ncategory = "x"\njs = "p.js"\nplace = "dock"\n', "panels.p.place"),
+    ({}, '[[panels]]\nid = "p"\ncategory = "x"\nplace = "page"\n', "a page panel needs js"),
+    ({}, '[[panels]]\nid = "p"\ncategory = ""\n', "a category"),
+    ({}, '[[panels]]\nid = "p"\ncategory = "x"\ntitle = 3\n', "panels.p.title"),
     ({}, '[[doctor]]\nname = "n"\n', "doctor"),
     ({}, '[[doctor]]\nname = "n"\nurl = "u"\nwhen_file = "f"\n', "when_file"),
     ({}, '[[doctor]]\nname = "n"\nurl = "u"\nwhen_file = "../f"\nwhen_words = ["a"]\n', "when_file"),
@@ -1144,6 +1147,13 @@ def test_a_page_panel_keeps_its_place_and_a_grid_panel_names_none(world):
     (d / "p.js").write_text("")
     a, b = addons.load_manifest("pg", d)["panels"]
     assert (a.get("place"), "place" in b) == ("page", False)
+
+
+def test_a_grid_panel_without_js_is_drawn_by_the_cockpit_and_keeps_its_title(world):
+    d = world.add("nojs", extra='[[panels]]\nid = "disk"\ncategory = "System"\ntitle = "Disk space"\n'
+                                '[[panels]]\nid = "bare"\ncategory = "System"\n')
+    disk, bare = addons.load_manifest("nojs", d)["panels"]
+    assert (disk["js"], disk["title"], "title" in bare) == (None, "Disk space", False)
 
 
 def test_sync_scripts_are_contributed_in_addon_order(world):
