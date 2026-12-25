@@ -207,7 +207,7 @@ The **Marketplace** adds what you need. Each addon is a card with a switch: turn
 
 <p align="center"><img src="docs/img/marketplace.png" alt="The Marketplace: addon cards for desktop control, messages, bank statements, the morning brief, events and news, research, desktop senses and voice, each with a switch, the ones not yet published marked in development" width="900"></p>
 
-A panel can already take its text from the local model ([how](docs/how-to/give-a-panel-text-from-the-local-model.md)). Next on the list: a local model building a new panel for you, from your own request.
+A panel can take its text from the local model ([how](docs/how-to/give-a-panel-text-from-the-local-model.md)), and the local model can now build a new panel for you from your own request: ask Talk for "a panel with my free disk space", approve the card, and a coding run writes it as a small addon of your computer alone. Code then opens it in a hidden cockpit, presses its buttons and reloads it; only a panel that passes is kept, and it appears once you turn it on in the Addons panel ([how](docs/talk.md#what-the-model-knows-about-the-box)). In the first test runs on a Tiiny box, the local model built three of four panels asked of it ([results](docs/research/2026-12-25-panel-eval.md)).
 
 ## How it fits together
 
