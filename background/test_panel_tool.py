@@ -285,3 +285,11 @@ def test_a_passing_panel_is_not_forced_onto_an_addon_checkout_that_changed(box, 
     said = _run(folder, lane)
     assert "was not merged" in said and why in said and "on\n branch" not in said
     assert any(b.startswith(coder.BRANCH_PREFIX) for b in git(folder, "branch", "--format=%(refname:short)").split())
+
+
+def test_the_check_tells_an_agent_that_strayed_before_it_opens_the_panel(box, monkeypatch):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    monkeypatch.setattr(coder, "run_check", lambda *a, **k: pytest.fail("panelcheck ran on a run that strayed"))
+    (folder / "notes.md").write_text("mine\n")
+    told = panel_tool.confined_check(folder)
+    assert not told.ok and "notes.md" in told.tail and "Undo those changes" in told.tail
