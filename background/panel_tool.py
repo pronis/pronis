@@ -115,24 +115,55 @@ def check_mounts() -> list[Path]:
     return sorted(p for p in found if p.exists())
 
 
+def _start_of(folder: Path) -> str:
+    """The commit the run's branch was cut from: its reflog's first entry (`git worktree add -b`), which
+    stays right when the addon checkout is on another branch or its `main` moves; else the merge base."""
+    branch = coder.git(folder, "symbolic-ref", "-q", "--short", "HEAD").strip()
+    created = coder.git(folder, "reflog", "show", "--format=%H", f"refs/heads/{branch}").split() if branch else []
+    return created[-1] if created else coder.git(folder, "merge-base", "HEAD", "main").strip()
+
+
+def _names(found: list[str]) -> str:
+    return ", ".join(found[:20]) + (f" and {len(found) - 20} more" if len(found) > 20 else "")
+
+
+def _untracked(folder: Path) -> set[str]:
+    try:
+        out = coder.git(folder, "status", "--porcelain", "-z", "-uall").split("\0")
+    except coder.CoderError:
+        return set()  # not a repository: nothing to tell apart
+    return {entry[3:] for entry in out if entry.startswith("?? ")}
+
+
 def confined_check(folder: Path) -> coder.CheckResult:
     """surface's panelcheck.py on `folder`, in the sandbox every check of agent-written code gets: it
     imports the panel, so it runs with no network, no token and only `folder` writable. First, the files
-    the run may change (`land` refuses the rest), so an agent that strayed is told and run again."""
+    the run may change (`land` refuses the rest), so an agent that strayed is told and run again; after,
+    the files opening the panel wrote beside its code, which are removed and make the check fail."""
     try:
-        base = coder.git(folder, "merge-base", "HEAD", "main").strip()
+        base = _start_of(folder)
         aid = tomllib.loads(coder.git(folder, "show", f"{base}:addon.toml")).get("id", "")
         outside = _outside_the_panel(folder, base, f"{aid.replace('-', '_')}.py") if aid else []
     except (coder.CoderError, tomllib.TOMLDecodeError):
         outside = []  # not a panel repo new.py started; `land` still guards the merge
     if outside:
-        return coder.CheckResult(False, 1, f"You changed files other than the panel's module: {', '.join(outside)}."
+        return coder.CheckResult(False, 1, f"You changed files other than the panel's module: {_names(outside)}."
                                  " Undo those changes (delete files you added); only the module, and the"
                                  " description line in addon.toml, may change.")
-    return coder.run_check([str(SURFACE / ".venv/bin/python"), str(SURFACE / "cockpit/panelcheck.py"), "."], folder,
+    before = _untracked(folder)
+    done = coder.run_check([str(SURFACE / ".venv/bin/python"), str(SURFACE / "cockpit/panelcheck.py"), "."], folder,
                            mounts=check_mounts(),
                            # Chrome is found under HOME's Playwright cache; bytecode would land in the panel's repo.
                            env={"HOME": str(Path.home()), "PYTHONDONTWRITEBYTECODE": "1"})
+    wrote = sorted(_untracked(folder) - before)
+    for name in wrote:
+        (folder / name).unlink(missing_ok=True)
+    if wrote:
+        return coder.CheckResult(False, done.exit_code or 1, f"{done.tail}\nOpening the panel wrote {_names(wrote)}"
+                                 " beside its code (removed now). Once turned on, the panel runs inside surface,"
+                                 " where those paths are not its folder: keep what it must remember under"
+                                 " state_dir(\"<id>\"), never a path relative to the current folder.")
+    return done
 
 
 def panelcheck(folder: Path) -> tuple[bool, str]:
@@ -144,8 +175,13 @@ def panelcheck(folder: Path) -> tuple[bool, str]:
 def _outside_the_panel(path: Path, base: str, module: str) -> list[str]:
     """What the work at `path` changed since `base` besides the panel's module and `addon.toml`'s description:
     the code that would run in the cockpit once enabled is the module the check judged, nothing beside it."""
-    changed = {line[3:] for line in coder.git(path, "status", "--porcelain", "-uall").splitlines()}
-    changed |= set(coder.git(path, "diff", "--name-only", base, "HEAD").split())
+    status, changed = iter(coder.git(path, "status", "--porcelain", "-z", "-uall").split("\0")), set()
+    for entry in status:  # -z: names as they are, unquoted; a rename or copy is followed by its old name
+        if entry:
+            changed.add(entry[3:])
+            if entry[0] in "RC":
+                changed.add(next(status, ""))
+    changed |= set(filter(None, coder.git(path, "diff", "--name-only", "-z", base, "HEAD").split("\0")))
     found = sorted(changed - {module, "addon.toml"})
     if "addon.toml" in changed:
         try:
@@ -171,10 +207,12 @@ def land(wt: coder.Worktree, check: Callable[[Path], tuple[bool, str]] = panelch
     if result is not None and result.reason:
         passed, lines = False, f"The run did not finish ({result.reason}), so its work is not merged."
     elif outside := _outside_the_panel(wt.path, wt.base, module):
-        passed, lines = False, ("The run changed files other than the panel, so it is not merged: "
-                                f"{', '.join(outside)}.")
+        passed, lines = False, f"The run changed files other than the panel, so it is not merged: {_names(outside)}."
     else:
         passed, lines = check(wt.path)
+        if passed and (outside := _outside_the_panel(wt.path, wt.base, module)):
+            # Whatever the check itself left behind is not merged unseen.
+            passed, lines = False, f"Opening the panel wrote files beside it, so it is not merged: {_names(outside)}."
     if passed and not coder.git(wt.path, "diff", root, "--", module).strip():
         # new.py's scaffold passes the check on its own; a panel nobody wrote is not the one asked for.
         passed, lines = False, f"{module} is still the panel new.py started: the lane never wrote it."

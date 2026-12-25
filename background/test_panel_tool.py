@@ -293,3 +293,56 @@ def test_the_check_tells_an_agent_that_strayed_before_it_opens_the_panel(box, mo
     (folder / "notes.md").write_text("mine\n")
     told = panel_tool.confined_check(folder)
     assert not told.ok and "notes.md" in told.tail and "Undo those changes" in told.tail
+
+
+def test_a_file_the_check_writes_is_never_merged(box):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+
+    def writes_beside(path):
+        (path / "count.json").write_text("{}")
+        return True, "disk: ok"
+
+    told = []
+    plugin.run_plan(["write it"], folder, ask=None, notify=lambda *a: told.append(a), lane=writes_the_panel,
+                    land=functools.partial(panel_tool.land, check=writes_beside))
+    assert "count.json" in told[0][1] and "nothing was merged" in told[0][1]
+    assert "count.json" not in git(folder, "ls-files", "main").split()
+
+
+def test_what_opening_the_panel_wrote_is_removed_and_fails_the_attempt(box, monkeypatch):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+
+    def opens(argv, cwd, **_):
+        (Path(cwd) / "count.json").write_text("{}")
+        return coder.CheckResult(True, 0, "disk: ok")
+
+    monkeypatch.setattr(coder, "run_check", opens)
+    told = panel_tool.confined_check(folder)
+    assert not told.ok and "count.json" in told.tail and "state_dir" in told.tail
+    assert not (folder / "count.json").exists()
+
+
+def test_the_owners_commits_on_another_branch_are_not_blamed_on_the_agent(box, monkeypatch):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    git(folder, "checkout", "-qb", "mine")
+    (folder / "notes.md").write_text("mine\n")
+    git(folder, "add", "notes.md")
+    git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "notes")
+    git(folder, "worktree", "add", "-q", "-b", "hai-coder/x", str(folder.parent / "wt"), "HEAD")
+    monkeypatch.setattr(coder, "run_check", lambda *a, **k: coder.CheckResult(True, 0, "disk: ok"))
+    assert panel_tool.confined_check(folder.parent / "wt").ok
+
+
+def test_names_with_spaces_and_renames_are_read_as_they_are(box):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    base = git(folder, "rev-parse", "HEAD").strip()
+    (folder / "other name.py").write_text("x\n")
+    git(folder, "mv", ".gitignore", "kept ignore")
+    assert panel_tool._outside_the_panel(folder, base, "disk.py") == [".gitignore", "kept ignore", "other name.py"]
+
+
+def test_a_full_replacement_catalogue_has_no_local_panel(box, monkeypatch, tmp_path):
+    folder = Path(panel_tool._new_py().new("disk", "Disk", "System")["folder"])
+    assert panel_tool.panel_folder(folder) == "disk"
+    monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(tmp_path / "catalogue.toml"))
+    assert panel_tool.panel_folder(folder) is None
