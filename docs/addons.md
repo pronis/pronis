@@ -139,7 +139,9 @@ A new row is off by default unless there is a reason, because a fresh install sh
 
 A box can carry a private addon that no other box should see. The shared `catalogue.toml` reaches every box that runs Pronis, so a private addon's row goes instead in `~/.config/pronis/catalogue.local.toml`, a file with the same `[addons.<id>]` rows and the same validation. Core reads it after the shared catalogue and adds its rows, so the addon can be enabled and switched like any other on that box.
 
-To add a panel to one box's cockpit, `machine/addons/new.py <id> --title "Disk space" --category System` starts such an addon in one step: a folder `<id>` beside the other repos with an `addon.toml` and an `@panel` Python file, committed in its own git repository (no remote, so the daily sync leaves it alone), and its row in `catalogue.local.toml` with no pin. Edit the Python file, check it with surface's `cockpit/panelcheck.py <folder>`, enable it in the Addons panel and restart Pronis surface, which imports a panel's Python when it starts.
+### A box-local panel
+
+To add a panel to one box's cockpit, `machine/addons/new.py <id> --title "Disk space" --category System` starts such an addon in one step: a folder `<id>` beside the other repos with an `addon.toml` and an `@panel` Python file, committed in its own git repository (no remote, so the daily sync leaves it alone), and its row in `catalogue.local.toml` with no pin. Edit the Python file, check it with surface's `cockpit/panelcheck.py <folder>`, enable it in the Addons panel and restart Pronis surface, which imports a panel's Python when it starts. Talk does all of this for you through its `panel_new` tool (the Talk page, "A new panel in your cockpit"), and a coding agent through the `cockpit-panel` skill.
 
 The file is the owner's per-box configuration: it is never committed and never reaches another box. A row whose id is already in the shared catalogue is refused, so a private addon cannot shadow a supported one, and an absent file changes nothing. A draft addon tried through `PRONIS_ADDONS_CATALOGUE` still replaces the whole catalogue, and the local file is not read then.
 

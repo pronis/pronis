@@ -63,6 +63,7 @@ from machine.name import NAME
 from machine.system import docs
 
 from . import coder, talk_limit, talk_lookup, trust
+from .panel_tool import PanelNewTool  # noqa: F401 - importing it registers `panel_new`
 from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
 from .setup_log_tool import SetupLogTool  # noqa: F401 - importing it registers `setup_log`
@@ -226,16 +227,21 @@ def run_plan(
     notify: Callable[..., None] = send,
     lane: Callable[..., coder.LaneResult] = coder.run_levels,
     runner: Stoppable | None = None,
+    skill: coder.SkillRef | None = None,
+    land: Callable[[coder.Worktree], Callable[[str | None], str]] | None = None,
 ) -> None:
     """Run the lane to the end, in a worktree of `cwd`'s HEAD on its own branch, and
     announce it. Never raises: nobody is waiting."""
-    wt = None
+    wt = after = None
     runner = runner or Stoppable()
     try:
         stamp = f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
         wt = coder.add_worktree(cwd, coder.GOAL_RUNS / stamp)
-        result = lane(plan, session_dir=SESSION_DIR, cwd=wt.path, ask=ask, runner=runner)
+        result = lane(plan, session_dir=SESSION_DIR, cwd=wt.path, ask=ask, runner=runner,
+                      **({"skill": skill} if skill else {}))
         title, body = _report(result, plan)
+        # `land` reads the worktree before it goes, and acts on the branch once it has.
+        after = land(wt) if land else None
     except Exception as exc:  # noqa: BLE001 - a thread that dies quietly is a run that vanished
         if runner.stopped:
             title, body = "Coding run stopped", "Stopped from the chat."
@@ -245,7 +251,10 @@ def run_plan(
     if wt:
         try:
             branch = coder.remove_worktree(wt)
-            body += f"\n\nThe work is on branch {branch} of {wt.top}." if branch else "\n\nNo file changed; no branch kept."
+            if after:
+                body += after(branch)
+            else:
+                body += f"\n\nThe work is on branch {branch} of {wt.top}." if branch else "\n\nNo file changed; no branch kept."
         except coder.CoderError as exc:
             body += f"\n\nThe worktree {wt.path} could not be closed: {exc}"
     try:

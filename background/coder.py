@@ -345,6 +345,8 @@ class LaneResult:
     verdicts: list[str] = field(default_factory=list)
     stopped_early: bool = False
     reason: str = ""
+    #: The skill every level was handed (`choose_skill`), or empty.
+    skill: str = ""
 
 
 def _env() -> dict[str, str]:
@@ -1010,6 +1012,7 @@ def run_levels(
     max_time_s: int = DEFAULT_MAX_TIME_S,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     stop_on_fail: bool = True,
+    skill: SkillRef | None = None,
 ) -> LaneResult:
     """Run a plan, one fresh omp process per level, judging each as it lands.
 
@@ -1018,7 +1021,12 @@ def run_levels(
     makes the boundary worth having."""
     result = LaneResult()
     handover = ""
+    # A caller that knows the skill (panel_new) passes it; otherwise a model picks one from a list.
+    chosen = skill or (choose_skill("\n".join(plan), ask) if ask else None)
+    result.skill = chosen.name if chosen else ""
     for index, instruction in enumerate(plan):
+        # Every level is a fresh process, so each is handed the skill, not only the first.
+        instruction = inline_skill(chosen) + instruction if chosen else instruction
         framed = instruction if not handover else (
             f"{instruction}\n\nThe previous step of this run finished and reported:\n{handover}"
         )
@@ -2502,6 +2510,46 @@ class SkillRef:
 def inline_skill(skill: SkillRef) -> str:
     """How a coding agent is handed a skill in its prompt: the lane's coder, and the bench's `skill` variant."""
     return f"Follow this skill, {skill.name}, for how to do the work:\n<skill>\n{skill.body()}\n</skill>\n\n"
+
+
+CHOOSE_SKILL_PROMPT = """A coding agent is about to do the task below. Pick the one skill from this
+list that describes how to do this task, or 0 when none of them is about this kind of work.
+A skill fits when its description names the thing the task makes or changes; a skill about
+code work in general does not.
+
+The task:
+{task}
+
+The skills:
+{skills}
+
+Reply with the number alone."""
+
+#: How many of the memoryfield's skill hits a task is offered to choose from.
+CHOOSE_SKILL_MAX = 6
+
+
+def choose_skill(task: str, ask: Callable[[str], str]) -> SkillRef | None:
+    """The skill this task should follow, or None: the memoryfield's hits for it, as a numbered
+    list a model must pick from, its answer checked by code (a number in range, nothing else).
+
+    Asked of every task that reaches an agent without a skill, because a model offered skills
+    among other things in its prompt seldom names one (the planner, Talk's `code`). Never raises:
+    no memory, no hit, or an answer that is not one of the numbers is no skill."""
+    known = skill_catalogue()
+    hits = memory_hits(task)
+    offered = [known[n] for n in hits.skills if n in known][:CHOOSE_SKILL_MAX]
+    if not offered:
+        return None
+    listing = "\n".join(f"{i}. {s.name}: {' '.join(s.description.split())[:300]}" for i, s in enumerate(offered, 1))
+    try:
+        answer = ask(CHOOSE_SKILL_PROMPT.format(task=task[:3000], skills=listing))
+    except (OSError, ValueError, LookupError, subprocess.SubprocessError) as exc:
+        print(f"skill choice not asked: {exc}", file=sys.stderr)
+        return None
+    found = re.fullmatch(r"\D*?(\d+)\D*", (answer or "").strip().splitlines()[-1] if (answer or "").strip() else "")
+    pick = int(found.group(1)) if found else 0
+    return offered[pick - 1] if 1 <= pick <= len(offered) else None
 
 
 def _skill_meta(path: Path) -> tuple[str, str]:
@@ -4648,6 +4696,11 @@ def _run_task(
         if drafted:
             task.skill, task.skill_source, task.skill_path, task.skill_state = (
                 drafted.name, "drafted", str(drafted.path), "trial")
+    if not task.skill and catalogue.tier(task.tier).runner != "ctx":
+        ref = choose_skill(f"{task.title}\n{task.instruction}",
+                           lambda prompt: run(catalogue.judge, prompt, read_only=True).text)
+        if ref:
+            task.skill, task.skill_source, task.skill_path, task.skill_state = ref.name, ref.source, str(ref.path), "trial"
     skill_block = notes = ""
     if task.skill:
         skill_block = inline_skill(SkillRef(task.skill, task.skill_source, Path(task.skill_path), ""))

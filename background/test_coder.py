@@ -663,6 +663,63 @@ def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: P
     assert "previous step" not in runner.calls[0][-1]
 
 
+def _panel_skill(tmp_path: Path, monkeypatch) -> "coder.SkillRef":
+    md = tmp_path / "skills" / "cockpit-panel" / "SKILL.md"
+    md.parent.mkdir(parents=True)
+    md.write_text("---\nname: cockpit-panel\ndescription: add a panel to the cockpit\n---\nRun new.py.\n")
+    other = tmp_path / "skills" / "commit-work" / "SKILL.md"
+    other.parent.mkdir(parents=True)
+    other.write_text("---\nname: commit-work\ndescription: make good commits\n---\nSplit them.\n")
+    refs = {"commit-work": coder.SkillRef("commit-work", "curated", other, "make good commits"),
+            "cockpit-panel": coder.SkillRef("cockpit-panel", "curated", md, "add a panel to the cockpit")}
+    monkeypatch.setattr(coder, "skill_catalogue", lambda: refs)
+    # "ghost" is a page with no skill behind it on this box: never offered.
+    monkeypatch.setattr(coder, "memory_hits", lambda goal, kinds=None: coder.MemoryHits(
+        True, ["commit-work", "ghost", "cockpit-panel"]))
+    return refs["cockpit-panel"]
+
+
+def test_every_level_is_handed_the_skill_the_model_picked_from_the_list(tmp_path: Path, monkeypatch) -> None:
+    _panel_skill(tmp_path, monkeypatch)
+    asked: list[str] = []
+
+    def ask(prompt: str) -> str:
+        asked.append(prompt)
+        return "2" if "The skills:" in prompt else "VERDICT: pass\nWHY: it did."
+
+    runner = fake_omp()
+    result = coder.run_levels(["add a disk panel", "check it"], session_dir=tmp_path / "s", cwd=tmp_path,
+                              runner=runner, ask=ask)
+    assert result.skill == "cockpit-panel"
+    assert "1. commit-work: make good commits\n2. cockpit-panel: add a panel to the cockpit" in asked[0]
+    assert "ghost" not in asked[0]
+    assert len(runner.calls) == 2 and all("Run new.py." in call[-1] for call in runner.calls)
+
+
+@pytest.mark.parametrize("answer", ["0", "3", "cockpit-panel", "", "I think 1 or 2"])
+def test_an_answer_that_is_not_one_of_the_numbers_is_no_skill(tmp_path: Path, monkeypatch, answer) -> None:
+    _panel_skill(tmp_path, monkeypatch)
+    picked = coder.choose_skill("add a disk panel", lambda prompt: answer)
+    assert picked is None
+
+
+def test_a_number_with_words_around_it_on_the_last_line_is_read(tmp_path: Path, monkeypatch) -> None:
+    ref = _panel_skill(tmp_path, monkeypatch)
+    assert coder.choose_skill("add a disk panel", lambda prompt: "Thinking.\nAnswer: 2.") == ref
+
+
+def test_no_memory_or_a_failing_model_is_no_skill_and_the_run_goes_on(tmp_path: Path, monkeypatch) -> None:
+    def down(prompt: str) -> str:
+        raise OSError("context refused")
+
+    _panel_skill(tmp_path, monkeypatch)
+    assert coder.choose_skill("add a disk panel", down) is None
+    monkeypatch.setattr(coder, "memory_hits", lambda goal, kinds=None: coder.MemoryHits(False))
+    result = coder.run_levels(["one"], session_dir=tmp_path / "s", cwd=tmp_path, runner=fake_omp(),
+                              ask=lambda _: "VERDICT: pass\nWHY: it did.")
+    assert result.skill == "" and len(result.steps) == 1
+
+
 def test_a_judged_failure_stops_the_plan(tmp_path: Path) -> None:
     result = coder.run_levels(
         ["one", "two", "three"],
