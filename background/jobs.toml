@@ -293,7 +293,7 @@ gates = []
 # Its first run on a log from before rewrites it whole, holding model calls for about a minute,
 # so it waits for the night.
 start = "23:00"
-until = "06:00"
+window = "7h"
 min_interval = "1d"
 warns = "This empties the text of model calls older than {count} days, and it cannot be brought back."
 count = "PRONIS_MODEL_LOG_DAYS"
@@ -309,7 +309,7 @@ entrypoint = "background/clean_caches.py"
 trigger = "idle"
 gates = ["afk", "battery"]
 start = "23:00"
-until = "06:00"
+window = "7h"
 min_interval = "1d"
 warns = "This deletes caches and your temporary files untouched for {count} days, for good."
 count = "PRONIS_CLEAN_TMP_DAYS"

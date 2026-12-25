@@ -491,36 +491,47 @@ def test_job_before_its_start_time_is_skipped_and_after_runs(tmp_path):
     assert marker.read_text() == "ran"
 
 
-@pytest.mark.parametrize(("start", "until", "clock", "runs"), [
-    ("23:00", "06:00", (23, 30), True),
-    ("23:00", "06:00", (2, 15), True),
-    ("23:00", "06:00", (6, 0), False),
-    ("23:00", "06:00", (14, 0), False),
-    ("09:00", "17:00", (12, 0), True),
-    ("09:00", "17:00", (17, 30), False),
-    (None, "06:00", (7, 0), False),
+@pytest.mark.parametrize(("start", "clock", "runs"), [
+    ("23:00", (23, 0), True),
+    ("23:00", (2, 15), True),
+    ("23:00", (5, 59), True),
+    ("23:00", (6, 0), False),
+    ("23:00", (14, 0), False),
+    ("23:00", (22, 59), False),
+    # The panel moves only `start`: the window keeps its length wherever it lands.
+    ("07:00", (13, 59), True),
+    ("07:00", (14, 0), False),
+    ("07:00", (3, 0), False),
+    ("06:00", (6, 0), True),
 ])
-def test_a_window_with_an_end_may_run_past_midnight(tmp_path, start, until, clock, runs):
+def test_a_window_keeps_its_length_from_any_start_and_may_run_past_midnight(
+        tmp_path, start, clock, runs):
     job, _ = _entrypoint_job(tmp_path, trigger="idle", gates=())
-    job = Job(**{**job.__dict__, "start": start, "until": until})
+    job = Job(**{**job.__dict__, "start": start, "window": timedelta(hours=7)})
     skipped = []
     at = datetime(2026, 12, 25, *clock).astimezone()
     assert run_job(job, GatePorts(), now=at, on_blocked=skipped.append) is runs
     assert skipped == ([] if runs else ["start"])
 
 
-def test_manifest_until_is_parsed_and_a_bad_one_rejected(tmp_path):
+@pytest.mark.parametrize(("extra", "error"), [
+    ('start = "23:00"\nwindow = "7x"', "bad duration"),
+    ('window = "7h"', "window needs a start"),
+    ('start = "23:00"\nwindow = "24h"', "under a day"),
+    ('start = "23:00"\nwindow = "0m"', "under a day"),
+])
+def test_manifest_window_is_parsed_and_a_bad_one_rejected(tmp_path, extra, error):
     body = """
         [jobs.night]
         repo = "pronis"
         entrypoint = "run.py"
         trigger = "idle"
-        start = "23:00"
-        until = "%s"
+        %s
         """
-    assert load_jobs(_write_manifest(tmp_path, body % "06:00"), repos_base=tmp_path)[0].until == "06:00"
-    with pytest.raises(JobManifestError, match="bad until"):
-        load_jobs(_write_manifest(tmp_path, body % "6am"), repos_base=tmp_path)
+    good = load_jobs(_write_manifest(tmp_path, body % 'start = "23:00"\nwindow = "7h"'), repos_base=tmp_path)
+    assert good[0].window == timedelta(hours=7)
+    with pytest.raises(JobManifestError, match=error):
+        load_jobs(_write_manifest(tmp_path, body % extra), repos_base=tmp_path)
 
 
 def test_manifest_start_is_parsed_and_a_bad_one_rejected(tmp_path):

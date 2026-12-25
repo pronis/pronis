@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from background import clean_caches
 
 SCRIPT = Path(__file__).with_name("clean_caches.py")
@@ -82,6 +84,50 @@ def test_a_failing_tool_is_named_in_the_report(tmp_path):
     done = run_job(tmp_path)
     assert done.stdout.strip() == "Nothing to clean. Failed: Docker images, Docker build cache."
     assert (tmp_path / "report.txt").read_text() == done.stdout.strip()
+
+
+def test_lock_folders_bind_mounts_and_fresh_links_stay(tmp_path):
+    temp = tmp_path / "tmp"
+    lock_dir = temp / "build.lock"
+    lock_dir.mkdir(parents=True)
+    os.utime(lock_dir, (time.time() - 30 * DAY,) * 2)
+    singleton = touch(temp / "profile" / "SingletonLock", 30)
+    bound = touch(temp / "bound" / "data.txt", 30)
+    (temp / "fresh").symlink_to(tmp_path / "anywhere")
+    clean_caches.clean_tmp(temp, 7, mounted={str(temp / "bound")})
+    assert lock_dir.is_dir() and singleton.exists() and bound.exists()
+    assert (temp / "fresh").is_symlink()
+
+
+def test_mount_points_are_read_with_their_spaces(tmp_path):
+    info = tmp_path / "mountinfo"
+    info.write_text("36 35 98:0 /mnt1 /tmp/my\\040drive rw - ext3 /dev/root rw\n"
+                    "37 35 98:0 / / rw - ext4 /dev/sda1 rw\n")
+    assert clean_caches.mounts(info) == {"/tmp/my drive", "/"}
+    assert clean_caches.mounts(tmp_path / "missing") == set()
+
+
+def test_a_folder_inside_home_is_refused_too(tmp_path):
+    home = tmp_path / "home"
+    assert clean_caches.unsafe_root(home / "Documents", home)
+
+
+def test_a_symlinked_stremio_cache_is_not_followed(tmp_path):
+    home = tmp_path / "home"
+    target = touch(tmp_path / "other-drive" / "film.part", 0)
+    link = home / clean_caches.STREMIO_STREAMS[0]
+    link.parent.mkdir(parents=True)
+    link.symlink_to(target.parent)
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    assert clean_caches.clean_stremio(home, proc) == 0
+    assert target.exists()
+
+
+@pytest.mark.parametrize("days", ["nan", "inf", "1.5", "-3"])
+def test_a_day_count_that_is_not_a_whole_number_from_1_is_refused(tmp_path, days):
+    done = run_job(tmp_path, PRONIS_CLEAN_TMP_DAYS=days)
+    assert done.returncode == 2 and "not a whole number of days" in done.stderr
 
 
 def test_files_of_another_user_are_left_alone(tmp_path):

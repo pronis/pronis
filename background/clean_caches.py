@@ -46,8 +46,11 @@ STREMIO_WEB = (
     ".var/app/com.stremio.Stremio/cache/Smart Code ltd",
     ".cache/Smart Code ltd/stremio",
 )
-#: Files a running program holds as a marker: deleting one lets a second copy start.
+#: Files and folders a running program holds as a marker: deleting one lets a second copy start.
 KEEP_SUFFIXES = (".lock", "-lock", ".pid")
+KEEP_PREFIXES = ("Singleton",)  # Chromium and Electron profiles' SingletonLock, -Socket, -Cookie
+#: Freed room below this is not worth a line in Activity.
+REPORT_MIN_BYTES = 100_000_000
 #: A command run here gets this long before it is given up on.
 COMMAND_S = 600
 
@@ -96,14 +99,30 @@ def clean_stremio(home: Path = HOME, proc: Path = Path("/proc")) -> int:
 def unsafe_root(root: Path, home: Path) -> bool:
     """A wrong setting must not turn the sweep onto the person's own files."""
     home = home.resolve()
-    return root == Path("/") or root == home or root in home.parents
+    return root == Path("/") or root == home or root in home.parents or home in root.parents
 
 
-def clean_tmp(root: Path, days: int, now: float | None = None, uid: int | None = None) -> int:
+def kept(name: str) -> bool:
+    return name.endswith(KEEP_SUFFIXES) or name.startswith(KEEP_PREFIXES)
+
+
+def mounts(mountinfo: Path = Path("/proc/self/mountinfo")) -> set[str]:
+    """Every mount point: a bind mount from the same disk keeps the disk's device number."""
+    try:
+        lines = mountinfo.read_text().splitlines()
+    except OSError:
+        return set()
+    # Field 5 is the mount point, with a space written as \040 (proc(5)).
+    return {line.split()[4].replace("\\040", " ") for line in lines if len(line.split()) > 4}
+
+
+def clean_tmp(root: Path, days: int, now: float | None = None, uid: int | None = None,
+              mounted: set[str] | None = None) -> int:
     """Delete this user's files under `root` untouched for `days`, then the folders left empty."""
     cutoff = (now or time.time()) - days * 86400
     uid = os.getuid() if uid is None else uid
     device = os.lstat(root).st_dev
+    mounted = mounts() if mounted is None else mounted
     freed, emptied, folders = 0, set(), []
     for parent, dirs, files in os.walk(root):
         keep = []
@@ -116,7 +135,8 @@ def clean_tmp(root: Path, days: int, now: float | None = None, uid: int | None =
             if stat.S_ISLNK(st.st_mode):
                 files.append(name)  # a link to a folder goes like any link, never followed
             # Another user's folder, or a mount (sshfs, a bind, an AppImage), is not entered.
-            elif st.st_uid == uid and st.st_dev == device:
+            elif (st.st_uid == uid and st.st_dev == device and path not in mounted
+                  and not kept(name)):
                 keep.append(name)
                 folders.append(path)
         dirs[:] = keep
@@ -131,7 +151,7 @@ def clean_tmp(root: Path, days: int, now: float | None = None, uid: int | None =
                 continue
             # A link's own atime moves whenever a path through it is followed, so only mtime.
             used = st.st_mtime if stat.S_ISLNK(st.st_mode) else max(st.st_mtime, st.st_atime)
-            if name.endswith(KEEP_SUFFIXES) or used >= cutoff:
+            if kept(name) or used >= cutoff:
                 continue
             try:
                 os.remove(path)
@@ -172,15 +192,14 @@ def main() -> int:
         return 2
     root = Path(pronis_env("PRONIS_CLEAN_TMP_ROOT") or "/tmp").resolve()
     if unsafe_root(root, HOME):
-        print(f"clean-caches: will not sweep {root}: it is / or holds the home folder", file=sys.stderr)
+        print(f"clean-caches: will not sweep {root}: it is /, or the home folder, inside it or above it", file=sys.stderr)
         return 2
-    lines, failed = [], []
-    freed = clean_stremio()
-    if freed:
-        lines.append(f"Stremio cache {freed / 1e9:.1f} GB")
-    freed = clean_tmp(root, days) if root.is_dir() else 0
-    if freed:
-        lines.append(f"temporary files {freed / 1e9:.1f} GB")
+    lines, failed, total = [], [], 0
+    for label, freed in (("Stremio cache", clean_stremio()),
+                         ("temporary files", clean_tmp(root, days) if root.is_dir() else 0)):
+        total += freed
+        if freed:
+            lines.append(f"{label} {freed / 1e9:.1f} GB")
     steps = (("uv cache", ["uv", "cache", "prune"]),
              ("Docker images", ["docker", "image", "prune", "-f"]),
              ("Docker build cache", ["docker", "builder", "prune", "-f", "--filter", f"until={days * 24}h"]))
@@ -194,7 +213,8 @@ def main() -> int:
         f" Failed: {', '.join(failed)}." if failed else "")
     print(said)
     report = pronis_env("PRONIS_JOB_REPORT")
-    if report and (any(" GB" in line for line in lines) or failed):
+    # A pruning tool says nothing of its size, so only measured room or a failure is news.
+    if report and (total >= REPORT_MIN_BYTES or failed):
         Path(report).write_text(said, encoding="utf-8")
     return 0
 
