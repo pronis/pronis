@@ -772,15 +772,20 @@ def test_a_level_that_raises_or_a_killed_run_leaves_no_store_behind(tmp_path: Pa
     sessions.mkdir()
     dead = subprocess.Popen(["true"])
     dead.wait()
-    (sessions / f"judged-{dead.pid}-1-2").mkdir()  # a run killed mid-level
-    (sessions / f"judged-{os.getpid()}-1-2").mkdir()  # a live run's level: kept
+    old = time.time() - 2 * 86_400
+    for name in (f"judged-{dead.pid}-1-2", f"judged-{os.getpid()}-1-2", "judged-99999999999-1-2", "judged-x"):
+        (sessions / name).mkdir()
+        os.utime(sessions / name, (old, old))
+    (sessions / f"judged-{dead.pid}-3-4").mkdir()  # dead here, but recent: perhaps a run in another pid namespace
 
     def raises(argv, **kwargs):
         raise coder.CoderError("no model catalogue")
 
     with pytest.raises(coder.CoderError):
         coder.run_levels(["one"], session_dir=sessions, cwd=repo, runner=raises, ask=lambda p: "VERDICT: pass")
-    assert sorted(p.name for p in sessions.glob("judged-*")) == [f"judged-{os.getpid()}-1-2"]
+    # Only the day-old store of a gone process goes; a live run's, a recent one and names it did not write stay.
+    assert sorted(p.name for p in sessions.glob("judged-*")) == sorted(
+        [f"judged-{os.getpid()}-1-2", "judged-99999999999-1-2", "judged-x", f"judged-{dead.pid}-3-4"])
 
 
 def test_a_nested_repository_without_a_commit_is_named_as_why_there_is_no_diff(tmp_path: Path) -> None:

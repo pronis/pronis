@@ -1043,8 +1043,8 @@ def run_levels(
         instruction = inline_skill(chosen) + instruction if chosen else instruction
         # One store per level: `code` runs share one session folder, and each removes its store once graded.
         store = Path(session_dir).resolve() / f"judged-{os.getpid()}-{threading.get_ident()}-{time.monotonic_ns()}"
-        before = snapshot(cwd, store) if ask else Snapshot()
         try:
+            before = snapshot(cwd, store) if ask else Snapshot()
             framed = instruction if not handover else (
                 f"{instruction}\n\nThe previous step of this run finished and reported:\n{handover}"
             )
@@ -2336,13 +2336,16 @@ def _last_lines(exc: Exception) -> str:
 
 
 def _sweep_judged(session_dir: Path) -> None:
-    """Remove the level stores (`judged-<pid>-...`) of processes that are gone: a killed run never removed its own."""
+    """Remove the level stores (`judged-<pid>-...`) a killed run left: its process is gone and the folder is a day
+    old, longer than any level runs, so a live run whose pid this box cannot see (another pid namespace) keeps its own."""
     for folder in session_dir.glob("judged-*"):
         try:
+            if time.time() - folder.stat().st_mtime < 86_400:
+                continue
             os.kill(int(folder.name.split("-")[1]), 0)
         except ProcessLookupError:
             shutil.rmtree(folder, ignore_errors=True)
-        except (ValueError, IndexError, PermissionError):  # not ours to judge
+        except (ValueError, IndexError, OverflowError, OSError):  # not a name we wrote, or not ours to judge
             continue
 
 
