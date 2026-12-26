@@ -90,6 +90,8 @@ concurrency = 2
 # without writing on tasks of seven files and more (lane runs 13 to 35, 2026-12-03 to 12-14).
 max_tasks = 16
 local_task_files = 3
+# How often a level with its own check (panel_new's panel check) runs again, told what the check found.
+check_tries = 3
 
 # What a project the look step picks must meet before a goal in an empty repository starts from
 # its code (docs/coding-lane.md, "Looking first"). Both are read off GitHub's API, never the model.

@@ -28,7 +28,7 @@ Top-level keys:
 
 Tables:
 
-- `[[panels]]`: cockpit surfaces. Each has `id`, `category` and `js` (all required), `html` and `css` (optional), and `place`: `grid` (the default, a panel in the cockpit grid) or `page` (no grid panel; the html goes into the page body and the script wires it, as the Messages dialog does).
+- `[[panels]]`: cockpit surfaces. Each has `id` and `category` (both required), `title`, `html`, `js` and `css` (optional), and `place`: `grid` (the default, a panel in the cockpit grid) or `page` (no grid panel; the html goes into the page body and the script wires it, as the Messages dialog does, so a page panel needs `js`). `category` is the heading the add-panel picker lists the panel under: one of the cockpit's own (`Your day`, `Ask the box`, `Coding agents`, `Trust and spend`, `Memory and input`, `Background`, `System`), or a new name, which becomes its own heading after them. `title` is the panel's heading when it has no `html` of its own (the id otherwise). A grid panel without `js` is drawn by the cockpit from what its Python answers: an `@panel` function in a `[surface] handlers` module returns an a2ui tree, buttons included (surface's `cockpit/LAYOUT.md`, "The Panel class"), so a panel can be one `addon.toml` and one Python file. `cockpit/panelcheck.py <addon folder>` in surface checks such a panel headless before it is enabled.
 - `[[pages]]`: the addon's own pages in the cockpit's library, so its documentation reaches a box only while the addon is on. Each has `id` (`[a-z][a-z-]*`, never a core page's id), `title`, `blurb` and `file` (a Markdown file in the addon, such as `docs/pages/<page>.md`), all required; `tab` (`documentation`, the default, or `how-to`); `hub`, the id of the core hub page it belongs under (`messaging`, `talk-and-models`, ...), which then lists it in a "From your addons" part drawn under the hub and never written into its file; and `panels`, the cockpit panels whose `?` opens it. The library shows these pages read-only: they change in the addon's repository. Core's own pages never link to an addon's page, because a box without the addon has no file there; they name it in words. A person without the addon reads its `docs` page from its Marketplace card instead.
 - `[jobs]`: `file`, a jobs file in the schema of `background/jobs.toml`. Its job ids must not collide with another job unless an override says so.
 - `[engine]`: `plugins` (dotted module names the engine loads), `pythonpath` (directories that must exist, added to the gateway's `PYTHONPATH`) and `tools` (tool names added to the engine's enabled list).
@@ -59,7 +59,7 @@ apps = []
 
 [[panels]]
 id = "weather"
-category = "world"
+category = "Your day"
 html = "cockpit/weather.html"
 js = "cockpit/weather.js"
 css = "cockpit/weather.css"
@@ -138,6 +138,10 @@ A new row is off by default unless there is a reason, because a fresh install sh
 ### A box-local addon (not in the shared catalogue)
 
 A box can carry a private addon that no other box should see. The shared `catalogue.toml` reaches every box that runs Pronis, so a private addon's row goes instead in `~/.config/pronis/catalogue.local.toml`, a file with the same `[addons.<id>]` rows and the same validation. Core reads it after the shared catalogue and adds its rows, so the addon can be enabled and switched like any other on that box.
+
+### A box-local panel
+
+To add a panel to one box's cockpit, `machine/addons/new.py <id> --title "Disk space" --category System` starts such an addon in one step: a folder `<id>` beside the other repos with an `addon.toml` and an `@panel` Python file, committed in its own git repository (no remote, so the daily sync leaves it alone), and its row in `catalogue.local.toml` with no pin. Edit the Python file, check it with surface's `cockpit/panelcheck.py <folder>`, enable it in the Addons panel and restart Pronis surface, which imports a panel's Python when it starts. Talk does all of this for you through its `panel_new` tool (the Talk page, "A new panel in your cockpit"), and a coding agent through the `cockpit-panel` skill. A `code` run Talk starts in such a folder changes the panel the same way: checked, and merged only when the check passes.
 
 The file is the owner's per-box configuration: it is never committed and never reaches another box. A row whose id is already in the shared catalogue is refused, so a private addon cannot shadow a supported one, and an absent file changes nothing. A draft addon tried through `PRONIS_ADDONS_CATALOGUE` still replaces the whole catalogue, and the local file is not read then.
 
