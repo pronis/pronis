@@ -109,6 +109,10 @@ Neither text is written to the journal note or kept in the page's browser storag
 
 With the `chat-review` job switched off on this computer, **How you chatted** reads no chats on its own: it shows the text already kept here for that day, or else says the job is off, and the ↻ button reads the chats then (the tick box still has to be on). **Needs you** has no job: it is read only when pressed.
 
+### Talk about it
+
+A **Talk about it** button sits beside the evening reflection's other buttons. Press it, or focus it and press Enter, and the cockpit opens a new Talk that begins with the text on screen, headed with its name and day, as a message from the box. That is the reflection, or the **Week**, **Needs you** or **How you chatted** text when one of those is showing in its place. The Talk's input has the keyboard focus, so you type your question straight away. Nothing is sent to a model until you do: the text only sits in the Talk as the first message, and your question is the first thing the model reads of it. The button is greyed, with its hover text saying why, while the text is still being written, could not be written, or its job is off. It also works on an earlier day, where it carries that day's kept text. If a reply is still coming in the Talk you were in, the new Talk is refused and the Talk page says so; the Talk you were in is kept either way.
+
 ### The week, looking back
 
 A **Week** button sits after the direction in the morning and after the reflection in the evening. Pressing it shows, in that text's place, a look back at the last work week; pressing it again (it now reads **Today**) brings the text back. The week is the one that is over: on a weekend day, the week that just ended; on a workday, the one before. The workdays are every day not listed as a weekend day (`PRONIS_WEEKEND_DAYS`, Saturday and Sunday by default).
