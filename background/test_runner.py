@@ -1977,3 +1977,59 @@ def test_a_model_job_cut_while_the_owner_holds_the_model_waits_and_is_not_failed
     rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
     assert [r["status"] for r in rows if r["job"] == "slow"] == ["running", "waited"]
     assert "slow" not in json.loads(store.read_text() if store.exists() else "{}")  # next pass asks again
+
+
+def _no_cleared_model_job(tmp_path, exit_code="75"):
+    repo = tmp_path / "briefing"
+    repo.mkdir()
+    marker = tmp_path / "answered"
+    # Exits 75 until the marker's absence ends: the model box away, then back.
+    (repo / "entry.py").write_text(
+        "import os, sys\nfrom pathlib import Path\n"
+        f"m = Path({str(marker)!r})\n"
+        f"sys.exit(0 if m.exists() and os.environ['PRONIS_RUNNER_KIND'] == 'human' else {exit_code})\n")
+    job = Job(id="briefing", repo=repo, entrypoint="entry.py", trigger="idle", kind="human",
+              min_interval=timedelta(hours=6), timeout=timedelta(seconds=30))
+    return job, marker
+
+
+def test_a_job_no_cleared_model_can_serve_waits_then_runs_when_one_is_back(tmp_path):
+    job, back = _no_cleared_model_job(tmp_path)
+    reasons: dict[str, str] = {}
+    store = tmp_path / "jobs_last_run.json"
+    away = run_all([job], GatePorts(), store_path=store, skip_reasons=reasons)
+    # Not failed (no JobRunError), not stamped as run, and said in words the panel shows.
+    assert away == {"briefing": False}
+    assert reasons == {"briefing": "waiting for a model cleared for human work"}
+    rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
+    assert [r["status"] for r in rows if r["job"] == "briefing"] == ["running", "waited"]
+    assert "briefing" not in json.loads(store.read_text() if store.exists() else "{}")
+    assert runner._count_retry(store, "briefing", False) is False  # no failure was counted
+    back.write_text("up")  # the inference box returns: the next pass runs it
+    assert run_all([job], GatePorts(), store_path=store) == {"briefing": True}
+    assert "briefing" in json.loads(store.read_text())
+
+
+def test_exit_75_from_a_job_with_no_kind_is_still_a_failure(tmp_path):
+    job, _ = _no_cleared_model_job(tmp_path)
+    with pytest.raises(JobRunError):
+        run_all([replace(job, kind="")], GatePorts())
+
+
+def test_a_job_waiting_for_a_model_is_told_once_and_the_status_is_not_a_failure(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest = tmp_path / "jobs.toml"
+    start = datetime(2026, 12, 26, 20, tzinfo=UTC)
+    waiting = {"week-review": "skipped (waiting for a model cleared for human work)"}
+    runner._notice_held(manifest, waiting, start, 3)
+    runner._notice_held(manifest, waiting, start + timedelta(days=2), 3)
+    assert sent == []
+    runner._notice_held(manifest, waiting, start + timedelta(days=3), 3)
+    runner._notice_held(manifest, waiting, start + timedelta(days=4), 3)
+    assert len(sent) == 1 and "waiting for a model" in sent[0][0] and "human work" in sent[0][1]
+    runner._notice_held(manifest, {"week-review": "ran"}, start + timedelta(days=5), 3)
+    runner._notice_held(manifest, waiting, start + timedelta(days=6), 3)
+    assert len(sent) == 1  # the clock restarted
+    # Waiting is a skip, so it never raises the "is failing" notice.
+    assert not any(s.startswith("FAILED") for s in waiting.values())
