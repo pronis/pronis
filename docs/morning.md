@@ -115,7 +115,7 @@ A **Talk about it** button sits beside the text of each box: the evening reflect
 
 The page only tells the box which text and which day; the box reads the words again from what it kept, including your own edits, so no page can put words in its mouth. Because those texts rest on your chats, mail, commits and notes, the Talk stays on this computer: if a cloud or shared model is picked for it, the answer comes from the local model instead, and the Talk says so.
 
-The button stays reachable with the keyboard but is marked unavailable, with the reason beside it, while the text is still being written, could not be written, or its job is off; it is also held while the new Talk is being opened, so a second press does nothing. It works on an earlier day too, where it carries that day's kept text. If nothing was kept, or a reply is still coming in the Talk you were in, the new Talk is refused and the reason shows beside the button and on the Talk page; the Talk you were in is kept either way.
+The button stays reachable with the keyboard but is marked unavailable, with the reason beside it, while the text is still being written, could not be written, or its job is off; it is also held while the new Talk is being opened, so a second press does nothing. It works on an earlier day too, where it carries that day's kept text; a day with nothing kept says so, since nothing is being written for it. If nothing was kept, or a reply is still coming in the Talk you were in, the new Talk is refused and the reason shows beside the button and on the Talk page; the Talk you were in is kept either way.
 
 ### The week, looking back
 
