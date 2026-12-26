@@ -216,6 +216,8 @@ def test_room_freed_is_a_notice_saying_how_much(tmp_path):
 
     assert done.returncode == 0, done.stderr
     args = sent.read_text().splitlines()
+    assert args[0].startswith("--app-name=") and args[0] != "--app-name=", args
+    assert args[1] == "--urgency=low"
     assert args[2] == "Freed 2.0 GB" and "temporary files 2.0 GB" in args[3], args
     assert not (tmp_path / "report.txt").exists(), "the notice replaces the quiet row"
 

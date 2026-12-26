@@ -35,8 +35,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from openjarvis.core.pronis import env as pronis_env
 
-from machine import notify
-
 DEFAULT_DAYS = 7
 HOME = Path.home()
 #: The streaming server's cache, safe to empty while no stream plays.
@@ -226,7 +224,11 @@ def main() -> int:
     # A pruning tool says nothing of its size, so only measured room or a failure is news.
     if report and total >= REPORT_MIN_BYTES:
         try:  # a notice the person sees, not the runner's quiet row, so they learn what it freed
-            notify.send(f"Freed {size_words(total)}", said, "low", app_name="clean-caches")
+            from machine import (
+                notify,  # here, so a broken notifier never stops the cleanup
+            )
+
+            notify.send(f"Freed {size_words(total)}", said, "low")
             return 0
         except Exception as err:  # noqa: BLE001 - surface and desktop both down: keep the row
             print(f"clean-caches: could not send the notice: {err}", file=sys.stderr)
