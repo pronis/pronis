@@ -163,6 +163,17 @@ def test_an_optional_program_never_installed_is_a_note_not_down(box):
     assert "all 2 parts up" not in out
 
 
+def test_an_engine_warning_is_advice_not_an_uninstalled_program(box):
+    """The engine's own doctor rows: its warnings are our `missing` status, which is
+    not a program never installed, so the model must not be told it is."""
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+    (box / "last.json").write_text(json.dumps({"generated_at": stamp, "parts": [
+        {"name": "engine: Security profile", "status": "missing"}, {"name": "embeddings", "status": "up"}]}))
+    out = status.summary()
+    assert "engine: Security profile is advice from the engine's own doctor, not a fault." in out
+    assert "engine: Security profile is missing" not in out
+
+
 def fake_doctor(box: Path, body: str) -> Path:
     script = box / "doctor"
     script.write_text(f"#!/bin/sh\n{body}\n")

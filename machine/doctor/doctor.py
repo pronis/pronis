@@ -81,6 +81,10 @@ QUEUE_STALL_S = 3600.0
 UP, IMPAIRED, ABSENT = "up", "impaired", "absent"
 #: An optional program never installed (Claude Code, omp): a note, never a red line.
 MISSING = "missing"
+#: The engine's own doctor (`jarvis doctor --json`), each of its rows shown as one of ours.
+ENGINE_DOCTOR = "engine doctor"
+ENGINE_ROW = "engine: "
+GATEWAY_UNIT = "pronis-gateway.service"
 
 
 @dataclass(frozen=True)
@@ -90,7 +94,7 @@ class Part:
     calls this part."""
 
     name: str
-    kind: str  # http | token | path | command | import | queue | unit
+    kind: str  # http | token | path | command | import | queue | unit | engine
     target: str
     wired: bool = True
     unit: str | None = None
@@ -191,6 +195,12 @@ PARTS: tuple[Part, ...] = (
          missing_exit=3,
          note="up only means each program starts; a tab that still fails has a cause this "
               "check cannot see (an omp profile, a login), still unknown until a `code` run finds it"),
+    # A check about the engine belongs upstream in `jarvis doctor`; this row only shows its answer.
+    # The timeout is the whole run: 2.7 s measured for `jarvis doctor` alone (our whole doctor about 3.5 s),
+    # and never `--deep` (it loads the speech model and imports plugins).
+    Part("engine doctor", "engine", "~/.local/share/pronis/root/engine/.venv/bin/jarvis",
+         args=("doctor", "--json"), timeout=15.0,
+         note="the engine's own checks (`jarvis doctor`), run with the gateway unit's environment"),
     Part("vault", "path", VAULT, require="AGENTS.md"),
 )
 
@@ -219,6 +229,24 @@ def load_port_table(units_dir: Path = UNITS_DIR) -> dict[str, tuple[str, str]]:
         url = re.sub(r"\$\{(\w+)\}", lambda m: env.get(m.group(1), m.group(0)), match.group(1))
         table[unit.name] = (url, match.group(2))
     return table
+
+
+def gateway_env(units_dir: Path = UNITS_DIR, addons_env: Path | None = None) -> dict[str, str]:
+    """The environment the gateway unit gives the engine, so `jarvis doctor` sees what the served engine sees:
+    the unit's own `Environment=` lines (`%h` expanded), then `addons.env`, which systemd also lets override
+    them. Read from the unit file, never copied here, so the two cannot drift."""
+    home = str(Path.home())
+    env: dict[str, str] = {}
+    unit = units_dir / GATEWAY_UNIT
+    if unit.is_file():
+        for key, value in re.findall(r'^Environment="?([A-Za-z_]\w*)=(.*?)"?$',
+                                     unit.read_text(encoding="utf-8"), re.MULTILINE):
+            env[key] = value.replace("%h", home)
+    addons_env = addons_env or pronis_home("config") / "addons.env"
+    if addons_env.is_file():
+        for key, value in re.findall(r"^([A-Za-z_]\w*)=(.*)$", addons_env.read_text(encoding="utf-8"), re.MULTILINE):
+            env[key] = value.strip().strip("\"'").replace("%h", home)
+    return env
 
 
 def read_token(path: Path) -> str | None:
@@ -459,6 +487,96 @@ def probe_import(src_dir: str, module: str, call: Callable[[object], str]) -> Re
         return Result(IMPAIRED, f"{module} imported, check failed — {type(exc).__name__}: {exc}")
 
 
+#: `jarvis doctor` statuses. `warn` is their advice (a recommended setting, an engine in the config that does
+#: not answer), our amber MISSING, which no reader turns red; error, fail and anything new are faults.
+#: `info` rows (an engine not configured, a package not installed) stay in `jarvis doctor`: here each would be
+#: one more amber chip on every box, for a choice nobody has to make.
+ENGINE_STATUS = {"ok": UP, "warn": MISSING}
+ENGINE_NOTE = "info"
+KNOWN_ENGINE_STATUS = (*ENGINE_STATUS, ENGINE_NOTE, "error", "fail")
+
+
+#: Text only an engine whose quick doctor finds plugins without importing them carries. An older one imports
+#: every plugin on each run, which starts the memory store's server beside the gateway's.
+#: shortcut: a marker in the engine's source; a version the engine reports would replace it once it has one.
+ENGINE_DOCTOR_MARKER = "--deep imports them"
+
+
+def engine_doctor_source(binary: Path) -> Path | None:
+    """The engine checkout's doctor module, beside the venv the binary lives in (`engine/.venv/bin/jarvis`);
+    None for a binary with no checkout above it."""
+    parents = binary.parents
+    return parents[2] / "src/openjarvis/cli/doctor_cmd.py" if len(parents) > 2 else None
+
+
+def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
+    """Run the engine's doctor and return its rows as ours, `engine: <their name>`. A run that gives no
+    rows (binary absent, timeout, a crash, output that is not a list of rows) is one `engine doctor` row
+    saying exactly what happened. The token travels only in the child's environment, as the gateway unit
+    gives it to the served engine; it is on no command line and in no row."""
+    binary = Path(part.target).expanduser()
+
+    def one(status: str, output: str) -> list[dict]:
+        return [{"name": part.name, "status": status, "wired": True, "off": False,
+                 "probe": part.target, "output": output, "note": part.note}]
+
+    if not binary.exists():
+        return one(ABSENT, f"{binary}: not installed")
+    source = engine_doctor_source(binary)
+    try:
+        current = source is None or ENGINE_DOCTOR_MARKER in source.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        # No checkout beside the venv to judge (an installed wheel): run it; the anneal command is kept out anyway.
+        current = True
+    if not current:
+        return one(MISSING, "the engine is older than this doctor, so its checks are not run; "
+                            f"updating the engine brings them ({source})")
+    env = {**os.environ, **gateway_env()}
+    # Never the anneal store: a plugin import would start a second server on it beside the gateway's.
+    env.pop("PRONIS_ANNEAL_MCP_COMMAND", None)
+    # Only this doctor's own token, never one the caller happened to have.
+    env.pop("LLAMACPP_API_KEY", None)
+    if token:
+        env["LLAMACPP_API_KEY"] = token
+    cmd = [str(binary), *part.args]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=part.timeout, env=env)
+    except Exception as exc:
+        return one(IMPAIRED, f"{binary} {' '.join(part.args)} -> {type(exc).__name__}: {exc}")
+    # `jarvis doctor` exits non-zero when a row failed but still prints every row, so the rows win.
+    try:
+        theirs = json.loads(proc.stdout)
+    except ValueError:
+        theirs = None
+    if not isinstance(theirs, list) or not theirs or not all(isinstance(r, dict) for r in theirs):
+        said = " ".join((proc.stdout + proc.stderr).split())[:400]
+        return one(IMPAIRED, f"{binary} {' '.join(part.args)} -> exit {proc.returncode}, no rows: {said}")
+    rows = []
+    for row in theirs:
+        # A status of the wrong type (a list) is a status this doctor does not know, never a crash.
+        row = {**row, "status": str(row.get("status"))}
+        if row["status"] == ENGINE_NOTE:
+            continue
+        output = str(row.get("message", ""))
+        if row.get("details"):
+            output += f" ({row['details']})"
+        rows.append({
+            # Their engine rows already read "Engine: llamacpp"; ours prefix "engine: ", so drop the double.
+            "name": f"{ENGINE_ROW}{str(row.get('name', '?')).removeprefix('Engine: ')}",
+            "status": ENGINE_STATUS.get(row.get("status"), IMPAIRED),
+            "wired": True, "off": False, "probe": part.target,
+            "output": output if row.get("status") in KNOWN_ENGINE_STATUS
+            else f"{output} [engine status {row.get('status')!r}]",
+            "note": part.note,
+        })
+    # Every check a note: nothing to show, but the part still says it ran.
+    return rows or one(UP, f"{len(theirs)} checks, all notes (`jarvis doctor` lists them)")
+
+
+def is_engine_row(name: str) -> bool:
+    return name == ENGINE_DOCTOR or name.startswith(ENGINE_ROW)
+
+
 def check(part: Part, *, token: str | None = None, urlopen: Callable | None = None) -> dict:
     switch = Path(part.off_switch).expanduser() if part.off_switch else None
     if switch is not None and switch.exists():
@@ -558,7 +676,13 @@ def addon_parts(root: Path = REPO_ROOT) -> list[Part]:
 def collect(
     parts: list[Part] | None = None, *, token: str | None = None, urlopen: Callable | None = None
 ) -> list[dict]:
-    return [check(part, token=token, urlopen=urlopen) for part in (parts or [*resolve(), *addon_parts()])]
+    rows: list[dict] = []
+    for part in parts or [*resolve(), *addon_parts()]:
+        if part.kind == "engine":
+            rows += engine_rows(part, token=token)
+        else:
+            rows.append(check(part, token=token, urlopen=urlopen))
+    return rows
 
 
 #: Glyph and ANSI colour per status; a row that cannot fail the run (off, or unwired and not up) is dimmed.
@@ -613,8 +737,20 @@ def recheck(path: Path, *, token: str | None = None) -> None:
         return
     parts = {part.name: part for part in [*resolve(), *addon_parts()]}
     rows = []
+    # A note is never red, so only a fault among the engine's rows asks its doctor again, once for all of them.
+    engine = parts.get(ENGINE_DOCTOR)
+    engine_red = any(is_engine_row(r["name"]) and r["status"] not in (UP, MISSING) and not r.get("off")
+                     for r in report["parts"])
+    engine_asked = False
     for row in report["parts"]:
-        if row["status"] == UP or row.get("off"):
+        if is_engine_row(row["name"]) and engine is not None:
+            if not engine_red:
+                rows.append(row)
+            elif not engine_asked:
+                engine_asked = True
+                stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+                rows += [{**fresh, "checked_at": stamp} for fresh in engine_rows(engine, token=token)]
+        elif row["status"] == UP or row.get("off"):
             rows.append(row)
         elif row["name"] in parts:  # else its addon was turned off since: nothing left to ask
             rows.append({**check(parts[row["name"]], token=token),
