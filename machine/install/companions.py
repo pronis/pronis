@@ -167,7 +167,7 @@ TABLE: list[dict] = [
         "label": "Actual Budget",
         "docs": "https://actualbudget.org/docs/",
         "image": "actual.png",
-        "why": "The app to browse the budget the Bank statements addon fills: its accounts, categories and transactions. The addon's bin/open opens it.",
+        "why": "The app to browse the budget the Banking addon fills: its accounts, categories and transactions. The addon's bin/open opens it.",
         "version": "26.11.0",
         "detect": ["which:actual", ".local/bin/Actual.AppImage"],
         "release": [
