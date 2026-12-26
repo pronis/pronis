@@ -44,6 +44,6 @@ Each chunk lands with its tests and is checked on this box before the next start
 
 ## Settled (owner, 2026-12-26)
 
-1. **One addon** for the shared pages and anneal. Choosing which parts of an addon to switch on is a later, general feature of the addon system, tracked in its own issue, not something this addon builds for itself.
+1. **One addon** for the shared pages and anneal. Choosing which parts of an addon to switch on is a later, general feature of the addon system, tracked in issue #134, not something this addon builds for itself.
 2. **The card is named "Shared memory".**
 3. **Off stops anneal too.** With the addon off (or never on), the gateway does not start the anneal store, the dream does not wrap it, and Claude Code gets no anneal entry from the install. A person who wants anneal off in Claude Code alone can already remove its MCP entry; the addon switch covers the engine's own uses as well.
