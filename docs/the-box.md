@@ -4,6 +4,7 @@ The box is the computer Pronis runs on: the window and cockpit you see, the serv
 
 - [Your first box](tutorials/first-box.md): the tutorial from a fresh account to a working box.
 - [The surface](surface.md): the orb, the avatar, the cockpit, its terminals and notifications, and the gateway behind them.
+- [Lexicon](lexicon.md): the words Pronis uses in its own sense, each defined; rest the pointer on one anywhere in the library to read it.
 - [The Marketplace](marketplace.md): the panel where you switch addons on and off and install companion apps.
 - [What Pronis costs in RAM](memory-use.md): what each part uses, what was fixed, and how to measure it on your box.
 - [Desktop senses](desktop-senses.md): how the computer is doing, the alerts about its disk, memory, heat, network and services, and what you can do about each.
