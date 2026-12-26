@@ -438,6 +438,12 @@ def loginctl_signed_in_gate() -> Callable[[], bool | None]:
     return gate
 
 
+#: Days a briefing that waited for a model keeps skipping its `change` gate, and the most a setting may
+#: ask: `timedelta` overflows far above a year and would kill the pass.
+OWED_RETRY_DAYS = 1.0
+MAX_OWED_RETRY_DAYS = 365.0
+
+
 @dataclass(frozen=True)
 class GateAdapters:
     """The four `check_gates` callables, built for real from `dream.toml`."""
@@ -459,7 +465,7 @@ class GateAdapters:
     #: Days a due gated job may be held for room before one notice; None, never.
     busy_notice_days: float | None = None
     #: Days a briefing that waited for a model keeps skipping its `change` gate on retries.
-    owed_retry_days: float = 1.0
+    owed_retry_days: float = OWED_RETRY_DAYS
 
 
 def load_gate_adapters(
@@ -502,6 +508,8 @@ def load_gate_adapters(
             isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or value <= 0
         ):
             raise GateConfigError(f"{key} must be a finite number above 0, not {value!r}")
+        if key == "owed_retry_days" and value is not None and value > MAX_OWED_RETRY_DAYS:
+            raise GateConfigError(f"{key} must be at most {MAX_OWED_RETRY_DAYS:g} days, not {value!r}")
         limits[key] = None if value is None else float(value)
     if limits["owed_retry_days"] is None:
         del limits["owed_retry_days"]  # absent: the safe default on the adapters

@@ -42,6 +42,7 @@ from pathlib import Path
 
 from dream_tick import (
     CostCeilingReached,
+    OWED_RETRY_DAYS,
     CostLedger,
     GateConfigError,
     TickBlocked,
@@ -535,7 +536,7 @@ class GatePorts:
     #: Days a due job may be held for room before one notice says so; None, never.
     busy_notice_days: float | None = None
     #: Days a briefing that waited for a model keeps skipping its `change` gate on retries.
-    owed_retry_days: float = 1.0
+    owed_retry_days: float = OWED_RETRY_DAYS
     #: Whether the owner's own calls hold the model a job would use (`owner_holds_model`).
     owner_holds_model: Callable[[], bool | None] = lambda: False
 
@@ -1116,14 +1117,15 @@ def _prune_owed(store_path: Path, keep: set[str], now: datetime, max_days: float
     """Drop jobs that left the manifest or were switched off, and debts older than `max_days`: a job
     that keeps failing would otherwise rerun every `min_interval` for ever, paying a model call each
     time, with its change gate skipped. Past the cap the change gate applies again."""
-    def stale(entry: object) -> bool:
+    def stale(job_id: str, entry: object) -> bool:
         try:
             return now - datetime.fromisoformat(entry["since"]) > timedelta(days=max_days)  # type: ignore[index]
         except (TypeError, KeyError, ValueError):
+            print(f"{job_id}: its waiting entry has no usable `since`; dropped", file=sys.stderr)
             return True
 
     def change(current: dict) -> bool:
-        gone = [job_id for job_id, entry in current.items() if job_id not in keep or stale(entry)]
+        gone = [job_id for job_id, entry in current.items() if job_id not in keep or stale(job_id, entry)]
         for job_id in gone:
             del current[job_id]
         return bool(gone)
@@ -1195,8 +1197,9 @@ UNIT_RESULT = _unit_result
 def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime,
                     reasons: dict[str, str] | None = None) -> None:
     """One notice when a job starts failing, none while it keeps failing, and the next only after a run
-    that worked (a failure that turns into a refusal to name in `reasons` is a second notice, once): pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its
-    panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
+    that worked (a failure that turns into a refusal named in `reasons` is a second notice, once):
+    pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its panel
+    row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
     whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
     failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
     # A skipped turn ran nothing, so it says nothing about whether the job works.
@@ -1533,12 +1536,12 @@ if __name__ == "__main__":
 __all__ = [
     "DEFAULT_REPOS_BASE",
     "KNOWN_TRIGGERS",
+    "NOT_CLEARED_EXIT",
+    "NOT_CLEARED_NAMED_EXIT",
     "GatePorts",
     "Job",
     "JobManifestError",
     "JobRunError",
-    "NOT_CLEARED_EXIT",
-    "NOT_CLEARED_NAMED_EXIT",
     "NoClearedModel",
     "check_job_gates",
     "load_jobs",
