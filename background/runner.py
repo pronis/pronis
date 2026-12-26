@@ -474,6 +474,22 @@ class Starved(subprocess.CalledProcessError):
     """A model job cut at its timeout while the owner held the model: it waited, it did not fail."""
 
 
+#: A job's exit status for "context refused every model here for this kind of work"
+#: (`model_not_cleared`, D.150): sysexits' EX_TEMPFAIL. surface's `llm.NOT_CLEARED_EXIT` is the same
+#: number, since the job is a script in another repo that imports nothing from here.
+NOT_CLEARED_EXIT = 75
+
+
+class NoClearedModel(Starved):
+    """A job whose kind no reachable model is cleared for: it waits for one (the inference box
+    coming back), it did not fail, and it never falls back to a model the owner ruled out."""
+
+
+def waiting_for_model(kind: str) -> str:
+    """The status line a job shows while it waits: `skipped (<this>)`."""
+    return f"waiting for a model cleared for {kind} work"
+
+
 @dataclass
 class GatePorts:
     """BG2's gates as callables — the same `bool | None` contract `DreamPorts`
@@ -771,6 +787,11 @@ def _launch(
         except BaseException:
             _kill_group(child)
             raise
+        if code == NOT_CLEARED_EXIT and job.kind:
+            status = "waited"
+            print(f"{job.id}: no model cleared for {job.kind} work is reachable; asked again next pass",
+                  file=sys.stderr)
+            raise NoClearedModel(code, argv)
         if code:
             raise subprocess.CalledProcessError(code, argv)
         status = "done"
@@ -1102,6 +1123,10 @@ HELD_STORE = "jobs_held.json"
 CLOCK_STOPS = ("min-interval", "disabled", "folder", "change")
 
 
+def _waits_for_model(status: str) -> bool:
+    return status.startswith("skipped (waiting for a model cleared for ")
+
+
 def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_days: float | None) -> None:
     """One notice once a job has been due `after_days` without running and is held for room now, so a
     job the box never has room for does not stop unseen. The clock starts at its first `busy` hold,
@@ -1124,15 +1149,23 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
         for job_id, status in statuses.items():
             if status in ("ran", "FAILED") or status in {f"skipped ({g})" for g in CLOCK_STOPS}:
                 held.pop(job_id, None)
-            elif status == "skipped (busy)" and job_id not in held:
+            elif (status == "skipped (busy)" or _waits_for_model(status)) and job_id not in held:
                 held[job_id] = {"since": now.isoformat(), "told": False}
         for job_id, entry in held.items():
-            if after_days is None or entry["told"] or statuses.get(job_id) != "skipped (busy)":
+            status = statuses.get(job_id, "")
+            if after_days is None or entry["told"] or not (status == "skipped (busy)" or _waits_for_model(status)):
                 continue
             since = _aware(datetime.fromisoformat(entry["since"]))
             if now - since >= timedelta(days=after_days):
                 entry["told"] = True
                 try:
+                    if _waits_for_model(status):
+                        NOTIFY(f"{job_id} is waiting for a model",
+                               f"It has been due since {since.astimezone():%a %d %b %H:%M} without running: "
+                               f"{status.removeprefix('skipped (').removesuffix(')')}, and none is reachable now "
+                               "(an inference box that is away or asleep). It runs on its own once one is back; "
+                               "it never falls back to a smaller model.", "normal")
+                        continue
                     NOTIFY(f"{job_id} is waiting for room",
                            f"It has been due since {since.astimezone():%a %d %b %H:%M} without running, and right now"
                            " the machine has too little free memory for it (or, for a job that names a gate, too"
@@ -1205,11 +1238,12 @@ def run_all(
         )
         try:
             ran = run_job(job, ports, last_run=last_run.get(job.id), now=now, on_blocked=on_blocked)
-        except Starved:
+        except Starved as waited:
             # Unstamped: the next pass asks again, and its gate holds it while he still works.
             results[job.id] = False
             if skip_reasons is not None:
-                skip_reasons[job.id] = "model-box"
+                skip_reasons[job.id] = (
+                    waiting_for_model(job.kind) if isinstance(waited, NoClearedModel) else "model-box")
             continue
         except subprocess.CalledProcessError as failed:
             results[job.id] = False
@@ -1254,13 +1288,18 @@ def run_now(manifest: Path, job_id: str) -> int:
         return 2
     store_path = manifest.with_name("jobs_last_run.json")
     memory = manifest.with_name(MEMORY_STORE)
+    waiting = False
     try:
         _launch(job, on_peak=lambda job_id, gb: record_memory(memory, job_id, gb))
+    except NoClearedModel:
+        waiting = True  # it did nothing: the scheduled pass still owes its run
+        print(f"{job_id}: {waiting_for_model(job.kind)}", file=sys.stderr)
+        return 1
     except subprocess.CalledProcessError:
         print(f"{job_id}: FAILED", file=sys.stderr)
         return 1
     finally:
-        if job.min_interval is not None:
+        if job.min_interval is not None and not waiting:
             _stamp_last_run(store_path, job.id, _utcnow())
         _clear_held(manifest, job.id)  # failed or not, it ran
     print(f"{job_id}: ran")
@@ -1340,6 +1379,8 @@ __all__ = [
     "Job",
     "JobManifestError",
     "JobRunError",
+    "NOT_CLEARED_EXIT",
+    "NoClearedModel",
     "check_job_gates",
     "load_jobs",
     "main",
