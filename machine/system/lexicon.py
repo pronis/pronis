@@ -74,7 +74,7 @@ def render(found: list[Entry]) -> str:
             section = entry.section
             lines += [f"<h3>{html.escape(section, quote=False)}</h3>", "<ul>"]
         forms = f" ({html.escape(', '.join(entry.forms), quote=False)})" if entry.forms else ""
-        lines.append(f'<li><strong class="lex">{html.escape(entry.term, quote=False)}</strong>'
+        lines.append(f'<li><strong>{html.escape(entry.term, quote=False)}</strong>'
                      f"{forms} {html.escape(entry.text, quote=False)}</li>")
     if section is not None:
         lines.append("</ul>")
