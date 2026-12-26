@@ -50,7 +50,7 @@ def brackets(text: str | None) -> tuple[tuple[str, ...], bool]:
     forms, mark = (), True
     for part in (text or "").split(";"):
         part = part.strip()
-        if part.replace(" ", "") == "mark:no":
+        if re.sub(r"\s", "", part).lower() == "mark:no":
             mark = False
         elif part:
             forms = tuple(f.strip() for f in part.split(",") if f.strip())
@@ -89,7 +89,7 @@ def render(found: list[Entry]) -> str:
             section = entry.section
             lines += [f"<h3>{html.escape(section, quote=False)}</h3>", "<ul>"]
         forms = f" ({html.escape(', '.join(entry.forms), quote=False)})" if entry.forms else ""
-        more = f' <a data-doc="{Path(entry.link).stem}">{html.escape(entry.label, quote=False)}</a>' \
+        more = f' <a data-doc="{html.escape(Path(entry.link).stem)}">{html.escape(entry.label, quote=False)}</a>' \
             if entry.link else ""
         lines.append(f'<li><strong>{html.escape(entry.term, quote=False)}</strong>'
                      f"{forms}: {html.escape(entry.text, quote=False)}{more}</li>")

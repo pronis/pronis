@@ -92,6 +92,19 @@ def test_the_flag_reads_with_or_without_other_forms():
     assert lx.brackets(None) == ((), True)
 
 
+@pytest.mark.parametrize("bracket", ["mark: no", "Mark: No", "MARK:NO", "mark :  no", "boxes; Mark: No"])
+def test_the_flag_reads_in_any_case_and_spacing(bracket):
+    assert lx.brackets(bracket)[1] is False
+    assert "mark" not in " ".join(lx.brackets(bracket)[0]).lower()
+
+
+def test_the_handbook_escapes_markup_in_a_definition_and_a_link_target():
+    entry = lx.Entry("a<b", ("c&d",), "x < y & z", "x\"y.md", "Sec <1>", True, "L & M")
+    out = lx.render([entry])
+    assert "<strong>a&lt;b</strong> (c&amp;d): x &lt; y &amp; z" in out
+    assert 'data-doc="x&quot;y"' in out and "L &amp; M" in out and "<h3>Sec &lt;1&gt;</h3>" in out
+
+
 def test_the_handbook_entry_reads_term_forms_colon_definition_and_keeps_its_link():
     lines = lx.render(_found()).splitlines()
     door = next(line for line in lines if "<strong>door</strong>" in line)

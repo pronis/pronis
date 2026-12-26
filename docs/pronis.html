@@ -218,7 +218,7 @@
 <h3>Where Pronis runs</h3>
 <ul>
 <li><strong>box</strong> (boxes): One computer running Pronis, with everything it keeps on it. <a data-doc="the-box">The box</a></li>
-<li><strong>composition</strong>: The root repository together with the sidecars it joins into one system, with the installer, boot, doctor and contract tests that do the joining.</li>
+<li><strong>composition</strong>: The root repository together with the sidecars and the EvolveJarvis engine fork it joins into one system, with the installer, boot, doctor and contract tests that do the joining.</li>
 <li><strong>engine</strong> (engines): The assistant's own program, the part that thinks, remembers, calls tools and answers; it is EvolveJarvis, a fork of OpenJarvis.</li>
 <li><strong>sidecar</strong> (sidecars): A separate program, with its own repository, that owns one job and talks to the rest through a fixed contract.</li>
 <li><strong>cockpit</strong>: The page of panels you work in, the window onto the box. <a data-doc="surface">The surface</a></li>
@@ -227,14 +227,14 @@
 </ul>
 <h3>Extending it</h3>
 <ul>
-<li><strong>addon</strong> (addons): A part you switch on or off in the Marketplace; its panels, jobs and pages exist on the box only while it is on. <a data-doc="addons">Writing an addon</a></li>
+<li><strong>addon</strong> (addons): A part you switch on or off in the Marketplace; its panels, jobs, units, engine plugins and surface handlers exist on the box only while it is on. <a data-doc="addons">Writing an addon</a></li>
 <li><strong>Marketplace</strong>: The menu that opens over the cockpit, where you switch addons on and off, install companion apps and open the blueprint. <a data-doc="marketplace">The Marketplace</a></li>
 <li><strong>companion</strong> (companions): A program installed next to Pronis, such as a desktop client or the speech engines, which the Marketplace or the setup card installs. <a data-doc="marketplace">The Marketplace</a></li>
 <li><strong>blueprint</strong> (blueprints): The one-page map of the system in the Marketplace: every part as a slot, what fills it and what to read before changing it. <a data-doc="marketplace">The Marketplace</a></li>
 </ul>
 <h3>Models and what they may spend</h3>
 <ul>
-<li><strong>tier</strong> (tiers): A named model setting, local or cloud, that a job or a role is told to use; changing the tier changes the model without touching the job. <a data-doc="models">Models</a></li>
+<li><strong>tier</strong> (tiers): A named model setting that a job or a role is told to use: a local model, a cloud model paid per token, or the flat-rate Claude subscription; changing the tier changes the model without touching the job. <a data-doc="models">Models</a></li>
 <li><strong>lane</strong> (lanes): A route for one kind of work, with its own steps and its own record, such as the coding lane that plans, builds on a local model, judges and records. <a data-doc="coding-lane">The coding lane</a></li>
 <li><strong>trust dial</strong>: The four-position setting (observer, assistant, partner, experimental) that decides how much the assistant may spend, run or do without asking. <a data-doc="trust">Trust</a></li>
 <li><strong>approval card</strong> (approval cards): A card in the cockpit that stops a risky action and asks you before it goes on. <a data-doc="trust">Trust</a></li>
@@ -243,10 +243,10 @@
 </ul>
 <h3>Memory</h3>
 <ul>
-<li><strong>memoryfield</strong> (memoryfields): The pages the assistant and its agents write for themselves, such as what each skill does or a number they measured, read only when searched. <a data-doc="memory">Memory</a></li>
-<li><strong>anneal</strong>: The episodic memory that compresses what happened, hour by hour, into one continuity note. <a data-doc="memory">Memory</a></li>
+<li><strong>memoryfield</strong> (memoryfields): The repository of pages the assistant and its agents write for themselves, such as what each skill does or a number they measured, read only when searched; it also holds the kit of rules, hooks and skills. <a data-doc="memory">Memory</a></li>
+<li><strong>anneal</strong>: The episodic memory: the engine records what happened as episodes, and an hourly job (currently switched off) compresses them into one continuity note. <a data-doc="memory">Memory</a></li>
 <li><strong>knowledge store</strong>: The database of text someone else wrote, such as documentation and imported messages, searched for matching excerpts only. <a data-doc="memory">Memory</a></li>
-<li><strong>dreaming</strong>: Quiet work the box does while you are away, such as the briefing, the reflection and the memory harvest; it leaves notes and proposals, never decisions. <a data-doc="dreaming">Dreaming</a></li>
+<li><strong>dreaming</strong>: Quiet jobs meant to run while you are away, such as the briefing, the reflection and the memory harvest; they leave notes and proposals, never decisions, and the dream-tick and dream-wrap jobs are currently switched off. <a data-doc="dreaming">Dreaming</a></li>
 <li><strong>texting</strong>: The sidecar for all your messaging: imported chat exports and the live Matrix chat hub. <a data-doc="messaging">Messaging</a></li>
 </ul>
 <h3>Your day</h3>
@@ -258,10 +258,10 @@
 </ul>
 <h3>Sharing</h3>
 <ul>
-<li><strong>door</strong> (doors): A narrow listener that checks every request from outside before it reaches the model, such as the one friends use over Tailscale. <a data-doc="sharing">Sharing</a></li>
+<li><strong>door</strong> (doors): A narrow listener on one port that answers only a few kinds of request, such as the guest door friends use over Tailscale, which checks each request against your list before it reaches the model, or the web door that serves the guest assistant in a browser. <a data-doc="sharing">Sharing</a></li>
 <li><strong>guest</strong> (guests): A friend you invited to use a model on your box, through the guest app or the door. <a data-doc="sharing">Sharing</a></li>
 <li><strong>lend</strong> (lent, lending, lends): To let invited friends use the model loaded on your box. <a data-doc="sharing">Sharing</a></li>
-<li><strong>tailnet</strong> (tailnets): The private Tailscale network of your own machines and the friends you invited, the only place the door is reachable. <a data-doc="sharing">Sharing</a></li>
+<li><strong>tailnet</strong> (tailnets): A private Tailscale network. A friend normally stays on their own tailnet and you share your machine with them; inviting them into yours is the second way. The guest door is reached over it, while the web door is public on port 443. <a data-doc="sharing">Sharing</a></li>
 </ul>
 </section>
 <!-- lexicon:end -->
