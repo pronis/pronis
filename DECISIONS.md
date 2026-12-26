@@ -3344,6 +3344,6 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Rejected.** The cockpit token on the phone: it can do everything the cockpit can. A door HTTP route reading the addon's state files directly: a second reader of `events.json` beside `store.py`, with its own lock and calendar logic. A new `phone-prospects` principal: the `phone` principal already stands for exactly this login through exactly this door.
 
-**Tradeoff.** The phone now sees the suggestions' calendar clashes (the clashing event's title) and the graded news, as Talk already shows the owner's conversation; both stay behind the owner's own login. An agent token still cannot answer a suggestion (`TALK` excludes it).
+**Tradeoff.** The phone now sees the suggestions' calendar clashes (the clashing event's title) and the graded news, as Talk already shows the owner's conversation; both stay behind the owner's own login. On a box with separate tokens an agent token still cannot answer a suggestion (`TALK` excludes it); a box still on the single shared secret lets its one `gateway` token through `TALK` as it does for every owner kind, so there the answer is no tighter than the cockpit's other owner kinds. The phone's news reply carries the day's drawer only, never the feed list.
 
 **Who:** the owner, 2026-12-26 (the ask); the route and the kinds chosen by Claude.
