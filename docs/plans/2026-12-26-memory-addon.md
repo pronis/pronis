@@ -1,6 +1,6 @@
 # Shared memory as an addon, on by default
 
-Started 2026-12-26. Not decided yet: this plan proposes a shape for the owner to settle, then becomes a `DECISIONS.md` entry that amends D.152 ("memory is core"). Each chunk is ticked here as it lands.
+Started 2026-12-26. Shape settled by the owner on 2026-12-26 (see "Settled" below); it becomes a `DECISIONS.md` entry that amends D.152 ("memory is core") in chunk 6. Each chunk is ticked here as it lands.
 
 ## Why
 
@@ -16,9 +16,9 @@ The word covers three things, and only some of them fit an addon:
 
 Anneal is one thing: the episodic tier of the `composite` memory backend (`context/src/context/memory/anneal_backend.py`), the store the gateway opens (`PRONIS_ANNEAL_MCP_COMMAND` in `pronis-gateway.service`, its `ExecStartPre` init), the hourly wrap and the dream's wrap (`background/dream_tick.py`, `dream_wrap.py`), `anneal-sync` between a client laptop and its server, the doctor row and Claude Code's MCP entry (`machine/install/claude_mcp.py`).
 
-## Proposed shape (suggested by Claude, for the owner to settle)
+## Shape
 
-- **One addon, `memory`, named "Long-term memory" on its card, on by default (`default = true`, `adopts_all = true`, `from_core = true`)**, so every box that has it keeps it and is told once that it is now an addon. It carries part 2 (the shared pages and their sync) and anneal. Its `path` points into a core repo (as the morning brief does), so no repository moves: we propose `context/addons/memory` for the manifest, since both backends live in context.
+- **One addon, `memory`, named "Shared memory" on its card, on by default (`default = true`, `adopts_all = true`, `from_core = true`)**, so every box that has it keeps it and is told once that it is now an addon. It carries part 2 (the shared pages and their sync) and anneal. Its `path` points into a core repo (as the morning brief does), so no repository moves: we propose `context/addons/memory` for the manifest, since both backends live in context.
 - **Part 1 stays core.** Without the addon, the engine still has the sqlite document tier and the box's own page index, so Talk's lookup and the lane's skill choice keep working; only learned pages and episodes stop.
 - **Part 3 is left out of this plan.** The coding agents' kit is distributed with the memoryfield today, but a box that switches shared memory off still wants its Claude Code rules. Moving the kit to its own repository is its own question (it also touches the open question of how contributors receive the `pull-requests` skill).
 - **What switching off means, said on the card:** nothing is deleted. Learned pages already written and the anneal store stay on disk; the engine stops writing and reading them, git_sync stops pushing the box's pages, and switching back on picks them up again.
@@ -42,8 +42,8 @@ Each chunk lands with its tests and is checked on this box before the next start
 - A running dream or Talk turn while the addon is switched off: the switch goes through `apply.sh`, which asks before restarting the gateway; a turn cut off retries (the restart rule in `ENGINEERING.md`).
 - A second box sharing the pages, with the addon off on one box only: the other keeps pushing; the one that is off simply stops pulling and pushing.
 
-## Open questions for the owner
+## Settled (owner, 2026-12-26)
 
-1. One addon for both (proposed), or two (shared pages; anneal), since a person may want episodes without sharing pages?
-2. The card's name: "Long-term memory", "Shared memory", or something else?
-3. Should switching off also stop the box's own episodic memory (anneal), or only the sharing? The proposal above stops both, because that is what the request said.
+1. **One addon** for the shared pages and anneal. Choosing which parts of an addon to switch on is a later, general feature of the addon system, tracked in its own issue, not something this addon builds for itself.
+2. **The card is named "Shared memory".**
+3. **Off stops anneal too.** With the addon off (or never on), the gateway does not start the anneal store, the dream does not wrap it, and Claude Code gets no anneal entry from the install. A person who wants anneal off in Claude Code alone can already remove its MCP entry; the addon switch covers the engine's own uses as well.
