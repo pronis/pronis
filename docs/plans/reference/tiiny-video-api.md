@@ -32,10 +32,10 @@ Query `GET $BASE_URL/video/info?model=<model_id>` before generating. Do not hard
 
 | Model family | Text-to-video | First frame (`image`) | Last frame (`last_frame`) | Video/Audio conditioning | Negative prompt & CFG | Output audio track | Progressive resolution |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Wan2.2 TI2V 5B Turbo | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| MiniMax-H3 Turbo / Lightx2v | ✓ | ✓ | ✓ | ✓ (`video` + `audio` on Lightx2v Ref2VA) | ✓ | ✓ (AAC stereo) | ✓* |
-| LTX-2.5 distilled | ✓ | ✓ | ✓ | ✓ (`image` or `video`, each combinable with `audio`) | ✓ | ✓ (16/48 kHz stereo) | ✓* (`enabled: true` only) |
-| SANA-Video 2.5 Few-step | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (32 kHz stereo) | ✓ |
+| Wan2.2 TI2V 5B Turbo | yes | yes | no | no | yes | no | no |
+| MiniMax-H3 Turbo / Lightx2v | yes | yes | yes | yes (`video` + `audio` on Lightx2v Ref2VA) | no | yes (AAC stereo) | yes* |
+| LTX-2.5 distilled | yes | yes | no | yes (`image` or `video`, each combinable with `audio`) | no | yes (16/48 kHz stereo) | yes* (`enabled: true` only) |
+| SANA-Video 2.5 Few-step | yes | yes | yes | no | no | yes (32 kHz stereo) | no |
 
 ---
 
