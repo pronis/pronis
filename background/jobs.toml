@@ -147,6 +147,7 @@ trigger = "idle"
 gates = ["afk", "change", "battery"]
 start = "16:55"
 min_interval = "1h"
+kind = "human"
 model = "ctx-any-local"
 
 # The Morning page's week review (surface `week.py`, `scripts/week_review.py`): a look back
@@ -163,6 +164,7 @@ trigger = "idle"
 gates = ["battery"]
 start = "06:00"
 min_interval = "6h"
+kind = "human"
 model = "ctx-any-local"
 
 # The Morning page's "How you chatted" (surface `brief.py` part `conduct`,
@@ -178,6 +180,7 @@ trigger = "idle"
 gates = ["battery"]
 start = "21:00"
 min_interval = "1h"
+kind = "human"
 model = "ctx-any-local"
 
 # The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's
