@@ -746,12 +746,58 @@ def test_the_level_judge_is_told_when_there_is_no_diff_to_read(tmp_path: Path) -
 
 def test_a_long_level_diff_is_cut_and_names_the_files_past_the_cut(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
-    before = coder.snapshot(repo)
+    (repo / "old name.py").write_text("moved = 1\n" * 20)
+    coder.git(repo, "add", "-A")
+    coder.git(repo, "commit", "-qm", "more")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
     (repo / "a_big.txt").write_text("y\n" * coder.DIFF_MAX_CHARS)
     (repo / "z_after.py").write_text("late = 1\n")
-    shown = coder.level_diff(repo, before)
-    assert shown is not None and len(shown) < coder.DIFF_MAX_CHARS + 200
-    assert shown.endswith("Files left out entirely: z_after.py)")
+    (repo / "zé.py").write_text("accent = 1\n")
+    (repo / "old name.py").rename(repo / "z renamed.py")
+    shown = coder.level_diff(repo, store, before)
+    assert len(shown) < coder.DIFF_MAX_CHARS + 300
+    left = shown.rsplit("Files left out entirely: ", 1)[1]
+    # A rename and a name git quotes are named too, not dropped as "none".
+    assert "z_after.py" in left and "z renamed.py" in left and "old name.py" in left and "z\\303\\251.py" in left
+
+
+def test_the_level_diff_writes_nothing_into_the_repository(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    (repo / "big.bin").write_bytes(os.urandom(200_000))
+    objects = sorted(p.name for p in (repo / ".git" / "objects").rglob("*") if p.is_file())
+    index = (repo / ".git" / "index").read_bytes()
+    store = tmp_path / "s" / "judged-objects"
+    before = coder.snapshot(repo, store)
+    (repo / "big.bin").write_bytes(os.urandom(200_000))
+    assert "Binary files" in coder.level_diff(repo, store, before)
+    assert sorted(p.name for p in (repo / ".git" / "objects").rglob("*") if p.is_file()) == objects
+    assert (repo / ".git" / "index").read_bytes() == index and not store.exists()
+
+
+def test_the_level_diff_says_why_when_git_cannot_read_the_folder(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
+    locked = repo / "locked.txt"
+    locked.write_text("x")
+    locked.chmod(0)
+    try:
+        shown = coder.level_diff(repo, store, before)
+    finally:
+        locked.chmod(0o600)
+    assert shown.startswith("(not available: git could not read the folder:") and "no git repository" not in shown
+
+
+def test_the_level_diff_survives_another_encoding_and_names_nested_repositories(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
+    (repo / "latin.txt").write_bytes(b"x = '\xe9'\n")
+    _repo(repo / "inner")
+    shown = coder.level_diff(repo, store, before)
+    assert "+x = '\ufffd'" in shown
+    assert shown.endswith("(Nested repositories, whose own files this diff does not show: inner)")
 
 
 def _panel_skill(tmp_path: Path, monkeypatch) -> "coder.SkillRef":

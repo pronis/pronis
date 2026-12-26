@@ -991,7 +991,7 @@ def judge(
     summary: SessionSummary | None,
     *,
     ask: Callable[[str], str],
-    diff: str | None = None,
+    diff: str = "(not available)",
 ) -> str:
     """Grade one level from outside the run that produced it, from its `level_diff` as well as its words.
 
@@ -1000,8 +1000,7 @@ def judge(
     fills the port in, with one call to the context proxy."""
     prompt = JUDGE_PROMPT.format(
         instruction=step.instruction,
-        diff=("(not available: the folder is no git repository)" if diff is None
-              else diff or "(no change at all)"),
+        diff=diff,
         handover=step.handover or "(it said nothing)",
         turns=summary.turns if summary else 0,
         tool_calls=summary.tool_calls if summary else 0,
@@ -1040,7 +1039,8 @@ def run_levels(
     for index, instruction in enumerate(plan):
         # Every level is a fresh process, so each is handed the skill, not only the first.
         instruction = inline_skill(chosen) + instruction if chosen else instruction
-        before = snapshot(cwd) if ask else ""
+        store = Path(session_dir) / "judged-objects"
+        before = snapshot(cwd, store) if ask else Snapshot()
         framed = instruction if not handover else (
             f"{instruction}\n\nThe previous step of this run finished and reported:\n{handover}"
         )
@@ -1060,7 +1060,7 @@ def run_levels(
 
         summary = read_session(step.session_path) if step.session_path else None
         try:
-            verdict = judge(step, summary, ask=ask, diff=level_diff(cwd, before)) if ask else ""
+            verdict = judge(step, summary, ask=ask, diff=level_diff(cwd, store, before)) if ask else ""
         except (OSError, ValueError, LookupError) as exc:  # no judge is no reason to lose a level that ran
             verdict = f"Not graded: {exc}"
         result.verdicts.append(verdict)
@@ -2233,7 +2233,8 @@ def _check_pointer(repo: Path) -> None:
         raise CoderError(f"the .git pointer of {repo} changed since the run's worktree was made; not running git over it")
 
 
-def git(repo: Path, *args: str, timeout: float | None = None, env: dict[str, str] | None = None) -> str:
+def git(repo: Path, *args: str, timeout: float | None = None, env: dict[str, str] | None = None,
+        errors: str = "strict") -> str:
     _check_pointer(repo)
     # Over a tree an agent wrote, host git must not run its fsmonitor or hooks.
     proc = subprocess.run(
@@ -2244,6 +2245,7 @@ def git(repo: Path, *args: str, timeout: float | None = None, env: dict[str, str
          "-c", "diff.mnemonicPrefix=false", "-c", "diff.noprefix=false", *args],
         capture_output=True,
         text=True,
+        errors=errors,
         timeout=timeout,
         env=env,
     )
@@ -2278,44 +2280,76 @@ def keep_out_environments(repo: Path) -> None:
         out.writelines(f"{env}\n" for env in envs)
 
 
-def past_the_cut(diff: str, names: Sequence[str]) -> list[str]:
-    """The files of `names` whose whole diff falls past `DIFF_MAX_CHARS`, so a judge shown the cut
-    diff is told they exist: lane run 20's judges never named the debris they were not told about."""
-    return [name for name in names if diff.find(f"diff --git a/{name} ") >= DIFF_MAX_CHARS]
+def past_the_cut(diff: str) -> list[str]:
+    """The files whose whole diff falls past `DIFF_MAX_CHARS`, as their `diff --git` headers name them
+    (old and new name, quoted as git quotes them), so a judge shown the cut diff is told they exist:
+    lane run 20's judges never named the debris they were not told about. Read from the headers
+    themselves, since a rename or a quoted name never matches the plain name `--name-only` gives."""
+    return [m.group(1) for m in re.finditer(r"^diff --git (.*)$", diff, re.MULTILINE) if m.start() >= DIFF_MAX_CHARS]
 
 
-def snapshot(repo: Path) -> str:
-    """The tree of everything in `repo`'s folder now, untracked files included, as a git tree id;
-    "" when `repo` is no git repository. A copy of the index takes the adds, so the repository's
-    own index, which the lane's checks and merge read, is left as it was."""
+@dataclasses.dataclass(frozen=True)
+class Snapshot:
+    """A folder's whole content at one moment (`snapshot`): `tree` is its git tree id, or "" with `why`."""
+    tree: str = ""
+    why: str = ""
+
+
+def _snapshot_env(repo: Path, store: Path, index: str) -> dict[str, str]:
+    # New objects go to `store`, the run's own; the repository's objects are only read.
+    objects = (Path(repo) / git(repo, "rev-parse", "--git-path", "objects").strip()).resolve()
+    store.mkdir(parents=True, exist_ok=True)
+    return {**os.environ, "GIT_INDEX_FILE": index, "GIT_OBJECT_DIRECTORY": str(store),
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(objects)}
+
+
+def snapshot(repo: Path, store: Path) -> Snapshot:
+    """Everything in `repo`'s folder now, untracked files included, as a git tree written to `store`.
+    The repository's index, objects and untracked list are left as they were: the lane's checks and
+    merge read them, and a Talk run's worktree shares its objects with the person's own checkout."""
+    try:
+        git(repo, "rev-parse", "--is-inside-work-tree")
+    except CoderError:
+        return Snapshot(why="the folder is no git repository")
     try:
         keep_out_environments(repo)
         index = Path(repo) / git(repo, "rev-parse", "--git-path", "index").strip()
         with tempfile.TemporaryDirectory() as tmp:
-            env = {**os.environ, "GIT_INDEX_FILE": f"{tmp}/index"}
+            env = _snapshot_env(repo, store, f"{tmp}/index")
             if index.is_file():
                 shutil.copyfile(index, f"{tmp}/index")  # its stat cache spares hashing every file again
             git(repo, "add", "-A", env=env)
-            return git(repo, "write-tree", env=env).strip()
-    except (CoderError, OSError):
-        return ""
+            return Snapshot(git(repo, "write-tree", env=env).strip())
+    except (CoderError, OSError) as exc:
+        return Snapshot(why=f"git could not read the folder: {str(exc).strip().splitlines()[-1][:300]}")
 
 
-def level_diff(repo: Path, before: str) -> str | None:
-    """What changed in `repo` since the `snapshot` `before`, cut to `DIFF_MAX_CHARS` with a line naming
-    the files left out; None when either side could not be read (no git repository)."""
-    after = snapshot(repo) if before else ""
-    if not after:
-        return None
+def level_diff(repo: Path, store: Path, before: Snapshot) -> str:
+    """What changed in `repo` since `before`, for a judge: the diff cut to `DIFF_MAX_CHARS` with the files
+    left out named, a line naming nested repositories (whose own changes a diff cannot show), or why
+    there is none. `store`, holding both snapshots' objects, is removed afterwards."""
     try:
-        diff = git(repo, "diff", before, after)
-        if len(diff) <= DIFF_MAX_CHARS:
-            return diff
-        left = past_the_cut(diff, git(repo, "diff", "--name-only", before, after).splitlines())
-    except CoderError:
-        return None
-    return (diff[:DIFF_MAX_CHARS] + f"\n(cut short at {DIFF_MAX_CHARS} characters. Files left out entirely:"
-            f" {', '.join(left) or 'none'})")
+        after = snapshot(repo, store) if before.tree else before
+        if not after.tree:
+            return f"(not available: {after.why})"
+        env = _snapshot_env(repo, store, str(store / "unused-index"))  # a tree diff reads no index
+        # An agent's file in another encoding must not cost the level its grade.
+        diff = git(repo, "diff", before.tree, after.tree, env=env, errors="replace")
+        nested = [line.split("\t", 1)[1] for line in git(repo, "ls-tree", "-r", after.tree, env=env,
+                                                         errors="replace").splitlines()
+                  if line.startswith("160000 ")]
+    except CoderError as exc:
+        return f"(not available: git could not read the folder: {str(exc).strip().splitlines()[-1][:300]})"
+    finally:
+        shutil.rmtree(store, ignore_errors=True)
+    shown = diff or "(no change at all)"
+    if len(diff) > DIFF_MAX_CHARS:
+        shown = (diff[:DIFF_MAX_CHARS] + f"\n(cut short at {DIFF_MAX_CHARS} characters. Files left out entirely:"
+                 f" {', '.join(past_the_cut(diff)) or 'none'})")
+    if nested:
+        shown += ("\n(Nested repositories, whose own files this diff does not show: "
+                  f"{', '.join(nested[:20])})")
+    return shown
 
 
 def stage(repo: Path) -> None:
@@ -4739,7 +4773,7 @@ def _run_task(
             diff = git(cwd, "diff", "--cached", head)
             cut = ""
             if len(diff) > DIFF_MAX_CHARS:
-                left = past_the_cut(diff, git(cwd, "diff", "--cached", "--name-only", head).splitlines())
+                left = past_the_cut(diff)
                 cut = (f" (cut short at {DIFF_MAX_CHARS} characters; read the files for the rest. Files left out"
                        f" entirely, which you must still review: {', '.join(left) or 'none'})")
             judged = run(
