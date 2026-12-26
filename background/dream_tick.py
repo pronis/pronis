@@ -458,6 +458,8 @@ class GateAdapters:
     max_load_per_core: float | None = None
     #: Days a due gated job may be held for room before one notice; None, never.
     busy_notice_days: float | None = None
+    #: Days a briefing that waited for a model keeps skipping its `change` gate on retries.
+    owed_retry_days: float = 1.0
 
 
 def load_gate_adapters(
@@ -494,13 +496,15 @@ def load_gate_adapters(
     ):
         raise GateConfigError(f"max_coding_sessions must be a whole number from 1, not {max_sessions!r}")
     limits: dict[str, float | None] = {}
-    for key in ("min_free_gb", "max_load_per_core", "busy_notice_days"):
+    for key in ("min_free_gb", "max_load_per_core", "busy_notice_days", "owed_retry_days"):
         value = gates.get(key)
         if value is not None and (
             isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or value <= 0
         ):
             raise GateConfigError(f"{key} must be a finite number above 0, not {value!r}")
         limits[key] = None if value is None else float(value)
+    if limits["owed_retry_days"] is None:
+        del limits["owed_retry_days"]  # absent: the safe default on the adapters
     if battery_spec != "upower":
         raise GateConfigError(f"unrecognised battery gate spec {battery_spec!r}")
     if signed_in_spec != "loginctl":
