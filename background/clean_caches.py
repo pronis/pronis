@@ -15,8 +15,9 @@ without that program:
 - Docker: dangling images and build cache older than the same number of days.
 
 Run by `runner.py`, nightly from `start` for `window` in `jobs.toml`; by hand:
-`engine/.venv/bin/python background/clean_caches.py`. Prints what it freed, and writes the
-same line to the job's report when it freed 100 MB or more, or a step failed.
+`engine/.venv/bin/python background/clean_caches.py`. Prints what it freed, and sends
+a notice "Freed 7.2 GB" with that line when the runner runs it and it freed 100 MB or more;
+a run that freed less but had a step fail leaves the line as the runner's quiet Activity row.
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from openjarvis.core.pronis import env as pronis_env
+
+from machine import notify
 
 DEFAULT_DAYS = 7
 HOME = Path.home()
@@ -95,6 +98,10 @@ def clean_stremio(home: Path = HOME, proc: Path = Path("/proc")) -> int:
             shutil.rmtree(cache, ignore_errors=True)
             freed += before - (size(cache) if cache.exists() else 0)
     return freed
+
+
+def size_words(nbytes: int) -> str:
+    return f"{nbytes / 1e9:.1f} GB" if nbytes >= 1e9 else f"{nbytes // 1_000_000} MB"
 
 
 def unsafe_root(root: Path, home: Path) -> bool:
@@ -202,7 +209,7 @@ def main() -> int:
                          ("temporary files", clean_tmp(root, days) if root.is_dir() else 0)):
         total += freed
         if freed:
-            lines.append(f"{label} {freed / 1e9:.1f} GB" if freed >= 1e9 else f"{label} {freed // 1_000_000} MB")
+            lines.append(f"{label} {size_words(freed)}")
     steps = (("uv cache", ["uv", "cache", "prune"]),
              ("Docker images", ["docker", "image", "prune", "-f"]),
              ("Docker build cache", ["docker", "builder", "prune", "-f", "--filter", f"until={days * 24}h"]))
@@ -215,8 +222,14 @@ def main() -> int:
     said = ("Cleaned: " + ", ".join(lines) + "." if lines else "Nothing to clean.") + (
         f" Failed: {', '.join(failed)}." if failed else "")
     print(said)
-    report = pronis_env("PRONIS_JOB_REPORT")
+    report = pronis_env("PRONIS_JOB_REPORT")  # set only when the runner runs it
     # A pruning tool says nothing of its size, so only measured room or a failure is news.
+    if report and total >= REPORT_MIN_BYTES:
+        try:  # a notice the person sees, not the runner's quiet row, so they learn what it freed
+            notify.send(f"Freed {size_words(total)}", said, "low", app_name="clean-caches")
+            return 0
+        except Exception as err:  # noqa: BLE001 - surface and desktop both down: keep the row
+            print(f"clean-caches: could not send the notice: {err}", file=sys.stderr)
     if report and (total >= REPORT_MIN_BYTES or failed):
         Path(report).write_text(said, encoding="utf-8")
     return 0

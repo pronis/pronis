@@ -302,7 +302,7 @@ count_words = { before = "keeps", after = "days of text", default = "7", help = 
 # Off by default: it deletes on its own. Only caches that refill themselves, at night while the
 # person is away and on mains power, so a rebuilt cache never slows their day.
 [jobs.clean-caches]
-description = "Once a night, between 23:00 and 06:00 while you are away and on mains power, empties caches that refill themselves: Stremio's stream cache (and its web cache while Stremio is closed; your login stays), unused uv packages, your temporary files nobody changed or read for the number of days it keeps, and Docker's dangling images and old build cache. Says in Activity how much it freed. Costs no tokens."
+description = "Once a night, between 23:00 and 06:00 while you are away and on mains power, empties caches that refill themselves: Stremio's stream cache (and its web cache while Stremio is closed; your login stays), unused uv packages, your temporary files nobody changed or read for the number of days it keeps, and Docker's dangling images and old build cache. Sends a notice saying how much it freed (\"Freed 7.2 GB\"). Costs no tokens."
 enabled = false
 repo = "~/.local/share/pronis/root"
 entrypoint = "background/clean_caches.py"

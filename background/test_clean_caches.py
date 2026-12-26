@@ -196,8 +196,28 @@ def test_a_run_as_the_runner_runs_it_cleans_and_reports(tmp_path):
     assert done.returncode == 0, done.stderr
     # Stremio's part reads the real /proc here; the unit tests above cover it.
     assert done.stdout.startswith("Cleaned: ") and "temporary files 2.0 GB" in done.stdout, done.stdout
+    # No surface and no notify-send here, so the line falls back to the runner's quiet row.
     assert (tmp_path / "report.txt").read_text() == done.stdout.strip()
+    assert "could not send the notice" in done.stderr
     assert not (tmp_path / "tmp" / "old.bin").exists()
+
+
+def test_room_freed_is_a_notice_saying_how_much(tmp_path):
+    big = touch(tmp_path / "tmp" / "old.bin", 30, 0)
+    os.truncate(big, 2_000_000_000)
+    os.utime(big, (time.time() - 30 * DAY,) * 2)
+    sent = tmp_path / "sent.txt"
+    fake = tmp_path / "no-bin" / "notify-send"  # the surface's socket is unreachable without a token
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {sent}\n')
+    fake.chmod(0o755)
+
+    done = run_job(tmp_path)
+
+    assert done.returncode == 0, done.stderr
+    args = sent.read_text().splitlines()
+    assert args[2] == "Freed 2.0 GB" and "temporary files 2.0 GB" in args[3], args
+    assert not (tmp_path / "report.txt").exists(), "the notice replaces the quiet row"
 
 
 def test_a_tool_that_reports_on_stderr_counts_as_run(tmp_path):
