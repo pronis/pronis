@@ -744,6 +744,36 @@ def test_the_level_judge_is_told_when_there_is_no_diff_to_read(tmp_path: Path) -
     assert "(no change at all)" in next(p for p in prompts if "grading one step" in p)
 
 
+def test_a_run_that_ends_mid_level_of_another_leaves_its_diff_alone(tmp_path: Path) -> None:
+    # Talk's `code` runs share one session folder and run on threads: one finishing removes only its own store.
+    first, second = _repo(tmp_path / "a"), _repo(tmp_path / "b")
+    (first / "before.txt").write_text("untracked, so the tree before exists only in the store\n")
+    prompts: list[str] = []
+
+    def ask(prompt: str) -> str:
+        prompts.append(prompt)
+        return "VERDICT: pass\nWHY: ok."
+
+    def writes_then_another_run_ends():
+        (first / "mine.py").write_text("first_run = 1\n")
+        coder.run_levels(["other"], session_dir=tmp_path / "s", cwd=second, runner=fake_omp(), ask=ask)
+
+    coder.run_levels(["mine"], session_dir=tmp_path / "s", cwd=first, ask=ask,
+                     runner=_writing(fake_omp(), writes_then_another_run_ends))
+    graded = [p for p in prompts if "grading one step" in p]
+    assert len(graded) == 2 and "+first_run = 1" in graded[1]
+    assert not [p for p in (tmp_path / "s").iterdir() if p.name.startswith("judged-")]
+
+
+def test_a_nested_repository_without_a_commit_is_named_as_why_there_is_no_diff(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
+    subprocess.run(["git", "init", "-q", str(repo / "empty")], check=True)
+    (repo / "empty" / "f.txt").write_text("x")
+    assert "does not have a commit checked out" in coder.level_diff(repo, store, before)
+
+
 def test_a_long_level_diff_is_cut_and_names_the_files_past_the_cut(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
     (repo / "old name.py").write_text("moved = 1\n" * 20)

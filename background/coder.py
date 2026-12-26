@@ -1039,7 +1039,8 @@ def run_levels(
     for index, instruction in enumerate(plan):
         # Every level is a fresh process, so each is handed the skill, not only the first.
         instruction = inline_skill(chosen) + instruction if chosen else instruction
-        store = Path(session_dir) / "judged-objects"
+        # One store per level: `code` runs share one session folder, and each removes its store once graded.
+        store = Path(session_dir).resolve() / f"judged-{os.getpid()}-{threading.get_ident()}-{time.monotonic_ns()}"
         before = snapshot(cwd, store) if ask else Snapshot()
         framed = instruction if not handover else (
             f"{instruction}\n\nThe previous step of this run finished and reported:\n{handover}"
@@ -2308,9 +2309,9 @@ def snapshot(repo: Path, store: Path) -> Snapshot:
     The repository's index, objects and untracked list are left as they were: the lane's checks and
     merge read them, and a Talk run's worktree shares its objects with the person's own checkout."""
     try:
-        git(repo, "rev-parse", "--is-inside-work-tree")
-    except CoderError:
-        return Snapshot(why="the folder is no git repository")
+        git(repo, "rev-parse", "--is-inside-work-tree", errors="replace")
+    except (CoderError, OSError, ValueError) as exc:
+        return Snapshot(why=f"the folder is no git repository, or git cannot open it: {_last_lines(exc)}")
     try:
         keep_out_environments(repo)
         index = Path(repo) / git(repo, "rev-parse", "--git-path", "index").strip()
@@ -2318,10 +2319,15 @@ def snapshot(repo: Path, store: Path) -> Snapshot:
             env = _snapshot_env(repo, store, f"{tmp}/index")
             if index.is_file():
                 shutil.copyfile(index, f"{tmp}/index")  # its stat cache spares hashing every file again
-            git(repo, "add", "-A", env=env)
+            git(repo, "add", "-A", env=env, errors="replace")
             return Snapshot(git(repo, "write-tree", env=env).strip())
-    except (CoderError, OSError) as exc:
-        return Snapshot(why=f"git could not read the folder: {str(exc).strip().splitlines()[-1][:300]}")
+    except (CoderError, OSError, ValueError) as exc:  # ValueError: a name git prints in another encoding
+        return Snapshot(why=f"git could not read the folder: {_last_lines(exc)}")
+
+
+def _last_lines(exc: Exception) -> str:
+    """The end of git's message, where it says why (`does not have a commit checked out`), on one line."""
+    return " / ".join(str(exc).strip().splitlines()[-3:])[-400:]
 
 
 def level_diff(repo: Path, store: Path, before: Snapshot) -> str:
@@ -2338,8 +2344,8 @@ def level_diff(repo: Path, store: Path, before: Snapshot) -> str:
         nested = [line.split("\t", 1)[1] for line in git(repo, "ls-tree", "-r", after.tree, env=env,
                                                          errors="replace").splitlines()
                   if line.startswith("160000 ")]
-    except CoderError as exc:
-        return f"(not available: git could not read the folder: {str(exc).strip().splitlines()[-1][:300]})"
+    except (CoderError, OSError) as exc:
+        return f"(not available: git could not read the folder: {_last_lines(exc)})"
     finally:
         shutil.rmtree(store, ignore_errors=True)
     shown = diff or "(no change at all)"
@@ -4770,7 +4776,7 @@ def _run_task(
                 why += f"\nThe model that wrote the tests read this work, and says:\n{review}"
         else:
             stage(cwd)
-            diff = git(cwd, "diff", "--cached", head)
+            diff = git(cwd, "diff", "--cached", head, errors="replace")
             cut = ""
             if len(diff) > DIFF_MAX_CHARS:
                 left = past_the_cut(diff)
