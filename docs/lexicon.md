@@ -25,7 +25,7 @@ Each entry is a bullet: the word in bold, its other forms in brackets, a dash, o
 
 - **tier** (tiers) — A named model setting, local or cloud, that a job or a role is told to use; changing the tier changes the model without touching the job. [Models](models.md)
 - **lane** (lanes) — A route for one kind of work, with its own steps and its own record, such as the coding lane that plans, builds on a local model, judges and records. [The coding lane](coding-lane.md)
-- **trust dial** — The four-position setting (watch, assist, partner, unsafe) that decides how much the assistant may spend, run or do without asking. [Trust](trust.md)
+- **trust dial** — The four-position setting (observer, assistant, partner, experimental) that decides how much the assistant may spend, run or do without asking. [Trust](trust.md)
 - **approval card** (approval cards) — A card in the cockpit that stops a risky action and asks you before it goes on. [Trust](trust.md)
 - **ledger** (ledgers) — The record of every cloud model call, whether it was sent, refused or failed, with the model, the reason, the tokens and the cost. [Trust](trust.md)
 - **run ledger** — The cockpit panel listing the work the machine did recently, one row per run, with its time and cost. [The run ledger](run-ledger.md)
