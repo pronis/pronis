@@ -534,6 +534,8 @@ class GatePorts:
     record_memory: Callable[[str, float], None] = lambda job_id, gb: None
     #: Days a due job may be held for room before one notice says so; None, never.
     busy_notice_days: float | None = None
+    #: Days a briefing that waited for a model keeps skipping its `change` gate on retries.
+    owed_retry_days: float = 1.0
     #: Whether the owner's own calls hold the model a job would use (`owner_holds_model`).
     owner_holds_model: Callable[[], bool | None] = lambda: False
 
@@ -570,6 +572,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         min_free_gb=adapters.min_free_gb,
         max_load_per_core=adapters.max_load_per_core,
         busy_notice_days=adapters.busy_notice_days,
+        owed_retry_days=adapters.owed_retry_days,
         owner_holds_model=owner_holds_model,
     )
 
@@ -1033,18 +1036,25 @@ class _OwedStoreUnreadable(ValueError):
 
 def _read_owed(store: Path) -> dict:
     try:
-        text = store.read_text(encoding="utf-8")
+        owed = json.loads(store.read_bytes().decode("utf-8"))
     except FileNotFoundError:
         return {}
-    except OSError as err:
-        raise _OwedStoreUnreadable(str(err)) from err
-    try:
-        owed = json.loads(text)
-    except (ValueError, RecursionError) as err:
+    except (OSError, ValueError, RecursionError) as err:  # UnicodeDecodeError is a ValueError
         raise _OwedStoreUnreadable(str(err)) from err
     if not isinstance(owed, dict):
         raise _OwedStoreUnreadable("not a JSON object")
     return owed
+
+
+#: Stores already reported in this process: a pass says an unreadable file once, not at every touch.
+_OWED_REPORTED: set[Path] = set()
+
+
+def _say_unreadable(store: Path, err: Exception) -> None:
+    if store not in _OWED_REPORTED:
+        _OWED_REPORTED.add(store)
+        print(f"{store.name} is unreadable and left as it is ({err}): waiting briefings cannot be "
+              "retried until it is fixed or removed", file=sys.stderr)
 
 
 def _load_owed(store_path: Path) -> set[str]:
@@ -1056,8 +1066,7 @@ def _load_owed(store_path: Path) -> set[str]:
     try:
         owed = _read_owed(store)
     except _OwedStoreUnreadable as err:
-        print(f"{store.name} is unreadable and left as it is ({err}): waiting briefings cannot be "
-              "retried until it is fixed or removed", file=sys.stderr)
+        _say_unreadable(store, err)
         if not noticed.exists():
             try:
                 NOTIFY(f"{store.name} is unreadable",
@@ -1068,6 +1077,7 @@ def _load_owed(store_path: Path) -> set[str]:
                 print(f"could not announce {store.name}: {failed}", file=sys.stderr)
         return set()
     noticed.unlink(missing_ok=True)
+    _OWED_REPORTED.discard(store)
     return set(owed)
 
 
@@ -1083,7 +1093,7 @@ def _update_owed(store_path: Path, change: Callable[[dict], bool]) -> None:
             if change(current):
                 _atomic_write(store, current)
     except _OwedStoreUnreadable as err:
-        print(f"{store.name} is unreadable and left as it is: {err}", file=sys.stderr)
+        _say_unreadable(store, err)
     except OSError as err:
         print(f"could not record which jobs wait for a model: {err}", file=sys.stderr)
 
@@ -1102,10 +1112,18 @@ def _set_owed(store_path: Path, job_id: str, owed: bool) -> None:
     _update_owed(store_path, change)
 
 
-def _prune_owed(store_path: Path, keep: set[str]) -> None:
-    """Drop jobs that left the manifest or were switched off: their record would outlive them."""
+def _prune_owed(store_path: Path, keep: set[str], now: datetime, max_days: float) -> None:
+    """Drop jobs that left the manifest or were switched off, and debts older than `max_days`: a job
+    that keeps failing would otherwise rerun every `min_interval` for ever, paying a model call each
+    time, with its change gate skipped. Past the cap the change gate applies again."""
+    def stale(entry: object) -> bool:
+        try:
+            return now - datetime.fromisoformat(entry["since"]) > timedelta(days=max_days)  # type: ignore[index]
+        except (TypeError, KeyError, ValueError):
+            return True
+
     def change(current: dict) -> bool:
-        gone = [job_id for job_id in current if job_id not in keep]
+        gone = [job_id for job_id, entry in current.items() if job_id not in keep or stale(entry)]
         for job_id in gone:
             del current[job_id]
         return bool(gone)
@@ -1177,7 +1195,7 @@ UNIT_RESULT = _unit_result
 def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime,
                     reasons: dict[str, str] | None = None) -> None:
     """One notice when a job starts failing, none while it keeps failing, and the next only after a run
-    that worked: pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its
+    that worked (a failure that turns into a refusal to name in `reasons` is a second notice, once): pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its
     panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
     whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
     failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
@@ -1208,9 +1226,14 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime,
             before = {}
         # "<job>#reason" says a failing job's cause was announced: a plain failure that turns into a
         # refusal the owner must act on is news, so it is told again.
-        after = {job_id: since for job_id, since in before.items()
-                 if "#" not in job_id and (job_id in failing or job_id not in judged)}
         refused = {job_id for job_id in (reasons or {}) if job_id in failing}
+        after = {}
+        for key, since in before.items():
+            job_id, _, reason = key.partition("#")
+            # The reason mark follows the job: a skipped turn keeps it, only a judged run that is no
+            # longer refused drops it, so a retry between two refusals is not told again.
+            if (job_id in refused or job_id not in judged) if reason else (job_id in failing or job_id not in judged):
+                after[key] = since
         for job_id in refused:
             after[f"{job_id}#reason"] = before.get(f"{job_id}#reason", now.isoformat())
         told = (failing - set(before)) | {job_id for job_id in refused if f"{job_id}#reason" not in before}
@@ -1339,7 +1362,7 @@ def run_all(
     last_run = _load_last_run(store_path) if store_path is not None else {}
     owed: set[str] = set()
     if store_path is not None:
-        _prune_owed(store_path, {job.id for job in jobs if job.enabled})
+        _prune_owed(store_path, {job.id for job in jobs if job.enabled}, _utcnow(), ports.owed_retry_days)
         owed = _load_owed(store_path)
     results: dict[str, bool] = {}
     failures: dict[str, subprocess.CalledProcessError] = {}
