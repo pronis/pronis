@@ -23,6 +23,18 @@ def box(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture
+def surface_with_a_check(tmp_path, monkeypatch):
+    """A surface that has the panel check, whatever this checkout's own surface has (CI clones main's)."""
+    surface = tmp_path / "surface"
+    (surface / "cockpit").mkdir(parents=True)
+    (surface / "cockpit/panelcheck.py").write_text("")
+    (surface / ".venv/bin").mkdir(parents=True)
+    (surface / ".venv/bin/python").write_text("")
+    monkeypatch.setattr(panel_tool, "SURFACE", surface)
+    return surface
+
+
 def git(folder: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=True).stdout
 
@@ -80,7 +92,7 @@ def test_an_uncommitted_last_edit_that_passed_is_what_lands(box):
     assert '"left"' in (folder / "disk.py").read_text() and "merged into" in told[0][1]
 
 
-def test_the_lane_is_handed_the_cockpit_panel_skill_and_the_confined_check(box, monkeypatch):
+def test_the_lane_is_handed_the_cockpit_panel_skill_and_the_confined_check(box, monkeypatch, surface_with_a_check):
     md = box / "skills/cockpit-panel/SKILL.md"
     ref = coder.SkillRef("cockpit-panel", "curated", md, "add a panel")
     monkeypatch.setattr(coder, "skill_catalogue", lambda: {"cockpit-panel": ref})
@@ -122,7 +134,7 @@ def test_the_scaffold_ignores_the_bytecode_loading_it_writes(box):
     assert git(folder, "status", "--porcelain") == ""
 
 
-def test_without_the_skill_installed_nothing_starts(box, monkeypatch):
+def test_without_the_skill_installed_nothing_starts(box, monkeypatch, surface_with_a_check):
     monkeypatch.setattr(coder, "skill_catalogue", dict)
     started = []
     result = panel_tool.PanelNewTool(run=lambda *a, **k: started.append(a)).execute(id="disk", title="Disk", shows="x")
