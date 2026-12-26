@@ -5,8 +5,11 @@
 drifted from the source tells a newcomer something the library contradicts.
 """
 
+import importlib.util
 import re
 from collections import Counter
+
+import pytest
 
 import lexicon as lx
 
@@ -73,3 +76,58 @@ def test_the_handbook_carries_the_same_lexicon():
 
 def test_the_lexicon_page_is_linked_from_its_hub():
     assert "(lexicon.md)" in (DOCS / "the-box.md").read_text(encoding="utf-8")
+
+
+def test_a_flagged_word_is_defined_but_marked_no():
+    by = {e.term: e for e in _found()}
+    assert [t for t, e in by.items() if not e.mark] == ["box", "engine", "senses", "door", "guest", "lend"]
+    assert by["box"].forms == ("boxes",) and by["senses"].forms == ()
+    assert by["talk" if "talk" in by else "Talk"].mark
+
+
+def test_the_flag_reads_with_or_without_other_forms():
+    assert lx.brackets("boxes; mark: no") == (("boxes",), False)
+    assert lx.brackets("mark: no") == ((), False)
+    assert lx.brackets("lent, lending") == (("lent", "lending"), True)
+    assert lx.brackets(None) == ((), True)
+
+
+def test_the_handbook_entry_reads_term_forms_colon_definition_and_keeps_its_link():
+    lines = lx.render(_found()).splitlines()
+    door = next(line for line in lines if "<strong>door</strong>" in line)
+    assert door.startswith("<li><strong>door</strong> (doors): A narrow listener")
+    assert door.endswith('<a data-doc="sharing">Sharing</a></li>')
+    # An entry with no link, and one with no other forms, stay well-formed.
+    assert any(line.startswith("<li><strong>cockpit</strong>: ") for line in lines)
+    assert not any(" (): " in line or "<a data-doc=\"\"" in line for line in lines)
+
+
+def _surface_reader():
+    path = lx.REPO / "surface" / "src" / "surface" / "lexicon.py"
+    if not path.is_file():
+        pytest.skip("surface is not checked out beside this root")
+    spec = importlib.util.spec_from_file_location("surface_lexicon_reader", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)  # stdlib only, so it loads without surface's package
+    return module
+
+
+def test_surface_reads_the_real_source_the_way_this_module_does():
+    ours = [{"term": e.term, "forms": list(e.forms), "text": e.text, "mark": e.mark}
+            for e in _found()]
+    assert _surface_reader().terms(lx.SOURCE) == ours
+
+
+def test_every_link_is_a_page_the_library_has():
+    ids = {p.stem for p in DOCS.glob("*.md")}
+    surface = lx.REPO / "surface" / "src"
+    if surface.is_dir():
+        import sys
+        sys.path.insert(0, str(surface))
+        try:
+            from surface import library
+            ids = {e.id for e in library.MANIFEST}
+        finally:
+            sys.path.remove(str(surface))
+    unknown = [e.term for e in _found() if e.link and lx.Path(e.link).stem not in ids]
+    assert unknown == [], f"the handbook would link {unknown} to a page the library does not have"

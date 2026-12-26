@@ -26,7 +26,8 @@ SOURCE = REPO / "docs" / "lexicon.md"
 HANDBOOK = REPO / "docs" / "pronis.html"
 START, END = "<!-- lexicon:start -->", "<!-- lexicon:end -->"
 
-# `- **term** (other forms) — one sentence. [Page](page.md)`; forms and link are optional.
+# `- **term** (other forms; mark: no) — one sentence. [Page](page.md)`; the brackets and link are
+# optional, and `mark: no` keeps the word from being underlined in other pages.
 ENTRY = re.compile(
     r"^- \*\*(?P<term>[^*]+)\*\*(?: \((?P<forms>[^)]*)\))? — (?P<text>.+?)"
     r"(?: \[(?P<label>[^\]]+)\]\((?P<link>[^)\s]+)\))?$"
@@ -40,6 +41,20 @@ class Entry:
     text: str
     link: str
     section: str
+    mark: bool = True
+    label: str = ""
+
+
+def brackets(text: str | None) -> tuple[tuple[str, ...], bool]:
+    """The other forms and the `mark: no` flag from the bracketed part of an entry."""
+    forms, mark = (), True
+    for part in (text or "").split(";"):
+        part = part.strip()
+        if part.replace(" ", "") == "mark:no":
+            mark = False
+        elif part:
+            forms = tuple(f.strip() for f in part.split(",") if f.strip())
+    return forms, mark
 
 
 def entries(source: Path = SOURCE) -> list[Entry]:
@@ -50,9 +65,9 @@ def entries(source: Path = SOURCE) -> list[Entry]:
             section = line[3:].strip()
         match = ENTRY.match(line)
         if match:
-            forms = tuple(f.strip() for f in (match["forms"] or "").split(",") if f.strip())
+            forms, mark = brackets(match["forms"])
             out.append(Entry(match["term"].strip(), forms, match["text"].strip(),
-                             match["link"] or "", section))
+                             match["link"] or "", section, mark, match["label"] or ""))
     return out
 
 
@@ -74,8 +89,10 @@ def render(found: list[Entry]) -> str:
             section = entry.section
             lines += [f"<h3>{html.escape(section, quote=False)}</h3>", "<ul>"]
         forms = f" ({html.escape(', '.join(entry.forms), quote=False)})" if entry.forms else ""
+        more = f' <a data-doc="{Path(entry.link).stem}">{html.escape(entry.label, quote=False)}</a>' \
+            if entry.link else ""
         lines.append(f'<li><strong>{html.escape(entry.term, quote=False)}</strong>'
-                     f"{forms} {html.escape(entry.text, quote=False)}</li>")
+                     f"{forms}: {html.escape(entry.text, quote=False)}{more}</li>")
     if section is not None:
         lines.append("</ul>")
     lines += ["</section>", END]
