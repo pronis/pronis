@@ -2063,7 +2063,7 @@ def test_a_briefing_that_waited_for_a_model_still_runs_when_the_change_marker_wa
     monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
     manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
     changes = iter([True])  # the marker: yes once, then nothing new
-    ports = GatePorts(change=lambda: next(changes, False))
+    ports = GatePorts(change=lambda: next(changes, False), owed_retry_days=3)  # the cap is tested apart
     store = tmp_path / "jobs_last_run.json"
     start = _evening()
 
@@ -2314,6 +2314,28 @@ def test_a_job_that_keeps_failing_while_owed_stops_skipping_the_change_gate_afte
     assert "briefing" not in _owed(tmp_path)
     assert one_pass(timedelta(days=2), cap=3) == "waiting for a model cleared for human work"
     assert one_pass(timedelta(hours=3), cap=0.1) == "change"
+
+
+def test_the_owed_cap_runs_on_the_injected_clock_and_reads_it_once_per_job(tmp_path):
+    job, _ = _no_cleared_model_job(tmp_path)
+    job = replace(job, gates=("change",))
+    fake = datetime(2031, 5, 1, 18, tzinfo=UTC)  # years from real time: only the injected clock can judge
+    calls = []
+
+    def clock():
+        calls.append(1)
+        return fake
+
+    def one_pass(since):
+        (tmp_path / runner.WAITING_STORE).write_text(json.dumps({"briefing": {"since": since.isoformat()}}))
+        reasons: dict[str, str] = {}
+        calls.clear()
+        run_all([job], GatePorts(change=lambda: False), store_path=tmp_path / "jobs_last_run.json",
+                skip_reasons=reasons, clock=clock)
+        return reasons["briefing"], len(calls)
+
+    assert one_pass(fake - timedelta(hours=3)) == ("waiting for a model cleared for human work", 1)
+    assert one_pass(fake - timedelta(days=2)) == ("change", 1)
 
 
 def test_the_owed_cap_is_a_setting_read_from_dream_toml(tmp_path):
