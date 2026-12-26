@@ -36,7 +36,7 @@ Without the skill, three of four fail and each run takes about 16 minutes agains
 
 The `cpus` case starts from an uptime panel already written and merged, then asks a `code` run in that panel's folder to "add a third stat labelled CPUs: the number of processors, from os.cpu_count()". It ran once, in the evening with the skill, on the same box and model with the Tiiny idle for 30 minutes. It passed in 348 s: the lane's confined check passed, the merge into the panel's `main` held only `uptime_load.py`, and the case's check in code saw both old stats still labelled and a CPUs stat showing 20. One run shows the change works end to end, not how often it does.
 
-The lane's judge answered `unclear` ("the session log does not include the actual file content or diff"). The merge does not depend on that verdict: panelcheck and the file rule decide it. The level judge is shown only the agent's handover and its session counts (`coder.JUDGE_PROMPT`), never the diff, so on a panel it can rarely say more than `unclear`; whether to show it the diff is a separate choice.
+The lane's judge answered `unclear` ("the session log does not include the actual file content or diff"). The merge does not depend on that verdict: panelcheck and the file rule decide it. The level judge was then shown only the agent's handover and its session counts (`coder.JUDGE_PROMPT`), never the diff, so on a panel it could rarely say more than `unclear`. Since 2026-12-26 it also reads the step's diff (`coder.level_diff`), as the owner chose; this case has not been run again since.
 
 ## Reproduce
 

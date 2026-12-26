@@ -692,6 +692,68 @@ def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: P
     assert "previous step" not in runner.calls[0][-1]
 
 
+def _repo(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    (path / "kept.py").write_text("x = 1\n")
+    coder.git(path, "add", "kept.py")
+    coder.git(path, "commit", "-qm", "start")
+    return path
+
+
+def _writing(runner, writes):
+    def run(argv, **kwargs):
+        writes()
+        return runner(argv, **kwargs)
+    run.calls = runner.calls
+    return run
+
+
+def test_the_level_judge_reads_the_diff_and_leaves_the_index_alone(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    prompts: list[str] = []
+
+    def ask(prompt: str) -> str:
+        prompts.append(prompt)
+        return "VERDICT: pass\nWHY: ok."
+
+    def writes():
+        (repo / "kept.py").write_text("x = 2\n")
+        (repo / "disk.py").write_text("free = 'shown to the judge'\n")
+
+    coder.run_levels(["add disk"], session_dir=tmp_path / "s", cwd=repo, runner=_writing(fake_omp("I did it"), writes),
+                     ask=ask, skill=None)
+    graded = [p for p in prompts if "grading one step" in p]
+    assert len(graded) == 1
+    assert "+free = 'shown to the judge'" in graded[0] and "-x = 1" in graded[0] and "+x = 2" in graded[0]
+    assert "I did it" in graded[0]
+    # The lane's merge and the panel check read the index and the untracked list: neither moved.
+    assert coder.git(repo, "diff", "--cached", "--name-only").strip() == ""
+    assert coder.git(repo, "ls-files", "--others").split() == ["disk.py"]
+
+
+def test_the_level_judge_is_told_when_there_is_no_diff_to_read(tmp_path: Path) -> None:
+    prompts: list[str] = []
+    coder.run_levels(["one"], session_dir=tmp_path / "s", cwd=tmp_path, runner=fake_omp(),
+                     ask=lambda p: prompts.append(p) or "VERDICT: unclear\nWHY: x.")
+    assert "not available: the folder is no git repository" in next(p for p in prompts if "grading one step" in p)
+    repo = _repo(tmp_path / "repo")
+    prompts.clear()
+    coder.run_levels(["one"], session_dir=tmp_path / "s2", cwd=repo, runner=fake_omp(),
+                     ask=lambda p: prompts.append(p) or "VERDICT: fail\nWHY: x.")
+    assert "(no change at all)" in next(p for p in prompts if "grading one step" in p)
+
+
+def test_a_long_level_diff_is_cut_and_names_the_files_past_the_cut(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    before = coder.snapshot(repo)
+    (repo / "a_big.txt").write_text("y\n" * coder.DIFF_MAX_CHARS)
+    (repo / "z_after.py").write_text("late = 1\n")
+    shown = coder.level_diff(repo, before)
+    assert shown is not None and len(shown) < coder.DIFF_MAX_CHARS + 200
+    assert shown.endswith("Files left out entirely: z_after.py)")
+
+
 def _panel_skill(tmp_path: Path, monkeypatch) -> "coder.SkillRef":
     md = tmp_path / "skills" / "cockpit-panel" / "SKILL.md"
     md.parent.mkdir(parents=True)
