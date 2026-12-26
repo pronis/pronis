@@ -2,7 +2,7 @@ id = "backup"
 core_api = 1
 name = "Backup & Recovery"
 description = "Back up selected folders and exports to encrypted storage. Test recovery before allowing automatic backups."
-slots = ["surface", "security", "machine"]
+slots = ["machine"]
 tier = "community"
 docs = "recovery.md"
 

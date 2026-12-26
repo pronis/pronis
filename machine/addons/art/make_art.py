@@ -38,6 +38,10 @@ SUBJECTS = {
     "prospects": "A folded newspaper and a wall calendar with a small map pin on one day, light rising from the pin",
     "voice": "A vintage studio microphone emitting gentle concentric sound waves that turn into a flowing ribbon of light",
     "messages": "Three speech bubbles linked by thin threads of light between two phones and a laptop",
+    "photos": "A loose fan of printed photographs beside a phone on a cable, soft rings of light around the faces in "
+              "them, without any recognisable face",
+    "backup": "A small house beside a sturdy closed vault box, a thin thread of light carrying folders from the house "
+              "into the vault, a padlock glowing softly on its door",
 }
 
 
