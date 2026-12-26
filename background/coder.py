@@ -1033,6 +1033,8 @@ def run_levels(
     cannot run the check in its sandbox (panelcheck needs a browser) still sees what it found."""
     result = LaneResult()
     handover = ""
+    if ask:
+        _sweep_judged(Path(session_dir))
     # A caller that knows the skill (panel_new) passes it; otherwise a model picks one from a list.
     chosen = skill or (choose_skill("\n".join(plan), ask) if ask else None)
     result.skill = chosen.name if chosen else ""
@@ -1042,28 +1044,31 @@ def run_levels(
         # One store per level: `code` runs share one session folder, and each removes its store once graded.
         store = Path(session_dir).resolve() / f"judged-{os.getpid()}-{threading.get_ident()}-{time.monotonic_ns()}"
         before = snapshot(cwd, store) if ask else Snapshot()
-        framed = instruction if not handover else (
-            f"{instruction}\n\nThe previous step of this run finished and reported:\n{handover}"
-        )
-        step = run_step(
-            framed, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner
-        )
-        result.steps.append(step)
-        for _ in range(tries if check else 0):
-            checked = check(cwd) if step.ok else None
-            if checked is None or checked.ok:
-                break
+        try:
+            framed = instruction if not handover else (
+                f"{instruction}\n\nThe previous step of this run finished and reported:\n{handover}"
+            )
             step = run_step(
-                f"{framed}\n\n{CHECK_FAILED.format(tail=checked.tail)}",
-                session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner,
+                framed, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner
             )
             result.steps.append(step)
+            for _ in range(tries if check else 0):
+                checked = check(cwd) if step.ok else None
+                if checked is None or checked.ok:
+                    break
+                step = run_step(
+                    f"{framed}\n\n{CHECK_FAILED.format(tail=checked.tail)}",
+                    session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner,
+                )
+                result.steps.append(step)
 
-        summary = read_session(step.session_path) if step.session_path else None
-        try:
-            verdict = judge(step, summary, ask=ask, diff=level_diff(cwd, store, before)) if ask else ""
-        except (OSError, ValueError, LookupError) as exc:  # no judge is no reason to lose a level that ran
-            verdict = f"Not graded: {exc}"
+            summary = read_session(step.session_path) if step.session_path else None
+            try:
+                verdict = judge(step, summary, ask=ask, diff=level_diff(cwd, store, before)) if ask else ""
+            except (OSError, ValueError, LookupError) as exc:  # no judge is no reason to lose a level that ran
+                verdict = f"Not graded: {exc}"
+        finally:  # a step or check that raised never reached level_diff, which removes it
+            shutil.rmtree(store, ignore_errors=True)
         result.verdicts.append(verdict)
 
         if not step.ok:
@@ -2328,6 +2333,17 @@ def snapshot(repo: Path, store: Path) -> Snapshot:
 def _last_lines(exc: Exception) -> str:
     """The end of git's message, where it says why (`does not have a commit checked out`), on one line."""
     return " / ".join(str(exc).strip().splitlines()[-3:])[-400:]
+
+
+def _sweep_judged(session_dir: Path) -> None:
+    """Remove the level stores (`judged-<pid>-...`) of processes that are gone: a killed run never removed its own."""
+    for folder in session_dir.glob("judged-*"):
+        try:
+            os.kill(int(folder.name.split("-")[1]), 0)
+        except ProcessLookupError:
+            shutil.rmtree(folder, ignore_errors=True)
+        except (ValueError, IndexError, PermissionError):  # not ours to judge
+            continue
 
 
 def level_diff(repo: Path, store: Path, before: Snapshot) -> str:

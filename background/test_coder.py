@@ -765,6 +765,24 @@ def test_a_run_that_ends_mid_level_of_another_leaves_its_diff_alone(tmp_path: Pa
     assert not [p for p in (tmp_path / "s").iterdir() if p.name.startswith("judged-")]
 
 
+def test_a_level_that_raises_or_a_killed_run_leaves_no_store_behind(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    (repo / "untracked.txt").write_text("x\n")
+    sessions = tmp_path / "s"
+    sessions.mkdir()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (sessions / f"judged-{dead.pid}-1-2").mkdir()  # a run killed mid-level
+    (sessions / f"judged-{os.getpid()}-1-2").mkdir()  # a live run's level: kept
+
+    def raises(argv, **kwargs):
+        raise coder.CoderError("no model catalogue")
+
+    with pytest.raises(coder.CoderError):
+        coder.run_levels(["one"], session_dir=sessions, cwd=repo, runner=raises, ask=lambda p: "VERDICT: pass")
+    assert sorted(p.name for p in sessions.glob("judged-*")) == [f"judged-{os.getpid()}-1-2"]
+
+
 def test_a_nested_repository_without_a_commit_is_named_as_why_there_is_no_diff(tmp_path: Path) -> None:
     repo = _repo(tmp_path / "repo")
     store = tmp_path / "store"
