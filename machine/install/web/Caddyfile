@@ -9,8 +9,8 @@
 # `request.remote_ip` (the socket's peer) and `request.client_ip` (the same address: Caddy is
 # the edge and trusts no proxy, so a client's own X-Forwarded-For is never read), `request.uri`, `status`, and
 # `reason`, exactly one of `country`, `blocklist`, `rate`, `probe`. A request that passes is never logged, but a
-# refused one is, whoever sent it: a friend over the rate limit, or a visitor from the LAN or behind the
-# router's hairpin refused by the country filter, leaves their address and path here (docs/how-to/web-access.md).
+# refused one is, whoever sent it: a friend over the rate limit leaves their address and path here
+# (docs/how-to/web-access.md). The country filter lets the home network in (web_lists.geo_snippet).
 # A probe (a path only a scanner asks for) is answered 404 here and logged with its address and path.
 # Headers (cookies included) are cut from every line. The Desktop senses "Web door" check (plan 5e) reads this file.
 {
