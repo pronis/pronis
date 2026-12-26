@@ -41,8 +41,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dream_tick import (
-    CostCeilingReached,
     OWED_RETRY_DAYS,
+    CostCeilingReached,
     CostLedger,
     GateConfigError,
     TickBlocked,
