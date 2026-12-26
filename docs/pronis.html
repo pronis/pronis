@@ -210,4 +210,59 @@
 </div>
 <p>If you want to build on it, run your own or see where the work stands, read <a data-doc="collaborating">CONTRIBUTING.md</a>, and open the <a data-doc="blueprint">blueprint</a> to change a part.</p>
 </section>
+
+<!-- lexicon:start -->
+<section id="lexicon" data-label="Lexicon">
+<h2>Lexicon</h2>
+<p>Pronis uses a few ordinary words in its own sense, and a few of its own. Rest the pointer on one of them anywhere in the library to read this definition.</p>
+<h3>Where Pronis runs</h3>
+<ul>
+<li><strong>box</strong> (boxes) One computer running Pronis, with everything it keeps on it.</li>
+<li><strong>composition</strong> The root repository and everything that makes the separate programs one system: the installer, the boot, the doctor, the contract tests and the rules.</li>
+<li><strong>engine</strong> (engines) The assistant's own program, the part that thinks, remembers, calls tools and answers; it is a fork of OpenJarvis.</li>
+<li><strong>sidecar</strong> (sidecars) A separate program, with its own repository, that owns one job and talks to the rest through a fixed contract.</li>
+<li><strong>cockpit</strong> The page of panels you work in, the window onto the box.</li>
+<li><strong>orb</strong> The small desktop window with the animated face that stands for the assistant.</li>
+<li><strong>launcher</strong> (launchers) A named, fixed program the cockpit's terminal starts for you, such as the Claude Code agent.</li>
+</ul>
+<h3>Extending it</h3>
+<ul>
+<li><strong>addon</strong> (addons) A part you switch on or off in the Marketplace; its panels, jobs and pages exist on the box only while it is on.</li>
+<li><strong>Marketplace</strong> The cockpit panel where you switch addons on and off and install companion apps.</li>
+<li><strong>companion</strong> (companions) A program Pronis installs and wires up but did not write, such as a coding agent or a model runner.</li>
+<li><strong>blueprint</strong> (blueprints) The map of the whole system as a page you can open: the parts, the slots they fill and where to change each one.</li>
+</ul>
+<h3>Models and what they may spend</h3>
+<ul>
+<li><strong>tier</strong> (tiers) A named model setting, local or cloud, that a job or a role is told to use; changing the tier changes the model without touching the job.</li>
+<li><strong>lane</strong> (lanes) A route for one kind of work, with its own steps and its own record, such as the coding lane that plans, builds on a local model, judges and records.</li>
+<li><strong>trust dial</strong> The four-position setting (watch, assist, partner, unsafe) that decides how much the assistant may spend, run or do without asking.</li>
+<li><strong>approval card</strong> (approval cards) A card in the cockpit that stops a risky action and asks you before it goes on.</li>
+<li><strong>ledger</strong> (ledgers) The record of every model call, sent or refused, kept by the local proxy every call passes through.</li>
+<li><strong>run ledger</strong> The cockpit panel listing the work the machine did recently, one row per run, with its time and cost.</li>
+</ul>
+<h3>Memory</h3>
+<ul>
+<li><strong>memoryfield</strong> (memoryfields) The set of pages the assistant and its agents write for themselves, such as what each skill does or what was measured, searched only when needed and shared between boxes.</li>
+<li><strong>anneal</strong> The episodic memory that compresses what happened, hour by hour, into one continuity note.</li>
+<li><strong>knowledge store</strong> The database of text someone else wrote, such as documentation and imported messages, searched for matching excerpts only.</li>
+<li><strong>dreaming</strong> Quiet work the box does while you are away, such as the briefing, the reflection and the memory harvest; it leaves notes and proposals, never decisions.</li>
+<li><strong>texting</strong> Your history of messages from chat apps, which stays on the box and is never sent to a cloud model.</li>
+</ul>
+<h3>Your day</h3>
+<ul>
+<li><strong>Talk</strong> The panel where you hold a conversation with the assistant by typing or speaking.</li>
+<li><strong>Morning</strong> The page that opens your day: its objective, mail, calendar and chats that need you.</li>
+<li><strong>Inbox</strong> The panel gathering the chat conversations that wait for a reply from you, with drafts.</li>
+<li><strong>senses</strong> What the assistant can notice about the computer and the desktop, such as alerts on disk or heat and the files and windows in use.</li>
+</ul>
+<h3>Sharing</h3>
+<ul>
+<li><strong>door</strong> (doors) A narrow listener that checks every request from outside before it reaches the model, such as the one friends use over Tailscale.</li>
+<li><strong>guest</strong> (guests) A friend you invited to use a model on your box, through the guest app or the door.</li>
+<li><strong>lend</strong> (lent, lending, lends) To let invited friends use the model loaded on your box.</li>
+<li><strong>tailnet</strong> (tailnets) The private Tailscale network of your own machines and the friends you invited, the only place the door is reachable.</li>
+</ul>
+</section>
+<!-- lexicon:end -->
 </article>
