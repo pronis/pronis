@@ -2,7 +2,7 @@
 
 Pronis uses a few ordinary words in its own sense, and a few words of its own. This page defines each one. In the library, every place one of these words appears carries its definition: rest the pointer on it, tab to it, or tap it.
 
-Each entry reads `**word** (other forms) — what it means. [page that explains it](page.md)`. This page is the one source: the hover text and the lexicon section of the handbook (`pronis.html`) are read from it, and a test fails when they disagree or when a word no page uses is left in.
+Each entry is a bullet: the word in bold, its other forms in brackets, a dash, one sentence saying what it means, and a link to the page that explains it. This page is the one source: the hover text and the lexicon section of the handbook (`pronis.html`) are read from it, and a test fails when they disagree or when a word no page uses is left in.
 
 ## Where Pronis runs
 
