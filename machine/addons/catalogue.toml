@@ -47,7 +47,7 @@ dir     = "money"
 default = false
 art     = "money.webp"
 suggests_apps = ["obsidian"]
-stability = "beta"
+stability = "experimental"
 includes = ["Actual's sync server, from npm, where the budget is kept"]
 uses = ["Docker, to run the actual-ai classifier that sorts each transaction"]
 
