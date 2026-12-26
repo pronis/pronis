@@ -2004,7 +2004,8 @@ def test_a_job_no_cleared_model_can_serve_waits_then_runs_when_one_is_back(tmp_p
     rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
     assert [r["status"] for r in rows if r["job"] == "briefing"] == ["running", "waited"]
     assert "briefing" not in json.loads(store.read_text() if store.exists() else "{}")
-    assert runner._count_retry(store, "briefing", False) is False  # no failure was counted
+    retries = tmp_path / runner.RETRIES_STORE  # no failure was counted
+    assert "briefing" not in (json.loads(retries.read_text()) if retries.exists() else {})
     back.write_text("up")  # the inference box returns: the next pass runs it
     assert run_all([job], GatePorts(), store_path=store) == {"briefing": True}
     assert "briefing" in json.loads(store.read_text())
@@ -2033,3 +2034,116 @@ def test_a_job_waiting_for_a_model_is_told_once_and_the_status_is_not_a_failure(
     assert len(sent) == 1  # the clock restarted
     # Waiting is a skip, so it never raises the "is failing" notice.
     assert not any(s.startswith("FAILED") for s in waiting.values())
+
+
+def _real_work_summary(tmp_path, monkeypatch, exit_code="75"):
+    """The shipped `work-summary` entry (its real gates, kind and cadence), its script swapped
+    for one that exits 75 until the marker exists."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text(Path(__file__).with_name("jobs.toml").read_text())
+    shipped = {j.id: j for j in load_jobs(manifest)}["work-summary"]
+    stub, marker = _no_cleared_model_job(tmp_path, exit_code)
+    job = replace(shipped, repo=stub.repo, entrypoint=stub.entrypoint)
+    assert job.kind == "human" and {"afk", "change", "battery"} <= set(job.gates)
+    return manifest, job, marker
+
+
+def _evening():
+    return datetime.now().astimezone().replace(hour=18, minute=0, second=0, microsecond=0)
+
+
+def test_a_briefing_that_waited_for_a_model_still_runs_when_the_change_marker_was_spent(tmp_path, monkeypatch):
+    # The change gate stamps its marker on its yes, so the pass that waited spent the only
+    # change there was: the next pass reads "nothing changed" and, without the owed retry, the
+    # briefing would not run until something else changed.
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    changes = iter([True])  # the marker: yes once, then nothing new
+    ports = GatePorts(change=lambda: next(changes, False))
+    store = tmp_path / "jobs_last_run.json"
+    start = _evening()
+
+    def one_pass(at):
+        reasons: dict[str, str] = {}
+        results = run_all([job], ports, store_path=store, skip_reasons=reasons, clock=lambda: at)
+        statuses = {j: "ran" if ran else f"skipped ({reasons[j]})" for j, ran in results.items()}
+        runner._notice_held(manifest, statuses, at, 1)
+        return statuses["work-summary"]
+
+    waiting = "skipped (waiting for a model cleared for human work)"
+    assert one_pass(start) == waiting
+    assert one_pass(start + timedelta(minutes=5)) == waiting  # change says no now; still owed
+    held = json.loads((tmp_path / runner.HELD_STORE).read_text())
+    assert "work-summary" in held  # the clock was not stopped by a change skip
+    assert one_pass(start + timedelta(days=1, minutes=5)) == waiting
+    assert [n[0] for n in sent] == ["work-summary is waiting for a model"]
+    back.write_text("up")
+    assert one_pass(start + timedelta(days=1, minutes=10)) == "ran"
+    assert "work-summary" not in json.loads((tmp_path / runner.WAITING_STORE).read_text())
+    # Ran: the debt is paid, so a pass with nothing changed is the plain skip again.
+    assert one_pass(start + timedelta(days=1, hours=2)) == "skipped (change)"
+
+
+def test_an_owed_briefing_is_still_held_by_the_other_gates(tmp_path, monkeypatch):
+    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    changes = iter([True])
+    away = {"on": True}
+    ports = GatePorts(change=lambda: next(changes, False), afk=lambda: away["on"])
+    store = tmp_path / "jobs_last_run.json"
+    at = _evening()
+    reasons: dict[str, str] = {}
+    run_all([job], ports, store_path=store, skip_reasons=reasons, clock=lambda: at)
+    assert reasons["work-summary"].startswith("waiting for a model")
+    back.write_text("up")
+    away["on"] = False  # he is back at the desk: afk says no, owed or not
+    run_all([job], ports, store_path=store, skip_reasons=reasons, clock=lambda: at + timedelta(minutes=5))
+    assert reasons["work-summary"] == "afk"
+
+
+def test_run_now_waiting_branch(tmp_path, monkeypatch, capsys):
+    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
+    runner._notice_held(manifest, {"work-summary": "skipped (waiting for a model cleared for human work)"},
+                        _evening(), 1)
+    assert runner.run_now(manifest, "work-summary") == 1
+    assert "waiting for a model cleared for human work" in capsys.readouterr().err
+    held = json.loads((tmp_path / runner.HELD_STORE).read_text())
+    assert "work-summary" in held  # it did nothing, so the clock runs on
+    assert "work-summary" not in json.loads((tmp_path / "jobs_last_run.json").read_text()
+                                            if (tmp_path / "jobs_last_run.json").exists() else "{}")
+    back.write_text("up")
+    assert runner.run_now(manifest, "work-summary") == 0
+    assert "work-summary" not in json.loads((tmp_path / runner.HELD_STORE).read_text())
+
+
+def test_main_writes_the_waiting_status_for_a_briefing(tmp_path, monkeypatch):
+    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [replace(job, start=None)])  # main reads the real clock
+    assert runner.main(["--manifest", str(manifest)]) == 0
+    status = json.loads((tmp_path / runner.STATUS_STORE).read_text())
+    assert status["work-summary"]["status"] == "skipped (waiting for a model cleared for human work)"
+
+
+def test_a_briefing_whose_named_model_is_not_cleared_fails_loudly_and_never_waits(tmp_path, monkeypatch):
+    # Exit 76: surface's `llm.NOT_CLEARED_NAMED_EXIT`, a model the panel names outright was refused.
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest, job, back = _real_work_summary(tmp_path, monkeypatch, exit_code="76")
+    job = replace(job, model="gemma-3-4b", start=None)
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
+    with pytest.raises(JobRunError):  # a failure, not a wait: systemd sees it too
+        (tmp_path / "elsewhere").mkdir()
+        run_all([job], GatePorts(), store_path=tmp_path / "elsewhere" / "jobs_last_run.json")
+    assert not (tmp_path / runner.WAITING_STORE).exists()
+    assert runner.main(["--manifest", str(manifest)]) == 1
+    status = json.loads((tmp_path / runner.STATUS_STORE).read_text())
+    assert status["work-summary"]["status"] == "FAILED"
+    assert len(sent) == 1 and sent[0][0] == "work-summary is failing"
+    assert "gemma-3-4b is not cleared for human work" in sent[0][1]
+    assert "Background panel" in sent[0][1] and "clearance panel" in sent[0][1]
