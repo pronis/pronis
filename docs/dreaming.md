@@ -129,6 +129,7 @@ A job that is running now shows "running since 22:00" on its row in the Backgrou
 | Days of memory one wrap run rewrites at most | `wrap_max_steps` in `[operator.gates]` in `background/dream.local.toml` | 7 |
 | Coding sessions at work before gated jobs wait | Background panel, General block ("coding sessions at most"), or `max_coding_sessions` in `[operator.gates]` | 2 |
 | Memory to spare before any job waits, load before gated jobs wait, and the held notice | Background panel, General block ("memory to spare (GB)", "load per core at most", "notice after held (days)"), or `min_free_gb`, `max_load_per_core` and `busy_notice_days` in `[operator.gates]`; a key removed from both files is no limit (no notice) | 2 GB, 0.5, 3 days |
+| Days a briefing that waited for a model keeps skipping its spent `change` gate on retries | `owed_retry_days` in `[operator.gates]` (no panel field; at most 365); past it the change gate applies again | 1 day |
 | Sessions read per tick | `[operator.harvest] max_sessions` in `background/dream.local.toml` | 3 |
 | How close a finding must be to something already written to be dropped (0 keeps every finding) | `[operator.harvest] covered_score` in `background/dream.local.toml` | 0.75 |
 | Daily spend cap | the trust dial, in the Trust panel | per dial |

@@ -2089,7 +2089,7 @@ def test_a_briefing_that_waited_for_a_model_still_runs_when_the_change_marker_wa
 
 
 def test_an_owed_briefing_is_still_held_by_the_other_gates(tmp_path, monkeypatch):
-    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    _, job, back = _real_work_summary(tmp_path, monkeypatch)
     changes = iter([True])
     away = {"on": True}
     ports = GatePorts(change=lambda: next(changes, False), afk=lambda: away["on"])
@@ -2121,7 +2121,7 @@ def test_run_now_waiting_branch(tmp_path, monkeypatch, capsys):
 
 
 def test_main_writes_the_waiting_status_for_a_briefing(tmp_path, monkeypatch):
-    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    manifest, job, _ = _real_work_summary(tmp_path, monkeypatch)
     monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
     monkeypatch.setattr(runner, "load_jobs", lambda path: [replace(job, start=None)])  # main reads the real clock
     assert runner.main(["--manifest", str(manifest)]) == 0
@@ -2133,7 +2133,7 @@ def test_a_briefing_whose_named_model_is_not_cleared_fails_loudly_and_never_wait
     # Exit 76: surface's `llm.NOT_CLEARED_NAMED_EXIT`, a model the panel names outright was refused.
     sent = []
     monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
-    manifest, job, back = _real_work_summary(tmp_path, monkeypatch, exit_code="76")
+    manifest, job, _ = _real_work_summary(tmp_path, monkeypatch, exit_code="76")
     job = replace(job, model="gemma-3-4b", start=None)
     monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
     monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
@@ -2227,7 +2227,7 @@ def test_an_unreadable_waiting_store_is_announced_once_and_never_overwritten(tmp
 
 def test_a_waiting_store_that_is_not_utf8_does_not_kill_the_pass(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: None)
-    job, marker = _no_cleared_model_job(tmp_path)
+    job, _ = _no_cleared_model_job(tmp_path)
     store = tmp_path / "jobs_last_run.json"
     (tmp_path / runner.WAITING_STORE).write_bytes(b"\xff\xfe\x00bad")
     statuses = run_all([job], GatePorts(), store_path=store)
@@ -2290,8 +2290,8 @@ def test_a_refusal_mark_survives_a_skipped_pass_so_a_retry_is_not_told_again(tmp
 
 
 def _owed_since(tmp_path, ago):
-    (tmp_path / runner.WAITING_STORE).write_text(
-        json.dumps({"briefing": {"since": (runner._utcnow() - ago).isoformat()}}))
+    (tmp_path / runner.WAITING_STORE).write_text(  # on the pass's own clock, never real time
+        json.dumps({"briefing": {"since": (_evening() - ago).isoformat()}}))
 
 
 def test_a_job_that_keeps_failing_while_owed_stops_skipping_the_change_gate_after_the_cap(tmp_path):
@@ -2308,7 +2308,7 @@ def test_a_job_that_keeps_failing_while_owed_stops_skipping_the_change_gate_afte
                 skip_reasons=reasons, clock=_evening)
         return reasons["briefing"]
 
-    assert ports.owed_retry_days == 1.0  # a safe default, not a constant in the loop
+    assert ports.owed_retry_days == 1.0  # the shipped default
     assert one_pass(timedelta(hours=3)) == "waiting for a model cleared for human work"
     assert one_pass(timedelta(days=2)) == "change"  # past the cap: the gate applies again
     assert "briefing" not in _owed(tmp_path)
@@ -2336,6 +2336,54 @@ def test_the_owed_cap_runs_on_the_injected_clock_and_reads_it_once_per_job(tmp_p
 
     assert one_pass(fake - timedelta(hours=3)) == ("waiting for a model cleared for human work", 1)
     assert one_pass(fake - timedelta(days=2)) == ("change", 1)
+
+
+def _fake_pass(tmp_path, entry, gates=("change",)):
+    job, _ = _no_cleared_model_job(tmp_path)
+    job = replace(job, gates=gates)
+    fake = datetime(2031, 5, 1, 18, tzinfo=UTC)
+    if entry is not None:
+        (tmp_path / runner.WAITING_STORE).write_text(json.dumps({"briefing": entry}))
+    run_all([job], GatePorts(change=lambda: False), store_path=tmp_path / "jobs_last_run.json", clock=lambda: fake)
+    return fake, json.loads((tmp_path / runner.WAITING_STORE).read_text())
+
+
+def test_an_owed_job_keeps_its_old_since_through_another_waiting_pass(tmp_path):
+    old = datetime(2031, 5, 1, 12, tzinfo=UTC).isoformat()
+    _, after = _fake_pass(tmp_path, {"since": old})
+    assert after == {"briefing": {"since": old}}  # still the first wait, or the cap never fires
+
+
+def test_a_new_debt_is_stamped_on_the_pass_clock(tmp_path):
+    fake, after = _fake_pass(tmp_path, None, gates=())  # nothing to gate on: it runs, finds no model, waits
+    assert after == {"briefing": {"since": fake.isoformat()}}
+
+
+@pytest.mark.parametrize("entry", [{}, {"since": "yesterday-ish"}, "x"])
+def test_an_entry_with_no_usable_since_is_dropped_and_named_on_stderr(tmp_path, capsys, entry):
+    _, after = _fake_pass(tmp_path, entry)
+    assert "briefing: its waiting entry has no usable `since`" in capsys.readouterr().err
+    assert after == {}  # dropped: the change gate applies again
+
+
+def test_the_owed_cap_is_bounded_so_a_huge_value_cannot_overflow_timedelta(tmp_path):
+    from dream_tick import MAX_OWED_RETRY_DAYS, load_gate_adapters
+    toml = (Path(__file__).parent / "dream.toml").read_text()
+    path = tmp_path / "dream.toml"
+    for bad in (MAX_OWED_RETRY_DAYS + 1, 1e10):
+        path.write_text(toml.replace("owed_retry_days = 1", f"owed_retry_days = {bad}"))
+        with pytest.raises(GateConfigError, match="owed_retry_days"):
+            load_gate_adapters(path, repos_base=tmp_path)
+    path.write_text(toml.replace("owed_retry_days = 1", f"owed_retry_days = {MAX_OWED_RETRY_DAYS}"))
+    assert load_gate_adapters(path, repos_base=tmp_path).owed_retry_days == MAX_OWED_RETRY_DAYS
+    timedelta(days=MAX_OWED_RETRY_DAYS)  # the largest accepted value is a valid timedelta
+
+
+def test_dream_toml_states_the_default_owed_cap(tmp_path):
+    from dream_tick import OWED_RETRY_DAYS
+    toml = (Path(__file__).parent / "dream.toml").read_text()
+    assert f"owed_retry_days = {OWED_RETRY_DAYS:g}\n" in toml
+    assert GatePorts().owed_retry_days == OWED_RETRY_DAYS
 
 
 def test_the_owed_cap_is_a_setting_read_from_dream_toml(tmp_path):
