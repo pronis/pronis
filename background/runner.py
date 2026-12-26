@@ -42,6 +42,7 @@ from pathlib import Path
 
 from dream_tick import (
     CostCeilingReached,
+    OWED_RETRY_DAYS,
     CostLedger,
     GateConfigError,
     TickBlocked,
@@ -474,6 +475,28 @@ class Starved(subprocess.CalledProcessError):
     """A model job cut at its timeout while the owner held the model: it waited, it did not fail."""
 
 
+#: A job's exit status for "context refused every model here for this kind of work"
+#: (`model_not_cleared`, D.150): sysexits' EX_TEMPFAIL. surface's `llm.NOT_CLEARED_EXIT` is the same
+#: number, since the job is a script in another repo that imports nothing from here.
+NOT_CLEARED_EXIT = 75
+
+
+#: A job's exit status for "context refused the model this job's own setting names, for this kind
+#: of work": it cannot clear by waiting, so it is a failure with its own notice. surface's
+#: `llm.NOT_CLEARED_NAMED_EXIT`.
+NOT_CLEARED_NAMED_EXIT = 76
+
+
+class NoClearedModel(Starved):
+    """A job whose kind no reachable model is cleared for: it waits for one (the inference box
+    coming back), it did not fail, and it never falls back to a model the owner ruled out."""
+
+
+def waiting_for_model(kind: str) -> str:
+    """The status line a job shows while it waits: `skipped (<this>)`."""
+    return f"waiting for a model cleared for {kind} work"
+
+
 @dataclass
 class GatePorts:
     """BG2's gates as callables — the same `bool | None` contract `DreamPorts`
@@ -512,6 +535,8 @@ class GatePorts:
     record_memory: Callable[[str, float], None] = lambda job_id, gb: None
     #: Days a due job may be held for room before one notice says so; None, never.
     busy_notice_days: float | None = None
+    #: Days a briefing that waited for a model keeps skipping its `change` gate on retries.
+    owed_retry_days: float = OWED_RETRY_DAYS
     #: Whether the owner's own calls hold the model a job would use (`owner_holds_model`).
     owner_holds_model: Callable[[], bool | None] = lambda: False
 
@@ -548,6 +573,7 @@ def build_gate_ports(dream_toml_path: Path, *, repos_base: Path = DEFAULT_REPOS_
         min_free_gb=adapters.min_free_gb,
         max_load_per_core=adapters.max_load_per_core,
         busy_notice_days=adapters.busy_notice_days,
+        owed_retry_days=adapters.owed_retry_days,
         owner_holds_model=owner_holds_model,
     )
 
@@ -558,6 +584,7 @@ def check_job_gates(
     *,
     last_run: datetime | None = None,
     now: datetime | None = None,
+    owed: bool = False,
 ) -> None:
     """Run the gates `job.gates` names plus the `min_interval` cadence floor,
     reusing `check_gates` and `daily_budget_mode` (BG2) rather than
@@ -565,6 +592,9 @@ def check_job_gates(
     gate that says no. Gates apply the same way regardless of `job.trigger` —
     the trigger decides when a job is offered, the gates decide whether it
     runs; a job that declares none runs ungated, by its author's own choice.
+
+    `owed` is a run the job already earned: its last pass spent the change gate's marker
+    and then waited for a model (`NoClearedModel`), so the change gate is not asked again.
     """
     wanted = set(job.gates)
     own_change = "change" in wanted and bool(job.change_check)
@@ -651,6 +681,8 @@ def check_job_gates(
     # asking it ahead of a gate that then says no spends the change on a run that
     # never happens, and the next pass, with the owner finally away, finds
     # nothing new.
+    if owed:
+        return
     if own_change:
         found = ports.job_change(job)
         if found is None:
@@ -688,6 +720,7 @@ def run_job(
     last_run: datetime | None = None,
     now: datetime | None = None,
     on_blocked: Callable[[str], None] | None = None,
+    owed: bool = False,
 ) -> bool:
     """Gate the job, then subprocess its entrypoint. Never imports the job's
     code. Returns whether the entrypoint ran.
@@ -711,7 +744,7 @@ def run_job(
             on_blocked("folder")
         return False
     try:
-        check_job_gates(job, ports, last_run=last_run, now=now)
+        check_job_gates(job, ports, last_run=last_run, now=now, owed=owed)
     except TickBlocked as blocked:
         if on_blocked is not None:
             on_blocked(blocked.gate)
@@ -771,6 +804,11 @@ def _launch(
         except BaseException:
             _kill_group(child)
             raise
+        if code == NOT_CLEARED_EXIT and job.kind:
+            status = "waited"
+            print(f"{job.id}: no model cleared for {job.kind} work is reachable; asked again next pass",
+                  file=sys.stderr)
+            raise NoClearedModel(code, argv)
         if code:
             raise subprocess.CalledProcessError(code, argv)
         status = "done"
@@ -990,6 +1028,110 @@ def _count_retry(store_path: Path, job_id: str, failed: bool) -> bool:
         return retry
 
 
+WAITING_STORE = "jobs_waiting.json"
+
+
+class _OwedStoreUnreadable(ValueError):
+    """`jobs_waiting.json` is there but is not a JSON object: never read as empty, never overwritten."""
+
+
+def _read_owed(store: Path) -> dict:
+    try:
+        owed = json.loads(store.read_bytes().decode("utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RecursionError) as err:  # UnicodeDecodeError is a ValueError
+        raise _OwedStoreUnreadable(str(err)) from err
+    if not isinstance(owed, dict):
+        raise _OwedStoreUnreadable("not a JSON object")
+    return owed
+
+
+#: Stores already reported in this process: a pass says an unreadable file once, not at every touch.
+_OWED_REPORTED: set[Path] = set()
+
+
+def _say_unreadable(store: Path, err: Exception) -> None:
+    if store not in _OWED_REPORTED:
+        _OWED_REPORTED.add(store)
+        print(f"{store.name} is unreadable and left as it is ({err}): waiting briefings cannot be "
+              "retried until it is fixed or removed", file=sys.stderr)
+
+
+def _load_owed(store_path: Path) -> set[str]:
+    """Jobs whose last run waited for a model: `{job: {"since": iso}}` beside the last-run store.
+    An unreadable file is logged and announced once (a marker beside it), left untouched, and reads as
+    nothing owed: the briefings then wait for the next change instead of retrying."""
+    store = store_path.with_name(WAITING_STORE)
+    noticed = store.with_name(WAITING_STORE + ".noticed")
+    try:
+        owed = _read_owed(store)
+    except _OwedStoreUnreadable as err:
+        _say_unreadable(store, err)
+        if not noticed.exists():
+            try:
+                NOTIFY(f"{store.name} is unreadable",
+                       "Briefings that wait for a model cannot be retried until you fix or remove it. "
+                       "It was left untouched.", "normal")
+                noticed.touch()
+            except Exception as failed:  # noqa: BLE001 - a lost notice must not stop the tick
+                print(f"could not announce {store.name}: {failed}", file=sys.stderr)
+        return set()
+    noticed.unlink(missing_ok=True)
+    _OWED_REPORTED.discard(store)
+    return set(owed)
+
+
+def _update_owed(store_path: Path, change: Callable[[dict], bool]) -> None:
+    """Read-modify-write under a lock (Run now and a timer pass both write). `change` edits the dict
+    and says whether it did. An unreadable file is never overwritten. Best effort otherwise: a lost
+    record costs the briefing one wait for the next change."""
+    store = store_path.with_name(WAITING_STORE)
+    try:
+        with open(store.with_name(store.name + ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            current = _read_owed(store)
+            if change(current):
+                _atomic_write(store, current)
+    except _OwedStoreUnreadable as err:
+        _say_unreadable(store, err)
+    except OSError as err:
+        print(f"could not record which jobs wait for a model: {err}", file=sys.stderr)
+
+
+def _set_owed(store_path: Path, job_id: str, owed: bool, since: datetime | None = None) -> None:
+    """Record that a job waited for a model (its change was spent on that pass) or that it no longer
+    does."""
+    def change(current: dict) -> bool:
+        if owed == (job_id in current):
+            return False
+        if owed:
+            current[job_id] = {"since": (since or _utcnow()).isoformat()}
+        else:
+            current.pop(job_id)
+        return True
+    _update_owed(store_path, change)
+
+
+def _prune_owed(store_path: Path, keep: set[str], now: datetime, max_days: float) -> None:
+    """Drop jobs that left the manifest or were switched off, and debts older than `max_days`: a job
+    that keeps failing would otherwise rerun every `min_interval` for ever, paying a model call each
+    time, with its change gate skipped. Past the cap the change gate applies again."""
+    def stale(job_id: str, entry: object) -> bool:
+        try:
+            return now - datetime.fromisoformat(entry["since"]) > timedelta(days=max_days)  # type: ignore[index]
+        except (TypeError, KeyError, ValueError):
+            print(f"{job_id}: its waiting entry has no usable `since`; dropped", file=sys.stderr)
+            return True
+
+    def change(current: dict) -> bool:
+        gone = [job_id for job_id, entry in current.items() if job_id not in keep or stale(job_id, entry)]
+        for job_id in gone:
+            del current[job_id]
+        return bool(gone)
+    _update_owed(store_path, change)
+
+
 def _atomic_write(path: Path, payload: dict) -> None:
     """Unique temp file in the same directory, then rename: a write torn by a
     kill never leaves the store half-written, and two writers never share a temp."""
@@ -1052,10 +1194,12 @@ def _unit_result(service: str) -> str | None:
 UNIT_RESULT = _unit_result
 
 
-def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> None:
+def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime,
+                    reasons: dict[str, str] | None = None) -> None:
     """One notice when a job starts failing, none while it keeps failing, and the next only after a run
-    that worked: pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its
-    panel row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
+    that worked (a failure that turns into a refusal named in `reasons` is a second notice, once):
+    pod-meetings failed every two minutes for 22 hours with nobody told (2026-12-12), its panel
+    row the only place it showed. Covers the runner's jobs and the jobs on their own timers,
     whose last run systemd judges. Best effort, like the ledger: it never fails the tick."""
     failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
     # A skipped turn ran nothing, so it says nothing about whether the job works.
@@ -1083,12 +1227,25 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> 
             before = {}
         if not isinstance(before, dict):
             before = {}
-        after = {job_id: since for job_id, since in before.items() if job_id in failing or job_id not in judged}
-        for job_id in sorted(failing - set(before)):
-            after[job_id] = now.isoformat()
+        # "<job>#reason" says a failing job's cause was announced: a plain failure that turns into a
+        # refusal the owner must act on is news, so it is told again.
+        refused = {job_id for job_id in (reasons or {}) if job_id in failing}
+        after = {}
+        for key, since in before.items():
+            job_id, _, reason = key.partition("#")
+            # The reason mark follows the job: a skipped turn keeps it, only a judged run that is no
+            # longer refused drops it, so a retry between two refusals is not told again.
+            if (job_id in refused or job_id not in judged) if reason else (job_id in failing or job_id not in judged):
+                after[key] = since
+        for job_id in refused:
+            after[f"{job_id}#reason"] = before.get(f"{job_id}#reason", now.isoformat())
+        told = (failing - set(before)) | {job_id for job_id in refused if f"{job_id}#reason" not in before}
+        for job_id in sorted(told):
+            after.setdefault(job_id, now.isoformat())
             try:
-                NOTIFY(f"{job_id} is failing", "Its last run failed; the Background panel shows its row. You are"
-                       " told once, and again only if it fails after a run that worked.", "normal")
+                NOTIFY(f"{job_id} is failing", (reasons or {}).get(job_id) or "Its last run failed; the Background"
+                       " panel shows its row. You are told once, and again only if it fails after a run that worked.",
+                       "normal")
             except Exception as err:  # noqa: BLE001 - a lost notice must not stop the tick
                 print(f"{job_id}: could not announce the failure: {err}", file=sys.stderr)
         if after != before:
@@ -1100,6 +1257,10 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime) -> 
 HELD_STORE = "jobs_held.json"
 #: Holds that end a held job's clock: it is not due, or not meant to run.
 CLOCK_STOPS = ("min-interval", "disabled", "folder", "change")
+
+
+def _waits_for_model(status: str) -> bool:
+    return status.startswith("skipped (waiting for a model cleared for ")
 
 
 def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_days: float | None) -> None:
@@ -1124,15 +1285,23 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
         for job_id, status in statuses.items():
             if status in ("ran", "FAILED") or status in {f"skipped ({g})" for g in CLOCK_STOPS}:
                 held.pop(job_id, None)
-            elif status == "skipped (busy)" and job_id not in held:
+            elif (status == "skipped (busy)" or _waits_for_model(status)) and job_id not in held:
                 held[job_id] = {"since": now.isoformat(), "told": False}
         for job_id, entry in held.items():
-            if after_days is None or entry["told"] or statuses.get(job_id) != "skipped (busy)":
+            status = statuses.get(job_id, "")
+            if after_days is None or entry["told"] or not (status == "skipped (busy)" or _waits_for_model(status)):
                 continue
             since = _aware(datetime.fromisoformat(entry["since"]))
             if now - since >= timedelta(days=after_days):
                 entry["told"] = True
                 try:
+                    if _waits_for_model(status):
+                        NOTIFY(f"{job_id} is waiting for a model",
+                               f"It has been due since {since.astimezone():%a %d %b %H:%M} without running: "
+                               f"{status.removeprefix('skipped (').removesuffix(')')}, and none is reachable now "
+                               "(an inference box that is away or asleep). It runs on its own once one is back; "
+                               "it never falls back to a smaller model.", "normal")
+                        continue
                     NOTIFY(f"{job_id} is waiting for room",
                            f"It has been due since {since.astimezone():%a %d %b %H:%M} without running, and right now"
                            " the machine has too little free memory for it (or, for a job that names a gate, too"
@@ -1194,24 +1363,38 @@ def run_all(
     return, which existing callers compare with `==` against plain bools.
     """
     last_run = _load_last_run(store_path) if store_path is not None else {}
+    owed: set[str] = set()
+    # The pass's first reading of the clock is the first job's `now` too: no extra call.
+    first_now = clock() if store_path is not None and jobs else None
+    if store_path is not None:
+        _prune_owed(store_path, {job.id for job in jobs if job.enabled}, first_now or clock(), ports.owed_retry_days)
+        owed = _load_owed(store_path)
     results: dict[str, bool] = {}
     failures: dict[str, subprocess.CalledProcessError] = {}
     for job in jobs:
-        now = clock()
+        now, first_now = first_now or clock(), None
         on_blocked = (
             (lambda gate, job_id=job.id: skip_reasons.__setitem__(job_id, gate))
             if skip_reasons is not None
             else None
         )
         try:
-            ran = run_job(job, ports, last_run=last_run.get(job.id), now=now, on_blocked=on_blocked)
-        except Starved:
+            ran = run_job(job, ports, last_run=last_run.get(job.id), now=now, on_blocked=on_blocked,
+                          owed=job.id in owed)
+        except Starved as waited:
             # Unstamped: the next pass asks again, and its gate holds it while he still works.
             results[job.id] = False
             if skip_reasons is not None:
-                skip_reasons[job.id] = "model-box"
+                skip_reasons[job.id] = (
+                    waiting_for_model(job.kind) if isinstance(waited, NoClearedModel) else "model-box")
+            if isinstance(waited, NoClearedModel) and store_path is not None:
+                _set_owed(store_path, job.id, True, now)  # stamped on the pass's clock, as the cap reads it
             continue
         except subprocess.CalledProcessError as failed:
+            # A plain failure keeps the debt: the change it waited on is spent, so the retry would meet
+            # "nothing changed". Only a refusal that waiting cannot cure settles it.
+            if store_path is not None and failed.returncode == NOT_CLEARED_NAMED_EXIT:
+                _set_owed(store_path, job.id, False)
             results[job.id] = False
             failures[job.id] = failed
             # A failed run is a run: unstamped, a broken paid job would pay every tick.
@@ -1222,6 +1405,8 @@ def run_all(
                     store_path, job.id, now - (job.min_interval - RETRY_AFTER) if retry else now)
             continue
         results[job.id] = ran
+        if ran and store_path is not None:
+            _set_owed(store_path, job.id, False)
         if ran and job.min_interval is not None and store_path is not None:
             _count_retry(store_path, job.id, False)
             _stamp_last_run(store_path, job.id, now)
@@ -1254,15 +1439,25 @@ def run_now(manifest: Path, job_id: str) -> int:
         return 2
     store_path = manifest.with_name("jobs_last_run.json")
     memory = manifest.with_name(MEMORY_STORE)
+    waiting = False
     try:
         _launch(job, on_peak=lambda job_id, gb: record_memory(memory, job_id, gb))
-    except subprocess.CalledProcessError:
+    except NoClearedModel:
+        waiting = True  # it did nothing: the scheduled pass still owes its run
+        print(f"{job_id}: {waiting_for_model(job.kind)}", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as failed:
+        if failed.returncode == NOT_CLEARED_NAMED_EXIT:
+            _set_owed(store_path, job.id, False)
         print(f"{job_id}: FAILED", file=sys.stderr)
         return 1
+    else:
+        _set_owed(store_path, job.id, False)  # it ran: the scheduled pass owes nothing more
     finally:
-        if job.min_interval is not None:
-            _stamp_last_run(store_path, job.id, _utcnow())
-        _clear_held(manifest, job.id)  # failed or not, it ran
+        if not waiting:
+            if job.min_interval is not None:
+                _stamp_last_run(store_path, job.id, _utcnow())
+            _clear_held(manifest, job.id)  # failed or not, it ran
     print(f"{job_id}: ran")
     return 0
 
@@ -1319,7 +1514,12 @@ def main(argv: list[str] | None = None) -> int:
         for job_id, ran in results.items()
     }
     _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
-    _notice_failing(args.manifest, statuses, _utcnow())
+    refused = {job.id: f"{job.model or 'The model this job names'} is not cleared for {job.kind} work: pick "
+                       "another model in the Background panel for this job, or clear it in the clearance "
+                       "panel. It cannot run until then."
+               for job in jobs if job.id in failures and failures[job.id].returncode == NOT_CLEARED_NAMED_EXIT
+               and job.kind}
+    _notice_failing(args.manifest, statuses, _utcnow(), refused)
     _notice_held(args.manifest, statuses, _utcnow(), ports.busy_notice_days)
     for job_id, status in statuses.items():
         print(f"{job_id}: {status}")
@@ -1336,10 +1536,13 @@ if __name__ == "__main__":
 __all__ = [
     "DEFAULT_REPOS_BASE",
     "KNOWN_TRIGGERS",
+    "NOT_CLEARED_EXIT",
+    "NOT_CLEARED_NAMED_EXIT",
     "GatePorts",
     "Job",
     "JobManifestError",
     "JobRunError",
+    "NoClearedModel",
     "check_job_gates",
     "load_jobs",
     "main",

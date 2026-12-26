@@ -821,6 +821,14 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "surface").resolve()
 
 
+def test_every_job_kind_in_jobs_toml_is_one_context_knows():
+    from runner import JOB_KINDS
+
+    kinds = {j.id: j.kind for j in load_jobs(Path(__file__).with_name("jobs.toml")) if j.kind}
+    assert kinds["myst-update"] == "research" and len(kinds) >= 5, kinds
+    assert {job: k for job, k in kinds.items() if k not in JOB_KINDS} == {}
+
+
 def test_every_job_model_is_a_tier_the_catalogue_lists():
     import coder
 
@@ -1969,3 +1977,432 @@ def test_a_model_job_cut_while_the_owner_holds_the_model_waits_and_is_not_failed
     rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
     assert [r["status"] for r in rows if r["job"] == "slow"] == ["running", "waited"]
     assert "slow" not in json.loads(store.read_text() if store.exists() else "{}")  # next pass asks again
+
+
+def _no_cleared_model_job(tmp_path, exit_code="75"):
+    repo = tmp_path / "briefing"
+    repo.mkdir()
+    marker = tmp_path / "answered"
+    # Exits 75 until the marker's absence ends: the model box away, then back.
+    (repo / "entry.py").write_text(
+        "import os, sys\nfrom pathlib import Path\n"
+        f"m = Path({str(marker)!r})\n"
+        f"sys.exit(0 if m.exists() and os.environ['PRONIS_RUNNER_KIND'] == 'human' else {exit_code})\n")
+    job = Job(id="briefing", repo=repo, entrypoint="entry.py", trigger="idle", kind="human",
+              min_interval=timedelta(hours=6), timeout=timedelta(seconds=30))
+    return job, marker
+
+
+def test_a_job_no_cleared_model_can_serve_waits_then_runs_when_one_is_back(tmp_path):
+    job, back = _no_cleared_model_job(tmp_path)
+    reasons: dict[str, str] = {}
+    store = tmp_path / "jobs_last_run.json"
+    away = run_all([job], GatePorts(), store_path=store, skip_reasons=reasons)
+    # Not failed (no JobRunError), not stamped as run, and said in words the panel shows.
+    assert away == {"briefing": False}
+    assert reasons == {"briefing": "waiting for a model cleared for human work"}
+    rows = [json.loads(line) for line in runner.JOB_RUNS.read_text().splitlines()]
+    assert [r["status"] for r in rows if r["job"] == "briefing"] == ["running", "waited"]
+    assert "briefing" not in json.loads(store.read_text() if store.exists() else "{}")
+    retries = tmp_path / runner.RETRIES_STORE  # no failure was counted
+    assert "briefing" not in (json.loads(retries.read_text()) if retries.exists() else {})
+    back.write_text("up")  # the inference box returns: the next pass runs it
+    assert run_all([job], GatePorts(), store_path=store) == {"briefing": True}
+    assert "briefing" in json.loads(store.read_text())
+
+
+def test_exit_75_from_a_job_with_no_kind_is_still_a_failure(tmp_path):
+    job, _ = _no_cleared_model_job(tmp_path)
+    with pytest.raises(JobRunError):
+        run_all([replace(job, kind="")], GatePorts())
+
+
+def test_a_job_waiting_for_a_model_is_told_once_and_the_status_is_not_a_failure(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest = tmp_path / "jobs.toml"
+    start = datetime(2026, 12, 26, 20, tzinfo=UTC)
+    waiting = {"week-review": "skipped (waiting for a model cleared for human work)"}
+    runner._notice_held(manifest, waiting, start, 3)
+    runner._notice_held(manifest, waiting, start + timedelta(days=2), 3)
+    assert sent == []
+    runner._notice_held(manifest, waiting, start + timedelta(days=3), 3)
+    runner._notice_held(manifest, waiting, start + timedelta(days=4), 3)
+    assert len(sent) == 1 and "waiting for a model" in sent[0][0] and "human work" in sent[0][1]
+    runner._notice_held(manifest, {"week-review": "ran"}, start + timedelta(days=5), 3)
+    runner._notice_held(manifest, waiting, start + timedelta(days=6), 3)
+    assert len(sent) == 1  # the clock restarted
+    # Waiting is a skip, so it never raises the "is failing" notice.
+    assert not any(s.startswith("FAILED") for s in waiting.values())
+
+
+def _real_work_summary(tmp_path, monkeypatch, exit_code="75"):
+    """The shipped `work-summary` entry (its real gates, kind and cadence), its script swapped
+    for one that exits 75 until the marker exists."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text(Path(__file__).with_name("jobs.toml").read_text())
+    shipped = {j.id: j for j in load_jobs(manifest)}["work-summary"]
+    stub, marker = _no_cleared_model_job(tmp_path, exit_code)
+    job = replace(shipped, repo=stub.repo, entrypoint=stub.entrypoint)
+    assert job.kind == "human" and {"afk", "change", "battery"} <= set(job.gates)
+    return manifest, job, marker
+
+
+def _evening():
+    return datetime.now().astimezone().replace(hour=18, minute=0, second=0, microsecond=0)
+
+
+def test_a_briefing_that_waited_for_a_model_still_runs_when_the_change_marker_was_spent(tmp_path, monkeypatch):
+    # The change gate stamps its marker on its yes, so the pass that waited spent the only
+    # change there was: the next pass reads "nothing changed" and, without the owed retry, the
+    # briefing would not run until something else changed.
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    changes = iter([True])  # the marker: yes once, then nothing new
+    ports = GatePorts(change=lambda: next(changes, False), owed_retry_days=3)  # the cap is tested apart
+    store = tmp_path / "jobs_last_run.json"
+    start = _evening()
+
+    def one_pass(at):
+        reasons: dict[str, str] = {}
+        results = run_all([job], ports, store_path=store, skip_reasons=reasons, clock=lambda: at)
+        statuses = {j: "ran" if ran else f"skipped ({reasons[j]})" for j, ran in results.items()}
+        runner._notice_held(manifest, statuses, at, 1)
+        return statuses["work-summary"]
+
+    waiting = "skipped (waiting for a model cleared for human work)"
+    assert one_pass(start) == waiting
+    assert one_pass(start + timedelta(minutes=5)) == waiting  # change says no now; still owed
+    held = json.loads((tmp_path / runner.HELD_STORE).read_text())
+    assert "work-summary" in held  # the clock was not stopped by a change skip
+    assert one_pass(start + timedelta(days=1, minutes=5)) == waiting
+    assert [n[0] for n in sent] == ["work-summary is waiting for a model"]
+    back.write_text("up")
+    assert one_pass(start + timedelta(days=1, minutes=10)) == "ran"
+    assert "work-summary" not in json.loads((tmp_path / runner.WAITING_STORE).read_text())
+    # Ran: the debt is paid, so a pass with nothing changed is the plain skip again.
+    assert one_pass(start + timedelta(days=1, hours=2)) == "skipped (change)"
+
+
+def test_an_owed_briefing_is_still_held_by_the_other_gates(tmp_path, monkeypatch):
+    _, job, back = _real_work_summary(tmp_path, monkeypatch)
+    changes = iter([True])
+    away = {"on": True}
+    ports = GatePorts(change=lambda: next(changes, False), afk=lambda: away["on"])
+    store = tmp_path / "jobs_last_run.json"
+    at = _evening()
+    reasons: dict[str, str] = {}
+    run_all([job], ports, store_path=store, skip_reasons=reasons, clock=lambda: at)
+    assert reasons["work-summary"].startswith("waiting for a model")
+    back.write_text("up")
+    away["on"] = False  # he is back at the desk: afk says no, owed or not
+    run_all([job], ports, store_path=store, skip_reasons=reasons, clock=lambda: at + timedelta(minutes=5))
+    assert reasons["work-summary"] == "afk"
+
+
+def test_run_now_waiting_branch(tmp_path, monkeypatch, capsys):
+    manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
+    runner._notice_held(manifest, {"work-summary": "skipped (waiting for a model cleared for human work)"},
+                        _evening(), 1)
+    assert runner.run_now(manifest, "work-summary") == 1
+    assert "waiting for a model cleared for human work" in capsys.readouterr().err
+    held = json.loads((tmp_path / runner.HELD_STORE).read_text())
+    assert "work-summary" in held  # it did nothing, so the clock runs on
+    assert "work-summary" not in json.loads((tmp_path / "jobs_last_run.json").read_text()
+                                            if (tmp_path / "jobs_last_run.json").exists() else "{}")
+    back.write_text("up")
+    assert runner.run_now(manifest, "work-summary") == 0
+    assert "work-summary" not in json.loads((tmp_path / runner.HELD_STORE).read_text())
+
+
+def test_main_writes_the_waiting_status_for_a_briefing(tmp_path, monkeypatch):
+    manifest, job, _ = _real_work_summary(tmp_path, monkeypatch)
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [replace(job, start=None)])  # main reads the real clock
+    assert runner.main(["--manifest", str(manifest)]) == 0
+    status = json.loads((tmp_path / runner.STATUS_STORE).read_text())
+    assert status["work-summary"]["status"] == "skipped (waiting for a model cleared for human work)"
+
+
+def test_a_briefing_whose_named_model_is_not_cleared_fails_loudly_and_never_waits(tmp_path, monkeypatch):
+    # Exit 76: surface's `llm.NOT_CLEARED_NAMED_EXIT`, a model the panel names outright was refused.
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest, job, _ = _real_work_summary(tmp_path, monkeypatch, exit_code="76")
+    job = replace(job, model="gemma-3-4b", start=None)
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
+    (tmp_path / "elsewhere").mkdir()
+    with pytest.raises(JobRunError):  # a failure, not a wait: systemd sees it too
+        run_all([job], GatePorts(), store_path=tmp_path / "elsewhere" / "jobs_last_run.json")
+    assert not (tmp_path / "elsewhere" / runner.WAITING_STORE).exists()
+    assert runner.main(["--manifest", str(manifest)]) == 1
+    status = json.loads((tmp_path / runner.STATUS_STORE).read_text())
+    assert status["work-summary"]["status"] == "FAILED"
+    assert len(sent) == 1 and sent[0][0] == "work-summary is failing"
+    assert "gemma-3-4b is not cleared for human work" in sent[0][1]
+    assert "Background panel" in sent[0][1] and "clearance panel" in sent[0][1]
+
+
+def _owed(tmp_path):
+    path = tmp_path / runner.WAITING_STORE
+    return set(json.loads(path.read_text())) if path.exists() else set()
+
+
+def _scripted_job(tmp_path):
+    """A briefing whose exit status is whatever the `code` file says."""
+    job, _ = _no_cleared_model_job(tmp_path)
+    (job.repo / "entry.py").write_text(
+        "import sys\nfrom pathlib import Path\n"
+        f"sys.exit(int(Path({str(tmp_path / 'code')!r}).read_text()))\n")
+    return job
+
+
+def test_run_now_that_ran_a_waiting_briefing_settles_what_it_owed(tmp_path, monkeypatch):
+    job, back = _no_cleared_model_job(tmp_path)
+    manifest = tmp_path / "jobs.toml"
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
+    run_all([job], GatePorts(), store_path=tmp_path / "jobs_last_run.json")
+    assert _owed(tmp_path) == {"briefing"}
+    back.write_text("up")
+    assert runner.run_now(manifest, "briefing") == 0
+    # Left owed, the next pass after min_interval would skip the change gate and run it again unchanged.
+    assert _owed(tmp_path) == set()
+
+
+def test_a_plain_failure_keeps_a_waiting_briefing_owed_and_exit_76_settles_it(tmp_path, monkeypatch):
+    job = _scripted_job(tmp_path)
+    store = tmp_path / "jobs_last_run.json"
+    manifest = tmp_path / "jobs.toml"
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
+    code = tmp_path / "code"
+    code.write_text("75")
+    run_all([job], GatePorts(), store_path=store)
+    assert _owed(tmp_path) == {"briefing"}
+    code.write_text("1")  # up again, but the script itself breaks: its change is still spent
+    with pytest.raises(JobRunError):
+        run_all([job], GatePorts(), store_path=store, clock=lambda: _evening() + timedelta(hours=7))
+    assert _owed(tmp_path) == {"briefing"}
+    assert runner.run_now(manifest, "briefing") == 1
+    assert _owed(tmp_path) == {"briefing"}
+    code.write_text("76")
+    assert runner.run_now(manifest, "briefing") == 1
+    assert _owed(tmp_path) == set()
+    code.write_text("75")
+    run_all([job], GatePorts(), store_path=store)
+    code.write_text("76")
+    with pytest.raises(JobRunError):
+        run_all([job], GatePorts(), store_path=store, clock=lambda: _evening() + timedelta(days=1))
+    assert _owed(tmp_path) == set()
+
+
+def test_an_unreadable_waiting_store_is_announced_once_and_never_overwritten(tmp_path, monkeypatch, capsys):
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    store = tmp_path / "jobs_last_run.json"
+    waiting = tmp_path / runner.WAITING_STORE
+    marker = tmp_path / (runner.WAITING_STORE + ".noticed")
+    # Not JSON, not an object, and bytes that are not UTF-8 at all.
+    for bad in (b"{not json", b"[1, 2]", b"\xff\xfe\x00bad"):
+        waiting.write_bytes(bad)
+        sent.clear()
+        assert runner._load_owed(store) == set()
+        assert runner._load_owed(store) == set()
+        runner._set_owed(store, "briefing", True)
+        assert waiting.read_bytes() == bad
+        assert len(sent) == 1 and "unreadable" in sent[0][0]
+        assert capsys.readouterr().err.count("unreadable") == 1  # once per pass, not per touch
+        assert marker.exists()
+        waiting.write_text("{}")  # repaired: the marker goes, so a later break is announced afresh
+        assert runner._load_owed(store) == set()
+        assert not marker.exists()
+    runner._set_owed(store, "briefing", True)
+    assert runner._load_owed(store) == {"briefing"}
+
+
+def test_a_waiting_store_that_is_not_utf8_does_not_kill_the_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: None)
+    job, _ = _no_cleared_model_job(tmp_path)
+    store = tmp_path / "jobs_last_run.json"
+    (tmp_path / runner.WAITING_STORE).write_bytes(b"\xff\xfe\x00bad")
+    statuses = run_all([job], GatePorts(), store_path=store)
+    assert statuses and (tmp_path / runner.WAITING_STORE).read_bytes() == b"\xff\xfe\x00bad"
+
+
+def test_concurrent_owed_writes_lose_no_update(tmp_path):
+    import threading
+    store = tmp_path / "jobs_last_run.json"
+    ids = [f"job-{n}" for n in range(24)]
+    threads = [threading.Thread(target=runner._set_owed, args=(store, job_id, True)) for job_id in ids]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert _owed(tmp_path) == set(ids)
+
+
+def test_a_pass_forgets_owed_jobs_that_left_the_manifest_or_were_switched_off(tmp_path):
+    job, _ = _no_cleared_model_job(tmp_path)
+    store = tmp_path / "jobs_last_run.json"
+    for job_id in ("briefing", "gone", "off"):
+        runner._set_owed(store, job_id, True)
+    run_all([job, replace(job, id="off", enabled=False)], GatePorts(), store_path=store)
+    assert _owed(tmp_path) == {"briefing"}
+
+
+def test_the_named_model_notice_does_not_invent_a_model_and_reaches_a_job_already_failing(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text("")
+    failed = {"briefing": "FAILED"}
+    now = _evening()
+    runner._notice_failing(manifest, failed, now)  # a plain failure, told once
+    runner._notice_failing(manifest, failed, now, {})
+    assert len(sent) == 1
+    reason = "x is not cleared for human work"
+    runner._notice_failing(manifest, failed, now, {"briefing": reason})  # now a refusal he must act on
+    runner._notice_failing(manifest, failed, now, {"briefing": reason})  # still, but already told
+    assert [a[1] for a in sent[1:]] == [reason]
+    runner._notice_failing(manifest, {"briefing": "ran"}, now)
+    assert not (tmp_path / runner.FAILING_STORE).read_text().strip("{} \n")
+
+
+def test_a_refusal_mark_survives_a_skipped_pass_so_a_retry_is_not_told_again(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest = tmp_path / "jobs.toml"
+    manifest.write_text("")
+    now = _evening()
+    reason = {"briefing": "x is not cleared for human work"}
+    runner._notice_failing(manifest, {"briefing": "FAILED"}, now, reason)
+    runner._notice_failing(manifest, {"briefing": "skipped (min-interval)"}, now)  # between retries
+    runner._notice_failing(manifest, {"briefing": "FAILED"}, now, reason)
+    assert len(sent) == 1
+    runner._notice_failing(manifest, {"briefing": "ran"}, now)  # judged and fine: forgotten
+    runner._notice_failing(manifest, {"briefing": "FAILED"}, now, reason)
+    assert len(sent) == 2
+
+
+def _owed_since(tmp_path, ago):
+    (tmp_path / runner.WAITING_STORE).write_text(  # on the pass's own clock, never real time
+        json.dumps({"briefing": {"since": (_evening() - ago).isoformat()}}))
+
+
+def test_a_job_that_keeps_failing_while_owed_stops_skipping_the_change_gate_after_the_cap(tmp_path):
+    job, _ = _no_cleared_model_job(tmp_path)  # model away: every run exits 75
+    job = replace(job, gates=("change",))
+    store = tmp_path / "jobs_last_run.json"
+    ports = GatePorts(change=lambda: False)
+
+    def one_pass(owed_for, cap=None):
+        _owed_since(tmp_path, owed_for)
+        reasons: dict[str, str] = {}
+        extra = {} if cap is None else {"owed_retry_days": cap}
+        run_all([job], GatePorts(change=lambda: False, **extra), store_path=store,
+                skip_reasons=reasons, clock=_evening)
+        return reasons["briefing"]
+
+    assert ports.owed_retry_days == 1.0  # the shipped default
+    assert one_pass(timedelta(hours=3)) == "waiting for a model cleared for human work"
+    assert one_pass(timedelta(days=2)) == "change"  # past the cap: the gate applies again
+    assert "briefing" not in _owed(tmp_path)
+    assert one_pass(timedelta(days=2), cap=3) == "waiting for a model cleared for human work"
+    assert one_pass(timedelta(hours=3), cap=0.1) == "change"
+
+
+def test_the_owed_cap_runs_on_the_injected_clock_and_reads_it_once_per_job(tmp_path):
+    job, _ = _no_cleared_model_job(tmp_path)
+    job = replace(job, gates=("change",))
+    fake = datetime(2031, 5, 1, 18, tzinfo=UTC)  # years from real time: only the injected clock can judge
+    calls = []
+
+    def clock():
+        calls.append(1)
+        return fake
+
+    def one_pass(since):
+        (tmp_path / runner.WAITING_STORE).write_text(json.dumps({"briefing": {"since": since.isoformat()}}))
+        reasons: dict[str, str] = {}
+        calls.clear()
+        run_all([job], GatePorts(change=lambda: False), store_path=tmp_path / "jobs_last_run.json",
+                skip_reasons=reasons, clock=clock)
+        return reasons["briefing"], len(calls)
+
+    assert one_pass(fake - timedelta(hours=3)) == ("waiting for a model cleared for human work", 1)
+    assert one_pass(fake - timedelta(days=2)) == ("change", 1)
+
+
+def _fake_pass(tmp_path, entry, gates=("change",)):
+    job, _ = _no_cleared_model_job(tmp_path)
+    job = replace(job, gates=gates)
+    fake = datetime(2031, 5, 1, 18, tzinfo=UTC)
+    if entry is not None:
+        (tmp_path / runner.WAITING_STORE).write_text(json.dumps({"briefing": entry}))
+    run_all([job], GatePorts(change=lambda: False), store_path=tmp_path / "jobs_last_run.json", clock=lambda: fake)
+    return fake, json.loads((tmp_path / runner.WAITING_STORE).read_text())
+
+
+def test_an_owed_job_keeps_its_old_since_through_another_waiting_pass(tmp_path):
+    old = datetime(2031, 5, 1, 12, tzinfo=UTC).isoformat()
+    _, after = _fake_pass(tmp_path, {"since": old})
+    assert after == {"briefing": {"since": old}}  # still the first wait, or the cap never fires
+
+
+def test_a_new_debt_is_stamped_on_the_pass_clock(tmp_path):
+    fake, after = _fake_pass(tmp_path, None, gates=())  # nothing to gate on: it runs, finds no model, waits
+    assert after == {"briefing": {"since": fake.isoformat()}}
+
+
+@pytest.mark.parametrize("entry", [{}, {"since": "yesterday-ish"}, "x"])
+def test_an_entry_with_no_usable_since_is_dropped_and_named_on_stderr(tmp_path, capsys, entry):
+    _, after = _fake_pass(tmp_path, entry)
+    assert "briefing: its waiting entry has no usable `since`" in capsys.readouterr().err
+    assert after == {}  # dropped: the change gate applies again
+
+
+def test_the_owed_cap_is_bounded_so_a_huge_value_cannot_overflow_timedelta(tmp_path):
+    from dream_tick import MAX_OWED_RETRY_DAYS, load_gate_adapters
+    toml = (Path(__file__).parent / "dream.toml").read_text()
+    path = tmp_path / "dream.toml"
+    for bad in (MAX_OWED_RETRY_DAYS + 1, 1e10):
+        path.write_text(toml.replace("owed_retry_days = 1", f"owed_retry_days = {bad}"))
+        with pytest.raises(GateConfigError, match="owed_retry_days"):
+            load_gate_adapters(path, repos_base=tmp_path)
+    path.write_text(toml.replace("owed_retry_days = 1", f"owed_retry_days = {MAX_OWED_RETRY_DAYS}"))
+    assert load_gate_adapters(path, repos_base=tmp_path).owed_retry_days == MAX_OWED_RETRY_DAYS
+    timedelta(days=MAX_OWED_RETRY_DAYS)  # the largest accepted value is a valid timedelta
+
+
+def test_dream_toml_states_the_default_owed_cap(tmp_path):
+    from dream_tick import OWED_RETRY_DAYS
+    toml = (Path(__file__).parent / "dream.toml").read_text()
+    assert f"owed_retry_days = {OWED_RETRY_DAYS:g}\n" in toml
+    assert GatePorts().owed_retry_days == OWED_RETRY_DAYS
+
+
+def test_the_owed_cap_is_a_setting_read_from_dream_toml(tmp_path):
+    from dream_tick import load_gate_adapters
+    toml = (Path(__file__).parent / "dream.toml").read_text()
+    assert "owed_retry_days" in toml
+    path = tmp_path / "dream.toml"
+    path.write_text(toml.replace("owed_retry_days = 1", "owed_retry_days = 2.5"))
+    assert load_gate_adapters(path, repos_base=tmp_path).owed_retry_days == 2.5
+    path.write_text(toml.replace("owed_retry_days = 1\n", ""))
+    assert load_gate_adapters(path, repos_base=tmp_path).owed_retry_days == 1.0
+
+
+def test_exit_76_on_a_job_with_no_model_set_names_none(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
+    manifest, job, _ = _real_work_summary(tmp_path, monkeypatch, exit_code="76")
+    job = replace(job, model="", start=None)
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
+    monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
+    assert runner.main(["--manifest", str(manifest)]) == 1
+    assert sent[0][1].startswith("The model this job names is not cleared for human work")
