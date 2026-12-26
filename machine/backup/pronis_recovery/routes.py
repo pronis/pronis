@@ -153,7 +153,7 @@ def preview(state, *, staged=False, primary_only=False, proposed=None, copy_only
             home = Path.home().resolve()
             if path.is_relative_to(home):
                 require(not any(part.startswith(".") for part in path.relative_to(home).parts),
-                        "Do not back up private configuration. Use a curated handoff.")
+                        "Keep private configuration out. Copy irreplaceable keys once, encrypted, beside primary.key.")
             validate_source(path, x["sets"][int(name) - 1]["method"])
             continue
         require(all(marker[0] != v[0] and (marker[1] in REMOTE or v[1] in REMOTE or marker[2] != v[2])
