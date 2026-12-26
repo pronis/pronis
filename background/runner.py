@@ -1098,14 +1098,14 @@ def _update_owed(store_path: Path, change: Callable[[dict], bool]) -> None:
         print(f"could not record which jobs wait for a model: {err}", file=sys.stderr)
 
 
-def _set_owed(store_path: Path, job_id: str, owed: bool) -> None:
+def _set_owed(store_path: Path, job_id: str, owed: bool, since: datetime | None = None) -> None:
     """Record that a job waited for a model (its change was spent on that pass) or that it no longer
     does."""
     def change(current: dict) -> bool:
         if owed == (job_id in current):
             return False
         if owed:
-            current[job_id] = {"since": _utcnow().isoformat()}
+            current[job_id] = {"since": (since or _utcnow()).isoformat()}
         else:
             current.pop(job_id)
         return True
@@ -1361,13 +1361,15 @@ def run_all(
     """
     last_run = _load_last_run(store_path) if store_path is not None else {}
     owed: set[str] = set()
+    # The pass's first reading of the clock is the first job's `now` too: no extra call.
+    first_now = clock() if store_path is not None and jobs else None
     if store_path is not None:
-        _prune_owed(store_path, {job.id for job in jobs if job.enabled}, _utcnow(), ports.owed_retry_days)
+        _prune_owed(store_path, {job.id for job in jobs if job.enabled}, first_now or clock(), ports.owed_retry_days)
         owed = _load_owed(store_path)
     results: dict[str, bool] = {}
     failures: dict[str, subprocess.CalledProcessError] = {}
     for job in jobs:
-        now = clock()
+        now, first_now = first_now or clock(), None
         on_blocked = (
             (lambda gate, job_id=job.id: skip_reasons.__setitem__(job_id, gate))
             if skip_reasons is not None
@@ -1383,7 +1385,7 @@ def run_all(
                 skip_reasons[job.id] = (
                     waiting_for_model(job.kind) if isinstance(waited, NoClearedModel) else "model-box")
             if isinstance(waited, NoClearedModel) and store_path is not None:
-                _set_owed(store_path, job.id, True)
+                _set_owed(store_path, job.id, True, now)  # stamped on the pass's clock, as the cap reads it
             continue
         except subprocess.CalledProcessError as failed:
             # A plain failure keeps the debt: the change it waited on is spent, so the retry would meet
