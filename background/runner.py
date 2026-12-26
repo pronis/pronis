@@ -1027,35 +1027,89 @@ def _count_retry(store_path: Path, job_id: str, failed: bool) -> bool:
 WAITING_STORE = "jobs_waiting.json"
 
 
-def _load_owed(store_path: Path) -> set[str]:
-    """Jobs whose last run waited for a model: `{job: {"since": iso}}` beside the last-run store."""
+class _OwedStoreUnreadable(ValueError):
+    """`jobs_waiting.json` is there but is not a JSON object: never read as empty, never overwritten."""
+
+
+def _read_owed(store: Path) -> dict:
     try:
-        owed = json.loads(store_path.with_name(WAITING_STORE).read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError):
+        text = store.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except OSError as err:
+        raise _OwedStoreUnreadable(str(err)) from err
+    try:
+        owed = json.loads(text)
+    except (ValueError, RecursionError) as err:
+        raise _OwedStoreUnreadable(str(err)) from err
+    if not isinstance(owed, dict):
+        raise _OwedStoreUnreadable("not a JSON object")
+    return owed
+
+
+def _load_owed(store_path: Path) -> set[str]:
+    """Jobs whose last run waited for a model: `{job: {"since": iso}}` beside the last-run store.
+    An unreadable file is logged and announced once (a marker beside it), left untouched, and reads as
+    nothing owed: the briefings then wait for the next change instead of retrying."""
+    store = store_path.with_name(WAITING_STORE)
+    noticed = store.with_name(WAITING_STORE + ".noticed")
+    try:
+        owed = _read_owed(store)
+    except _OwedStoreUnreadable as err:
+        print(f"{store.name} is unreadable and left as it is ({err}): waiting briefings cannot be "
+              "retried until it is fixed or removed", file=sys.stderr)
+        if not noticed.exists():
+            try:
+                NOTIFY(f"{store.name} is unreadable",
+                       "Briefings that wait for a model cannot be retried until you fix or remove it. "
+                       "It was left untouched.", "normal")
+                noticed.touch()
+            except Exception as failed:  # noqa: BLE001 - a lost notice must not stop the tick
+                print(f"could not announce {store.name}: {failed}", file=sys.stderr)
         return set()
-    return set(owed) if isinstance(owed, dict) else set()
+    noticed.unlink(missing_ok=True)
+    return set(owed)
+
+
+def _update_owed(store_path: Path, change: Callable[[dict], bool]) -> None:
+    """Read-modify-write under a lock (Run now and a timer pass both write). `change` edits the dict
+    and says whether it did. An unreadable file is never overwritten. Best effort otherwise: a lost
+    record costs the briefing one wait for the next change."""
+    store = store_path.with_name(WAITING_STORE)
+    try:
+        with open(store.with_name(store.name + ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            current = _read_owed(store)
+            if change(current):
+                _atomic_write(store, current)
+    except _OwedStoreUnreadable as err:
+        print(f"{store.name} is unreadable and left as it is: {err}", file=sys.stderr)
+    except OSError as err:
+        print(f"could not record which jobs wait for a model: {err}", file=sys.stderr)
 
 
 def _set_owed(store_path: Path, job_id: str, owed: bool) -> None:
-    """Record that a job waited for a model (its change was spent on that pass) or that it no
-    longer does. Best effort: a lost record costs the briefing one wait for the next change."""
-    store = store_path.with_name(WAITING_STORE)
-    try:
-        try:
-            current = json.loads(store.read_text(encoding="utf-8"))
-        except (OSError, ValueError, RecursionError):
-            current = {}
-        if not isinstance(current, dict):
-            current = {}
+    """Record that a job waited for a model (its change was spent on that pass) or that it no longer
+    does."""
+    def change(current: dict) -> bool:
         if owed == (job_id in current):
-            return
+            return False
         if owed:
             current[job_id] = {"since": _utcnow().isoformat()}
         else:
             current.pop(job_id)
-        _atomic_write(store, current)
-    except OSError as err:
-        print(f"{job_id}: could not record that it waits for a model: {err}", file=sys.stderr)
+        return True
+    _update_owed(store_path, change)
+
+
+def _prune_owed(store_path: Path, keep: set[str]) -> None:
+    """Drop jobs that left the manifest or were switched off: their record would outlive them."""
+    def change(current: dict) -> bool:
+        gone = [job_id for job_id in current if job_id not in keep]
+        for job_id in gone:
+            del current[job_id]
+        return bool(gone)
+    _update_owed(store_path, change)
 
 
 def _atomic_write(path: Path, payload: dict) -> None:
@@ -1152,9 +1206,16 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime,
             before = {}
         if not isinstance(before, dict):
             before = {}
-        after = {job_id: since for job_id, since in before.items() if job_id in failing or job_id not in judged}
-        for job_id in sorted(failing - set(before)):
-            after[job_id] = now.isoformat()
+        # "<job>#reason" says a failing job's cause was announced: a plain failure that turns into a
+        # refusal the owner must act on is news, so it is told again.
+        after = {job_id: since for job_id, since in before.items()
+                 if "#" not in job_id and (job_id in failing or job_id not in judged)}
+        refused = {job_id for job_id in (reasons or {}) if job_id in failing}
+        for job_id in refused:
+            after[f"{job_id}#reason"] = before.get(f"{job_id}#reason", now.isoformat())
+        told = (failing - set(before)) | {job_id for job_id in refused if f"{job_id}#reason" not in before}
+        for job_id in sorted(told):
+            after.setdefault(job_id, now.isoformat())
             try:
                 NOTIFY(f"{job_id} is failing", (reasons or {}).get(job_id) or "Its last run failed; the Background"
                        " panel shows its row. You are told once, and again only if it fails after a run that worked.",
@@ -1276,7 +1337,10 @@ def run_all(
     return, which existing callers compare with `==` against plain bools.
     """
     last_run = _load_last_run(store_path) if store_path is not None else {}
-    owed = _load_owed(store_path) if store_path is not None else set()
+    owed: set[str] = set()
+    if store_path is not None:
+        _prune_owed(store_path, {job.id for job in jobs if job.enabled})
+        owed = _load_owed(store_path)
     results: dict[str, bool] = {}
     failures: dict[str, subprocess.CalledProcessError] = {}
     for job in jobs:
@@ -1299,7 +1363,9 @@ def run_all(
                 _set_owed(store_path, job.id, True)
             continue
         except subprocess.CalledProcessError as failed:
-            if store_path is not None:
+            # A plain failure keeps the debt: the change it waited on is spent, so the retry would meet
+            # "nothing changed". Only a refusal that waiting cannot cure settles it.
+            if store_path is not None and failed.returncode == NOT_CLEARED_NAMED_EXIT:
                 _set_owed(store_path, job.id, False)
             results[job.id] = False
             failures[job.id] = failed
@@ -1352,9 +1418,13 @@ def run_now(manifest: Path, job_id: str) -> int:
         waiting = True  # it did nothing: the scheduled pass still owes its run
         print(f"{job_id}: {waiting_for_model(job.kind)}", file=sys.stderr)
         return 1
-    except subprocess.CalledProcessError:
+    except subprocess.CalledProcessError as failed:
+        if failed.returncode == NOT_CLEARED_NAMED_EXIT:
+            _set_owed(store_path, job.id, False)
         print(f"{job_id}: FAILED", file=sys.stderr)
         return 1
+    else:
+        _set_owed(store_path, job.id, False)  # it ran: the scheduled pass owes nothing more
     finally:
         if not waiting:
             if job.min_interval is not None:
@@ -1416,8 +1486,9 @@ def main(argv: list[str] | None = None) -> int:
         for job_id, ran in results.items()
     }
     _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
-    refused = {job.id: f"{job.model} is not cleared for {job.kind} work: pick another model in the Background "
-                       "panel for this job, or clear it in the clearance panel. It cannot run until then."
+    refused = {job.id: f"{job.model or 'The model this job names'} is not cleared for {job.kind} work: pick "
+                       "another model in the Background panel for this job, or clear it in the clearance "
+                       "panel. It cannot run until then."
                for job in jobs if job.id in failures and failures[job.id].returncode == NOT_CLEARED_NAMED_EXIT
                and job.kind}
     _notice_failing(args.manifest, statuses, _utcnow(), refused)
