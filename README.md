@@ -151,7 +151,7 @@ You can talk to it. The avatar listens, thinks and answers out loud, and you can
   </tr>
 </table>
 
-While you are away, a job called **dreaming** looks back over the day and leaves notes and proposals for you to review.
+While you are away, **dreaming** (an addon, off until you switch it on) looks back over the day and leaves notes and proposals for you to review.
 
 ## How it gets the most out of a small model
 

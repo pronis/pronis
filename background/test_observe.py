@@ -707,9 +707,12 @@ def test_newest_lists_a_chunked_document_once(tmp_path):
     assert [r["title"] for r in data["knowledge"]["recent"]] == ["short", "long", "old"]
 
 
-def _wired(tmp_path, modules: str) -> bool:
+def _wired(tmp_path, modules: str, addons: str = "dreaming") -> bool:
     home = tmp_path / "home/.openjarvis"
     home.mkdir(parents=True)
+    switches = tmp_path / "home/.config/pronis/addons"
+    switches.parent.mkdir(parents=True)
+    switches.write_text(addons)
     (home / "config.toml").write_text(f"[plugins]\nmodules = [{modules}]\n")
     data, _ = run(tmp_path, PRONIS_ANNEAL_DB=str(tmp_path / "anneal.db"))
     return {t["tier"]: t for t in data["memory"]["tiers"]}["anneal"]["wired"]
@@ -717,6 +720,26 @@ def _wired(tmp_path, modules: str) -> bool:
 
 def test_the_anneal_tier_is_wired_by_the_plain_plugin_name(tmp_path):
     assert _wired(tmp_path, '"context.memory.plugin"') is True
+
+
+def test_the_anneal_tier_is_not_wired_while_dreaming_is_off(tmp_path):
+    assert _wired(tmp_path, '"context.memory.plugin"', addons="memory voice") is False
+
+
+def test_the_tiers_say_when_shared_memory_is_off(tmp_path):
+    home = tmp_path / "home"
+    for name, text in ((".config/pronis/addons", "voice"), (".local/state/pronis/addons-seen", "memory"),
+                       ("own/pages/mine.md", "x"), ("shared/pages/theirs.md", "x"), ("shared/.git", "x")):
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        (home / name).write_text(text)
+    env = {"PRONIS_MEMORYFIELD_ROOT": str(home / "own"), "PRONIS_MEMORYFIELD_SHARED_ROOT": str(home / "shared"),
+           "PRONIS_ANNEAL_DB": str(tmp_path / "anneal.db")}
+    tiers = lambda: {t["tier"]: t for t in run(tmp_path, **env)[0]["memory"]["tiers"]}  # noqa: E731
+    off = tiers()
+    assert off["memoryfield"]["count"] == 1
+    assert "switch Dreaming on in the Marketplace" in off["anneal"]["enable"]
+    (home / ".config/pronis/addons").write_text("memory voice")
+    assert tiers()["memoryfield"]["count"] == 2
 
 
 def test_the_anneal_tier_is_not_wired_by_the_old_plugin_name(tmp_path):

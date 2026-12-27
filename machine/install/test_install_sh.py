@@ -267,12 +267,11 @@ def test_a_desktop_box_keeps_the_avatar_window(tmp_path: Path) -> None:
     assert "pronis-window" not in result.stdout
 
 
-def test_a_box_without_anneal_installs_it_before_the_gateway_needs_it(tmp_path: Path) -> None:
-    """pronis-gateway.service crash-looped on a fresh VM: anneal-memory is a companion nobody ticked."""
+def test_a_fresh_box_is_not_given_anneal(tmp_path: Path) -> None:
+    """Dreaming is off by default, and its switch installs the app it needs."""
     result = _dry_run_with(tmp_path, tmp_path)
     assert result.returncode == 0, result.stderr
-    assert "companions.py add anneal && " in result.stdout
-
+    assert "companions.py add anneal" not in result.stdout
 
 
 def _closing_ssh_hint(ssh_connection: str | None) -> str:

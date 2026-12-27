@@ -273,6 +273,7 @@ def test_keep_works_from_another_box(tmp_path, monkeypatch):
 @pytest.fixture
 def market(tmp_path, monkeypatch) -> Path:
     """A memoryfield checkout with one local package and one upstream plugin listed."""
+    monkeypatch.setattr(proposals, "switched_off", lambda aid: False)  # never the owner's own switch
     repo = tmp_path / "memoryfield"
     (repo / ".claude-plugin").mkdir(parents=True)
     listing = {"name": "kit", "owner": {"name": "pronis"}, "description": "d", "plugins": [
@@ -362,6 +363,17 @@ def test_a_box_that_may_not_publish_refuses_to_share(tmp_path, market):
         proposals.approve_share(record["id"])
 
     assert proposals.load(record["id"])["state"] == proposals.PENDING
+
+
+def test_a_box_with_shared_memory_off_refuses_to_share_and_says_why(tmp_path, market, monkeypatch):
+    monkeypatch.setattr(proposals, "switched_off", lambda aid: aid == "memory")
+    record = drafted(tmp_path)
+
+    with pytest.raises(RuntimeError, match="Shared memory is off on this box"):
+        proposals.approve_share(record["id"])
+
+    assert proposals.load(record["id"])["state"] == proposals.PENDING
+    assert not (market / "plugins" / "learned").exists()
 
 
 def test_only_a_pending_skill_is_shared(tmp_path, market):

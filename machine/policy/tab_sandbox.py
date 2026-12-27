@@ -49,6 +49,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "machine" / "bench"))
 
 from bridge import loopback_ports, port_bridge
+from machine.addons.addons import switched_off
 from machine.pronis_env import env as pronis_env, home as pronis_home
 from sandbox import RO_BIND, bwrap_argv, pasta_problem
 
@@ -214,6 +215,10 @@ def main(argv: list[str]) -> int:
         print(f"tab sandbox: {problem}; this tab has no internet.", file=sys.stderr)
     ro, rw = binds(cmd, home, cwd)
     env = {k: v for k, v in os.environ.items() if PASSED.match(k)}
+    # The switch is a file under ~/.config/pronis, which stays outside, so the memory server is told
+    # instead (context's `addon_off`). A tab already open keeps the answer it started with.
+    if switched_off("memory"):
+        env["PRONIS_ADDONS_OFF"] = "memory"
     if not shutil.which(cmd[0]):
         print(f"tab sandbox: {cmd[0]} is not installed", file=sys.stderr)
         return 127

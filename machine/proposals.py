@@ -58,6 +58,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from machine import box_paths  # noqa: E402
+from machine.addons.addons import switched_off  # noqa: E402
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: context's contract test loads this file
 APPLIED, PENDING = "applied", "pending"
@@ -361,6 +362,8 @@ def approve_share(proposal_id: str) -> dict:
     if subprocess.run(["git", "-C", str(market), "config", "--bool", "--get", "hai.push"],
                       capture_output=True, text=True, check=False).stdout.strip() == "false":
         raise RuntimeError("this box may not publish to memoryfield (hai.push is false)")
+    if switched_off("memory"):
+        raise RuntimeError("Shared memory is off on this box: switch it on in the Marketplace to share a skill")
 
     shared = f"plugins/{SHARED_PACKAGE}/skills/{folder.name}"
     target = market / shared

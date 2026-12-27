@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import time
+import tomllib
 import tempfile
 import sys
 import textwrap
@@ -792,13 +793,17 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     today, and registering it anyway takes pronis-scheduler.service down with
     every other job on the same tick (measured 2026-09-07)."""
     manifest = Path(__file__).with_name("jobs.toml")
-    jobs = {job.id: job for job in load_jobs(manifest)}
+    jobs = {job.id: job for name in ("jobs.toml", "dreaming/jobs.toml") for job in load_jobs(manifest.parent / name)}
     assert jobs["dream-tick"].trigger == "idle"
     assert jobs["dream-tick"].gates == ("afk", "battery", "signed-in", "change", "soft-budget")
     assert jobs["dream-tick"].min_interval is None
-    assert jobs["dream-wrap"].entrypoint == "background/dream_wrap.py"
-    assert jobs["dream-wrap"].gates == ("soft-budget",)
-    assert jobs["dream-wrap"].min_interval == timedelta(hours=1)
+    # Both dream jobs come with the Dreaming addon's jobs file, off as before.
+    dreams = tomllib.loads((manifest.parent / "dreaming/jobs.toml").read_text())["jobs"]
+    assert set(dreams) == {"dream-tick", "dream-wrap"} and not any(j["enabled"] for j in dreams.values())
+    wrap = dreams["dream-wrap"]
+    assert (wrap["entrypoint"], wrap["gates"], wrap["min_interval"], wrap["enabled"]) == (
+        "background/dream_wrap.py", ["soft-budget"], "1h", False)
+    assert not set(dreams) & set(tomllib.loads(manifest.read_text())["jobs"]), "in both files it is refused as a duplicate"
     # jobs.toml names the composition root by absolute path, and since the
     # 2026-09-08 relocation that root IS DEFAULT_REPOS_BASE — the manifest
     # resolving anywhere else would mean pointing at a pre-relocation copy.

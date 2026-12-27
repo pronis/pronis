@@ -440,6 +440,34 @@ def _told(seen: Path) -> tuple[set[str], bool]:
         return set(), True
 
 
+def mark_told(ids: list[str], seen: Path) -> None:
+    """The owner switched these: that is a choice, even on a box whose first `sync` has not run, and
+    neither `switched_off` nor `adopt` may read it as an addon the box has not heard of."""
+    _store(sorted(_told(seen)[0] | set(ids)), seen)
+
+
+def switched_off(aid: str, state: Path | None = None, seen: Path | None = None) -> bool:
+    """Whether the owner switched `aid` off on this box, for core code that serves an addon.
+
+    Only a known choice counts: with no stored set the defaults hold, and an addon this box has not
+    been told about (a pull whose `sync` has not run) keeps working until `adopt` has had its say.
+    context reads the same two files in `context.pronis.addon_off`."""
+    try:
+        on = (state or state_path()).read_text(encoding="utf-8").split()
+    except FileNotFoundError:
+        return False
+    return aid in _told(seen or seen_path())[0] and aid not in on
+
+
+def switched_on(aid: str, state: Path | None = None) -> bool:
+    """Whether an addon that is off by default is on here: only a stored choice (the owner's, or `adopt`'s)
+    counts. context reads the same file in `context.pronis.addon_on`."""
+    try:
+        return aid in (state or state_path()).read_text(encoding="utf-8").split()
+    except FileNotFoundError:
+        return False
+
+
 def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
     """One line per catalogue addon this box has not been told about yet, then all marked told.
 
@@ -457,7 +485,7 @@ def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
             out.append(f"{name} is now an addon. It stays on here; the Marketplace switches it off.")
         elif row["from_core"]:
             out.append(f"{name} is now an addon, and it is off on this box until you switch it on in the "
-                       "Marketplace.")
+                       f"Marketplace. {row.get('description') or ''}".rstrip())
         else:
             out.append(f"New addon: {name}. It is off; the Marketplace switches it on.")
     if set(catalogue) - told:
@@ -779,8 +807,13 @@ def _missing_apps(m: dict | None, apps: dict[str, dict]) -> list[dict]:
     return [apps[a] for a in (m["requires"]["apps"] if m else []) if a in apps and not apps[a]["installed"]]
 
 
-def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
+def rows(catalogue: dict, root: Path, state: Path, seen: Path | None = None) -> list[dict]:
+    """The Marketplace's cards. With `seen`, an `adopts_all` addon this box has not been told of shows
+    as on: its feature still runs, and the next `sync` adopts it."""
     on, done = enabled(catalogue, state), addressed(state)
+    if seen:
+        told = _told(seen)[0]
+        on += [a for a, r in catalogue.items() if r.get("adopts_all") and a not in told and a not in on]
     loaded = {}
     for aid in catalogue:
         try:
@@ -1211,6 +1244,7 @@ def main(argv: list[str]) -> int:
         cat, root, state = load_catalogue(), repos_root(), state_path()
         if argv[:1] == ["switch"] and len(argv) == 3:
             switch(argv[1], argv[2], cat, root, state, ticked_apps())
+            mark_told(argv[1:], seen_path())
             take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] in (["enable"], ["disable"]) and len(argv) == 2:
@@ -1218,6 +1252,7 @@ def main(argv: list[str]) -> int:
                 enable(argv[1], cat, root, state, ticked_apps())
             else:
                 disable(argv[1], cat, root, state)
+            mark_told(argv[1:], seen_path())
             take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] == ["dismiss"] and len(argv) > 1:
@@ -1281,7 +1316,7 @@ def main(argv: list[str]) -> int:
                 print("\n".join(problems), file=sys.stderr)
                 return 1
         elif not argv:
-            print(json.dumps({"addons": rows(cat, root, state)}))
+            print(json.dumps({"addons": rows(cat, root, state, seen_path())}))
         else:
             print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | docs | seen | clone | apply | sync | inputs | warnings | install-scripts | sync-scripts]", file=sys.stderr)
             return 2

@@ -1,0 +1,14 @@
+id = "dreaming"
+core_api = 1
+name = "Dreaming"
+description = "Works on what it learned while you are away: a short briefing, a look back at its own failures, drafts of facts from your coding sessions, and anneal, the engine's store of past episodes."
+slots = ["background"]
+tier = "supported"
+docs = "dreaming.md"
+
+# The code stays in `background/` and in context (`context.memory.plugin`), which starts anneal only while this is on.
+[requires]
+apps = ["anneal"]
+
+[jobs]
+file = "jobs.toml"

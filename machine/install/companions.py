@@ -322,7 +322,7 @@ TABLE: list[dict] = [
         "label": "anneal-memory",
         "docs": "https://github.com/phillipclapham/anneal-memory#readme",
         "image": "anneal-memory.png",
-        "why": "The episodic memory the engine files episodes and dream wraps in (pronis-gateway.service), and Claude Code's MCP memory.",
+        "why": "The engine's store of past episodes (the Dreaming addon), and Claude Code's MCP memory.",
         "version": "4.0.5",
         # The path pronis-gateway.service, Claude Code's MCP entry and anneal_sync all run; one pin on every box,
         # so a copy there that is older (levain's pipx 0.9.9 link, a 1.0.1) is updated over, never left alone.

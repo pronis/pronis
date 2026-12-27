@@ -8,10 +8,10 @@ A machine that only learns while someone watches it learns slowly, and a machine
 
 ## Two jobs
 
-Dreaming is two background jobs, listed with the others in the Background panel of the cockpit.
+Dreaming is an addon, off by default: switch it on with its card in the [Marketplace](marketplace.md), which also installs anneal, the store the second job works on. It is two background jobs, then listed with the others in the Background panel of the cockpit, each with its own switch, off until you turn it on.
 
 - **dream-tick** does the dreaming itself: the briefing, the reflection and the harvest described below.
-- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, one day of episodes at a time and up to seven days a run, whether or not the owner is present, because the engine records episodes while he works too.
+- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, one day of episodes at a time and up to seven days a run, whether or not the owner is present.
 
 Both are driven by the same runner, which a systemd timer wakes every five minutes. Neither job has its own loop. Other background jobs, such as `inbox-drafts` (which writes reply drafts for the waiting Inbox conversations, see `docs/inbox.md`), are listed in the same panel and manifest and run on the same terms.
 
@@ -123,7 +123,7 @@ A job that is running now shows "running since 22:00" on its row in the Backgrou
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| On or off, per job | Background panel (written to `background/jobs.local.toml`); the shipped default is `enabled` in `background/jobs.toml` | both off |
+| On or off, per job | Background panel (written to `background/jobs.local.toml`); the shipped default is `enabled` in `background/dreaming/jobs.toml` | both off, and unlisted until the addon is on |
 | Minutes away before a tick | Background panel, General block | 10 |
 | Seconds allowed for a wrap | Background panel, Dreaming block | 120 |
 | Days of memory one wrap run rewrites at most | `wrap_max_steps` in `[operator.gates]` in `background/dream.local.toml` | 7 |
@@ -144,11 +144,11 @@ The owner's own values live in `background/dream.local.toml`, which is not track
 
 ## Technical details
 
-**Overview.** The code lives in `background/dream_tick.py` (the steps and their order), `background/dream_ports.py` (what each step reads and writes on this machine) and `background/dream_wrap.py` (the memory wrap). The decisions behind it are D.25, D.32, D.52, D.59 and D.60 in `DECISIONS.md`.
+**Overview.** The code lives in `background/dream_tick.py` (the steps and their order), `background/dream_ports.py` (what each step reads and writes on this machine) and `background/dream_wrap.py` (the memory wrap, whose job sits beside the dream's). The decisions behind it are D.25, D.32, D.52, D.59 and D.60 in `DECISIONS.md`.
 
 **Two jobs.**
 
-- The jobs are defined in `background/jobs.toml`, the shipped defaults.
+- The two dream jobs are defined in `background/dreaming/jobs.toml`, the Dreaming addon's; every other job is in `background/jobs.toml` or its own addon's file. These are the shipped defaults.
 - The runner is `background/runner.py`.
 - The folder is saved in this machine's `background/jobs.local.toml`, and so is the reads number, as the same `background/jobs.local.toml` file the panel writes.
 - Behind the arrows the panel rewrites every job's `priority` key in `background/jobs.local.toml` in one write, so no number is shown. The other keys are `start` and `min_interval`.

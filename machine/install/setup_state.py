@@ -44,6 +44,7 @@ import migrate_pronis  # noqa: E402
 import rename_box  # noqa: E402
 import rename_runtime  # noqa: E402
 import rename_folders  # noqa: E402
+from machine.addons.addons import switched_off  # noqa: E402
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402 — stdlib: install.sh runs this on python3
 from machine.sync import git_sync  # noqa: E402
@@ -247,9 +248,17 @@ def _shared_memoryfield(root: Path) -> dict:
     """The `memoryfield` checkout (D.52). Not blocking: without it, learned
     pages stay on this box, which is how a box without the private repositories runs."""
     missing = [] if (root / "memoryfield" / ".git").is_dir() else ["memoryfield"]
-    return _step("memoryfield", "shared memoryfield", missing,
-                 "learned pages shared between boxes" if not missing
-                 else "learned pages stay on this box", blocking=False,
+    off = switched_off("memory")
+    # context pushes a page itself as it is written, so an older one goes on doing it whatever the switch says.
+    switch = root / "context/src/context/pronis.py"
+    if off and not missing and switch.is_file() and "def addon_off" not in switch.read_text(encoding="utf-8"):
+        return _step("memoryfield", "shared memoryfield", ["context"],
+                     "Shared memory is off, but context is older than its switch and still sends learned pages",
+                     blocking=False, fix="update context (`pronis update`), then restart the engine")
+    detail = ("learned pages stay on this box" if missing
+              else "Shared memory is off: learned pages stay on your own boxes" if off
+              else "learned pages shared between boxes")
+    return _step("memoryfield", "shared memoryfield", missing, detail, blocking=False,
                  fix="gh auth login, then gh auth setup-git (the memoryfield is private), then re-run machine/install/install.sh")
 
 

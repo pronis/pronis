@@ -77,7 +77,7 @@ sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 import migrate_pronis  # noqa: E402
 from machine import box_paths, notify  # noqa: E402 — needs ROOT on sys.path first
-from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
+from machine.addons.addons import manifest_file, switched_off  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
 from machine.pronis_env import home as pronis_home  # noqa: E402
@@ -1960,6 +1960,9 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
             return f"{name}: {upstream} holds the local commits, but moving onto it stopped ({exc}) — needs a person, skipped"
         return f"{name}: {merged}moved onto {upstream}, which holds the local commits"
     rest = [f for f in mine if not f.startswith(PAGES)]
+    off = switched_off("memory")
+    if off and not rest:
+        return f"{name}: {merged}{ahead} local commit(s) kept here (Shared memory is off)"
     if not rest:
         if dry_run:
             return f"{name}: would {merged}push {ahead} commit(s)"
@@ -1974,6 +1977,8 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     held = (f"{len(rest)} changed file(s) outside {PAGES} ({', '.join(rest[:3])}) stay here: "
             f"open a pull request with them")
     pages = len(mine) - len(rest)
+    if off and pages:
+        return f"{name}: {merged}its pages stay here (Shared memory is off); {held}"
     if dry_run:
         return f"{name}: would {merged}push {pages} page change(s) alone; {held}"
     if not pages:

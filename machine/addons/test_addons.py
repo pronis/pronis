@@ -783,13 +783,13 @@ def test_guard4_real_addon_enable_then_disable_is_byte_stable(aid, tmp_path):
 
 
 def test_a_fresh_box_gets_research_and_the_morning_brief_with_research_s_engine_entries(tmp_path):
-    """Owner-confirmed defaults: research and the morning brief on, desktop control and money off (2026-12-01), from the real manifests."""
+    """Owner-confirmed defaults: research and the morning brief on, desktop control and money off (2026-12-01), Shared memory on (2026-12-26), from the real manifests."""
     cat = addons.load_catalogue(REAL_CATALOGUE)
     absent = [r["dir"] for r in cat.values() if r["default"] and not addons.addon_dir(r, REPO_ROOT).is_dir()]
     if absent:
         pytest.skip(f"no {absent} checkout beside this tree")
     got = addons.contributions(cat, REPO_ROOT, tmp_path / "no-state-file")
-    assert got["addons"] == ["morning", "research"]
+    assert got["addons"] == ["memory", "morning", "research"]
     assert got["engine"]["plugins"] == ["research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
     assert [Path(p).parent.resolve().name for p in got["engine"]["pythonpath"]] == [(addons.checkout({"dir": "research"}, REPO_ROOT)).resolve().name]
@@ -1068,10 +1068,11 @@ def test_news_tells_a_box_once_what_left_core_and_what_is_new(world, tmp_path):
     world.add("gone")
     world.add("old")
     world.catalogue["kept"].update(name="Kept", from_core=True)
-    world.catalogue["gone"].update(name="Gone", from_core=True)
+    world.catalogue["gone"].update(name="Gone", from_core=True, description="Sums up the day.")
     world.catalogue["old"].update(name="Old", from_core=False)
     assert addons.news(world.catalogue, world.state_path, seen) == [
-        "Gone is now an addon, and it is off on this box until you switch it on in the Marketplace.",
+        "Gone is now an addon, and it is off on this box until you switch it on in the Marketplace."
+        " Sums up the day.",
         "Kept is now an addon. It stays on here; the Marketplace switches it off."]
     assert addons.news(world.catalogue, world.state_path, seen) == [], "told once"
     world.add("fresh")
@@ -1473,3 +1474,82 @@ def test_replacement_catalogue_ignores_the_local_file(tmp_path, monkeypatch):
     assert "foo" not in addons.load_catalogue(REAL_CATALOGUE)
     monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(REAL_CATALOGUE))
     assert "foo" not in addons.load_catalogue()
+
+
+@pytest.mark.parametrize("on, told, off", [
+    (None, "", False),  # a fresh box: the defaults
+    ("voice", None, False),  # a box from before addons-seen
+    ("voice", "voice", False),  # pulled, not yet told of the addon: adoption comes first
+    ("mem voice", "mem voice", False),
+    ("voice", "mem voice", True),
+    ("", "mem", True),
+])
+def test_switched_off_is_only_what_the_owner_chose(tmp_path, on, told, off):
+    state, seen_file = tmp_path / "addons", tmp_path / "addons-seen"
+    for path, text in ((state, on), (seen_file, told)):
+        if text is not None:
+            path.write_text(text)
+    assert addons.switched_off("mem", state, seen_file) is off
+
+
+def test_an_existing_box_keeps_shared_memory_then_its_switch_stands(world):
+    """The whole life of the real row: adopted on the first sync, off only by the owner's switch, never back on alone."""
+    world.add("voice")
+    world.catalogue["voice"].update(name="Voice", from_core=False)
+    world.add("memory")
+    world.catalogue["memory"] = {**addons.load_catalogue(REAL_CATALOGUE)["memory"], "path": "", "dir": "memory"}
+    world.on("voice")
+    off = lambda: addons.switched_off("memory", world.state_path, seen(world))  # noqa: E731
+    assert not off(), "pulled, sync not run yet"
+    assert addons.adopt(*world.args(), seen(world)) == ["memory"]
+    said = addons.news(world.catalogue, world.state_path, seen(world))
+    assert [line for line in said if "is now an addon. It stays on here" in line]
+    assert not off()
+    addons.disable("memory", *world.args())
+    assert off()
+    assert addons.adopt(*world.args(), seen(world)) == [] and off()
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_a_switch_off_before_the_first_sync_holds(world, monkeypatch, capsys, stored):
+    """The card shows the feature as it runs, and pressing it counts at once: neither the code asking
+    nor the next sync may take the owner's choice for a box that has not heard of the addon."""
+    world.add("mem", default=True)
+    world.catalogue["mem"].update(name="Mem", from_core=True, adopts_all=True)
+    if stored:
+        world.on()
+    for name, value in (("load_catalogue", world.catalogue), ("repos_root", world.repos), ("state_path", world.state_path),
+                        ("seen_path", seen(world)), ("ticked_apps", []), ("take_up", False)):
+        monkeypatch.setattr(addons, name, lambda *a, v=value: v)
+    card = lambda: next(r for r in addons.rows(*world.args(), seen(world)) if r["id"] == "mem")["enabled"]  # noqa: E731
+    assert card() and not addons.switched_off("mem")
+    assert addons.main(["disable", "mem"]) == 0
+    assert not card() and addons.switched_off("mem")
+    assert addons.adopt(*world.args(), seen(world)) == [] and addons.switched_off("mem")
+    assert addons.main(["enable", "mem"]) == 0
+    assert card() and not addons.switched_off("mem")
+
+
+@pytest.mark.parametrize("on, want", [(None, False), ("voice", False), ("dreaming voice", True), ("dreaming-x", False)])
+def test_switched_on_is_only_a_stored_choice(tmp_path, on, want):
+    state = tmp_path / "addons"
+    if on is not None:
+        state.write_text(on)
+    assert addons.switched_on("dreaming", state) is want
+
+
+@pytest.mark.parametrize("job, enabled, kept", [("dream-tick", True, True), ("dream-wrap", True, True),
+                                                ("dream-tick", False, False), (None, None, False)])
+def test_dreaming_stays_only_where_a_dream_job_was_on(world, job, enabled, kept):
+    """The real row: off by default everywhere, except on a box that was using it."""
+    world.add("dreaming")
+    world.catalogue["dreaming"] = {**addons.load_catalogue(REAL_CATALOGUE)["dreaming"], "path": "", "dir": "dreaming"}
+    world.on()
+    if job:
+        local = world.repos / "background/jobs.local.toml"
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text(f"[jobs.{job}]\nenabled = {str(enabled).lower()}\n")
+    addons.adopt(*world.args(), seen(world))
+    said = addons.news(world.catalogue, world.state_path, seen(world))
+    assert addons.switched_on("dreaming", world.state_path) is kept
+    assert [line for line in said if line.startswith("Dreaming is now an addon")], "the box is told either way"

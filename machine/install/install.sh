@@ -746,16 +746,6 @@ if ! ls ${PRONIS_DESKTOP_SESSIONS:-/usr/share/xsessions /usr/share/wayland-sessi
   note "no desktop session on this box — the avatar window (pronis-window.service) is masked"
   run "systemctl --user mask --force pronis-window.service"
 fi
-# pronis-gateway.service runs anneal-memory and crash-loops without it, so it is
-# installed whether or not the setup card ticked it.
-if [ ! -x "$HOME/.local/bin/anneal-memory" ]; then
-  note "anneal-memory is missing — the engine cannot start without it; installing that companion"
-  run "python3 $ROOT/machine/install/companions.py add anneal && $ROOT/machine/install/companions.sh || echo '   WARNING: anneal-memory did not install; pronis-gateway will not start until it does'"
-  if [ "$DRY" != 1 ] && [ ! -x "$HOME/.local/bin/anneal-memory" ]; then
-    INCOMPLETE="$INCOMPLETE
-   companion anneal-memory did not install (it is tried again on the next install run, and by the sync tick)"
-  fi
-fi
 
 # The units are linked on every box and inert until enabled; the socket is enabled only
 # where the worker can run. Not --now: pronis.target starts it, like the llama sockets.

@@ -1,0 +1,9 @@
+id = "memory"
+core_api = 1
+name = "Shared memory"
+description = "Shares the pages your agents learn with every box on the same memoryfield and reads the ones other boxes learned."
+slots = ["memory"]
+tier = "supported"
+docs = "shared-memory.md"
+
+# No jobs and no app: the pages are served by context (`context.memory.memoryfield`), which asks this addon's switch.
