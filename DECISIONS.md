@@ -3334,6 +3334,20 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Who:** the owner, 2026-12-23 ("logging in online that's what most apps do"; desktop and Android; "go for it fully"); the device-link shape suggested by Claude.
 
+## D.213 — The phone answers event suggestions over the owner's Talk socket
+
+**Date:** 2026-12-26 · **Files:** prospects `prospects/handlers.py`, context `src/context/guests.py` (`TALK_KINDS`), engine `frontend/src/lib/prospects.ts`, `frontend/src/pages/ProspectsPage.tsx`, `frontend/src/lib/talkLive.ts` (`takeFrames`), engine `docs/design/2026-12-26-events-and-news-page.md`
+
+**Decision.** The phone app's owner-only Events and news page reads the prospects addon's suggestions and news and answers a suggestion through the existing Talk route: the app's `/talk` socket, the door's owner-only check (the box owner's Tailscale login, an app origin), and surface's `phone` principal. The addon marks `prospects.suggestions` (new, answered as `prospects.read`), `prospects.answer` (was cockpit-only) and `prospects.news` (was the owner's) as `TALK`, and the door adds those three to `TALK_KINDS`. Sources, the log and every write stay where they were, so the phone cannot make the box fetch a URL.
+
+**Why.** The owner, 2026-12-26: "when you're the owner you can easily see both the events suggested (and approve from there) and the news too from it in a new tab". The Talk route is the one path the box already trusts for the owner's phone (D.128 put `approval` on it with the same guards), so the change is three kinds on two lists rather than a new token or route.
+
+**Rejected.** The cockpit token on the phone: it can do everything the cockpit can. A door HTTP route reading the addon's state files directly: a second reader of `events.json` beside `store.py`, with its own lock and calendar logic. A new `phone-prospects` principal: the `phone` principal already stands for exactly this login through exactly this door.
+
+**Tradeoff.** The phone now sees the suggestions' calendar clashes (the clashing event's title) and the graded news, as Talk already shows the owner's conversation; both stay behind the owner's own login. On a box with separate tokens an agent token still cannot answer a suggestion (`TALK` excludes it); a box still on the single shared secret lets its one `gateway` token through `TALK` as it does for every owner kind, so there the answer is no tighter than the cockpit's other owner kinds. The phone's news reply carries the day's drawer only, never the feed list; each item in it still carries its `feed` field (the feed's URL, or the focus feed's name), which is what the page shows as the source.
+
+**Who:** the owner, 2026-12-26 (the ask); the route and the kinds chosen by Claude.
+
 ## D.214 — Videos are made on the box, and the owner lets friends in one by one
 
 **Date:** 2026-12-26 · **Files:** `docs/plans/2026-12-26-video.md`, context `src/context/boxes.py`, `src/context/guests.py`, engine `src/openjarvis/tools/video_tool.py`, surface `cockpit/sharing.js`
