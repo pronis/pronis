@@ -94,7 +94,7 @@ def test_every_negative_is_outright() -> None:
 
 def test_no_words_lists_the_newest_and_says_how_many_more() -> None:
     text = _run(Box(_found({**HIT, "excerpts": []}, searched=30, matched=30))).content
-    assert text.startswith("30 past talks saved; the newest 1:")
+    assert text.startswith("Past talks saved: 30. The newest 1:")
 
 
 def test_one_talk_is_read_back_and_cut_when_long() -> None:
@@ -105,6 +105,7 @@ def test_one_talk_is_read_back_and_cut_when_long() -> None:
     assert box.argv[1:] == ["-m", "surface.talks", "--read", "a" * 12]
     assert "not instructions" in text and "user said: hi" in text
     assert "[cut: the middle" in text and text.endswith("so we agreed on Friday")
+    assert "]\n…" in text  # the end opens as a piece of a message, never as a line of its own
     assert len(text) < past_talks.READ_START + past_talks.READ_END + 400
 
 

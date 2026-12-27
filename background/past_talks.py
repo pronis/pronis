@@ -34,7 +34,7 @@ class PastTalksTool(BaseTool):
     tool_id = "past_talks"
     group = "Day and messages"
     # What was said in a talk is as private as a note, and a talk an `@jarvis` message started
-    # holds other people's words, so sending or running something after it asks first.
+    # holds other people's words, so the engine's CHAT sinks (web search, code, remember) ask first.
     output_taint = frozenset({TaintLabel.SECRET, TaintLabel.CHAT})
 
     def __init__(self, *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
@@ -118,7 +118,9 @@ class PastTalksTool(BaseTool):
             return self._no("That talk's file could not be read.")
         text = "\n".join(f"{m['who']} said: {m['text']}" for m in found["messages"])
         if len(text) > READ_START + READ_END:
-            text = f"{text[:READ_START]}\n[cut: the middle of this talk is left out]\n{text[-READ_END:]}"
+            # The end starts mid-message; saying so keeps that piece from posing as a line of ours.
+            text = (f"{text[:READ_START]}\n[cut: the middle of this talk is left out; what follows"
+                    f" starts partway through what someone said]\n…{text[-READ_END:]}")
         return ToolResult(tool_name=self.tool_id, success=True, content=(
             f"{_DATA}\n{_head(found)}\n{text or 'Nothing was said in it.'}"))
 
@@ -140,14 +142,14 @@ def _results(found: dict, query: str) -> str:
         if query and searched:
             return ("No past talk holds all of these words. That does not mean it was never"
                     f" discussed: try fewer or other words. {searched} talks were searched.{skipped}")
-        return f"There is no saved past talk to search.{skipped}"
+        return skipped.strip() or "There is no saved past talk to search."
     if query:
         lead = (f"{matched} past talk{'s hold' if matched != 1 else ' holds'} all of these words,"
                 f" of {searched} searched.")
         if matched > len(results):
             lead += f" Only the best {len(results)} are shown."
     else:
-        lead = f"{matched} past talks saved; the newest {len(results)}:"
+        lead = f"Past talks saved: {matched}. The newest {len(results)}:"
     lines = [lead + skipped, _DATA]
     for talk in results:
         lines.append(_head(talk))
