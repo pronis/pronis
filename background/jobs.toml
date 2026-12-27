@@ -290,7 +290,8 @@ repo = "~/.local/share/pronis/root"
 entrypoint = "background/trim_model_log.py"
 trigger = "idle"
 gates = []
-# Its first run on a log from before rewrites it whole, holding model calls for about a minute,
+# Its first run on a log from before rewrites it whole, holding model calls for about two minutes
+# (5 GB: 105 s, 2026-12-26),
 # so it waits for the night.
 start = "23:00"
 window = "7h"

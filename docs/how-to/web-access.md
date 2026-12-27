@@ -16,7 +16,7 @@ If you cannot use the panel, the settings are files you can write yourself; setu
 
 The optional keys of `web.json` limit who can even reach the sign-in page:
 
-- `"countries": ["BE"]` lets only those countries (two-letter codes) get an answer. Leave the key out for no filter, which setup's output and the Sharing panel then name ("answers every country"); an empty or malformed list stops setup with a message and changes nothing, so a typo never opens the door or locks you out.
+- `"countries": ["BE"]` lets only those countries (two-letter codes) get an answer. Computers on your own network (another of your boxes reaching the site through the router, or this computer itself) have no country and always pass this filter. Leave the key out for no filter, which setup's output and the Sharing panel then name ("answers every country"); an empty or malformed list stops setup with a message and changes nothing, so a typo never opens the door or locks you out.
 - `"rate_per_minute"` (default 300) and `"rate_burst"` (default 60 in 10 seconds) set how many requests one address may make. Over either, the answer is `429`. A chat is one request, so these are generous for people and tight for scanners.
 
 When your home IP address changes, update the `A` record by hand. Nothing does it for you yet.
@@ -65,7 +65,7 @@ The country file is the DB-IP Lite country database by [DB-IP.com](https://db-ip
 
 ## The refused-request log (technical)
 
-Caddy writes only refused requests to `~/.local/state/pronis/web/refused.log`, one JSON object per line, rolled at 10 MiB with five files kept for 30 days. A request that passes is never logged, so a friend who is let in leaves no trace here; a friend who trips the rate limit, or a visitor from the home network or behind the router's hairpin who the country filter refuses, is logged like anyone else, with address and path. oauth2-proxy logs sign-in attempts (to the journal of `pronis-web-auth.service`) and not requests.
+Caddy writes only refused requests to `~/.local/state/pronis/web/refused.log`, one JSON object per line, rolled at 10 MiB with five files kept for 30 days. A request that passes is never logged, so a friend who is let in leaves no trace here; a friend who trips the rate limit is logged like anyone else, with address and path. oauth2-proxy logs sign-in attempts (to the journal of `pronis-web-auth.service`) and not requests.
 
 - `ts`: Unix time with fractions. `status`: `429` for a rate refusal, `404` for a probe and `0` for a closed connection, since no answer was written.
 - `request.remote_ip` (the socket's peer) and `request.client_ip` (always the same address: no proxy is trusted), `request.method`, `request.host`, `request.uri`: what was asked and by whom. The `code` and `state` of an `/oauth2/callback` query are removed from the line.
