@@ -26,7 +26,7 @@ Messages starts with the window, even if you never open it, so that opening it i
 | `pronis-tuwunel` (the Matrix server) | about 240 MB, 125 MB of it resident (400 MB before 2026-11-30) |
 | `pronis-context` (model calls, caps, ledger) | about 310 MB |
 | `pronis-gateway` (the engine) | about 260 MB |
-| `pronis-wake` (wake word) | about 210 MB |
+| `pronis-wake` (wake word) | about 300 MB while on, 25 MB while off (2026-12-27) |
 | The chat bridges (WhatsApp, Signal, Slack, Telegram) | about 120 MB together |
 | The senses and the other small units | under 100 MB together |
 
@@ -48,6 +48,11 @@ Messages starts with the window, even if you never open it, so that opening it i
 - **Tried and taken back:** keeping 10 events per room instead of 50 in the Pronis Messages view's sync store. The view measured 403 MB both before and after, so the store is not where its memory goes.
 - **Where the Pronis Messages view's memory goes**, measured on 2026-11-30 with JavaScriptCore's GC log (`JSC_logGC=1` in the window's environment), 8 minutes after a restart, when the view's web process held 441 MB: about 183 MB is live JavaScript objects after each collection, 10 MB the encryption module's WebAssembly memory, 23 MB shared libraries, and the remaining ~220 MB is native memory the processes' maps cannot split further (the page's own structures, and pages the allocator kept after the JavaScript heap peaked at 544 MB while the view loaded). The JavaScript heap follows the account's size: it holds 399 rooms, tracks 7,351 users' devices and saved a 14.6 MB sync snapshot, against 9 rooms, 6 users and 223 KB for the other account, whose view keeps a 33 MB JavaScript heap. Which kind of room data fills those 183 MB would take a heap snapshot.
 - **The orb with no face.** While the screen was switched off (its power state `off`) and the orb was the window's visible page, the orb's web process grew about 6 MB a minute: 107 to 224 MB from 09:47 to 10:10, measured once a minute. The minute the screen came back it held 1.85 GB, 2.3 GB of it live in its main heap, and the orb had no face. A switched-off screen shows no frame but leaves the page visible, so the orb's timer kept drawing, and this WebKit keeps a canvas's drawing until a frame is shown. The same growth on 2026-11-29 began at 19:43:18, the second the screen went. The orb now stops drawing after 20 frames with none shown and starts again on the next shown frame (surface `8f133d7`). Some nights stayed flat, probably because the cockpit was open: the orb page then counts as hidden and does not draw (not checked).
+
+## What changed on 2026-12-27
+
+- **The wake word gives its memory back when switched off.** Off used to close only the microphone, and the process kept its models: 307 MB on the laptop. It now starts itself over with nothing loaded. Measured with the real models and a stand-in microphone: 301 MB on, 25 MB off, and listening again 1.9 seconds after being switched back on.
+- **Where the surface's memory goes**, measured in separate processes on the same laptop, when the surface itself held about 235 MB: its code 34 MB, the spending counter 70 to 115 MB (every counted turn's id, and spending per folder for every past day), the Day panel about 12 MB, the session list 4 MB. The remaining 70 to 110 MB is not yet explained. The surface was not growing over the 50 seconds it was watched.
 
 ## Measuring it yourself
 
