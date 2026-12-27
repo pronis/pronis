@@ -459,6 +459,15 @@ def switched_off(aid: str, state: Path | None = None, seen: Path | None = None) 
     return aid in _told(seen or seen_path())[0] and aid not in on
 
 
+def switched_on(aid: str, state: Path | None = None) -> bool:
+    """Whether an addon that is off by default is on here: only a stored choice (the owner's, or `adopt`'s)
+    counts. context reads the same file in `context.pronis.addon_on`."""
+    try:
+        return aid in (state or state_path()).read_text(encoding="utf-8").split()
+    except FileNotFoundError:
+        return False
+
+
 def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
     """One line per catalogue addon this box has not been told about yet, then all marked told.
 
@@ -1249,8 +1258,6 @@ def main(argv: list[str]) -> int:
         elif argv[:1] == ["dismiss"] and len(argv) > 1:
             dismiss(argv[1:], cat, state)
             argv = []
-        if argv[:1] == ["off"] and len(argv) == 2:
-            return 0 if switched_off(argv[1]) else 1  # for install.sh: true only once switched off here
         if argv == ["contributions"]:
             print(json.dumps(contributions(cat, root, state), indent=1, sort_keys=True))
         elif argv == ["clone"]:
@@ -1311,7 +1318,7 @@ def main(argv: list[str]) -> int:
         elif not argv:
             print(json.dumps({"addons": rows(cat, root, state, seen_path())}))
         else:
-            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | off ID | contributions | images | docs | seen | clone | apply | sync | inputs | warnings | install-scripts | sync-scripts]", file=sys.stderr)
+            print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | contributions | images | docs | seen | clone | apply | sync | inputs | warnings | install-scripts | sync-scripts]", file=sys.stderr)
             return 2
     except Refused as exc:
         print(json.dumps({"error": str(exc)}))

@@ -77,9 +77,22 @@ stability = "beta"
 warning = "It can move the mouse and type as you; each input asks first."
 uses = ["On X11: xdotool, xprop, xwininfo and ImageMagick", "On KDE Wayland: Spectacle and KWin scripting"]
 
+[addons.dreaming]
+name    = "Dreaming"
+description = "Works on what it learned while you are away: a short briefing, a look back at its own failures, drafts of facts from your coding sessions, and anneal, the engine's store of past episodes."
+from_core = true
+repo    = "pronis"
+commit  = ""
+dir     = "pronis"
+path    = "background/dreaming"
+default = false
+adopts  = ["dream-tick", "dream-wrap"]
+art     = "dreaming.webp"
+stability = "experimental"
+
 [addons.memory]
 name    = "Shared memory"
-description = "Shares the pages your agents learn with every box on the same memoryfield, reads the ones other boxes learned, and keeps anneal, the engine's store of past episodes."
+description = "Shares the pages your agents learn with every box on the same memoryfield and reads the ones other boxes learned."
 from_core = true
 repo    = "pronis"
 commit  = ""

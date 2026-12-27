@@ -1,3 +1,12 @@
+[jobs.dream-tick]
+description = "Runs the dream: the idle-time pass that works on the anneal memory and the repo with every gate in front, writing notes to the vault and review files for you."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/dream_tick.py"
+trigger = "idle"
+gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
+model = "ctx-any-local"
+
 # The anneal wrap, hourly and not gated on presence. context compresses it under its
 # `wrap` cloud purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
 [jobs.dream-wrap]

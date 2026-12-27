@@ -10,8 +10,8 @@ In a single memory that holds everything, a web page, a stranger's message and y
 
 | Kind | What it holds | Where it lives | Reaches a prompt |
 | --- | --- | --- | --- |
-| **Facts** | short facts about you and your work, one sentence each, saved when you ask the agent to remember something or picked out of a conversation automatically | the engine's `~/.openjarvis/memory_facts.jsonl` | every prompt |
-| **Continuity** (anneal) | episodes from past sessions, and the continuity note an hourly job compresses them into; part of the Shared memory addon | `~/.local/state/pronis/anneal/` | episodes when a search recalls them; the note reaches none |
+| **Facts** | short facts about you and your work, one sentence each, saved when you ask the agent to remember something, or picked out of a conversation automatically where that is switched on | the engine's `~/.openjarvis/memory_facts.jsonl` | every prompt |
+| **Continuity** (anneal) | episodes from past sessions, and the continuity note an hourly job compresses them into; part of the Dreaming addon, off by default | `~/.local/state/pronis/anneal/` | episodes when a search recalls them; the note reaches none |
 | **Memoryfield** | pages agents write for themselves: facts learned, what each skill and tool is, measured numbers | shared pages in `memoryfield/pages`, per-machine pages in `.hai-shared/memoryfield/pages` | only when searched |
 | **Knowledge store** | text someone else wrote (documentation, imported messages, indexed notes), each piece tagged with its source | the engine's database | only matching excerpts, when searched |
 | **Pronis pages** | the `?` pages, guides and handbook that explain this system | `docs/` in the checkout, read as they are on disk | the three best-matching sections, before every answer in Talk (see [Talk](talk.md)) |
@@ -24,7 +24,7 @@ The **Memory** panel in the cockpit lists these kinds, says which are connected,
 
 ### Facts
 
-These are the short facts the agent keeps about you: "the design review is on Thursday", "prefers short replies". There are two ways in. When you ask the agent to remember something, it saves it. After each conversation the engine also picks facts out of what was said and saves them on its own. Every prompt carries all of them, so a wrong fact misleads every conversation until it is removed.
+These are the short facts the agent keeps about you: "the design review is on Thursday", "prefers short replies". There are two ways in. When you ask the agent to remember something, it saves it. Where automatic saving is on, the engine also picks facts out of what you said after each exchange and saves them on its own; `extract = false` under `[memory]` in `~/.openjarvis/config.toml` switches that off, and then only what you ask it to remember is saved. Every prompt carries all of them, so a wrong fact misleads every conversation until it is removed.
 
 To read them, click the avatar and open **Remembered facts** in the library, next to `SOUL.md`. It opens straight into the editor, with no Edit button, like `SOUL.md` and `USER.md`. Each line is one fact. Delete a line to make the agent forget it, or type a new line to teach it something; a line you write yourself is stored as yours. Facts the agent saves while the editor is open are kept when you save. To forget every fact, empty the box and click Save twice: the first click only arms it.
 
@@ -36,7 +36,7 @@ Each computer keeps its own store, and background jobs carry facts between them.
 
 ### Continuity
 
-This is meant to be the machine's sense of what has been going on: episodes (something decided, something learned, something that went wrong), compressed once an hour into a single continuity note. Today it does little. The store is open and a memory search reads it, but nothing in the engine records an episode on its own, no conversation is handed the note, and the hourly job is off (see [Dreaming](dreaming.md)). You can read the note, once one has been written, at `~/.local/state/pronis/anneal/memory.continuity.md`. It comes with the Shared memory addon: with that off, the engine does not start it (below).
+This is meant to be the machine's sense of what has been going on: episodes (something decided, something learned, something that went wrong), compressed once an hour into a single continuity note. It is part of the **Dreaming** addon and off by default, because today it does little: nothing in the engine records an episode on its own, and no conversation is handed the note. With the addon on, the engine opens the store when it next restarts and a memory search reads it; the hourly job has its own switch (see [Dreaming](dreaming.md)). You can read the note, once one has been written, at `~/.local/state/pronis/anneal/memory.continuity.md`.
 
 This store belongs to the machine and is separate from the one your own Claude Code sessions use. Never open its database with another program while the machine is running: two programs on that file silently lose each other's writes.
 
@@ -46,7 +46,7 @@ These are pages the agents write for themselves, one fact or one thing per page,
 
 #### Shared memory can be switched off
 
-Sending learned pages to other boxes, reading theirs, and anneal are one addon, **Shared memory**, on in a fresh install. Switch it off on its card in the [Marketplace](marketplace.md) and what agents learn stays with you: a learned page is written beside this machine's own pages, which only your own machines share, and never sent to the repository, pages from the shared folder are neither searched nor read, sharing a learned skill is refused, and anneal stops at the engine's next restart. Facts, the pages about this machine, the knowledge store and your vault work as before. Nothing is deleted anywhere, and the shared pages are searched again as soon as it is back on. The addon's own page in the Marketplace gives the details.
+Sending learned pages to other boxes and reading theirs is an addon, **Shared memory**, on in a fresh install. Switch it off on its card in the [Marketplace](marketplace.md) and what agents learn stays with you: a learned page is written beside this machine's own pages, which only your own machines share, and never sent to the repository, pages from the shared folder are neither searched nor read, and sharing a learned skill is refused. Facts, the pages about this machine, the knowledge store and your vault work as before. Nothing is deleted anywhere, and the shared pages are searched again as soon as it is back on. The addon's own page in the Marketplace gives the details.
 
 To read the pages, open the **Memoryfield** vault in Obsidian (there is an app-menu entry of that name). It has three folders: `shared` (pages every machine gets), `this-box` (pages about this machine only) and `skills` (the skill packages agents can load).
 
@@ -107,7 +107,7 @@ Every write says where it came from: your decision, something a tool observed, s
 
 **Facts.** The agent saves a fact you ask it to remember with its `remember` tool. Which facts were reviewed is kept in `memory_facts.reviewed.json`, as hashes of their text. The jobs that carry facts between computers are `stores` and `stores-import`, through `.hai-shared/stores/`; a review crosses when `stores-import` runs on the other computer.
 
-**Continuity.** The hourly background job is `dream-wrap`, from the Shared memory addon's `memory/jobs.toml`, off since 2026-09-16 (see Dreaming). A wrap rewrites the continuity file one calendar day of episodes at a time: each step sends anneal's fixed prompt to the model in a fresh context and saves the whole reply (a reply over anneal's character limit is asked once more, with the shorter target anneal names), and one run lands up to seven steps. Every version is kept in the store, and `anneal-memory revert-wrap` undoes the newest wrap.
+**Continuity.** The hourly background job is `dream-wrap`, from the Dreaming addon's `background/dreaming/jobs.toml`, off by default. `context`'s `memory/plugin.py` starts anneal only while the addon is on (`pronis.addon_on`). A wrap rewrites the continuity file one calendar day of episodes at a time: each step sends anneal's fixed prompt to the model in a fresh context and saves the whole reply (a reply over anneal's character limit is asked once more, with the shorter target anneal names), and one run lands up to seven steps. Every version is kept in the store, and `anneal-memory revert-wrap` undoes the newest wrap.
 
 **Shared memory.** The addon is `memory/addon.toml`. The switch is read on every use by `pronis.addon_off` in `context` and `switched_off` in `machine/addons/addons.py`, from `~/.config/pronis/addons` and `~/.local/state/pronis/addons-seen`.
 

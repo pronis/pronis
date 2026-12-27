@@ -62,7 +62,7 @@ REPO = Path(__file__).resolve().parent.parent
 HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
 sys.path.insert(0, str(REPO))
 from machine import box_paths  # noqa: E402
-from machine.addons.addons import switched_off  # noqa: E402
+from machine.addons.addons import switched_off, switched_on  # noqa: E402
 
 
 def _under_home(kind: str, new: str, old: str, name: str) -> Path:
@@ -247,6 +247,7 @@ def memory() -> dict:
     from memory_policy import INSTRUCTION_GRADE, Provenance  # noqa: PLC0415
 
     off = switched_off("memory")
+    dreaming = switched_on("dreaming")
     plugins = _engine_plugins()
     anneal_db = _anneal_store()
     field_root = pronis_env("PRONIS_MEMORYFIELD_ROOT")
@@ -305,8 +306,8 @@ def memory() -> dict:
             # tells the reader nothing they have not just read.
             "without": "Nothing carries over between sessions: every conversation "
                        "starts from an empty history.",
-            "wired": bool(anneal_db) and "context.memory.plugin" in set(plugins) and not off,
-            "enable": "switch Shared memory on in the Marketplace, then restart the engine" if off else
+            "wired": bool(anneal_db) and "context.memory.plugin" in set(plugins) and dreaming,
+            "enable": "switch Dreaming on in the Marketplace, then restart the engine" if not dreaming else
                       'add "context.memory.plugin" to [plugins] modules in '
                       "~/.openjarvis/config.toml, and point PRONIS_ANNEAL_MCP_COMMAND at a "
                       "store of this deployment's own (pronis-gateway.service)",

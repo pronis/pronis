@@ -1527,3 +1527,28 @@ def test_a_switch_off_before_the_first_sync_holds(world, monkeypatch, capsys, st
     assert addons.adopt(*world.args(), seen(world)) == [] and addons.switched_off("mem")
     assert addons.main(["enable", "mem"]) == 0
     assert card() and not addons.switched_off("mem")
+
+
+@pytest.mark.parametrize("on, want", [(None, False), ("voice", False), ("dreaming voice", True), ("dreaming-x", False)])
+def test_switched_on_is_only_a_stored_choice(tmp_path, on, want):
+    state = tmp_path / "addons"
+    if on is not None:
+        state.write_text(on)
+    assert addons.switched_on("dreaming", state) is want
+
+
+@pytest.mark.parametrize("job, enabled, kept", [("dream-tick", True, True), ("dream-wrap", True, True),
+                                                ("dream-tick", False, False), (None, None, False)])
+def test_dreaming_stays_only_where_a_dream_job_was_on(world, job, enabled, kept):
+    """The real row: off by default everywhere, except on a box that was using it."""
+    world.add("dreaming")
+    world.catalogue["dreaming"] = {**addons.load_catalogue(REAL_CATALOGUE)["dreaming"], "path": "", "dir": "dreaming"}
+    world.on()
+    if job:
+        local = world.repos / "background/jobs.local.toml"
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text(f"[jobs.{job}]\nenabled = {str(enabled).lower()}\n")
+    addons.adopt(*world.args(), seen(world))
+    said = addons.news(world.catalogue, world.state_path, seen(world))
+    assert addons.switched_on("dreaming", world.state_path) is kept
+    assert [line for line in said if line.startswith("Dreaming is now an addon")], "the box is told either way"

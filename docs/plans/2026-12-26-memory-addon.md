@@ -2,6 +2,8 @@
 
 Started 2026-12-26. Shape settled by the owner on 2026-12-26 (see "Settled" below); recorded as D.215, which amends D.152 ("memory is core").
 
+> **Changed on 2026-12-27.** The owner asked for anneal and dreaming to be off by default in the same change. They moved out of this addon into a second one, Dreaming (`background/dreaming/`), since one switch cannot be on for the pages and off for anneal. Where this plan says the addon carries anneal, read Dreaming; D.215 records the shape as built.
+
 ## Why
 
 The owner, 2026-12-26: the memoryfield should be an addon, probably together with the anneal memory system, optional but on by default. The reason that matters most for other people: the memoryfield's learned pages are pushed to every box that shares its repository (D.52, D.185), and today a person who does not want what their agent learns to reach other boxes has no switch for it. Anneal is already half optional (a companion app the Marketplace installs), but core assumes it is there: the gateway starts it, the dream wraps it, and the memory backend routes episodes to it.
