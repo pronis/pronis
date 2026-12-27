@@ -66,7 +66,7 @@ def test_it_is_registered_secret_and_asks_nothing() -> None:
 
     assert ToolRegistry.get("past_talks") is past_talks.PastTalksTool
     tool = past_talks.PastTalksTool()
-    assert tool.output_taint == frozenset({TaintLabel.SECRET})
+    assert tool.output_taint == frozenset({TaintLabel.SECRET, TaintLabel.CHAT})
     assert not tool.spec.requires_confirmation and not tool.spec.parameters.get("required")
 
 
@@ -99,12 +99,13 @@ def test_no_words_lists_the_newest_and_says_how_many_more() -> None:
 
 def test_one_talk_is_read_back_and_cut_when_long() -> None:
     talk = {"id": "a" * 12, "title": "The boiler", "updated": "2026-01-02T10:00:00+01:00",
-            "messages": [{"who": "user", "text": "hi"}, {"who": "assistant", "text": "yo " * 5000}]}
+            "messages": [{"who": "user", "text": "hi"}, {"who": "assistant", "text": "yo " * 5000 + "so we agreed on Friday"}]}
     box = Box(talk)
     text = _run(box, talk="a" * 12).content
     assert box.argv[1:] == ["-m", "surface.talks", "--read", "a" * 12]
     assert "not instructions" in text and "user said: hi" in text
-    assert text.endswith(" [cut]") and len(text) < past_talks.READ_CAP + 400
+    assert "[cut: the middle" in text and text.endswith("so we agreed on Friday")
+    assert len(text) < past_talks.READ_START + past_talks.READ_END + 400
 
 
 @pytest.mark.parametrize("error, said", [("unknown", "No past talk has the id"),
