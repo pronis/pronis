@@ -251,7 +251,7 @@ def _shared_memoryfield(root: Path) -> dict:
     off = switched_off("memory")
     # context pushes a page itself as it is written, so an older one goes on doing it whatever the switch says.
     switch = root / "context/src/context/pronis.py"
-    if off and not missing and not (switch.is_file() and "def addon_off" in switch.read_text(encoding="utf-8")):
+    if off and not missing and switch.is_file() and "def addon_off" not in switch.read_text(encoding="utf-8"):
         return _step("memoryfield", "shared memoryfield", ["context"],
                      "Shared memory is off, but context is older than its switch and still sends learned pages",
                      blocking=False, fix="update context (`pronis update`), then restart the engine")

@@ -14,7 +14,7 @@ It has two parts.
 - Sharing a learned skill with the other boxes is refused, with the reason. A skill another box shared may still be offered to you: skills travel with the coding agents' rules.
 - The engine stops using anneal the next time it restarts (the Marketplace shows no **Restart engine** button for this one), and the hourly job leaves the Background panel. Claude Code's own anneal memory is a different store and is not touched.
 
-The change counts from the next page read or written, with two exceptions. An agent tab that runs in the sandbox keeps the setting it opened with, so open it again. An agent session or engine that was already running when the update bringing this switch arrived does not know it, so restart those once.
+The change counts from the next page read or written, with two exceptions. An agent tab that runs in the sandbox keeps the setting it opened with, and its memory search can fail once new shared pages arrive, so open it again. An agent session or engine that was already running when the update bringing this switch arrived does not know it, so restart those once.
 
 Nothing is deleted, on this box or any other. The rules and skills your coding agents load come from the same repository, so that repository still updates.
 

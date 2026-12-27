@@ -1,7 +1,7 @@
 """The anneal wrap as its own hourly job (`memory/jobs.toml` `dream-wrap`).
 
 A wrap rewrites the composition's anneal memory file one calendar day at a time.
-The engine records episodes whether or not the owner is away, so the wrap runs
+Episodes can arrive whether or not the owner is away, so the wrap runs
 on the runner's `min_interval` rather than inside the dream tick's
 presence-gated pass, and lands day after day until nothing is left or
 `wrap_max_steps` days have landed (the rest wait for the next run).

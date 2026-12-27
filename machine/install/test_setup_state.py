@@ -598,8 +598,10 @@ def test_the_shared_memoryfield_step_says_when_shared_memory_is_off(box, monkeyp
     detail = lambda: setup_state._shared_memoryfield(Path(box))["detail"]  # noqa: E731
     assert detail() == "learned pages shared between boxes"
     monkeypatch.setattr(setup_state, "switched_off", lambda aid: aid == "memory")
-    assert "still sends learned pages" in detail(), "a context from before the switch"
     switch = box / "context/src/context/pronis.py"
     switch.parent.mkdir(parents=True, exist_ok=True)
+    assert "still sends" not in detail(), "a missing context sends nothing"
+    switch.write_text("def env(name): ...\n")
+    assert "still sends learned pages" in detail(), "a context from before the switch"
     switch.write_text("def addon_off(addon): ...\n")
     assert detail() == "Shared memory is off: learned pages stay on your own boxes"

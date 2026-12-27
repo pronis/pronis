@@ -1976,9 +1976,9 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     # pull request lands and the branch moves onto the server's (above).
     held = (f"{len(rest)} changed file(s) outside {PAGES} ({', '.join(rest[:3])}) stay here: "
             f"open a pull request with them")
-    if off:
-        return f"{name}: {merged}its pages stay here (Shared memory is off); {held}"
     pages = len(mine) - len(rest)
+    if off and pages:
+        return f"{name}: {merged}its pages stay here (Shared memory is off); {held}"
     if dry_run:
         return f"{name}: would {merged}push {pages} page change(s) alone; {held}"
     if not pages:
