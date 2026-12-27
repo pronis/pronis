@@ -224,7 +224,7 @@ def test_the_real_caddyfile_validates_with_and_without_a_country_filter(tmp_path
 
 
 @contextlib.contextmanager
-def running_site(tmp_path: Path):
+def running_site(tmp_path: Path, countries: list[str] = []):  # noqa: B006 (read only)
     """The real site block of the Caddyfile on a plain port, the sign-in proxy swapped for a stub that
     answers 200 to everything, the local proxy trusted so a test can name the client by header.
     Yields (port, get) where get(path, client) returns the status or "closed"."""
@@ -232,10 +232,15 @@ def running_site(tmp_path: Path):
     conf = tmp_path / "conf"
     conf.mkdir(exist_ok=True)
     (conf / "blocklist.caddy").write_text(wl.blocklist_snippet(["1.10.16.0/20"]))
-    (conf / "refuse-geo.caddy").write_text(wl.geo_snippet([]))
+    (conf / "refuse-geo.caddy").write_text(wl.geo_snippet(countries))
+    if countries:
+        if not DBIP:
+            pytest.skip("PRONIS_TEST_DBIP names a DB-IP country file")
+        (conf / "dbip-country.mmdb").symlink_to(DBIP)
     port, upstream = free_port(), free_port()
     text = CADDYFILE.read_text()
-    site = text[text.index(f"{{$WEB_DOMAIN}}:18443 {{") : text.index("# The app's files")]
+    snippet = text[text.index("(device_to_context) {") : text.index(f"{{$WEB_DOMAIN}}:18443 {{")]
+    site = snippet + text[text.index(f"{{$WEB_DOMAIN}}:18443 {{") : text.index("# A friend who types www.")]
     site = site.replace("{$WEB_DOMAIN}:18443 {", f"http://127.0.0.1:{port} {{").replace("127.0.0.1:18718", f"127.0.0.1:{upstream}")
     cfg = tmp_path / "Caddyfile"
     cfg.write_text("{\n\tauto_https off\n\tadmin off\n\tservers {\n\t\ttrusted_proxies static 127.0.0.1/32\n\t}\n}\n" + site)
@@ -272,6 +277,17 @@ def running_site(tmp_path: Path):
         caddy.terminate()
         caddy.wait(timeout=10)
         server.shutdown()
+
+
+@needs_caddy
+def test_the_country_filter_lets_the_home_network_in(tmp_path):
+    """A box behind the same router reaches the site through its hairpin, from the router's LAN address,
+    which no country database places: it must pass, while a public address from elsewhere is still closed."""
+    with running_site(tmp_path, ["BE"]) as get:
+        assert get("/agent/x", "81.82.1.1") == 200  # Belgium
+        assert get("/agent/x", "8.8.8.8") == "closed"  # elsewhere
+        for home in ("192.168.128.1", "10.0.0.5", "172.16.3.4", "127.0.0.1", "fd00::1"):
+            assert get("/agent/x", home) == 200, home
 
 
 @needs_caddy

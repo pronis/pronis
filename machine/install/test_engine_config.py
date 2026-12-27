@@ -69,7 +69,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart", "setup_log", "panel_new",
+           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "video_generate", "bluetooth", "myst_status", "myst_restart", "setup_log", "panel_new",
            "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",
            "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",
            "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",
@@ -349,6 +349,8 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert "mail" in tools
     # Pictures from the owner's own engine, drawn by a Tiiny through context (2026-11-14).
     assert "image_generate" in tools
+    # Videos from the owner's own engine, made on the Tiiny through context (D.214, 2026-12-26).
+    assert "video_generate" in tools
     # His speaker and headset, connected from a chat (owner, 2026-11-15).
     assert "bluetooth" in tools
     # The Mysterium node, managed from chat; the restart always asks (owner, 2026-11-26).

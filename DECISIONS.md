@@ -3333,3 +3333,13 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Tradeoff.** The device route skips oauth2-proxy, so context's token check is the only gate on it. A stolen token works until revoked or idle for 30 days.
 
 **Who:** the owner, 2026-12-23 ("logging in online that's what most apps do"; desktop and Android; "go for it fully"); the device-link shape suggested by Claude.
+
+## D.214 — Videos are made on the box, and the owner lets friends in one by one
+
+**Date:** 2026-12-26 · **Files:** `docs/plans/2026-12-26-video.md`, context `src/context/boxes.py`, `src/context/guests.py`, engine `src/openjarvis/tools/video_tool.py`, surface `cockpit/sharing.js`
+
+**Decision.** A Video chip beside Image asks the engine's `video_generate` tool for a short video; the door's `POST /v1/videos/generations` makes it on the Tiiny through the box's async job API (submit, poll, download, delete) and answers with the MP4, so the engine tool stays as simple as the picture one. A friend may make videos only with `"videos": true` or `"pick_models": true` on their entry; the owner always may. The box gate is held for the whole video and one video counts as one media call. The video model is whichever one the box has installed (running, then loading, downloaded, error), unless `PRONIS_VIDEO_MODEL` names one.
+
+**Why.** The owner asked for a per-friend opt-in like picking models (2026-12-26), with every friend who may pick models getting videos too. A video holds the box for minutes, which is a bigger cost to everyone else than a picture, so it is lent person by person rather than with one switch for all friends like pictures.
+
+**Rejected.** A box-wide `videos` switch like `images` (the owner wants it per friend). Handing the box's async job id back to the app to poll (a second protocol in every front end, and the box forgets jobs on a restart anyway). The box's streaming route `/v1/video/generate` (fMP4 chunks need a player that takes them; a finished MP4 plays everywhere). A fixed default model name (the first one written, Wan2.2, was not installed on the owner's box, so every video would have failed until someone set it).
