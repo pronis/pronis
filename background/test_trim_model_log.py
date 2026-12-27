@@ -110,7 +110,7 @@ def test_a_reply_slower_than_the_timeout_is_asked_again(context, tmp_path, monke
     tokens = tmp_path / "tokens"
     tokens.mkdir()
     (tokens / "scheduler").write_text("runner-secret")
-    monkeypatch.setenv("PRONIS_TOKEN_DIR", str(tokens))
+    monkeypatch.setattr(trim_model_log.runner, "TOKEN_DIR", tokens)  # read at import, so the env var comes too late
     monkeypatch.delenv("PRONIS_MODEL_LOG_DAYS", raising=False)
     monkeypatch.delenv("PRONIS_JOB_REPORT", raising=False)
     monkeypatch.setattr(trim_model_log, "TIMEOUT_S", 0.3)
