@@ -1,6 +1,6 @@
 """The lexicon's reader, and the writer of its copy inside the handbook.
 
-`docs/lexicon.md` is the one source of the words Pronis uses in its own sense. The cockpit's
+`docs/lexicon.md` is the one source of the words the system uses in its own sense. The cockpit's
 library reads the same file for its hover text (surface's `lexicon.py` holds the matching
 reader; the two repos share the file's format, not code). `docs/pronis.html` carries a lexicon
 section that must say the same thing; this module renders it and `--write` puts it there:
@@ -22,6 +22,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+from machine.name import NAME  # noqa: E402
 SOURCE = REPO / "docs" / "lexicon.md"
 HANDBOOK = REPO / "docs" / "pronis.html"
 START, END = "<!-- lexicon:start -->", "<!-- lexicon:end -->"
@@ -73,7 +77,7 @@ def entries(source: Path = SOURCE) -> list[Entry]:
 
 def _intro() -> str:
     """The handbook states the lexicon in its own wording, not the page's."""
-    return ("Pronis uses a few ordinary words in its own sense, and a few of its own. "
+    return (f"{NAME} uses a few ordinary words in its own sense, and a few of its own. "
             "Rest the pointer on one of them anywhere in the library to read this definition.")
 
 
