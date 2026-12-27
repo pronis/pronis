@@ -33,7 +33,7 @@ Each entry is a bullet: the word in bold, its other forms in brackets, a dash, o
 ## Memory
 
 - **memoryfield** (memoryfields) — The repository of pages the assistant and its agents write for themselves, such as what each skill does or a number they measured, read only when searched; it also holds the kit of rules, hooks and skills. [Memory](memory.md)
-- **anneal** — The episodic memory: the engine records what happened as episodes, and an hourly job (currently switched off) compresses them into one continuity note. [Memory](memory.md)
+- **anneal** — The episodic memory, part of the Shared memory addon: a store of what happened, as episodes, that an hourly job (currently switched off) compresses into one continuity note. [Memory](memory.md)
 - **knowledge store** — The database of text someone else wrote, such as documentation and imported messages, searched for matching excerpts only. [Memory](memory.md)
 - **dreaming** — Quiet jobs meant to run while you are away, such as the briefing, the reflection and the memory harvest; they leave notes and proposals, never decisions, and the dream-tick and dream-wrap jobs are currently switched off. [Dreaming](dreaming.md)
 - **texting** — The sidecar for all your messaging: imported chat exports and the live Matrix chat hub. [Messaging](messaging.md)

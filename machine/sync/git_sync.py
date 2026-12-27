@@ -77,7 +77,7 @@ sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 import migrate_pronis  # noqa: E402
 from machine import box_paths, notify  # noqa: E402 — needs ROOT on sys.path first
-from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
+from machine.addons.addons import manifest_file, switched_off  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
 from machine.pronis_env import home as pronis_home  # noqa: E402
@@ -1949,6 +1949,8 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
 
     if not pushes(repo):
         return f"{name}: {merged}{ahead} local commit(s) kept here (hai.push is false)"
+    if name in PUSHED and switched_off("memory"):
+        return f"{name}: {merged}{ahead} local commit(s) kept here (Shared memory is off)"
     upstream = f"{rname}/{branch}"
     mine = git(repo, "diff", "--name-only", upstream, tip).splitlines()
     if not mine:  # a pull request carried the rest: nothing here the server lacks

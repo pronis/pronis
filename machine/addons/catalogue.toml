@@ -77,6 +77,19 @@ stability = "beta"
 warning = "It can move the mouse and type as you; each input asks first."
 uses = ["On X11: xdotool, xprop, xwininfo and ImageMagick", "On KDE Wayland: Spectacle and KWin scripting"]
 
+[addons.memory]
+name    = "Shared memory"
+description = "Shares the pages your agents learn with every box on the same memoryfield, reads the ones other boxes learned, and keeps anneal, the engine's store of past episodes."
+from_core = true
+repo    = "pronis"
+commit  = ""
+dir     = "pronis"
+path    = "memory"
+default = true
+adopts_all = true
+art     = "memory.webp"
+stability = "beta"
+
 [addons.morning]
 name    = "Morning brief, mail"
 description = "Rates your unread mail against a note of what matters to you, shows the important ones on the Morning page, and writes the morning text before you open it."

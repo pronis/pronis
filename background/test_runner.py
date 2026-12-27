@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import time
+import tomllib
 import tempfile
 import sys
 import textwrap
@@ -796,9 +797,11 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     assert jobs["dream-tick"].trigger == "idle"
     assert jobs["dream-tick"].gates == ("afk", "battery", "signed-in", "change", "soft-budget")
     assert jobs["dream-tick"].min_interval is None
-    assert jobs["dream-wrap"].entrypoint == "background/dream_wrap.py"
-    assert jobs["dream-wrap"].gates == ("soft-budget",)
-    assert jobs["dream-wrap"].min_interval == timedelta(hours=1)
+    # The wrap serves anneal, so it comes with the Shared memory addon's jobs file, off as before.
+    wrap = tomllib.loads((manifest.parents[1] / "memory/jobs.toml").read_text())["jobs"]["dream-wrap"]
+    assert (wrap["entrypoint"], wrap["gates"], wrap["min_interval"], wrap["enabled"]) == (
+        "background/dream_wrap.py", ["soft-budget"], "1h", False)
+    assert "dream-wrap" not in tomllib.loads(manifest.read_text())["jobs"], "in both files it is refused as a duplicate"
     # jobs.toml names the composition root by absolute path, and since the
     # 2026-09-08 relocation that root IS DEFAULT_REPOS_BASE — the manifest
     # resolving anywhere else would mean pointing at a pre-relocation copy.

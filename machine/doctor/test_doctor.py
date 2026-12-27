@@ -579,6 +579,7 @@ def test_anneal_mcp_row_flips_to_impaired_on_a_broken_binary(tmp_path):
     part = _real_part("anneal mcp")
     _skip_unless_present(part.target)
     # up on the pinned version, impaired on any other: the box's own copy may lag the pin until install.sh runs
+    part = replace(part, addon="")  # the owner's own switch never decides a test
     assert doctor.check(replace(part, expect=""))["status"] == doctor.UP
     broken = tmp_path / "anneal-memory"
     broken.write_text("#!/bin/sh\necho boom >&2\nexit 1\n")
@@ -1261,3 +1262,12 @@ def test_the_engine_doctor_source_sits_in_the_engine_checkout_beside_its_venv():
 
 def test_a_jarvis_with_no_checkout_above_it_has_no_doctor_source():
     assert doctor.engine_doctor_source(Path("/jarvis")) is None
+
+
+def test_the_anneal_row_reads_as_off_while_shared_memory_is_off(monkeypatch):
+    part = _real_part("anneal mcp")
+    assert part.addon == "memory"
+    monkeypatch.setattr(doctor, "switched_off", lambda aid: aid == "memory")
+    row = doctor.check(replace(part, target="/nowhere/anneal-memory"))
+    assert (row["status"], row["off"]) == (doctor.ABSENT, True)
+    assert "off in the Marketplace" in row["output"]

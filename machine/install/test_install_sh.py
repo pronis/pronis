@@ -274,6 +274,16 @@ def test_a_box_without_anneal_installs_it_before_the_gateway_needs_it(tmp_path: 
     assert "companions.py add anneal && " in result.stdout
 
 
+def test_a_box_with_shared_memory_off_is_not_given_anneal_back(tmp_path: Path) -> None:
+    for name, text in ((".config/pronis/addons", "research"), (".local/state/pronis/addons-seen", "memory research")):
+        path = tmp_path / "home" / name
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+    result = _dry_run_with(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "companions.py add anneal" not in result.stdout
+
+
 
 def _closing_ssh_hint(ssh_connection: str | None) -> str:
     """Run install.sh's closing SSH block alone: a dry run exits before the closing lines."""

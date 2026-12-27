@@ -67,6 +67,12 @@ def pair(tmp_path: Path) -> tuple[Path, Path]:
     return _pair(tmp_path, "clone")
 
 
+@pytest.fixture(autouse=True)
+def shared_memory_on(monkeypatch):
+    """The owner's own Shared memory switch never decides a test."""
+    monkeypatch.setattr(git_sync, "switched_off", lambda aid: False)
+
+
 @pytest.fixture
 def shared(tmp_path: Path) -> tuple[Path, Path]:
     """The same, as the memoryfield: the one repository a box still pushes."""
@@ -109,6 +115,23 @@ def test_a_memoryfield_commit_is_pushed(shared):
     commit(clone, "two\n", "two", "pages/two.md")
     assert "pushed 1 commit" in git_sync.sync(clone)
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+def test_with_shared_memory_off_its_pages_stay_and_the_remotes_still_arrive(shared, monkeypatch):
+    server, clone = shared
+    monkeypatch.setattr(git_sync, "switched_off", lambda aid: aid == "memory")
+    commit(clone, "mine\n", "mine", "pages/mine.md")
+    push_from_other(shared, "theirs.txt", "theirs\n", "theirs")
+
+    report = git_sync.sync(clone)
+
+    assert "1 local commit(s) kept here (Shared memory is off)" in report and "merged 1 commit" in report
+    assert git_sync.notice_reason(report) is None
+    assert (clone / "theirs.txt").read_text() == "theirs\n"
+    assert "mine" not in run(server, "log", "--format=%s", "main").split()
+
+    monkeypatch.setattr(git_sync, "switched_off", lambda aid: False)
+    assert "pushed" in git_sync.sync(clone)
 
 
 def test_a_checkout_that_opted_out_keeps_its_commits_and_still_takes_the_remotes(shared):

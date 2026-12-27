@@ -40,3 +40,10 @@ def test_the_gateway_creates_a_store_the_dream_may_wrap(tmp_path):
     status = subprocess.run([binary, "--db", str(db), "baton", "status"], check=True,
                             capture_output=True, text=True).stdout
     assert "Policy: open" in status, status
+
+
+def test_a_box_without_anneal_still_starts_the_gateway(tmp_path):
+    """Shared memory switched off before anneal was installed: an ExecStartPre that fails stops the engine."""
+    argv = re.match(r"/bin/sh -c '(.*)'$", _store_init_line().replace("%h", str(tmp_path)))
+    subprocess.run(["/bin/sh", "-c", argv.group(1)], check=True, capture_output=True)
+    assert not (tmp_path / ".local/state/pronis/anneal").exists()

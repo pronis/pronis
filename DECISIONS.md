@@ -3343,3 +3343,19 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Why.** The owner asked for a per-friend opt-in like picking models (2026-12-26), with every friend who may pick models getting videos too. A video holds the box for minutes, which is a bigger cost to everyone else than a picture, so it is lent person by person rather than with one switch for all friends like pictures.
 
 **Rejected.** A box-wide `videos` switch like `images` (the owner wants it per friend). Handing the box's async job id back to the app to poll (a second protocol in every front end, and the box forgets jobs on a restart anyway). The box's streaming route `/v1/video/generate` (fMP4 chunks need a player that takes them; a finished MP4 plays everywhere). A fixed default model name (the first one written, Wan2.2, was not installed on the owner's box, so every video would have failed until someone set it).
+
+## D.215 — Shared memory is an addon, on by default
+
+**Date:** 2026-12-27 · **Files:** `docs/plans/2026-12-26-memory-addon.md`, `memory/addon.toml`, `machine/addons/addons.py`, `machine/sync/git_sync.py`, context `src/context/memory/memoryfield.py`, `src/context/memory/plugin.py`
+
+**Decision.** The learned pages that cross boxes (D.52, D.185) and anneal are one addon, `memory`, on by default and kept by every existing box. This amends D.152, which put all memory in the core: facts, the knowledge store and the box's own page index stay core. Off, a learned page is written on this box only, the shared pages are neither read nor pushed, a learned skill is not shared, and the engine does not start anneal. Nothing is deleted.
+
+**Why.** What an agent learns reached every box on the same memoryfield, other people's included, and a person had no switch for it. The owner asked for one, on by default, covering both (2026-12-26).
+
+**How off is read.** Off means the box's stored set lacks `memory` and `addons-seen` holds it. A missing row alone also describes a box that pulled the code before its first sync, and reading that as off would silently stop its sharing. context cannot import this repository, so the rule exists twice (`context.pronis.addon_off`, `addons.switched_off`), each with the same table of states as its test. It is asked on every use, so running sessions obey without a restart; only anneal waits for one.
+
+**Rejected.** Two addons, or parts within one (the parts are a later feature of every addon, issue #134). Skipping the clone while off: the coding agents' rules and skills live in the same repository. Dropping the shared pages from the index while off: switching back on would embed them all again; they are skipped at read time instead. Moving `anneal-sync` into the addon: it carries the owner's Claude Code store, not the engine's. Sending pages learned while off once it is on again: they were written under the promise that they stay.
+
+**Known limits.** The Restart engine button does not appear for this addon, since it adds no engine tool; the header offers the restart, or the daily sync does it. Whether anneal earns its place in the engine at all is issue #142.
+
+**Who:** the owner, 2026-12-26 (one addon, its name, anneal included) and 2026-12-27 (go for the code); design and build by Claude.

@@ -719,6 +719,22 @@ def test_the_anneal_tier_is_wired_by_the_plain_plugin_name(tmp_path):
     assert _wired(tmp_path, '"context.memory.plugin"') is True
 
 
+def test_the_tiers_say_when_shared_memory_is_off(tmp_path):
+    home = tmp_path / "home"
+    for name, text in ((".config/pronis/addons", "voice"), (".local/state/pronis/addons-seen", "memory"),
+                       ("own/pages/mine.md", "x"), ("shared/pages/theirs.md", "x"), ("shared/.git", "x")):
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        (home / name).write_text(text)
+    env = {"PRONIS_MEMORYFIELD_ROOT": str(home / "own"), "PRONIS_MEMORYFIELD_SHARED_ROOT": str(home / "shared"),
+           "PRONIS_ANNEAL_DB": str(tmp_path / "anneal.db")}
+    tiers = lambda: {t["tier"]: t for t in run(tmp_path, **env)[0]["memory"]["tiers"]}  # noqa: E731
+    off = tiers()
+    assert (off["memoryfield"]["count"], off["anneal"]["wired"]) == (1, False)
+    assert "Marketplace" in off["anneal"]["enable"]
+    (home / ".config/pronis/addons").write_text("memory voice")
+    assert tiers()["memoryfield"]["count"] == 2
+
+
 def test_the_anneal_tier_is_not_wired_by_the_old_plugin_name(tmp_path):
     assert _wired(tmp_path, '"hai_context.memory.plugin"') is False
 

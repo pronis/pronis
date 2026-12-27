@@ -783,13 +783,13 @@ def test_guard4_real_addon_enable_then_disable_is_byte_stable(aid, tmp_path):
 
 
 def test_a_fresh_box_gets_research_and_the_morning_brief_with_research_s_engine_entries(tmp_path):
-    """Owner-confirmed defaults: research and the morning brief on, desktop control and money off (2026-12-01), from the real manifests."""
+    """Owner-confirmed defaults: research and the morning brief on, desktop control and money off (2026-12-01), Shared memory on (2026-12-26), from the real manifests."""
     cat = addons.load_catalogue(REAL_CATALOGUE)
     absent = [r["dir"] for r in cat.values() if r["default"] and not addons.addon_dir(r, REPO_ROOT).is_dir()]
     if absent:
         pytest.skip(f"no {absent} checkout beside this tree")
     got = addons.contributions(cat, REPO_ROOT, tmp_path / "no-state-file")
-    assert got["addons"] == ["morning", "research"]
+    assert got["addons"] == ["memory", "morning", "research"]
     assert got["engine"]["plugins"] == ["research.plugin"]
     assert got["engine"]["tools"] == ["research", "research_private", "vault_find", "vault_read"]
     assert [Path(p).parent.resolve().name for p in got["engine"]["pythonpath"]] == [(addons.checkout({"dir": "research"}, REPO_ROOT)).resolve().name]
@@ -1473,3 +1473,37 @@ def test_replacement_catalogue_ignores_the_local_file(tmp_path, monkeypatch):
     assert "foo" not in addons.load_catalogue(REAL_CATALOGUE)
     monkeypatch.setenv("PRONIS_ADDONS_CATALOGUE", str(REAL_CATALOGUE))
     assert "foo" not in addons.load_catalogue()
+
+
+@pytest.mark.parametrize("on, told, off", [
+    (None, "", False),  # a fresh box: the defaults
+    ("voice", None, False),  # a box from before addons-seen
+    ("voice", "voice", False),  # pulled, not yet told of the addon: adoption comes first
+    ("mem voice", "mem voice", False),
+    ("voice", "mem voice", True),
+    ("", "mem", True),
+])
+def test_switched_off_is_only_what_the_owner_chose(tmp_path, on, told, off):
+    state, seen_file = tmp_path / "addons", tmp_path / "addons-seen"
+    for path, text in ((state, on), (seen_file, told)):
+        if text is not None:
+            path.write_text(text)
+    assert addons.switched_off("mem", state, seen_file) is off
+
+
+def test_an_existing_box_keeps_shared_memory_then_its_switch_stands(world):
+    """The whole life of the real row: adopted on the first sync, off only by the owner's switch, never back on alone."""
+    world.add("voice")
+    world.catalogue["voice"].update(name="Voice", from_core=False)
+    world.add("memory")
+    world.catalogue["memory"] = {**addons.load_catalogue(REAL_CATALOGUE)["memory"], "path": "", "dir": "memory"}
+    world.on("voice")
+    off = lambda: addons.switched_off("memory", world.state_path, seen(world))  # noqa: E731
+    assert not off(), "pulled, sync not run yet"
+    assert addons.adopt(*world.args(), seen(world)) == ["memory"]
+    said = addons.news(world.catalogue, world.state_path, seen(world))
+    assert [line for line in said if "is now an addon. It stays on here" in line]
+    assert not off()
+    addons.disable("memory", *world.args())
+    assert off()
+    assert addons.adopt(*world.args(), seen(world)) == [] and off()

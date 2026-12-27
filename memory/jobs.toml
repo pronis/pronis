@@ -1,0 +1,10 @@
+# The anneal wrap, hourly and not gated on presence. context compresses it under its
+# `wrap` cloud purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
+[jobs.dream-wrap]
+description = "Every hour, rewrites the anneal-memory file one day of episodes at a time (up to seven days a run), on the free OpenRouter model, writing into the composition's anneal store."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/dream_wrap.py"
+trigger = "idle"
+gates = ["soft-budget"]
+min_interval = "1h"

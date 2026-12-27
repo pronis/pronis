@@ -50,6 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "background"))
 import vault_paths  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from machine import box_paths  # noqa: E402
+from machine.addons.addons import switched_off  # noqa: E402
 
 # The vault row's target: its path is the box's config (`background/vault_paths.py`), never a literal.
 VAULT = "@vault"
@@ -109,6 +110,7 @@ class Part:
     module: str = ""  # import: dotted module imported with target on sys.path
     call: Callable[[object], str] | None = None  # import: run against the module
     off_switch: str = ""  # a file whose presence means the owner turned this part off on this box
+    addon: str = ""  # the addon this part serves: switched off there, it reads as off
 
 
 def _check_voice(mod) -> str:
@@ -183,9 +185,8 @@ PARTS: tuple[Part, ...] = (
          note="in-process library consumed by background/dream_tick.py, no daemon"),
     Part("local tokens", "token", str(DEFAULT_TOKEN_FILE)),
     # `expect` is companions.py's anneal pin (test_doctor.py checks they agree).
-    Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False, expect="4.0.5",
-         note="version only — RULES.md forbids touching the store, and no part of the "
-              "composition calls it yet"),
+    Part("anneal mcp", "command", "~/.local/bin/anneal-memory", wired=False, expect="4.0.5", addon="memory",
+         note="version only — RULES.md forbids touching the store the gateway serves"),
     # The cockpit's agent tabs (Claude Code, omp and their variants), which Talk's `code`
     # tool also opens: each program found on the PATH a tab gets and answering
     # `--version`. surface runs the check, since its table and PATH are the tabs' own.
@@ -583,6 +584,9 @@ def check(part: Part, *, token: str | None = None, urlopen: Callable | None = No
         # Probing would start what the owner turned off (a socket-activated model).
         return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
                 "output": f"turned off on this box: {switch} exists", "note": part.note}
+    if part.addon and switched_off(part.addon):
+        return {"name": part.name, "status": ABSENT, "wired": False, "off": True, "probe": part.target,
+                "output": "turned off on this box: its addon is off in the Marketplace", "note": part.note}
     part = replace(part, target=_target(part.target))
     if part.kind == "http":
         result = probe_http(

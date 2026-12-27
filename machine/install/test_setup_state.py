@@ -591,3 +591,11 @@ def test_a_box_whose_engine_config_lists_the_old_plugin_names_is_offered_the_ren
     assert "Run setup renames them in place" in names["detail"]
     rename_runtime.run(config)
     assert {s["id"]: s for s in setup_state.read(str(box))["steps"]}["names"]["ok"] is True
+
+
+def test_the_shared_memoryfield_step_says_when_shared_memory_is_off(box, monkeypatch):
+    (box / "memoryfield/.git").mkdir(parents=True, exist_ok=True)
+    detail = lambda: setup_state._shared_memoryfield(Path(box))["detail"]  # noqa: E731
+    assert detail() == "learned pages shared between boxes"
+    monkeypatch.setattr(setup_state, "switched_off", lambda aid: aid == "memory")
+    assert detail() == "Shared memory is off: learned pages stay on this box"

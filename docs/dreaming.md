@@ -11,7 +11,7 @@ A machine that only learns while someone watches it learns slowly, and a machine
 Dreaming is two background jobs, listed with the others in the Background panel of the cockpit.
 
 - **dream-tick** does the dreaming itself: the briefing, the reflection and the harvest described below.
-- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, one day of episodes at a time and up to seven days a run, whether or not the owner is present, because the engine records episodes while he works too.
+- **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, one day of episodes at a time and up to seven days a run, whether or not the owner is present. It comes with the Shared memory addon, so it is listed only while that is on.
 
 Both are driven by the same runner, which a systemd timer wakes every five minutes. Neither job has its own loop. Other background jobs, such as `inbox-drafts` (which writes reply drafts for the waiting Inbox conversations, see `docs/inbox.md`), are listed in the same panel and manifest and run on the same terms.
 
@@ -144,7 +144,7 @@ The owner's own values live in `background/dream.local.toml`, which is not track
 
 ## Technical details
 
-**Overview.** The code lives in `background/dream_tick.py` (the steps and their order), `background/dream_ports.py` (what each step reads and writes on this machine) and `background/dream_wrap.py` (the memory wrap). The decisions behind it are D.25, D.32, D.52, D.59 and D.60 in `DECISIONS.md`.
+**Overview.** The code lives in `background/dream_tick.py` (the steps and their order), `background/dream_ports.py` (what each step reads and writes on this machine) and `background/dream_wrap.py` (the memory wrap, whose job is in `memory/jobs.toml`). The decisions behind it are D.25, D.32, D.52, D.59 and D.60 in `DECISIONS.md`.
 
 **Two jobs.**
 

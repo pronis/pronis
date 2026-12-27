@@ -1,0 +1,14 @@
+id = "memory"
+core_api = 1
+name = "Shared memory"
+description = "Shares the pages your agents learn with every box on the same memoryfield, reads the ones other boxes learned, and keeps anneal, the engine's store of past episodes."
+slots = ["memory"]
+tier = "supported"
+docs = "shared-memory.md"
+
+# The tiers themselves stay in context (`context.memory.plugin`), which asks this addon's switch.
+[requires]
+apps = ["anneal"]
+
+[jobs]
+file = "jobs.toml"
