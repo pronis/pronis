@@ -64,6 +64,7 @@ from machine.system import docs
 
 from . import coder, panel_tool, talk_limit, talk_lookup, trust
 from .panel_tool import PanelNewTool  # noqa: F401 - importing it registers `panel_new`
+from .past_talks import PastTalksTool  # noqa: F401 - importing it registers `past_talks`
 from .myst import MystRestartTool, MystStatusTool  # noqa: F401 - importing them registers `myst_status` and `myst_restart`
 from .bluetooth_tool import BluetoothTool  # noqa: F401 - importing it registers `bluetooth`
 from .setup_log_tool import SetupLogTool  # noqa: F401 - importing it registers `setup_log`
@@ -1467,4 +1468,4 @@ def _fail(tool_id: str, message: str) -> ToolResult:
     return ToolResult(tool_name=tool_id, content=message, success=False)
 
 
-__all__ = ["BluetoothTool", "MystRestartTool", "MystStatusTool", "ChatMessagesTool", "CodeTool", "DocsTool", "GitSyncTool", "LearnTool", "NotifyTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]
+__all__ = ["BluetoothTool", "MystRestartTool", "MystStatusTool", "ChatMessagesTool", "CodeTool", "DocsTool", "GitSyncTool", "LearnTool", "NotifyTool", "PastTalksTool", "TabMessagesTool", "TodayTool", "Stoppable", "ask_proxy", "launchers", "run_learn", "run_plan", "send", "spawn_tab"]

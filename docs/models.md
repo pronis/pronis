@@ -69,7 +69,7 @@ A talk keeps the model it is on while the kind of work stays the same, the turns
 
 Under each answer, at the end of its row of buttons, grey text names the model that answered (`via qwen3.6-35b`); resting the pointer on it, or moving onto it with Tab, shows why it was chosen (`human · light: qwen3.6-35b on tiiny, kept from the last turn`).
 
-- A talk that read your notes asks for a model on your own computers only, so its turns never leave them.
+- A talk that read your notes, your calendar or your past talks asks for a model on your own computers only, so its turns never leave them.
 - When context cannot answer (it is restarting, too old to know best, or slower than 8 seconds), the turn goes to the model loaded on this computer, and the line under the answer says why.
 - A cloud model is chosen only through a route context serves, under its caps and ledger; with privacy mode on, never. When no route takes the model context named, the loaded model answers.
 - An `@jarvis` talk answers from its own agent whatever the pick, as before.
