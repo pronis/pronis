@@ -1,4 +1,4 @@
-"""The anneal wrap as its own hourly job (`jobs.toml` `dream-wrap`).
+"""The anneal wrap as its own hourly job (`memory/jobs.toml` `dream-wrap`).
 
 A wrap rewrites the composition's anneal memory file one calendar day at a time.
 The engine records episodes whether or not the owner is away, so the wrap runs

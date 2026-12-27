@@ -1507,3 +1507,23 @@ def test_an_existing_box_keeps_shared_memory_then_its_switch_stands(world):
     addons.disable("memory", *world.args())
     assert off()
     assert addons.adopt(*world.args(), seen(world)) == [] and off()
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_a_switch_off_before_the_first_sync_holds(world, monkeypatch, capsys, stored):
+    """The card shows the feature as it runs, and pressing it counts at once: neither the code asking
+    nor the next sync may take the owner's choice for a box that has not heard of the addon."""
+    world.add("mem", default=True)
+    world.catalogue["mem"].update(name="Mem", from_core=True, adopts_all=True)
+    if stored:
+        world.on()
+    for name, value in (("load_catalogue", world.catalogue), ("repos_root", world.repos), ("state_path", world.state_path),
+                        ("seen_path", seen(world)), ("ticked_apps", []), ("take_up", False)):
+        monkeypatch.setattr(addons, name, lambda *a, v=value: v)
+    card = lambda: next(r for r in addons.rows(*world.args(), seen(world)) if r["id"] == "mem")["enabled"]  # noqa: E731
+    assert card() and not addons.switched_off("mem")
+    assert addons.main(["disable", "mem"]) == 0
+    assert not card() and addons.switched_off("mem")
+    assert addons.adopt(*world.args(), seen(world)) == [] and addons.switched_off("mem")
+    assert addons.main(["enable", "mem"]) == 0
+    assert card() and not addons.switched_off("mem")

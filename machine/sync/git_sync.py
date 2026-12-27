@@ -1949,8 +1949,6 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
 
     if not pushes(repo):
         return f"{name}: {merged}{ahead} local commit(s) kept here (hai.push is false)"
-    if name in PUSHED and switched_off("memory"):
-        return f"{name}: {merged}{ahead} local commit(s) kept here (Shared memory is off)"
     upstream = f"{rname}/{branch}"
     mine = git(repo, "diff", "--name-only", upstream, tip).splitlines()
     if not mine:  # a pull request carried the rest: nothing here the server lacks
@@ -1962,6 +1960,9 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
             return f"{name}: {upstream} holds the local commits, but moving onto it stopped ({exc}) — needs a person, skipped"
         return f"{name}: {merged}moved onto {upstream}, which holds the local commits"
     rest = [f for f in mine if not f.startswith(PAGES)]
+    off = switched_off("memory")
+    if off and not rest:
+        return f"{name}: {merged}{ahead} local commit(s) kept here (Shared memory is off)"
     if not rest:
         if dry_run:
             return f"{name}: would {merged}push {ahead} commit(s)"
@@ -1975,6 +1976,8 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     # pull request lands and the branch moves onto the server's (above).
     held = (f"{len(rest)} changed file(s) outside {PAGES} ({', '.join(rest[:3])}) stay here: "
             f"open a pull request with them")
+    if off:
+        return f"{name}: {merged}its pages stay here (Shared memory is off); {held}"
     pages = len(mine) - len(rest)
     if dry_run:
         return f"{name}: would {merged}push {pages} page change(s) alone; {held}"

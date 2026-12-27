@@ -440,6 +440,12 @@ def _told(seen: Path) -> tuple[set[str], bool]:
         return set(), True
 
 
+def mark_told(ids: list[str], seen: Path) -> None:
+    """The owner switched these: that is a choice, even on a box whose first `sync` has not run, and
+    neither `switched_off` nor `adopt` may read it as an addon the box has not heard of."""
+    _store(sorted(_told(seen)[0] | set(ids)), seen)
+
+
 def switched_off(aid: str, state: Path | None = None, seen: Path | None = None) -> bool:
     """Whether the owner switched `aid` off on this box, for core code that serves an addon.
 
@@ -792,8 +798,13 @@ def _missing_apps(m: dict | None, apps: dict[str, dict]) -> list[dict]:
     return [apps[a] for a in (m["requires"]["apps"] if m else []) if a in apps and not apps[a]["installed"]]
 
 
-def rows(catalogue: dict, root: Path, state: Path) -> list[dict]:
+def rows(catalogue: dict, root: Path, state: Path, seen: Path | None = None) -> list[dict]:
+    """The Marketplace's cards. With `seen`, an `adopts_all` addon this box has not been told of shows
+    as on: its feature still runs, and the next `sync` adopts it."""
     on, done = enabled(catalogue, state), addressed(state)
+    if seen:
+        told = _told(seen)[0]
+        on += [a for a, r in catalogue.items() if r.get("adopts_all") and a not in told and a not in on]
     loaded = {}
     for aid in catalogue:
         try:
@@ -1224,6 +1235,7 @@ def main(argv: list[str]) -> int:
         cat, root, state = load_catalogue(), repos_root(), state_path()
         if argv[:1] == ["switch"] and len(argv) == 3:
             switch(argv[1], argv[2], cat, root, state, ticked_apps())
+            mark_told(argv[1:], seen_path())
             take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] in (["enable"], ["disable"]) and len(argv) == 2:
@@ -1231,6 +1243,7 @@ def main(argv: list[str]) -> int:
                 enable(argv[1], cat, root, state, ticked_apps())
             else:
                 disable(argv[1], cat, root, state)
+            mark_told(argv[1:], seen_path())
             take_up(contributions(cat, root, state))
             argv = []
         elif argv[:1] == ["dismiss"] and len(argv) > 1:
@@ -1296,7 +1309,7 @@ def main(argv: list[str]) -> int:
                 print("\n".join(problems), file=sys.stderr)
                 return 1
         elif not argv:
-            print(json.dumps({"addons": rows(cat, root, state)}))
+            print(json.dumps({"addons": rows(cat, root, state, seen_path())}))
         else:
             print("usage: addons.py [enable ID | disable ID | switch FROM TO | dismiss ID... | off ID | contributions | images | docs | seen | clone | apply | sync | inputs | warnings | install-scripts | sync-scripts]", file=sys.stderr)
             return 2

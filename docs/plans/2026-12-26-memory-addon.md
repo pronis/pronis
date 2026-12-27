@@ -21,7 +21,7 @@ Anneal is one thing: the episodic tier of the `composite` memory backend (`conte
 - **One addon, `memory`, named "Shared memory" on its card, on by default (`default`, `adopts_all`, `from_core`)**, so every box that has it keeps it and is told once that it is now an addon. It carries part 2 (the shared pages and their sync) and anneal. Its manifest is `memory/addon.toml` in this repository, beside the memory policy; the backends stay in context and ask its switch.
 - **Part 1 stays core.** Without the addon the engine still has its document tier and the box's own page index, so Talk's lookup and the coding lane's skill choice keep working, and a learned page is written there.
 - **Part 3 is left out.** A box that switches Shared memory off still wants its Claude Code rules, and they live in the same repository, so it is still cloned and pulled. Moving the kit to its own repository is its own question.
-- **Switching off deletes nothing.** Pages and the anneal store stay on disk; a page learned while it was off stays on that box afterwards.
+- **Switching off deletes nothing.** Pages and the anneal store stay on disk; a page learned while it was off is never sent afterwards (the folder it is in may still sync between the owner's own boxes).
 
 ## Chunks
 
@@ -39,7 +39,7 @@ Dropped while building: a change to `claude_mcp.py` (it only repoints an entry t
 
 - A box pulls one repository's half first: until its sync has told it of the addon, both halves read "on", as before. Tested on both sides.
 - A box whose enabled set predates the row: adoption adds `memory` before the box is marked as told. Tested on the real row.
-- An older context beside this repository, with the switch already off: context would still commit pages and push them itself. The two pull requests merge in one sitting, context first.
+- An older context beside this repository, with the switch already off: context would still commit pages and push them itself. The two pull requests merge in one sitting, context first, and the setup card says so on a box whose context is older. A session or engine running since before the update must be restarted once; the addon's page says so.
 - A public box without the memoryfield checkout: learned pages already stay on the box, and the switch only stops anneal. Existing tests.
 - A session open while the switch is flipped: the next write or read obeys. Tested; anneal waits for the engine's next restart, and the page says so.
 - The addon off before anneal was ever installed: the gateway still starts. Tested.

@@ -130,6 +130,12 @@ def test_with_shared_memory_off_its_pages_stay_and_the_remotes_still_arrive(shar
     assert (clone / "theirs.txt").read_text() == "theirs\n"
     assert "mine" not in run(server, "log", "--format=%s", "main").split()
 
+    # A rule beside the pages still asks for its pull request, and the page still stays.
+    commit(clone, "rule\n", "rule", "claude/rules/r.md")
+    report = git_sync.sync(clone)
+    assert "its pages stay here (Shared memory is off)" in report and "open a pull request" in report
+    assert "mine" not in run(server, "log", "--format=%s", "main").split()
+
     monkeypatch.setattr(git_sync, "switched_off", lambda aid: False)
     assert "pushed" in git_sync.sync(clone)
 

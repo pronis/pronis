@@ -138,3 +138,23 @@ def test_the_agent_gets_its_folder_and_none_of_the_home(tmp_path):
     assert out.returncode == 0, out.stderr
     assert "SEEN" not in out.stdout and "PRONIS_SURFACE_UPSTREAM_KEY" not in out.stdout
     assert (work / "made").exists()
+
+
+@pytest.mark.skipif(shutil.which("bwrap") is None, reason="needs bwrap")
+def test_a_tab_is_told_when_shared_memory_is_off(tmp_path):
+    home, work = tmp_path / "home", tmp_path / "work"
+    work.mkdir()
+    for file, text in ((".config/pronis/addons", "voice"), (".local/state/pronis/addons-seen", "memory voice")):
+        (home / file).parent.mkdir(parents=True)
+        (home / file).write_text(text)
+
+    def inside() -> str:
+        out = subprocess.run([sys.executable, tab_sandbox.__file__, "--", "sh", "-c", 'echo "off=$PRONIS_ADDONS_OFF"'],
+                             cwd=work, capture_output=True, text=True, timeout=60, check=False,
+                             env={"PATH": "/usr/bin:/bin", "HOME": str(home)})
+        assert out.returncode == 0, out.stderr
+        return out.stdout.strip()
+
+    assert inside() == "off=memory"
+    (home / ".config/pronis/addons").write_text("memory voice")
+    assert inside() == "off="

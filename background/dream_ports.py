@@ -41,6 +41,7 @@ from runner import (
     token_for,
 )
 import vault_paths
+from machine.addons.addons import switched_off  # runner has put the repo root on sys.path
 from machine.name import NAME  # runner has put the repo root on sys.path
 
 #: context's base URL, from the one knob `runner.py` already reads for its meter.
@@ -618,7 +619,9 @@ EMBED_CHARS = 1_500
 
 def known_files(*extra_dirs: Path) -> list[Path]:
     """Every file `KNOWN_GLOBS` names, plus the `.md` files in `extra_dirs`."""
-    found = [p for base, pattern in KNOWN_GLOBS for p in base.glob(pattern) if p.name != "MEMORY.md"]
+    off = switched_off("memory")  # a finding is not "already known" from a page no agent may read
+    found = [p for base, pattern in KNOWN_GLOBS if not (off and pattern.startswith("memoryfield/"))
+             for p in base.glob(pattern) if p.name != "MEMORY.md"]
     return found + [p for d in extra_dirs for p in d.glob("*.md")]
 
 
