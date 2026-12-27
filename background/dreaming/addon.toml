@@ -10,5 +10,8 @@ docs = "dreaming.md"
 [requires]
 apps = ["anneal"]
 
+[engine]
+restart = true
+
 [jobs]
 file = "jobs.toml"

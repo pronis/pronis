@@ -8,7 +8,7 @@ A machine that only learns while someone watches it learns slowly, and a machine
 
 ## Two jobs
 
-Dreaming is an addon, off by default: switch it on with its card in the [Marketplace](marketplace.md), which also installs anneal, the store the second job works on. It is two background jobs, then listed with the others in the Background panel of the cockpit, each with its own switch, off until you turn it on.
+Dreaming is an addon, off by default: switch it on with its card in the [Marketplace](marketplace.md), which also installs anneal, the store the second job works on. It is two background jobs, then listed with the others in the Background panel of the cockpit, each with its own switch, off until you turn it on there or in the details of the Dreaming card.
 
 - **dream-tick** does the dreaming itself: the briefing, the reflection and the harvest described below.
 - **dream-wrap** consolidates the machine's episodic memory (anneal) once an hour, one day of episodes at a time and up to seven days a run, whether or not the owner is present.

@@ -3372,6 +3372,6 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Rejected.** Parts within one addon, each with its own default (a later feature of every addon, issue #134). Skipping the clone while off: the coding agents' rules and skills live in the same repository. Dropping the shared pages from the index while off: switching back on would embed every one of them again; they are skipped at read time instead. Moving `anneal-sync` into the addon: it carries the owner's Claude Code store, not the engine's. Sending pages learned while off once it is on again: they were written under the promise that they stay.
 
-**Known limits.** The Restart engine button does not appear for either addon, since neither adds an engine tool; the header offers the restart, or the daily sync does it. Whether dreaming and anneal stay at all is issue #142.
+**Known limits.** Shared memory needs no restart. Dreaming does, for anneal: its manifest says `[engine] restart = true` since later the same day, so the Restart engine button appears for it, and its details in the Marketplace carry the switches of its two jobs. Whether dreaming and anneal stay at all is issue #142.
 
 **Who:** the owner, 2026-12-26 (the addon and its name) and 2026-12-27 (go for the code; anneal and dreaming off by default); the split into two cards, design and build by Claude.

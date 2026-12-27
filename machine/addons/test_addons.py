@@ -125,7 +125,7 @@ id = "calendar"
         "panels": [{"id": "full-panel", "category": "world", "html": f"{top}/cockpit/p.html",
                     "js": f"{top}/cockpit/p.js", "css": f"{top}/cockpit/p.css"}],
         "jobs_file": f"{top}/jobs.toml",
-        "engine": {"plugins": ["full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"]},
+        "engine": {"plugins": ["full.plugin"], "pythonpath": [f"{top}/src"], "tools": ["t1"], "restart": False},
         "units": [f"{top}/units/full.service"], "setup_steps": f"{top}/setup.py",
         "install_script": f"{top}/bin/install.sh", "sync_script": f"{top}/bin/sync.py",
         "doctor": [{"name": "full :1", "url": "http://127.0.0.1:1/v", "note": "",
@@ -144,6 +144,7 @@ id = "calendar"
     ({}, "default = true\n", "default"),  # the catalogue alone says what ships on
     ({}, "[jobs]\nfile = \"../outside.toml\"\n", "jobs.file"),
     ({}, "[engine]\nplugins = [\"Bad-Name\"]\n", "engine.plugins"),
+    ({}, "[engine]\nrestart = \"yes\"\n", "engine.restart"),
     ({}, "[units]\nfiles = [\"a.txt\"]\n", "units.files"),
     ({}, "[jobs]\nfile = \"missing.toml\"\n", "jobs.file"),
     ({}, "[jobs]\nfiles = \"x\"\n", "jobs.files"),
@@ -481,7 +482,7 @@ def test_cli_end_to_end(world, tmp_path, home):
     assert r.returncode == 0 and json.loads(r.stdout)["addons"] == [
         {"id": "cli", "image": None, "art": None, "stability": None, "unpublished": False, "warning": None, "name": "Cli", "description": None, "default": False, "enabled": False, "new": True, "installed": True,
          "slots": ["surface"], "tier": "supported", "error": None, "docs": False,
-         "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": []},
+         "adds": {"panels": [{"id": "cli", "category": "x"}], "jobs": [], "units": [], "tools": [], "restart": False},
          "requires": {"addons": [], "apps": []}, "missing_apps": [], "brings": [], "needs": [], "suggests": [], "includes": [], "uses": [], "download": None,
          "about": {"size": 125, "created": None, "updated": None, "version": None}}]
     assert run("enable", "nope").returncode == 2
@@ -494,6 +495,12 @@ def test_cli_end_to_end(world, tmp_path, home):
     assert run("contributions").stdout == before, "disabling returns contributions byte for byte"
     (home / ".config/pronis/addons").write_text("BAD")
     assert run().returncode == 1
+
+
+def test_dreaming_says_it_needs_an_engine_restart_and_names_its_jobs():
+    # context starts anneal only as the engine starts, so the Marketplace offers the restart (surface marketplace.js).
+    adds = addons._adds(addons.load_manifest("dreaming", REAL_CATALOGUE.parents[2] / "background/dreaming"))
+    assert adds["restart"] is True and {j["id"] for j in adds["jobs"]} == {"dream-tick", "dream-wrap"}
 
 
 def test_guard2_every_catalogue_entry_validates():

@@ -10,7 +10,7 @@ It has three parts.
 
 ## Switching it on
 
-The switch installs anneal if this machine lacks it, and lists the two jobs in the Background panel. Both jobs stay off there until you switch each one on. The engine starts anneal the next time it restarts; the Marketplace shows no **Restart engine** button for this addon.
+The switch installs anneal if this machine lacks it. Both jobs stay off until you switch each one on, with the switches on this page or in the Background panel. The engine starts anneal the next time it restarts: press **Restart engine**, which appears at the top of the Marketplace once the switch has finished, or leave it to the daily update.
 
 ## Switching it off
 

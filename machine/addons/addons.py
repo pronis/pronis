@@ -315,11 +315,15 @@ def load_manifest(addon_id: str, addon_dir: Path) -> dict | None:
     out["pages"] = _pages(m.get("pages", []), addon_dir, where)
     jobs = _table(m.get("jobs", {}), where, "jobs", {"file"})
     out["jobs_file"] = str(_rel(addon_dir, where, "jobs.file", jobs["file"])) if "file" in jobs else None
-    eng = _table(m.get("engine", {}), where, "engine", {"plugins", "pythonpath", "tools"})
+    eng = _table(m.get("engine", {}), where, "engine", {"plugins", "pythonpath", "tools", "restart"})
+    if not isinstance(eng.get("restart", False), bool):
+        raise ManifestError(f"{where}: engine.restart must be true or false")
     out["engine"] = {"plugins": _strs(eng.get("plugins", []), where, "engine.plugins", MODULE),
                      "pythonpath": [str(_rel(addon_dir, where, "engine.pythonpath", d, dir_=True))
                                     for d in _strs(eng.get("pythonpath", []), where, "engine.pythonpath")],
-                     "tools": _strs(eng.get("tools", []), where, "engine.tools")}
+                     "tools": _strs(eng.get("tools", []), where, "engine.tools"),
+                     # core engine code that reads this addon's switch only when the engine starts
+                     "restart": eng.get("restart", False)}
     out["surface"] = None
     if "surface" in m:
         sf = _table(m["surface"], where, "surface", {"handlers", "pythonpath"})
@@ -746,7 +750,8 @@ def _adds(m: dict) -> dict:
             table = {}
         jobs = [{"id": jid, "description": job.get("description", "")} for jid, job in table.items() if isinstance(job, dict)]
     return {"panels": [{"id": p["id"], "category": p["category"]} for p in m["panels"]], "jobs": jobs,
-            "units": [Path(u).name for u in m["units"]], "tools": list(m["engine"]["tools"])}
+            "units": [Path(u).name for u in m["units"]], "tools": list(m["engine"]["tools"]),
+            "restart": m["engine"]["restart"]}
 
 
 SIZE = re.compile(r"\s*(\d+(?:\.\d+)?)\s*(GB|MB)\s*", re.IGNORECASE)
