@@ -485,7 +485,7 @@ def news(catalogue: dict, state: Path, seen: Path) -> list[str]:
             out.append(f"{name} is now an addon. It stays on here; the Marketplace switches it off.")
         elif row["from_core"]:
             out.append(f"{name} is now an addon, and it is off on this box until you switch it on in the "
-                       "Marketplace.")
+                       f"Marketplace. {row.get('description') or ''}".rstrip())
         else:
             out.append(f"New addon: {name}. It is off; the Marketplace switches it on.")
     if set(catalogue) - told:

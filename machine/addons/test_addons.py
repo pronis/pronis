@@ -1068,10 +1068,11 @@ def test_news_tells_a_box_once_what_left_core_and_what_is_new(world, tmp_path):
     world.add("gone")
     world.add("old")
     world.catalogue["kept"].update(name="Kept", from_core=True)
-    world.catalogue["gone"].update(name="Gone", from_core=True)
+    world.catalogue["gone"].update(name="Gone", from_core=True, description="Sums up the day.")
     world.catalogue["old"].update(name="Old", from_core=False)
     assert addons.news(world.catalogue, world.state_path, seen) == [
-        "Gone is now an addon, and it is off on this box until you switch it on in the Marketplace.",
+        "Gone is now an addon, and it is off on this box until you switch it on in the Marketplace."
+        " Sums up the day.",
         "Kept is now an addon. It stays on here; the Marketplace switches it off."]
     assert addons.news(world.catalogue, world.state_path, seen) == [], "told once"
     world.add("fresh")

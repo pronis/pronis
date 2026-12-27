@@ -74,8 +74,6 @@ systemctl --user mask --force --now pronis-window.service
 
 Nothing else depends on it. `pronis status` keeps a `window` row, which then reads `off` (turned off on this box) and does not count as a fault. If the guest later gets a desktop, undo with `systemctl --user unmask pronis-window.service`.
 
-The engine also needs the `anneal-memory` companion, and `pronis-gateway.service` crash-loops without it. The installer installs it when it is missing, whatever the setup card says.
-
 ## 4. Reach the cockpit from the host
 
 The cockpit listens only on the guest's loopback. From the host, forward its ports over SSH: `18704` serves the page and `18700` carries its live connection (a WebSocket). If you enabled Messages, also forward `18707` (the Matrix server) and `18708` (its Cinny client).
