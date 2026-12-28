@@ -3375,3 +3375,19 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** Shared memory needs no restart. Dreaming does, for anneal: its manifest says `[engine] restart = true` since later the same day, so the Restart engine button appears for it, and its details in the Marketplace carry the switches of its two jobs. Whether dreaming and anneal stay at all is issue #142.
 
 **Who:** the owner, 2026-12-26 (the addon and its name) and 2026-12-27 (go for the code; anneal and dreaming off by default); the split into two cards, design and build by Claude.
+
+## D.216 — A new box first learns how the computer is used, and changes it only on a yes
+
+**Date:** 2026-12-28 · **Files:** `docs/plans/2026-12-26-first-steps.md`, `docs/how-to/get-to-know-this-computer.md`, `docs/how-to/get-to-know-this-computer.agent.md`, surface `src/surface/handlers/speech.py`, `cockpit/stream.js`, `cockpit/tour-steps.js`
+
+**Decision.** The first cockpit start on a box sends one quiet Activity line, "Get to know this computer", marked in `~/.config/pronis/first-steps-sent` before it is sent. Its double-click opens the agent picked in the Terminal panel with one line typed in, unsent: follow the agent procedure. The procedure runs seven steps: understand how the computer is used and what the person wants; a read-only inventory of storage, applications, synchronisation, services and scheduled jobs; an assessment of the backups and recovery that exist; findings and recommendations, nothing-to-change included; a recovery point before any change that could disrupt something; each change approved on its own and verified; then the long-term backup and maintenance. A recovery point is not the long-term backup. With consent the agent saves what it found as a plain Markdown file the person approves, never automatically. The user page says what the model sees, with a cloud agent especially, and that a local agent or excluded folders limit it. The welcome tour rings the line on the Coding page. Backup & Recovery stays off by default.
+
+**Why.** A new Pronis install is not necessarily a new computer: Pronis first adapts to the person's computer before offering to adapt the computer to Pronis (review of the first draft, accepted by the owner, 2026-12-28). The first draft tidied first and backed up last, and said Pronis carried "close to none" risk once that was done, which assumed an empty, disposable machine and promised more than a checked backup can.
+
+**Documentation kinds.** This change is the first example of three: a user page, an agent procedure (`*.agent.md` beside it, not in the library) and a contributor design (the plan and this entry).
+
+**Rejected.** The first draft's order (tidy, then back up) and its risk claim. One notice per topic: several lines at once read as nagging. A popup: the line is not urgent. Backup on by default: restic needs a sudo install on every box and the addon is experimental. Saving the inventory automatically: the person decides what is written about their computer and where.
+
+**Tradeoff.** It relaxes the 2026-12-19 rule that a backup is never nagged into: one quiet line, once per box, whose last step mentions it. A reboot before the line was read loses it; the pages stay in the library.
+
+**Who:** the owner, 2026-12-26 (one initial notification with a step-by-step thing the AI can follow) and 2026-12-28 (the review accepted in full); the seven steps and the three documentation kinds from the review, built by Claude.
