@@ -1121,7 +1121,7 @@ def _owed_failed(store_path: Path, job_id: str, now: datetime) -> None:
     """A plain failure of an owed job: the first one since its last wait starts the cap's clock."""
     def change(current: dict) -> bool:
         entry = current.get(job_id)
-        if not isinstance(entry, dict) or "failing_since" in entry:
+        if not isinstance(entry, dict) or entry.get("failing_since") is not None:
             return False
         entry["failing_since"] = now.isoformat()
         return True
@@ -1139,7 +1139,7 @@ def _prune_owed(store_path: Path, keep: set[str], now: datetime, max_days: float
             failing = entry.get("failing_since")  # type: ignore[union-attr]
             return failing is not None and now - datetime.fromisoformat(failing) > timedelta(days=max_days)
         except (TypeError, KeyError, ValueError):
-            print(f"{job_id}: its waiting entry has no usable `since`; dropped", file=sys.stderr)
+            print(f"{job_id}: its waiting entry has no usable `since` or `failing_since`; dropped", file=sys.stderr)
             return True
 
     def change(current: dict) -> bool:

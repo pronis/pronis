@@ -2374,7 +2374,7 @@ def test_a_debt_held_by_other_gates_past_the_cap_is_kept(tmp_path):
 
 
 def test_a_plain_failure_while_owed_starts_the_cap_once_and_a_wait_clears_it(tmp_path):
-    job, back = _no_cleared_model_job(tmp_path, exit_code="1")
+    job, _ = _no_cleared_model_job(tmp_path, exit_code="1")
     job = replace(job, gates=("change",))
     store = tmp_path / "jobs_last_run.json"
     first = datetime(2031, 5, 1, 18, tzinfo=UTC)
@@ -2388,7 +2388,10 @@ def test_a_plain_failure_while_owed_starts_the_cap_once_and_a_wait_clears_it(tmp
 
     assert one_pass(first)["failing_since"] == first.isoformat()
     assert one_pass(first + timedelta(hours=7))["failing_since"] == first.isoformat()  # not restarted
-    runner._set_owed(store, "briefing", True, first + timedelta(hours=8))  # the model went away again
+    (tmp_path / runner.WAITING_STORE).write_text(json.dumps(  # hand-edited null: stamped, not uncapped
+        {"briefing": {"since": first.isoformat(), "failing_since": None}}))
+    assert one_pass(first + timedelta(hours=8))["failing_since"] == (first + timedelta(hours=8)).isoformat()
+    runner._set_owed(store, "briefing", True, first + timedelta(hours=9))  # the model went away again
     assert "failing_since" not in runner._read_owed(tmp_path / runner.WAITING_STORE)["briefing"]
 
 
@@ -2400,7 +2403,7 @@ def test_a_new_debt_is_stamped_on_the_pass_clock(tmp_path):
 @pytest.mark.parametrize("entry", [{}, {"since": "yesterday-ish"}, "x"])
 def test_an_entry_with_no_usable_since_is_dropped_and_named_on_stderr(tmp_path, capsys, entry):
     _, after = _fake_pass(tmp_path, entry)
-    assert "briefing: its waiting entry has no usable `since`" in capsys.readouterr().err
+    assert "briefing: its waiting entry has no usable `since` or `failing_since`" in capsys.readouterr().err
     assert after == {}  # dropped: the change gate applies again
 
 
