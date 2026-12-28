@@ -1,6 +1,8 @@
 """Local-only tests. No owner files, sockets, services or model calls."""
 
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -9,6 +11,14 @@ import pytest
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+
+
+@pytest.fixture(scope="session")
+def node_path() -> str:
+    """The real node, found before `home` moves HOME: mise's shim there refuses a config it no longer trusts."""
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    return subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True, check=True).stdout.strip()
 
 
 @pytest.fixture(autouse=True)
@@ -445,13 +455,9 @@ def test_server_requires_paired_mount_capacity_and_distinct_passwords(home, monk
 
 @pytest.mark.parametrize("mode", ["", "--legacy", "--missing", "--summary-after-pause"],
                          ids=["main", "legacy-reply", "missing-reply", "summary-after-pause"])
-def test_panel_private_flow(home, mode):
-    import shutil
-    import subprocess
-    if not shutil.which("node"):
-        pytest.skip("needs node")
+def test_panel_private_flow(home, node_path, mode):
     data = agreed()
-    args = ["node", str(HERE / "panel.test.cjs")] + ([mode] if mode else [])
+    args = [node_path, str(HERE / "panel.test.cjs")] + ([mode] if mode else [])
     result = subprocess.run(args, input=json.dumps(data),
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
@@ -587,16 +593,13 @@ def test_interview_only_advances_through_the_relevant_closed_choices(backup_repl
 @pytest.mark.parametrize("scenario, conflict", [("zero", False), ("one", False), ("two-local", False),
                                                ("two-offsite", False), ("one", True)],
                          ids=["zero", "one", "two-local", "two-offsite", "concurrent-plan"])
-def test_interview_panel_handoff_reaches_existing_setup(scenario, conflict, backup_reply, monkeypatch):
+def test_interview_panel_handoff_reaches_existing_setup(scenario, conflict, backup_reply, node_path, monkeypatch):
     import select
-    import shutil
     from subprocess import PIPE, Popen
     from types import SimpleNamespace
 
     from pronis_recovery import assistant, desk, lifecycle
 
-    if not shutil.which("node"):
-        pytest.skip("needs node")
     launched, wrote, competing = [], [], None
     monkeypatch.setattr(lifecycle, "installed", lambda: False)
     monkeypatch.setattr(assistant, "child", None)
@@ -607,7 +610,7 @@ def test_interview_panel_handoff_reaches_existing_setup(scenario, conflict, back
         return SimpleNamespace(poll=lambda: None)
 
     monkeypatch.setattr(assistant.subprocess, "Popen", fake_launch)
-    args = ["node", str(HERE / "panel.test.cjs"), scenario] + (["conflict"] if conflict else [])
+    args = [node_path, str(HERE / "panel.test.cjs"), scenario] + (["conflict"] if conflict else [])
     with Popen(args, stdin=PIPE, stdout=PIPE, stderr=PIPE, text=True) as node:
         assert node.stdin and node.stdout and node.stderr
         try:
