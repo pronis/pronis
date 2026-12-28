@@ -1,6 +1,6 @@
 # Get to know this computer: a new box's first steps
 
-The owner's ask (2026-12-26): when someone starts using Pronis, one notice invites them to let the agent they picked look at their computer, following steps written in advance; the welcome tour points at it. Reviewed 2026-12-28: a new Pronis install is not necessarily a new computer, so Pronis first adapts to how the person already uses theirs before offering to adapt the computer to Pronis. The review was accepted in full; the Marketplace changes that rode along moved to their own pair of pull requests (`docs/plans/2026-12-28-addon-panels.md`).
+The owner's ask (2026-12-26): when someone starts using Pronis, one notice invites them to let the agent they picked look at their computer, following steps written in advance; the welcome tour points at it. Reviewed 2026-12-28: a new Pronis install is not necessarily a new computer, so Pronis first adapts to how the person already uses theirs before offering to adapt the computer to Pronis. The review was accepted in full; the Marketplace changes that rode along moved to their own pair of pull requests (pronis#149 with surface#87).
 
 Owner decisions:
 
@@ -43,4 +43,4 @@ Owner decisions:
 
 ## Chunks
 
-1. Pronis docs: both pages, the how-to index, `docs/notifications.md`, `docs/surface.md` (tour), this plan, `DECISIONS.md` D.216. Surface `speech.py`, `stream.js`, `tour-steps.js`, `library.py`, tests and selftest. Done: both gates green, the notice and tour step seen in the selftest.
+1. Pronis docs: both pages, the how-to index, `docs/notifications.md`, `docs/surface.md` (tour), this plan, `DECISIONS.md` D.217. Surface `speech.py`, `stream.js`, `tour-steps.js`, `library.py`, tests and selftest. Done: both gates green, the notice and tour step seen in the selftest.

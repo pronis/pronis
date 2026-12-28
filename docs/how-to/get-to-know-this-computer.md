@@ -30,12 +30,22 @@ You can stop after any step and come back another day.
 
 To describe the computer, the agent reads names: the files and folders on it, the applications installed, the names of services and scheduled jobs. It may open a small settings file to understand how a backup or a sync tool is configured, and it is told not to open the contents of your personal documents. Some contents can still reach it, for example a setting that contains a folder name or an address.
 
-Where that goes depends on the agent you picked in the Terminal panel's heading:
+Where that goes depends on the model your agent uses, not on the agent's name, because several agents in the Terminal panel can run either kind of model ([the terminal's page](../terminal.md) describes each launcher):
 
-- **A cloud agent (Claude Code, for instance)** sends what it reads to its provider, as part of the conversation. Everything above, names included, leaves the computer.
-- **A local agent (omp-door with a model on your own hardware)** keeps everything on your machines.
+- **A model run by a provider in the cloud** receives what the agent reads, as part of the conversation. Everything above, names included, leaves the computer.
+- **A model running on your own hardware** keeps everything on your machines.
 
-What you can do about it: choose a local agent for this conversation; tell the agent at the start which folders it must not look at ("never look in `~/Private`"), and it leaves them out, measuring nothing in them; or stop at step 1 and do the survey yourself from the page. Both are fine to combine.
+What you can do about it: pick an agent that uses a model on your own hardware for this conversation; tell the agent at the start which folders it must not look at ("never look in `~/Private`"), and it leaves them out, measuring nothing in them; or stop at step 1 and do the survey yourself with the list below. All of these combine.
+
+### Doing the survey yourself
+
+You need no commands, only to look in the usual places:
+
+- **Storage:** your file manager's list of drives and their free space, and which top-level folders in your home folder are largest.
+- **Applications:** the software centre or package manager's list of what you installed, plus any programs you keep in your home folder.
+- **Synchronisation:** the settings of any sync or cloud-drive program you run, and which folders each one carries.
+- **Jobs and services:** your system's list of scheduled tasks and start-up programs, and Pronis's Background panel.
+- **Backups:** for each backup tool, what it covers, where its copies go, when it last ran, and whether you ever restored a file from it.
 
 ## Keeping what it learned
 

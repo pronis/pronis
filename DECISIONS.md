@@ -3376,7 +3376,7 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Who:** the owner, 2026-12-26 (the addon and its name) and 2026-12-27 (go for the code; anneal and dreaming off by default); the split into two cards, design and build by Claude.
 
-## D.216 — A new box first learns how the computer is used, and changes it only on a yes
+## D.217 — A new box first learns how the computer is used, and changes it only on a yes
 
 **Date:** 2026-12-28 · **Files:** `docs/plans/2026-12-26-first-steps.md`, `docs/how-to/get-to-know-this-computer.md`, `docs/how-to/get-to-know-this-computer.agent.md`, surface `src/surface/handlers/speech.py`, `cockpit/stream.js`, `cockpit/tour-steps.js`
 
@@ -3388,6 +3388,6 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Rejected.** The first draft's order (tidy, then back up) and its risk claim. One notice per topic: several lines at once read as nagging. A popup: the line is not urgent. Backup on by default: restic needs a sudo install on every box and the addon is experimental. Saving the inventory automatically: the person decides what is written about their computer and where.
 
-**Tradeoff.** It relaxes the 2026-12-19 rule that a backup is never nagged into: one quiet line, once per box, whose last step mentions it. A reboot before the line was read loses it; the pages stay in the library.
+**Tradeoff.** The 2026-12-19 rule that a backup is never nagged into covers the setup card only (`docs/notifications.md`); one quiet Activity line, once per box, whose last step mentions a backup, is not a nag under it. A reboot before the line was read loses it; the pages stay in the library.
 
 **Who:** the owner, 2026-12-26 (one initial notification with a step-by-step thing the AI can follow) and 2026-12-28 (the review accepted in full); the seven steps and the three documentation kinds from the review, built by Claude.

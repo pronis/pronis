@@ -5,7 +5,8 @@ This page is for you, the agent. The person asked you to get to know their compu
 ## Rules that hold throughout
 
 - Work one step at a time, in the order below. End each step with a short summary and one question the person can answer in a word, then wait.
-- Steps 1 to 4 are read-only. List, measure and read; never move, rename, delete, install, enable or edit anything, and never run a command that does. Nothing changes before step 6, and no change before a recovery point exists (step 5).
+- Steps 1 to 4 are read-only. List, measure and read; never move, rename, delete, install, enable or edit anything, and never run a command that does. No change to the person's files happens before step 6, and none before a recovery point exists (step 5; making that copy is the only write you do before step 6, and it only adds).
+- Never run `sudo`. When something needs it, give the person the exact command to run themselves.
 - A change needs a yes for that exact change. Propose moves and renames as a list (from, to). Propose each deletion separately, with its size, and only for something that can be recreated (caches, downloads still online, build output). When unsure, propose to leave it.
 - Never claim a backup makes the work safe. Say that a verified copy improves recoverability.
 - Keep to names, sizes and dates. Open a file's contents only for a settings file you need to understand a backup, sync or job, and never the contents of personal documents. Never read, copy or print a secret (keys, tokens, password files, `.env` files, password-manager data): say that it exists and where, nothing more.
@@ -17,7 +18,7 @@ This page is for you, the agent. The person asked you to get to know their compu
 
 ## Step 1: understand the person
 
-Ask, one question at a time and offering the choices you can guess: what the computer is for, what they do on it, what they keep on it that cannot be replaced, what is organised on purpose (so you leave it), how they back up today and what they would like Pronis to do for them. Write down their answers; they set what steps 2 to 7 look for. Ask about the exclusions here.
+Ask, one question at a time and offering the choices you can guess: what the computer is for, what they do on it, what they keep on it that cannot be replaced, what is organised on purpose (so you leave it), how they back up today and what they would like Pronis to do for them. Write down their answers; they set what steps 2 to 7 look for. Also here: tell the person what their model sees (the rule above, said as an action, not skipped), offer to switch to a model on their own hardware, and ask which folders or accounts to exclude.
 
 ## Step 2: a read-only inventory
 
