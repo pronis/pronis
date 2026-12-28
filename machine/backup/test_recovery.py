@@ -2716,11 +2716,10 @@ def test_wrong_replacement_map_refused_before_owner_is_stuck_with_it(home, monke
 
 
 def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",), sent=None):
-    """The setup card's row, with the worker's lock held for `hold` seconds by someone else.
+    """The setup card's row, with the worker's lock held by someone else for `hold` seconds, or until the row is read.
     `sent` collects the desktop notifications the check sends instead of reaching the desktop."""
     import runpy
     import threading
-    import time
 
     from pronis_recovery import desk
 
@@ -2738,12 +2737,12 @@ def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",), sent=None):
             return None
         return real_run(argv, **kw)
     monkeypatch.setattr(provider["subprocess"], "run", run)
-    held = threading.Event()
+    held, read = threading.Event(), threading.Event()
 
     def holder():
         with desk.locked():
             held.set()
-            time.sleep(hold)
+            read.wait(hold)
 
     thread = threading.Thread(target=holder)
     if hold:
@@ -2752,6 +2751,7 @@ def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",), sent=None):
     try:
         return provider["steps"](None)[0]
     finally:
+        read.set()
         if hold:
             thread.join()
 
@@ -2773,7 +2773,7 @@ def test_setup_row_waits_for_the_panel_reading_at_the_same_moment(monkeypatch):
 
 
 def test_setup_row_stays_quiet_while_a_backup_holds_the_lock(monkeypatch):
-    assert setup_row(monkeypatch, restic=True, hold=4)["ok"]
+    assert setup_row(monkeypatch, restic=True, hold=60)["ok"]
 
 
 @pytest.mark.parametrize("restic, says", [(True, "no checked backup yet"), (False, "sudo apt install restic")])

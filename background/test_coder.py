@@ -695,6 +695,8 @@ def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: P
 def _repo(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", str(path)], check=True)
+    # A commit's own background maintenance puts a lock among the objects for a moment.
+    coder.git(path, "config", "maintenance.auto", "false")
     (path / "kept.py").write_text("x = 1\n")
     coder.git(path, "add", "kept.py")
     coder.git(path, "commit", "-qm", "start")
