@@ -1101,20 +1101,24 @@ def _update_owed(store_path: Path, change: Callable[[dict], bool]) -> None:
 
 def _set_owed(store_path: Path, job_id: str, owed: bool, since: datetime | None = None) -> None:
     """Record that a job waited for a model (its change was spent on that pass) or that it no longer
-    does."""
+    does. Each wait restamps `since`, so the cap in `_prune_owed` counts only the plain failures after
+    the last wait: waiting for a model costs no call, however long it lasts."""
     def change(current: dict) -> bool:
-        if owed == (job_id in current):
-            return False
         if owed:
-            current[job_id] = {"since": (since or _utcnow()).isoformat()}
-        else:
-            current.pop(job_id)
+            entry = {"since": (since or _utcnow()).isoformat()}
+            if current.get(job_id) == entry:
+                return False
+            current[job_id] = entry
+            return True
+        if job_id not in current:
+            return False
+        current.pop(job_id)
         return True
     _update_owed(store_path, change)
 
 
 def _prune_owed(store_path: Path, keep: set[str], now: datetime, max_days: float) -> None:
-    """Drop jobs that left the manifest or were switched off, and debts older than `max_days`: a job
+    """Drop jobs that left the manifest or were switched off, and debts not waited on for `max_days`: a job
     that keeps failing would otherwise rerun every `min_interval` for ever, paying a model call each
     time, with its change gate skipped. Past the cap the change gate applies again."""
     def stale(job_id: str, entry: object) -> bool:

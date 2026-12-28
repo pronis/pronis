@@ -2070,7 +2070,7 @@ def test_a_briefing_that_waited_for_a_model_still_runs_when_the_change_marker_wa
     monkeypatch.setattr(runner, "NOTIFY", lambda *a, **k: sent.append(a))
     manifest, job, back = _real_work_summary(tmp_path, monkeypatch)
     changes = iter([True])  # the marker: yes once, then nothing new
-    ports = GatePorts(change=lambda: next(changes, False), owed_retry_days=3)  # the cap is tested apart
+    ports = GatePorts(change=lambda: next(changes, False))  # the shipped cap: a wait is never a failure
     store = tmp_path / "jobs_last_run.json"
     start = _evening()
 
@@ -2086,13 +2086,15 @@ def test_a_briefing_that_waited_for_a_model_still_runs_when_the_change_marker_wa
     assert one_pass(start + timedelta(minutes=5)) == waiting  # change says no now; still owed
     held = json.loads((tmp_path / runner.HELD_STORE).read_text())
     assert "work-summary" in held  # the clock was not stopped by a change skip
+    # Two days of waiting, past the one-day cap: each wait restarts the cap's count.
     assert one_pass(start + timedelta(days=1, minutes=5)) == waiting
+    assert one_pass(start + timedelta(days=2)) == waiting
     assert [n[0] for n in sent] == ["work-summary is waiting for a model"]
     back.write_text("up")
-    assert one_pass(start + timedelta(days=1, minutes=10)) == "ran"
+    assert one_pass(start + timedelta(days=2, minutes=10)) == "ran"
     assert "work-summary" not in json.loads((tmp_path / runner.WAITING_STORE).read_text())
     # Ran: the debt is paid, so a pass with nothing changed is the plain skip again.
-    assert one_pass(start + timedelta(days=1, hours=2)) == "skipped (change)"
+    assert one_pass(start + timedelta(days=2, hours=2)) == "skipped (change)"
 
 
 def test_an_owed_briefing_is_still_held_by_the_other_gates(tmp_path, monkeypatch):
@@ -2355,10 +2357,11 @@ def _fake_pass(tmp_path, entry, gates=("change",)):
     return fake, json.loads((tmp_path / runner.WAITING_STORE).read_text())
 
 
-def test_an_owed_job_keeps_its_old_since_through_another_waiting_pass(tmp_path):
+def test_another_waiting_pass_restamps_an_owed_jobs_since(tmp_path):
+    # The cap is for plain failures, which pay a model call; waiting pays none, so it never ages a debt.
     old = datetime(2031, 5, 1, 12, tzinfo=UTC).isoformat()
-    _, after = _fake_pass(tmp_path, {"since": old})
-    assert after == {"briefing": {"since": old}}  # still the first wait, or the cap never fires
+    fake, after = _fake_pass(tmp_path, {"since": old})
+    assert after == {"briefing": {"since": fake.isoformat()}}
 
 
 def test_a_new_debt_is_stamped_on_the_pass_clock(tmp_path):
