@@ -26,7 +26,7 @@ Messages starts with the window, even if you never open it, so that opening it i
 | `pronis-tuwunel` (the Matrix server) | about 240 MB, 125 MB of it resident (400 MB before 2026-11-30) |
 | `pronis-context` (model calls, caps, ledger) | about 310 MB |
 | `pronis-gateway` (the engine) | about 260 MB |
-| `pronis-wake` (wake word) | about 300 MB while on, 25 MB while off (2026-12-27) |
+| `pronis-wake` (wake word) | about 100 MB while on, 25 MB while off (2026-12-28) |
 | The chat bridges (WhatsApp, Signal, Slack, Telegram) | about 120 MB together |
 | The senses and the other small units | under 100 MB together |
 
@@ -53,6 +53,12 @@ Messages starts with the window, even if you never open it, so that opening it i
 
 - **The wake word gives its memory back when switched off.** Off used to close only the microphone, and the process kept its models: 307 MB on the laptop. It now starts itself over with nothing loaded. Measured with the real models and a stand-in microphone: 301 MB on, 25 MB off, and listening again 1.9 seconds after being switched back on.
 - **Where the surface's memory goes**, measured in separate processes on the same laptop, when the surface itself held about 235 MB: its code 34 MB, the spending counter 70 to 115 MB (every counted turn's id, and spending per folder for every past day), the Day panel about 12 MB, the session list 4 MB. The remaining 70 to 110 MB is not yet explained. The surface was not growing over the 50 seconds it was watched.
+
+## What changed on 2026-12-28
+
+- **The wake word listens without PyTorch.** Its speech detector now runs from the ONNX file its makers publish, on a library that was already installed. With the detector and the "hey jarvis" spotter loaded, 295 MB became 99 MB. Processor use is about the same, and no speech start or end differed over 2,877 windows of recordings. Kokoro, the voice that speaks, still needs PyTorch, in its own process.
+- **The spending counter keeps its figures on disk.** They were held in memory and are now one SQLite file in the cache folder. Measured alone on 122 days of transcripts, right after a restart: 106 MB became 15 MB, with the same total for every day.
+- **Coding sessions share one memory server.** Each session used to open the whole memoryfield in a process of its own, 23 MB each. `pronis-context` now answers for all of them, and the process each session starts only passes messages on, 8 MB each. A session that finds `pronis-context` down opens the memoryfield itself, as before, and stays at the old size until it ends. The sandboxed `omp-door` tab always does.
 
 ## Measuring it yourself
 

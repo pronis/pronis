@@ -228,7 +228,7 @@ Mail, your notes, your browsing and your facts are yours and, for mail, other pe
 
 **In the evening.** The proposals store is `machine/proposals.py` (D.83). Bringing the other box's ActivityWatch buckets here with `aw-sync` is D.93.
 
-**The work, one repository at a time.** surface reads only what was appended since its last pass, and keeps where it stopped in `~/.cache/pronis/agent-spend.marshal`, so a restart resumes there in a fraction of a second. That file is read again from scratch only after a change to how a turn is priced, or when it is missing or unreadable.
+**The work, one repository at a time.** surface reads only what was appended since its last pass, and keeps where it stopped in `~/.cache/pronis/agent-spend-<version>.sqlite3`, so a restart resumes there in a fraction of a second. That file is read again from scratch only after a change to how a turn is priced, or when it is missing or unreadable.
 
 **Earlier days.** The gateway refuses a `date` that is not a real `YYYY-MM-DD` or lies in the future.
 
