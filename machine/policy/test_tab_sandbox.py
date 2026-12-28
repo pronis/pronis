@@ -87,16 +87,17 @@ def test_the_embedder_proxy_adds_the_key_outside_and_serves_embeddings_only(tmp_
     monkeypatch.setenv("PRONIS_LLAMA_KEY_FILE", str(tmp_path / "llama"))
     port = upstream.server_address[1]
 
-    def post(path):
+    def post(path, body=b'{"input": ["a"]}'):
         conn = http.client.HTTPConnection("localhost")
         conn.sock = socket.socket(socket.AF_UNIX)
         conn.sock.connect(str(tmp_path / f"{port}.sock"))
-        conn.request("POST", path, body=b'{"input": ["a"]}', headers={"Content-Type": "application/json"})
+        conn.request("POST", path, body=body, headers={"Content-Type": "application/json"})
         return conn.getresponse().status
 
     with tab_sandbox.embed_proxy(tmp_path, port):
         assert post("/v1/embeddings") == 200
-        assert post("/v1/chat/completions") == 404
+        # More than a socket buffer: a refusal sent before the body is read breaks the client's pipe instead.
+        assert post("/v1/chat/completions", b"x" * 2_000_000) == 404
     upstream.shutdown()
     assert seen == [("/v1/embeddings", "Bearer k3y", b'{"input": ["a"]}')]
 
