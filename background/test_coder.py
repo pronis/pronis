@@ -732,6 +732,21 @@ def test_the_level_judge_reads_the_diff_and_leaves_the_index_alone(tmp_path: Pat
     assert coder.git(repo, "ls-files", "--others").split() == ["disk.py"]
 
 
+def test_a_snapshot_sees_a_same_size_edit_made_in_the_second_of_the_commit(tmp_path: Path) -> None:
+    # git rereads a file whose cached mtime is not older than the index's own; a copy of the index stamped
+    # later lost that, and the judge was shown no `x = 2` when the commit and the edit shared a second.
+    repo = _repo(tmp_path / "repo")
+    second = int(time.time()) - 60
+    os.utime(repo / "kept.py", (second, second))
+    coder.git(repo, "update-index", "--refresh")
+    os.utime(repo / ".git" / "index", (second, second))
+    before = coder.snapshot(repo, tmp_path / "store")
+    (repo / "kept.py").write_text("x = 2\n")
+    os.utime(repo / "kept.py", (second, second))
+    after = coder.snapshot(repo, tmp_path / "store")
+    assert before.tree and after.tree and before.tree != after.tree, (before, after)
+
+
 def test_the_level_judge_is_told_when_there_is_no_diff_to_read(tmp_path: Path) -> None:
     prompts: list[str] = []
     coder.run_levels(["one"], session_dir=tmp_path / "s", cwd=tmp_path, runner=fake_omp(),

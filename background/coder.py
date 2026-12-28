@@ -2323,7 +2323,8 @@ def snapshot(repo: Path, store: Path) -> Snapshot:
         with tempfile.TemporaryDirectory() as tmp:
             env = _snapshot_env(repo, store, f"{tmp}/index")
             if index.is_file():
-                shutil.copyfile(index, f"{tmp}/index")  # its stat cache spares hashing every file again
+                # Its stat cache spares hashing every file again; copy2 keeps its mtime, by which git tells a stale entry.
+                shutil.copy2(index, f"{tmp}/index")
             git(repo, "add", "-A", env=env, errors="replace")
             return Snapshot(git(repo, "write-tree", env=env).strip())
     except (CoderError, OSError, ValueError) as exc:  # ValueError: a name git prints in another encoding
