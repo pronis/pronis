@@ -329,6 +329,13 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             " (RULES.md) — no socket. An MCP server moved to HTTP would be egress and"
             " belongs in the fence, so this entry is the place that would have to change",
         ),
+        ("context/memory/bridge.py", "ask"): (
+            LOCAL,
+            "a coding session's `pronis-memory serve` handing its MCP message to context's own"
+            " `POST /mcp` on loopback, with the `claude-code` token. A PRONIS_CONTEXT_URL that"
+            " is not loopback is never dialled (context test_memory_bridge.py): the session"
+            " then opens the memoryfield itself",
+        ),
         ("context/memory/memoryfield.py", "ollama_embedder.embed"): (
             LOCAL,
             "the local embedding model, http://127.0.0.1:11434 by default; embedding is"

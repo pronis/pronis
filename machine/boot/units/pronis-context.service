@@ -29,7 +29,8 @@ EnvironmentFile=-%h/.config/pronis/web.env
 # a unit whose LoadCredential source is missing (exit 243, systemd 255).
 LoadCredential=openrouter:%h/.config/pronis/credentials/openrouter
 # The guest door lends the pages `sharing.json` `pages` lists, read-only, at
-# POST /mcp (guest_pages.py): the same pages and checkout as gateway's.
+# POST /mcp (guest_pages.py): the same pages and checkout as gateway's. The coding sessions'
+# memory server (memory/bridge.py) answers only a session whose .mcp.json names the same two.
 Environment=PRONIS_MEMORYFIELD_ROOT=%h/.local/share/pronis/root/.hai-shared/memoryfield
 Environment=PRONIS_MEMORYFIELD_SHARED_ROOT=%h/.local/share/pronis/root/memoryfield
 ExecStart=%h/.local/share/pronis/root/context/.venv/bin/pronis-context
@@ -39,6 +40,9 @@ ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh h
 ExecStartPost=/bin/sh %h/.local/share/pronis/root/machine/boot/wait-healthy.sh http://127.0.0.1:18710/v1/models 20 any
 # A stop waits up to PRONIS_GUEST_DRAIN_S (60 s) for guest chats in flight (__main__.door_config).
 TimeoutStopSec=90
+# A stop signals context alone, which waits for a page write: the default would also end the
+# git pull or push under it at once.
+KillMode=mixed
 Restart=on-failure
 RestartSec=2
 
