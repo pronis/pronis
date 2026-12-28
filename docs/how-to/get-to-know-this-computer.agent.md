@@ -18,7 +18,7 @@ This page is for you, the agent. The person asked you to get to know their compu
 
 ## Step 1: understand the person
 
-Ask, one question at a time and offering the choices you can guess: what the computer is for, what they do on it, what they keep on it that cannot be replaced, what is organised on purpose (so you leave it), how they back up today and what they would like Pronis to do for them. Write down their answers; they set what steps 2 to 7 look for. Also here: tell the person what their model sees (the rule above, said as an action, not skipped), offer to switch to a model on their own hardware, and ask which folders or accounts to exclude.
+Ask, one question at a time and offering the choices you can guess: what the computer is for, what they do on it, what they keep on it that cannot be replaced, what is organised on purpose (so you leave it), how they back up today and what they would like Pronis to do for them. Keep their answers in the conversation (nothing is written to disk before step 6); they set what steps 2 to 7 look for. Also here: tell the person what their model sees (the rule above, said as an action, not skipped), offer to switch to a model on their own hardware, and ask which folders or accounts to exclude.
 
 ## Step 2: a read-only inventory
 
@@ -37,7 +37,7 @@ From step 2 and the person's answers, find each backup or copy: which tool, what
 
 ## Step 4: findings and recommendations
 
-Present what you found in a short list the person can read in a minute: how the computer is organised and why that seems to work, what is fragile, what overlaps, and what you would suggest. Include the option that nothing needs to change, and say plainly when that is your recommendation. Every suggestion names its cost and what could go wrong. Ask which, if any, they want. If they want none, skip to the end of step 7.
+Present what you found in a short list the person can read in a minute: how the computer is organised and why that seems to work, what is fragile, what overlaps, and what you would suggest. Include the option that nothing needs to change, and say plainly when that is your recommendation. Every suggestion names its cost and what could go wrong. Ask which, if any, they want. If they want none, skip steps 5 to 7 and go to "Save what you learned".
 
 ## Step 5: a recovery point
 
