@@ -829,8 +829,10 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
 def test_every_job_kind_in_jobs_toml_is_one_context_knows():
     from runner import JOB_KINDS
 
-    kinds = {j.id: j.kind for j in load_jobs(Path(__file__).with_name("jobs.toml")) if j.kind}
-    assert kinds["myst-update"] == "research" and len(kinds) >= 5, kinds
+    # dream-wrap lives in the dreaming addon's manifest, beside the core one.
+    here = Path(__file__).parent
+    kinds = {j.id: j.kind for m in (here / "jobs.toml", here / "dreaming/jobs.toml") for j in load_jobs(m) if j.kind}
+    assert kinds["myst-update"] == "research" and kinds["dream-wrap"] == "memory" and len(kinds) >= 5, kinds
     assert {job: k for job, k in kinds.items() if k not in JOB_KINDS} == {}
 
 
