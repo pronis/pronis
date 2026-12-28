@@ -6,14 +6,16 @@ Owner decisions (2026-12-28):
 
 - An addon's panels show inside its Marketplace details while it is switched on.
 - Switching an addon on never edits a page. A panel that no page names gets an explicit "Add to dashboard" button in the details and on the card; pressing it places the panel and says where.
-- Placement is the same as the first design: the last page at the first free spot that fits four cells by four, else a new page after the last one named after the addon. It waits for edit mode to end.
+- Placement is the same as the first design: the last page at the first free spot that fits four cells by four, else a new page after the last one named after the addon. While edit mode is on the press places nothing and says so; it does not wait and place later. The line under the pressed button names the page, or the reason nothing moved (edit mode, already on a page, layout not loaded, save not taken), and goes when it stops being true.
 - Addons bringing whole pages of their own: not built (nothing needs it).
 
 ## Usage list
 
 - Someone switches Backup & Recovery on in the Marketplace: its panel shows in its details at once; their pages are unchanged; they press Add to dashboard and the panel lands on a page with room, or a new last page.
 - They never press it: the panel stays in the picker's list of panels on no page, after a reload too.
-- Edit mode is open when they press: nothing moves and the row says to leave edit mode first.
+- Edit mode is open when they press: nothing moves and the line under the button says to leave edit mode first; after leaving it the line is gone and a second press places the panel. A press from a stale button (the panel was placed meanwhile) says which page already holds it.
+- The gateway does not take the save: the line says the layout could not be saved, never "Added" alone.
+- Keyboard: after the press the focus moves to the result line (a status line a screen reader announces), not to the first chip.
 - A panel already on a page: no button.
 - Switching off changes no page.
 - A narrow window or a phone: the details stack; the panel inside stays usable.
