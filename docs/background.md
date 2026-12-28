@@ -41,7 +41,7 @@ Only the cockpit itself can add or remove a job, not a coding agent or a model t
 
 The second list, "On their own timers", holds jobs systemd runs on a schedule of its own rather than the runner, git sync first among them. They wait for no gate and take no place in the order. Each row shows when its timer last fired, how the run ended ("last run failed (exit-code)" in red when it did not end well) and when it fires next; the hover names the command that shows its log. When a job starts failing, on its own timer or in the list above, the runner also sends one notice, "<job> is failing"; it says nothing more while the job keeps failing, and sends another only if the job fails again after a run that worked. Run now starts it at once, and Stop ends a run in progress.
 
-Git sync has a switch and an **every** picker of its own. Keep it on unless you have a reason: it is how this machine receives every fix to Pronis.
+Git sync has a switch and an **every** picker of its own. Keep it on unless you have a reason: it is how this machine receives every fix to Pronis. A commit made on this machine and not pushed yet is notified only once it has waited an hour, since whoever made it usually pushes it within minutes.
 
 - The switch turns this machine's sync off or back on. While it is off, the row reads "off", the machine neither fetches updates nor pushes its memoryfield pages, and Run now still runs one pass by hand.
 - The picker sets how often the timer fires, from every 5 minutes to once a day (15 minutes when untouched).

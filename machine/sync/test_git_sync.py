@@ -818,6 +818,19 @@ def test_main_gives_a_transient_condition_and_an_edit_in_progress_their_grace(pa
                       {"urgency": "critical", "grace_s": git_sync.EDITS_GRACE_S})]
 
 
+def test_a_commit_not_pushed_yet_gets_its_grace(pair, monkeypatch):
+    """A session that commits, tests, then pushes leaves its commit here for some minutes: "pronis needs
+    a look" came one minute after the commit (2026-12-28). One that is still here after the grace is heard."""
+    _, clone = pair
+    commit(clone, "mine\n", "mine")
+
+    calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, *a, **kw: calls.append((key, kw)))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda active, **kw: None)
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert calls == [(f"git_sync:{clone.name}:pull-request", {"grace_s": git_sync.GRACE_S})]
+
+
 def test_main_does_not_notify_for_a_routine_sync(pair, monkeypatch):
     _, clone = pair
     notified: list[str] = []

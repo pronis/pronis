@@ -34,7 +34,7 @@ needs a person: it is left untouched and notified, a merge at once and an edit a
 two hours, since an agent at work commits its own. Every other skip is
 routine or clears by itself, and is heard about only if it keeps repeating
 (T12, see `machine/notify.py`): a server asleep, a rejected push, a fetch that
-failed or an operation in progress goes through `notify.notice()` with an hour
+failed, a commit not pushed yet or an operation in progress goes through `notify.notice()` with an hour
 of grace, then every few hours while it persists, never on every tick. A clean merge of a divergence is one low-urgency notice, so the owner
 knows his boxes had diverged.
 
@@ -240,9 +240,10 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
 
 
 #: Conditions that usually clear by themselves within a tick or two — a
-#: server asleep, a push racing the other box, a person mid-operation — are
+#: server asleep, a push racing the other box, a person mid-operation, a commit its
+#: session has not pushed yet — are
 #: heard only when they outlast this; a conflict is heard at once.
-TRANSIENT = {"busy", "fetch-failed", "push-failed", "held"}
+TRANSIENT = {"busy", "fetch-failed", "push-failed", "pull-request", "held"}
 GRACE_S = 3600.0
 #: An uncommitted edit in the way of an update is mostly an agent at work, and gone once it commits:
 #: the notice and the setup card wait this long (owner, 2026-12-15).
