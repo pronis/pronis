@@ -53,10 +53,10 @@ When it has looked, the agent can offer to write down what it learned as a short
 
 ## How to start
 
-Each time the cockpit starts on a box, one quiet line arrives in the Activity panel, until you use or dismiss it: "Get to know this computer". Double-click it. A tab opens in the Terminal panel with your agent, and one line is typed in, not sent, that asks the agent to follow the procedure. Read it, change it if you like, and press Enter. You can also type the request yourself at any time:
+Each time the cockpit service starts on a box (after a reboot, say), one quiet line arrives in the Activity panel, "Get to know this computer", until you click it or mark every line read. Double-click it. A tab opens in the Terminal panel with your agent, and one line is typed in, not sent, that asks the agent to follow the procedure. Read it, change it if you like, and press Enter. You can also type the request yourself at any time:
 
 ```text
 Follow docs/how-to/get-to-know-this-computer.agent.md with me: look first without changing anything, ask before every change.
 ```
 
-The line may wait in the Activity panel for a while. If a reboot clears it before you used it, the next start brings it back; once you have double-clicked or dismissed it, it does not come again. This page stays in the library under How-to.
+The line may wait in the Activity panel for a while. If a reboot clears it before you used it, the next start brings it back; once you have clicked it (a double-click included) or marked every line read, it does not come again. This page stays in the library under How-to.
