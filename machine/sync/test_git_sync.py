@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -816,6 +817,26 @@ def test_main_gives_a_transient_condition_and_an_edit_in_progress_their_grace(pa
     assert git_sync.main(["--root", str(clone)]) == 0
     assert calls == [(f"git_sync:{clone.name}:edits",
                       {"urgency": "critical", "grace_s": git_sync.EDITS_GRACE_S})]
+
+
+def test_the_cockpit_s_row_covers_every_addon_that_lives_in_a_core_checkout():
+    """addons.py unit_inputs leaves these addons to the `pronis-surface` row, so one it does not name
+    would never restart the cockpit onto its new handlers."""
+    from machine.addons import addons
+
+    root = git_sync.ROOT
+    hosts = {root.resolve(): ".", (root / "surface").resolve(): "surface"}
+    seen = []
+    for name, row in addons.load_catalogue(root / "machine/addons/catalogue.toml").items():
+        host = hosts.get(addons.checkout(row, root).resolve())
+        manifest = addons.checkout(row, root) / row.get("path", "") / "addon.toml"
+        if host is None or not manifest.is_file():
+            continue
+        for module in tomllib.loads(manifest.read_text()).get("surface", {}).get("handlers", []):
+            code = f"{row['path']}/{module.replace('.', '/')}.py"
+            assert any(h == host and code.startswith(p) for h, p in git_sync.RUNS["pronis-surface"]), (name, code)
+            seen.append(name)
+    assert "backup" in seen
 
 
 def test_a_commit_not_pushed_yet_gets_its_grace(pair, monkeypatch):

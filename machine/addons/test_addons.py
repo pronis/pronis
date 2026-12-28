@@ -661,17 +661,19 @@ def test_an_addon_in_a_subfolder_contributes_from_there_and_its_inputs_name_the_
     assert addons.unit_inputs(contrib, *world.args())["pronis-surface"][-1] == str(d / ".git/HEAD")
 
 
-def test_an_addon_inside_the_surface_checkout_leaves_its_commits_to_git_sync(world):
+@pytest.mark.parametrize("folder", ["surface", "."])
+def test_an_addon_inside_a_core_checkout_leaves_its_commits_to_git_sync(world, folder):
     """Morning lives in the surface repo: its branch file moved on every surface commit, a test-only one
-    included, and the card asked for a restart that changed nothing (2026-12-08)."""
+    included, and the card asked for a restart that changed nothing (2026-12-08). Backup lives in the
+    composition root, where every docs commit restarted the cockpit (54 times in a week, 2026-12-28)."""
     d = world.add("sub", extra='[surface]\nhandlers = ["sub.handlers"]\n')
-    host = world.repos / "surface"
+    host = world.repos / folder
     inner = host / "addons/sub"
     inner.mkdir(parents=True)
     (d / "addon.toml").rename(inner / "addon.toml")
     (host / ".git").mkdir()
     (host / ".git/HEAD").write_text("ref: refs/heads/main\n")
-    world.catalogue["sub"].update(repo="surface", dir="surface", path="addons/sub")
+    world.catalogue["sub"].update(repo="core", dir=folder, path="addons/sub")
     world.on("sub")
     contrib = addons.contributions(*world.args())
     assert [e["addon"] for e in contrib["surface"]] == ["sub"]

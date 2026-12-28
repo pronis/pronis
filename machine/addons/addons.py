@@ -1063,12 +1063,12 @@ def unit_inputs(contrib: dict, catalogue: dict, root: Path, state: Path) -> dict
 
     shortcut: any enable or disable restarts these units, even for an addon neither loads; narrow
     it per contribution kind if toggles become frequent."""
-    # An addon inside the surface checkout (morning) is left to git_sync's RUNS row for pronis-surface, which
-    # reads that repo's commits by path, tests left out: its branch file moved on every surface commit, a
-    # test-only one included, and the card asked for a restart that changed nothing (2026-12-08).
-    own = (root / "surface").resolve()
+    # An addon inside the surface checkout (morning) or the composition root (backup) is left to git_sync's
+    # RUNS row for pronis-surface, which reads those repos' commits by path, tests left out: their branch
+    # file moves on every commit, a docs-only one included, and each restarted the cockpit for nothing.
+    own = {root.resolve(), (root / "surface").resolve()}
     heads = [p for e in contrib["surface"] for repo in [checkout(catalogue[e["addon"]], root)]
-             if repo.resolve() != own for p in _checkout_heads(repo)]
+             if repo.resolve() not in own for p in _checkout_heads(repo)]
     checks = [p for e in contrib["senses"] for p in _checkout_heads(checkout(catalogue[e["addon"]], root))]
     out = {"pronis-gateway": [str(state), str(env_path())], "pronis-surface": [str(state), *heads],
            "pronis-senses-machine": [str(state), str(senses_env_path()), *checks]}

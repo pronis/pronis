@@ -355,8 +355,8 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "pronis-senses-machine": (("senses", "adapters/"), ("senses", "src/")),
     "pronis-surface": (("surface", "src/"), ("surface", "uv.lock"),
                     ("surface", "terminal.tmux.conf"),
-                    # The morning addon's handlers, which addons.py unit_inputs leaves to this row.
-                    ("surface", "addons/")),
+                    # The morning and backup addons' handlers, which addons.py unit_inputs leaves to this row.
+                    ("surface", "addons/"), (".", "machine/backup/pronis_recovery/")),
     # Only the files the window process loads: window/ also holds its checks
     # (test_git_sync.py walks window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
