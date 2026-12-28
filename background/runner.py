@@ -1101,8 +1101,8 @@ def _update_owed(store_path: Path, change: Callable[[dict], bool]) -> None:
 
 def _set_owed(store_path: Path, job_id: str, owed: bool, since: datetime | None = None) -> None:
     """Record that a job waited for a model (its change was spent on that pass) or that it no longer
-    does. Each wait restamps `since`, so the cap in `_prune_owed` counts only the plain failures after
-    the last wait: waiting for a model costs no call, however long it lasts."""
+    does. Each wait restamps the entry, which also clears a `failing_since` (`_owed_failed`): the cap
+    in `_prune_owed` counts only plain failures since the last wait, as waiting costs no model call."""
     def change(current: dict) -> bool:
         if owed:
             entry = {"since": (since or _utcnow()).isoformat()}
@@ -1117,13 +1117,27 @@ def _set_owed(store_path: Path, job_id: str, owed: bool, since: datetime | None 
     _update_owed(store_path, change)
 
 
+def _owed_failed(store_path: Path, job_id: str, now: datetime) -> None:
+    """A plain failure of an owed job: the first one since its last wait starts the cap's clock."""
+    def change(current: dict) -> bool:
+        entry = current.get(job_id)
+        if not isinstance(entry, dict) or "failing_since" in entry:
+            return False
+        entry["failing_since"] = now.isoformat()
+        return True
+    _update_owed(store_path, change)
+
+
 def _prune_owed(store_path: Path, keep: set[str], now: datetime, max_days: float) -> None:
-    """Drop jobs that left the manifest or were switched off, and debts not waited on for `max_days`: a job
+    """Drop jobs that left the manifest or were switched off, and debts whose plain failures began more than
+    `max_days` ago (`failing_since`; a job only waiting or held by other gates never ages): a job
     that keeps failing would otherwise rerun every `min_interval` for ever, paying a model call each
     time, with its change gate skipped. Past the cap the change gate applies again."""
     def stale(job_id: str, entry: object) -> bool:
         try:
-            return now - datetime.fromisoformat(entry["since"]) > timedelta(days=max_days)  # type: ignore[index]
+            datetime.fromisoformat(entry["since"])  # type: ignore[index]
+            failing = entry.get("failing_since")  # type: ignore[union-attr]
+            return failing is not None and now - datetime.fromisoformat(failing) > timedelta(days=max_days)
         except (TypeError, KeyError, ValueError):
             print(f"{job_id}: its waiting entry has no usable `since`; dropped", file=sys.stderr)
             return True
@@ -1399,6 +1413,8 @@ def run_all(
             # "nothing changed". Only a refusal that waiting cannot cure settles it.
             if store_path is not None and failed.returncode == NOT_CLEARED_NAMED_EXIT:
                 _set_owed(store_path, job.id, False)
+            elif store_path is not None and job.id in owed:
+                _owed_failed(store_path, job.id, now)
             results[job.id] = False
             failures[job.id] = failed
             # A failed run is a run: unstamped, a broken paid job would pay every tick.

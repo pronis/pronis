@@ -2300,11 +2300,12 @@ def test_a_refusal_mark_survives_a_skipped_pass_so_a_retry_is_not_told_again(tmp
 
 def _owed_since(tmp_path, ago):
     (tmp_path / runner.WAITING_STORE).write_text(  # on the pass's own clock, never real time
-        json.dumps({"briefing": {"since": (_evening() - ago).isoformat()}}))
+        json.dumps({"briefing": {"since": (_evening() - ago).isoformat(),
+                                 "failing_since": (_evening() - ago).isoformat()}}))
 
 
 def test_a_job_that_keeps_failing_while_owed_stops_skipping_the_change_gate_after_the_cap(tmp_path):
-    job, _ = _no_cleared_model_job(tmp_path)  # model away: every run exits 75
+    job, _ = _no_cleared_model_job(tmp_path)  # a run within the cap waits (exits 75); past it, none starts
     job = replace(job, gates=("change",))
     store = tmp_path / "jobs_last_run.json"
     ports = GatePorts(change=lambda: False)
@@ -2336,7 +2337,8 @@ def test_the_owed_cap_runs_on_the_injected_clock_and_reads_it_once_per_job(tmp_p
         return fake
 
     def one_pass(since):
-        (tmp_path / runner.WAITING_STORE).write_text(json.dumps({"briefing": {"since": since.isoformat()}}))
+        (tmp_path / runner.WAITING_STORE).write_text(json.dumps(
+            {"briefing": {"since": since.isoformat(), "failing_since": since.isoformat()}}))
         reasons: dict[str, str] = {}
         calls.clear()
         run_all([job], GatePorts(change=lambda: False), store_path=tmp_path / "jobs_last_run.json",
@@ -2362,6 +2364,32 @@ def test_another_waiting_pass_restamps_an_owed_jobs_since(tmp_path):
     old = datetime(2031, 5, 1, 12, tzinfo=UTC).isoformat()
     fake, after = _fake_pass(tmp_path, {"since": old})
     assert after == {"briefing": {"since": fake.isoformat()}}
+
+
+def test_a_debt_held_by_other_gates_past_the_cap_is_kept(tmp_path):
+    # Waited, then held by busy, sessions or away for a weekend: no run failed, so nothing ages it.
+    fake = datetime(2031, 5, 1, 18, tzinfo=UTC)
+    _, after = _fake_pass(tmp_path, {"since": (fake - timedelta(days=3)).isoformat()})
+    assert after == {"briefing": {"since": fake.isoformat()}}  # still owed: it ran, waited, restamped
+
+
+def test_a_plain_failure_while_owed_starts_the_cap_once_and_a_wait_clears_it(tmp_path):
+    job, back = _no_cleared_model_job(tmp_path, exit_code="1")
+    job = replace(job, gates=("change",))
+    store = tmp_path / "jobs_last_run.json"
+    first = datetime(2031, 5, 1, 18, tzinfo=UTC)
+    runner._set_owed(store, "briefing", True, first - timedelta(hours=1))
+
+    def one_pass(at):
+        with pytest.raises(runner.JobRunError):
+            run_all([job], GatePorts(change=lambda: False), store_path=store, clock=lambda: at)
+        store.unlink(missing_ok=True)  # forget the stamp: the next pass is due again
+        return json.loads((tmp_path / runner.WAITING_STORE).read_text())["briefing"]
+
+    assert one_pass(first)["failing_since"] == first.isoformat()
+    assert one_pass(first + timedelta(hours=7))["failing_since"] == first.isoformat()  # not restarted
+    runner._set_owed(store, "briefing", True, first + timedelta(hours=8))  # the model went away again
+    assert "failing_since" not in runner._read_owed(tmp_path / runner.WAITING_STORE)["briefing"]
 
 
 def test_a_new_debt_is_stamped_on_the_pass_clock(tmp_path):
