@@ -36,7 +36,7 @@ The Android app has no model of its own and connects to a box, a Linux computer 
 
 ### Your own box: Linux
 
-Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional. There is no Docker image: Pronis runs as services in your desktop session, so on Windows or a Mac a Linux virtual machine is the supported route.
+Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing); desktop control, an addon that is off until you switch it on, also needs the cairo and gobject-introspection headers from your package manager. A graphics card is optional. There is no Docker image: Pronis runs as services in your desktop session, so on Windows or a Mac a Linux virtual machine is the supported route.
 
 ```sh
 git clone https://github.com/pronis/pronis.git && cd pronis
@@ -66,7 +66,7 @@ First check which operating system this computer runs. Pronis runs on Linux only
 
 1. Clone it into the Linux home (under WSL2 or in a virtual machine, never into a folder shared with Windows or macOS): git clone https://github.com/pronis/pronis.git && cd pronis
 2. Read README.md, then docs/tutorials/first-box.md end to end. That tutorial is the procedure; follow it step by step. SYSTEM.md names every process, port and contract; docs/how-to/find-out-what-is-broken.md is the troubleshooting guide.
-3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
+3. Check the prerequisites the tutorial lists (Linux, Python 3.12, cargo; the cairo and gobject-introspection headers only if I want desktop control). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
 4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
 5. Ask me before machine/install/model-backend.sh: it builds llama.cpp and downloads a ~3.1 GB local model.
 6. Start it: systemctl --user enable --now pronis.target. Then run machine/doctor/doctor.
