@@ -10,7 +10,7 @@ Owner decisions:
 - Backup & Recovery stays off by default (experimental, restic needs a sudo install `install.sh` only prints). It comes up at the end, as one option.
 - No claim that Pronis carries "close to none" risk. The page says what the model sees (file and folder names, installed apps, service names, possibly contents), especially with a cloud agent, and what the person can do: a local agent, or excluding folders.
 - With consent the agent can save what it found as a plain Markdown file the person approves, saying where it suggests putting it. Never automatic.
-- One notice, quiet (an Activity line, no popup), sent once per box at the first cockpit start. Its double-click opens the agent picked in the Terminal panel with one line typed in, unsent.
+- One notice, quiet (an Activity line, no popup), sent at each cockpit start until the person acts on it (double-click, a click that dims it, or mark-all-read), once per start and never twice in the feed; the marker means "acted", not "offered". Its double-click opens the agent picked in the Terminal panel with one line typed in, unsent.
 
 ## Three kinds of documentation, this change as the first example
 
@@ -30,15 +30,15 @@ Owner decisions:
 - A person on a fresh box, or on a computer they have used for years with Pronis newly installed, opens the cockpit and finds one line in Activity.
 - They double-click it with Claude Code picked, or with omp-door on a small local model: the agent reads the procedure and works step by step, changing nothing until they say yes.
 - They stop after the inventory: nothing was changed.
-- A box that already took the tour (the owner's) gets the notice once on its next cockpit start.
+- A box that already took the tour (the owner's) gets the notice on its next cockpit start, until it acts on it.
 - Two cockpits open at once: one notice, not two.
-- A reboot before the line was read: Activity forgets lines across a reboot; the pages stay in the library (named skip: no resend).
+- A reboot, a crash or 400 newer events before the line was acted on: the feed is a ring in memory, so the next start sends the line again (test); a restored feed that still holds it gets no second copy (test).
 
 ## How it breaks (each a test or a named skip)
 
 - Old page with new surface or the reverse: the notice shows the generic "look into this" text, or does not appear (skip: still useful).
 - A box with no Pronis checkout folder where the terminal opens: the typed line names the page by its path in the docs folder; the user page is also in the library.
-- The marker cannot be written (read-only config): the notice is not sent, so it never repeats on every connect (test). A notice that fails to store is retried at the next start (test).
+- The marker cannot be written (read-only config): the notice is sent once per start, never on every connect (test). A notice that fails to store is retried at the next start (test).
 - The agent has no subagents or a small local model: the procedure is short steps, each judged on its own.
 
 ## Chunks
