@@ -1,5 +1,8 @@
 [Unit]
 Description=Watch the Sharing list for the browser site's accepted sign-ins
+# systemd never restarts a path unit that failed (every inotify watch taken, 2026-12-28): the service rewrites the
+# list for what was missed and starts this again.
+OnFailure=pronis-web-emails.service
 
 [Path]
 # context saves sharing.json by replacing it, which PathChanged sees as a change.

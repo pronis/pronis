@@ -5,6 +5,11 @@ ConditionPathExists=%h/.config/pronis/web.env
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/env python3 %h/.local/share/pronis/root/machine/install/web_lists.py emails
+# Starting a running watcher does nothing; one that failed is started, and tried again each minute until it holds.
+# is-active, because a start can succeed and the watcher fail right after.
+ExecStartPost=/bin/sh -c 'systemctl --user start pronis-web-emails.path && systemctl --user is-active --quiet pronis-web-emails.path'
+Restart=on-failure
+RestartSec=60
 # Sandboxing: only what the user manager enforces (checked with systemd-run --user and the real binary); the mount-namespace options exit 0 there and do nothing, so none is set (machine/install/test_web_sh.py).
 NoNewPrivileges=yes
 RestrictNamespaces=yes

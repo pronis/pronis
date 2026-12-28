@@ -1005,6 +1005,17 @@ def test_every_web_unit_carries_the_sandbox_options_checked_under_the_user_manag
         assert f"RestrictAddressFamilies={families}" in lines, name
 
 
+def test_a_failed_sign_in_watcher_is_started_again_by_the_service_it_triggers():
+    # systemd has no Restart= for a path unit: one that failed stayed down, and a removed login kept its access.
+    # Tried on 2026-12-28 with copies of both units: the watcher came back once what blocked it was gone.
+    units = ROOT / "machine" / "boot" / "units"
+    assert "OnFailure=pronis-web-emails.service" in (units / "pronis-web-emails.path").read_text().splitlines()
+    service = (units / "pronis-web-emails.service").read_text().splitlines()
+    rearm, = [line for line in service if line.startswith("ExecStartPost=")]
+    assert "systemctl --user start pronis-web-emails.path && systemctl --user is-active --quiet pronis-web-emails.path" in rearm
+    assert "Restart=on-failure" in service and "RestartSec=60" in service
+
+
 def test_no_web_unit_sets_an_option_that_only_looks_like_it_worked():
     for unit in (ROOT / "machine" / "boot" / "units").glob("pronis-web*.service"):
         text = unit.read_text()
