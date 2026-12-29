@@ -1,0 +1,395 @@
+"""The affected-tests map: one real recording of a small repository, then every kind of change against it."""
+
+from __future__ import annotations
+
+import shutil
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import affected
+import pytest
+
+FILES = {
+    "lib.py": '''"""A library."""
+import json
+from pathlib import Path
+
+LIMIT = 3
+HERE = Path(__file__).parent
+
+
+def add(a, b=0):
+    """Add."""
+    return a + b
+
+
+def unused():
+    return add(1)
+
+
+def total(items):
+    def step(x):
+        return x * 2
+    return sum(step(i) for i in items)
+
+
+def settings():
+    return json.loads((HERE / "data.json").read_text())
+
+
+def pages():
+    return sorted(p.name for p in (HERE / "pages").glob("*.md"))
+
+
+def override():
+    p = HERE / "override.txt"
+    return p.read_text() if p.exists() else "none"
+
+
+class Box:
+    size = 1
+
+    def grow(self):
+        return self.size + 1
+
+    def shrink(self):
+        return self.size - 1
+''',
+    "lazy.py": "import lib\n\nVALUE = lib.add(1, 1)\n\n\ndef value():\n    return VALUE\n",
+    "child.py": "import helper\n\nprint(helper.word())\n",
+    "helper.py": "def word():\n    return 'hi'\n",
+    "run.sh": "#!/bin/sh\n. ./part.sh\necho \"$WORD\"\n",
+    "part.sh": "WORD=hello\n",
+    "data.json": '{"a": 1}\n',
+    "wide.json": '{"w": 1}\n',
+    "pages/one.md": "one\n",
+    "conftest.py": "import pytest\n\n\n@pytest.fixture\ndef base():\n    return 10\n",
+    "test_lib.py": '''import subprocess
+import sys
+
+import lib
+import pytest
+
+
+def test_add(base):
+    assert lib.add(base, 1) == 11
+
+
+def test_total():
+    assert lib.total([1, 2]) == 6
+
+
+def test_settings():
+    assert lib.settings() == {"a": 1}
+
+
+def test_pages():
+    assert "one.md" in lib.pages()
+
+
+def test_override():
+    assert lib.override() in ("none", "yes")
+
+
+def test_grow():
+    assert lib.Box().grow() == 2
+
+
+def test_limit():
+    assert lib.LIMIT == 3
+
+
+def test_shell():
+    assert subprocess.run(["sh", "run.sh"], capture_output=True, text=True).stdout == "hello\\n"
+
+
+def test_child():
+    assert subprocess.run([sys.executable, "child.py"], capture_output=True, text=True).stdout == "hi\\n"
+
+
+@pytest.mark.parametrize("text", ["a b", 'say "x"', "back\\\\slash", "é"])
+def test_names(text):
+    assert text
+''',
+    "test_wide.py": '''import json
+
+import pytest
+
+
+@pytest.fixture(scope="module")
+def wide():
+    with open("wide.json") as f:
+        return json.load(f)
+
+
+def test_first(wide):
+    assert wide["w"] == 1
+
+
+def test_second(wide):
+    assert wide
+
+
+def test_imports_late():
+    import lazy
+    assert lazy.value() == 2
+
+
+def test_uses_what_is_loaded():
+    import lazy
+    assert lazy.VALUE == 2
+''',
+    "test_bad.py": "import pytest\n\n\ndef test_fails():\n    assert False\n\n\ndef test_skips():\n    pytest.skip('no')\n\n\ndef test_fine():\n    pass\n",
+}
+NAMES = {f"test_names[{t}]" for t in ("a b", 'say "x"', "back\\\\slash", "\\xe9")}
+IN_LIB = {"test_add", "test_total", "test_settings", "test_pages", "test_override", "test_grow", "test_limit", "test_shell",
+          "test_child", *NAMES}
+IN_WIDE = {"test_first", "test_second", "test_imports_late", "test_uses_what_is_loaded"}
+#: Never recorded, so they run whatever changed.
+ALWAYS = {"test_fails", "test_skips"}
+
+# A process already under a trace cannot trace another, so the recorder's own recording skips these.
+traced = pytest.mark.skipif(
+    not shutil.which("strace") or sys.version_info < (3, 12)
+    or subprocess.run(["strace", "-o", "/dev/null", "true"], capture_output=True, check=False).returncode != 0,
+    reason="strace cannot run here")
+
+
+def write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+
+
+@pytest.fixture(scope="module")
+def recorded(tmp_path_factory):
+    root = tmp_path_factory.mktemp("repo") / "r"
+    write(root, FILES)
+    said = []
+    count = affected.record(root, sys.executable, root.parent / "map.sqlite", say=said.append)
+    assert not said, said
+    assert count == {"recorded": len(IN_LIB) + len(IN_WIDE) + 1, "unrecorded": 2, "left": 0}
+    return root
+
+
+@pytest.fixture
+def repo(recorded, tmp_path):
+    """A copy of the recorded repository at another path, as a worktree is."""
+    shutil.copytree(recorded, tmp_path / "copy", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(recorded.parent / "map.sqlite", tmp_path / "map.sqlite")
+    return tmp_path / "copy"
+
+
+def chosen(root: Path) -> affected.Selection:
+    map_ = affected.Map(root.parent / "map.sqlite")
+    return affected.select(map_, affected.Tree(root, sys.executable, map_.known), affected.test_files(root))
+
+
+def picked(root: Path) -> set[str]:
+    return {name.split("::", 1)[1] for name in chosen(root).why} - ALWAYS
+
+
+def edit(root: Path, name: str, old: str, new: str) -> None:
+    text = (root / name).read_text()
+    assert text.count(old) == 1, (name, old)
+    (root / name).write_text(text.replace(old, new))
+
+
+@traced
+def test_nothing_changed_runs_only_what_has_no_record(repo):
+    out = chosen(repo)
+    assert {n.split("::")[1] for n in out.why} == ALWAYS
+    assert list(out.files) == ["test_bad.py"]
+    assert out.fresh == len(IN_LIB) + len(IN_WIDE) + 1
+
+
+@traced
+@pytest.mark.parametrize(("name", "old", "new", "expected"), [
+    ("lib.py", "return a + b", "return b + a", {"test_add", *IN_WIDE}),  # lazy.py calls it while imported
+    ("lib.py", "return x * 2", "return x + x", {"test_total"}),
+    ("lib.py", "return self.size + 1", "return 1 + self.size", {"test_grow"}),
+    ("lib.py", "return self.size - 1", "return -1 + self.size", set()),
+    ("lib.py", "return add(1)", "return add(2)", set()),
+    ("lib.py", '"""Add."""', '"""Sum."""', set()),
+    ("lib.py", "LIMIT = 3", "LIMIT = 4", IN_LIB | IN_WIDE),
+    ("lib.py", "def unused():\n    return add(1)\n", "", IN_LIB | IN_WIDE),
+    ("lib.py", "class Box:", "def fresh():\n    return 1\n\n\nclass Box:", set()),
+    ("lib.py", "class Box:", "def print(*a):\n    return 1\n\n\nclass Box:", IN_LIB | IN_WIDE),
+    ("lib.py", "class Box:", "# a comment\nclass Box:", set()),
+    ("lib.py", "class Box:", "def broken(:\n\nclass Box:", IN_LIB | IN_WIDE),
+    ("data.json", "1", "2", {"test_settings"}),
+    ("wide.json", "1", "2", IN_WIDE),
+    ("part.sh", "hello", "bye", {"test_shell"}),
+    ("helper.py", "'hi'", "'ho'", {"test_child"}),
+    ("lazy.py", "return VALUE", "return VALUE + 0", {"test_imports_late"}),
+    ("lazy.py", "lib.add(1, 1)", "lib.add(1, 2)", IN_WIDE),
+    ("conftest.py", "return 10", "return 11", {"test_add"}),
+    ("test_lib.py", "assert lib.total([1, 2]) == 6", "assert lib.total([1, 3]) == 8", {"test_total"}),
+    ("test_lib.py", '"a b", ', '"a c", ', NAMES),
+])
+def test_an_edit_picks_the_tests_that_use_it(repo, name, old, new, expected):
+    edit(repo, name, old, new)
+    assert picked(repo) == expected
+
+
+@traced
+def test_a_new_file_picks_the_tests_that_list_its_folder_or_looked_for_it(repo):
+    write(repo, {"pages/two.md": "two\n"})
+    assert picked(repo) == {"test_pages"}
+    # A Python started by a test lists its script's folder to import from it.
+    write(repo, {"override.txt": "yes"})
+    assert picked(repo) == {"test_pages", "test_override", "test_child"}
+
+
+@traced
+def test_a_new_conftest_or_pytest_setting_picks_every_test(repo):
+    write(repo, {"pytest.ini": "[pytest]\n"})
+    assert picked(repo) >= IN_LIB | IN_WIDE
+
+
+@traced
+def test_a_deleted_file_picks_the_tests_that_read_it(repo):
+    (repo / "data.json").unlink()
+    assert picked(repo) == {"test_settings", "test_child"}
+
+
+@traced
+def test_a_new_test_in_a_recorded_file_is_handed_to_pytest(repo):
+    with (repo / "test_wide.py").open("a") as f:
+        f.write("\n\ndef test_new():\n    assert True\n")
+    out = chosen(repo)
+    assert out.files["test_wide.py"] == {f"test_wide.py::{n}" for n in IN_WIDE}
+
+
+@traced
+def test_a_change_undone_needs_no_run_and_a_second_recording_covers_both(repo):
+    edit(repo, "data.json", "1", "1 ")
+    assert picked(repo) == {"test_settings"}
+    count = affected.record(repo, sys.executable, repo.parent / "map.sqlite", say=pytest.fail)
+    assert count == {"recorded": 1, "unrecorded": 0, "left": 0}, "only what changed is recorded, and no failure is retried today"
+    assert picked(repo) == set()
+    edit(repo, "data.json", "1 ", "1")
+    assert picked(repo) == set()
+
+
+@traced
+def test_other_packages_pick_every_test(repo, monkeypatch):
+    monkeypatch.setattr(affected, "environment", lambda python: "other")
+    assert picked(repo) == IN_LIB | IN_WIDE | {"test_fine"}
+
+
+@traced
+def test_a_file_changed_while_its_test_ran_is_not_recorded(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"a.txt": "1", "test_a.py": '''from pathlib import Path
+
+
+def test_moves():
+    text = Path("a.txt").read_text()
+    Path("a.txt").write_text(text + "1")
+
+
+def test_still():
+    pass
+'''})
+    count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    assert count == {"recorded": 1, "unrecorded": 1, "left": 0}
+
+
+@traced
+def test_a_recording_stopped_by_its_budget_goes_on_later(tmp_path):
+    root = tmp_path / "r"
+    write(root, {f"test_{n}.py": "def test_a():\n    pass\n" for n in "xy"})
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", budget=1e-9)["left"] == 2
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite")["recorded"] == 2
+
+
+@traced
+def test_a_test_that_reads_git_is_never_left_out(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"test_a.py": "import subprocess\n\n\ndef test_git():\n    subprocess.run(['git', 'ls-files'], check=True)\n"})
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    assert count == {"recorded": 0, "unrecorded": 1, "left": 0}
+
+
+@traced
+def test_a_forked_child_ties_the_test_to_the_whole_module(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"lib.py": "def f():\n    return 1\n", "test_a.py": '''import os
+
+import lib
+
+
+def test_fork():
+    pid = os.fork()
+    if not pid:
+        os._exit(lib.f() - 1)
+    assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+'''})
+    affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    assert picked(root) == set()
+    edit(root, "lib.py", "return 1", "return 2")
+    assert picked(root) == {"test_fork"}
+
+
+def test_a_map_of_another_version_or_a_damaged_one_is_refused(tmp_path):
+    path = tmp_path / "map.sqlite"
+    affected.Map(path, write=True).db.close()
+    with sqlite3.connect(path) as db:
+        db.execute("update meta set value='0'")
+    db.close()
+    with pytest.raises(sqlite3.DatabaseError):
+        affected.Map(path)
+    path.write_bytes(b"not a database" * 100)
+    with pytest.raises(sqlite3.DatabaseError):
+        affected.Map(path)
+
+
+def test_the_files_of_a_repository_inside_are_not_this_ones(tmp_path):
+    write(tmp_path, {"test_a.py": "", "in/test_b.py": "", "other/.git/HEAD": "", "other/test_c.py": "", ".venv/test_d.py": ""})
+    assert affected.test_files(tmp_path) == ["test_a.py", "in/test_b.py"]
+
+
+def test_a_path_through_a_linked_repository_keeps_its_name(tmp_path):
+    write(tmp_path, {"live/engine/src/a.py": "", "tree/b.py": ""})
+    (tmp_path / "tree/engine").symlink_to(tmp_path / "live/engine")
+    tree = affected.Tree(tmp_path / "tree", sys.executable)
+    assert tree.relative(str(tmp_path / "live/engine/src/a.py")) == "engine/src/a.py"
+    assert tree.relative(str(tmp_path / "live/other.py")) is None
+    assert tree.relative(str(tmp_path / "tree/.git/HEAD")) is None
+
+
+@traced
+def test_a_folder_of_a_linked_repository_can_be_an_input(tmp_path):
+    write(tmp_path, {"live/engine/src/a.txt": "", "r/test_a.py":
+                     "import os\n\n\ndef test_list():\n    assert os.listdir('engine/src')\n"})
+    (tmp_path / "r/engine").symlink_to(tmp_path / "live/engine")
+    affected.record(tmp_path / "r", sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    assert picked(tmp_path / "r") == set()
+    write(tmp_path, {"live/engine/src/b.txt": ""})
+    assert picked(tmp_path / "r") == {"test_list"}
+
+
+def test_a_trace_line_is_read_whatever_its_shape(tmp_path):
+    root = str(tmp_path)
+    (tmp_path / "a.txt").write_text("")
+    lines = [
+        f'10 openat(AT_FDCWD<{root}>, "/TESTMARK/t.py::test_x[\\"q\\" \\303\\251 \\\\\\\\]", O_RDONLY) = -1 ENOENT (No such file)',
+        f'11 openat(AT_FDCWD<{root}>, "a.txt", O_RDONLY|O_CLOEXEC <unfinished ...>',
+        '11 access("b.txt", R_OK) = -1 ENOENT (No such file or directory)',
+        '11 vfork( <unfinished ...>',
+        '12 chdir("sub") = 0',
+        '12 stat("d.txt", 0x7ffd) = -1 ENOENT (No such file or directory)',
+        f'11 openat(AT_FDCWD<{root}>, "out.txt", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3<{root}/out.txt>',
+        f'11 openat(AT_FDCWD</>, "/oldroot{root}/c.sh", O_RDONLY) = 3</oldroot{root}/c.sh>',
+        '11 openat(AT_FDCWD</repo>, "/opt/tool.py", O_RDONLY) = 3</opt/tool.py>',
+        f'11 openat(AT_FDCWD<{root}>, "pkg/__pycache__/m.cpython-312.pyc", O_RDONLY) = 3<{root}/pkg/__pycache__/m.cpython-312.pyc>',
+        "11 +++ exited with 0 +++",
+    ]
+    name = 't.py::test_x["q" é \\\\]'
+    seen, git = affected.read_trace(lines, affected.Tree(tmp_path, sys.executable), (), {name: [[f"{root}/tool.py", "/opt/tool.py"]]})
+    assert dict(seen) == {name: {("file", "a.txt"), ("exists", "b.txt"), ("exists", "sub/d.txt"), ("file", "c.sh"), ("file", "tool.py"), ("file", "pkg/m.py")}}
+    assert git == set()
