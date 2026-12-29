@@ -17,3 +17,4 @@ entrypoint = "background/dream_wrap.py"
 trigger = "idle"
 gates = ["soft-budget"]
 min_interval = "1h"
+kind = "memory"
