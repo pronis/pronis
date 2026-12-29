@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from background import job_files  # noqa: E402
 from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E402
 
 T = TypeVar("T")
@@ -285,8 +286,8 @@ class JobManifestError(Exception):
     """`jobs.toml` named something `runner.py` does not know how to run."""
 
 
-def load_overlaid(path: str | Path, base: dict | None = None) -> dict:
-    """`X.toml` with the owner's `X.local.toml` beside it merged over it.
+def load_overlaid(path: str | Path, base: dict | None = None, local_path: Path | None = None) -> dict:
+    """`X.toml` with the owner's `X.local.toml` merged over it: `local_path`, or the one beside it.
 
     `base` stands in for the parsed tracked file when something (the addons' jobs)
     has already been merged into it.
@@ -300,7 +301,7 @@ def load_overlaid(path: str | Path, base: dict | None = None) -> dict:
     base = tomllib.loads(tracked.read_text(encoding="utf-8")) if base is None else base
     try:
         local = tomllib.loads(
-            tracked.with_name(tracked.stem + ".local.toml").read_text(encoding="utf-8"))
+            (local_path or tracked.with_name(tracked.stem + ".local.toml")).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return base
     return _merge(base, local)
@@ -340,7 +341,7 @@ def configured_jobs_table(path: str | Path) -> dict:
     """
     tracked = tomllib.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     tracked["jobs"] = known = _with_addon_jobs(tracked.get("jobs") or {})
-    merged = load_overlaid(path, tracked).get("jobs") or {}
+    merged = load_overlaid(path, tracked, job_files.settings(Path(path).expanduser())).get("jobs") or {}
     return {job_id: spec for job_id, spec in merged.items()
             if job_id in known or (isinstance(spec, dict) and set(spec) & OWN_JOB_KEYS)}
 
