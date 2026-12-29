@@ -4,7 +4,7 @@ The question: can the tests that an edit can affect be found automatically and r
 
 ## Answer
 
-Yes for speed, with a recorded map of what each test really touches. No ready-made tool covers this repository, because most of its test files read files that are not Python or start other programs, and the tools follow Python imports or Python coverage only. Whether such a selection ever leaves out a test that would have failed is not measured, so the full gate stays before a merge.
+Yes for speed, with a recorded map of what each test really touches. No ready-made tool covers this repository, because most of its test files read files that are not Python or start other programs, and the tools follow Python imports or Python coverage only. In a check against 59 past commits, the selection held every test that really failed (370 of 370, "Does it select the right tests?" below). The full gate still stays before a merge, because that check leaves some cases out.
 
 ## Measurements
 
@@ -34,6 +34,28 @@ Three costs stand out:
 - **Tests that scan the whole tree.** `machine/addons/test_guards.py` and a few like it read nearly every file, so every edit selects them. They belong at the commit, not after each edit.
 - **Slow single tests.** `background/test_coder.py` holds 227 of the 908 test-seconds.
 
+## Does it select the right tests?
+
+Each past commit was undone on today's code, its tests kept, and the suite was run to see which tests really fail. A failing test the selection does not hold is a miss. The commits are the 59 of the last 500 that change both code and a root test and whose code change undoes cleanly. The map was recorded once, on today's code, in one pass of `strace` and coverage together (1,186 s, nearly all of it `background/test_coder.py`).
+
+| | Result |
+|---|---|
+| Commits that broke at least one test | 56 of 59 |
+| Failing tests selected | 370 of 370 |
+| Same map without file reads, only imports and executed functions | misses 44, in 17 commits |
+| Selected per commit, median | 62 tests, 27 of 1,192 test-seconds |
+| Selected per commit, 90th percentile | 517 test-seconds |
+| Commits selecting under 60 test-seconds | 41 of 59 |
+
+The first scoring had one miss: the recorder stored a test name holding a backslash with the backslash doubled. It was fixed in the recorder and in the recorded names, and the same commits scored again.
+
+What this check does not show:
+
+- 73 tests fail in the private copy of the checkout even on clean code, most of them because they start a sandbox of their own. They could not be judged, and most are in `background/test_coder.py`. With the 7 others that have no usable recording they are left out of the sizes above; running them every time would add about 300 test-seconds.
+- Three commits account for 240 of the 370 failing tests, so the count of commits says more than the count of tests.
+- The map was fresh. How a map some days old does was not tried.
+- A commit whose tests did not cover its change shows nothing here.
+
 ## Existing tools
 
 - **[pytest-testmon](https://pypi.org/project/pytest-testmon/) 2.4.2** is maintained and selects by executed code block. Files that are not Python are [not dependencies](https://github.com/tarpas/pytest-testmon/issues/178), and reading its source suggests child processes are not followed either (not run). Edits made during a run are an [open false negative](https://github.com/tarpas/pytest-testmon/issues/297), which matters with an agent editing.
@@ -53,10 +75,10 @@ Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave 
 3. **Feed back.** A hook runs it after an edit, in the lane and in Claude Code, and shows the model failures only.
 4. **Keep the gate.** The full suite still runs before a merge, and each failure the selection had left out is logged as a miss.
 
-It is done when seeded breaks show no unexplained miss (break a function, run the selection and the full suite, compare), and when the lane's bench has been run with and without the hook on the local model.
+It is done when the 73 tests above are recorded and judged too, when a map some days old still shows no miss, and when the lane's bench has been run with and without the hook on the local model.
 
 ## Limits of these numbers
 
 The map is today's, so old commits are approximated. One test file fails under `strace` (`machine/policy/test_tab_sandbox.py`) and one failed once (`machine/boot/test_box_arrival.py`), so their entries may be incomplete. A test that lists a folder, or checks that a file is absent, depends on something the map does not record. Only the root suite was measured, not the sidecars or the engine.
 
-The scripts are in `data/2026-12-29-affected-tests/`.
+The scripts are in `data/2026-12-29-affected-tests/`: the first measurements at its top, the check against past commits in `proof/`.
