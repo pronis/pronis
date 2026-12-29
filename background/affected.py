@@ -31,6 +31,7 @@ import array
 import ast
 import builtins
 import concurrent.futures
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -192,6 +193,8 @@ class Tree:
         self.python = python
         self.known = known if known is not None else {}
         self._values: dict[tuple[str, str], str] = {}
+        ignore = Path(self.root, ".gitignore")
+        self.ignored = set(ignore.read_text(errors="replace").splitlines()) if ignore.is_file() else set()
         # A worktree links the repositories it does not hold (`engine`) to the main checkout's.
         self.links = {os.path.realpath(e.path): e.name for e in os.scandir(self.root) if e.is_symlink() and e.is_dir()}
 
@@ -365,6 +368,23 @@ class Map:
         self.db.commit()
 
 
+def recorded_map(root: Path) -> Path | None:
+    """The map of this repository when it holds a record, else None."""
+    path = map_path(root)
+    if path is None or not path.exists():
+        return None
+    try:
+        return path if Map(path).db.execute("select 1 from run limit 1").fetchone() else None
+    except sqlite3.Error:
+        return None
+
+
+def copy_map(path: Path, to: Path) -> None:
+    """A copy that is whole even while the job writes the original."""
+    with contextlib.closing(sqlite3.connect(path, timeout=30)) as source, contextlib.closing(sqlite3.connect(to)) as copy:
+        source.backup(copy)
+
+
 class Selection:
     """What must run: for each test file, the tests to leave out, and why the others are in."""
 
@@ -381,22 +401,47 @@ _WORDS = {"fn": "runs {path}:{name}", "file": "reads {path}", "top": "imports {p
           "list": "lists {path}", "tracked": "asks git which files it tracks", "head": "reads the last commit", "env": "runs with other Python packages"}
 
 
-def select(map_: Map, tree: Tree, files: list[str]) -> Selection:
-    """The tests of `files` with no record that still holds. Everything unknown runs."""
+def _touched_since(tree: Tree, path: str, since: float) -> bool:
+    """Whether the file, or for a missing one the folder it would be in, was written after `since`."""
+    full = os.path.join(tree.root, path)
+    top = path.split("/")[0]
+    if not os.path.exists(os.path.join(tree.root, top)) and f"/{top}/" in tree.ignored:
+        return False  # A repository checked out inside this one elsewhere, and never here.
+    while not os.path.exists(full):
+        full = os.path.dirname(full)
+    # The kernel stamps a file with a clock that is a few milliseconds late.
+    return os.stat(full).st_ctime >= since - 0.02
+
+
+def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) -> Selection:
+    """The tests of `files` with no record that still holds. Everything unknown runs.
+
+    With `since`, a time, only what was written after it counts as a change: a worktree without the
+    sidecars, or the edits of an hour ago, make no test run.
+    """
     inputs = {row[0]: row[1:] for row in map_.db.execute("select id, kind, path, name, value from input")}
     broken = {i: row for i, row in inputs.items() if not tree.holds(*row)}
+    recent = {i for i, row in broken.items() if since is None
+              or row[0] not in ("env", "tracked", "head") and _touched_since(tree, row[1], since)}
     runs: dict[str, list[tuple[float, array.array, str | None]]] = defaultdict(list)
     for test, seconds, blob, names in map_.db.execute("select test, seconds, inputs, names from run order by id desc"):
         runs[test].append((seconds, array.array("I", blob), names))
 
+    def moved(name: str) -> bool:
+        """Whether anything a test, or the list of a file's tests, depends on was written after `since`."""
+        return (since is None or _touched_since(tree, name.split("::")[0], since)
+                or any(i in recent for _, ids, _ in runs[name] for i in ids))
+
     def verdict(test: str) -> tuple[int, float, str] | None:
         """None when a record holds, else how near the change is, the seconds it took, and why."""
         best = None
+        if not moved(test):
+            return None
         for seconds, ids, _ in runs[test]:
-            hits = [broken[i] for i in ids if i in broken]
+            hits = [i for i in ids if i in broken]
             if not hits:
                 return None
-            near = min(hits, key=lambda row: _NEAR[row[0]])
+            near = broken[min(hits, key=lambda i: (i not in recent, _NEAR[broken[i][0]]))]
             best = best or (_NEAR[near[0]], seconds, _WORDS[near[0]].format(path=near[1], name=near[2]))
         return best or (0, 1.0, f"has no record{f' ({tried[test]})' if test in tried else ''}")
 
@@ -413,6 +458,8 @@ def select(map_: Map, tree: Tree, files: list[str]) -> Selection:
                 fresh.add(name)
             else:
                 out.why[name] = found
+        if listed is None and names and not moved(file):
+            listed = names
         if listed is None or len(fresh) < len(listed):
             out.files[file] = fresh
         out.fresh += len(fresh)

@@ -490,6 +490,35 @@ def test_a_limit_runs_the_closest_tests_and_counts_the_rest(repo, monkeypatch):
 
 
 @traced
+def test_after_a_time_only_what_was_written_since_counts(repo):
+    edit(repo, "data.json", "1", "22")
+    edit(repo, "wide.json", "1", "22")
+    write(repo, {".gitignore": "/engine/\n"})
+    before = time.time() + 0.03
+    time.sleep(0.05)
+    path = repo.parent / "map.sqlite"
+
+    def since() -> set[str]:
+        map_ = affected.Map(path)
+        found = affected.select(map_, affected.Tree(repo, sys.executable, map_.known), affected.test_files(repo), before)
+        map_.db.close()
+        assert set(found.files) >= {t.split("::")[0] for t in found.why}
+        return {t.split("::", 1)[1] for t in found.why} | {f for f in found.files if not any(t.startswith(f) for t in found.why)}
+
+    assert since() == set(), "nothing was written since"
+    edit(repo, "lib.py", "return x * 2", "return x + x")
+    assert since() == {"test_total"}
+    write(repo, {"override.txt": "yes", "pages/two.md": "2\n", "test_new.py": "def test_new():\n    pass\n"})
+    assert since() == {"test_total", "test_override", "test_pages", "test_new.py"}
+    (repo / "test_new.py").write_text("def test_new():\n    assert False, 'seen'\n")
+    done = command(repo, "--limit", "10", PRONIS_TESTS_SINCE=str(before))
+    tree = affected.Tree(repo, sys.executable)
+    assert affected._touched_since(tree, "gone/a.txt", before), "a deleted folder is a change"
+    assert not affected._touched_since(tree, "engine/a.py", before), "a sidecar this worktree never had is not"
+    assert "test_new" in done.stdout and "test_settings" not in done.stdout and "--all" not in done.stdout, done.stdout
+
+
+@traced
 def test_the_gate_names_a_failure_the_selection_would_have_left_out(repo):
     edit(repo, "lib.py", "return x * 2", "return x * 3")
     failed = repo.parent / "failed"

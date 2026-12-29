@@ -3,8 +3,9 @@
 With no arguments it runs the tests whose recorded inputs changed, the closest to the change first
 (`affected.py`; the `test-map` job records them), and says how many it left out. It runs every test
 when there is no map yet, with `--all`, or with `PRONIS_AFFECTED_TESTS=0` in the environment.
-`--limit SECONDS` stops at that much recorded test time and says how many it did not reach. Any other
-argument goes to pytest unchanged and nothing is left out: test files, `-k`, `-x`.
+`--limit SECONDS` is for right after an edit: it stops at that much recorded test time, says how many
+tests it did not reach, prints less and leaves ruff out. `PRONIS_TESTS_SINCE`, a time in seconds, counts
+only what was written after it as a change: the coding lane sets it. Any other argument goes to pytest unchanged and nothing is left out: test files, `-k`, `-x`.
 
 Everything passing is one line. A failure prints pytest's failure sections and its
 short summary, cut to `MAX_CHARS`, never the progress dots or the passing tests: a
@@ -137,7 +138,8 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
         return everything, {}, f"every test: they have not been recorded yet{ASKED if asked else ''}", set()
     try:
         map_ = affected.Map(path)
-        chosen = affected.select(map_, affected.Tree(root, python, map_.known), files)
+        since = float(os.environ.get("PRONIS_TESTS_SINCE") or 0) or None
+        chosen = affected.select(map_, affected.Tree(root, python, map_.known), files, since)
         failed = {t for (t,) in map_.db.execute("select test from tried where why=?", (affected.FAILED,))}
     except sqlite3.Error as e:
         return everything, {}, f"every test: the map cannot be read, {e}", set()
@@ -153,9 +155,9 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
     skip = {t for tests in chosen.files.values() for t in tests} | late
     args = [f for f in chosen.files if any(t.startswith(f + "::") for t in chosen.why.keys() - late)
             or not any(t.startswith(f + "::") for t in chosen.why)]
-    said = f"{chosen.fresh} others use nothing that changed; --all runs them too"
-    if late:
-        said = f"{len(late)} more can be affected and were not reached within {limit:g} s; {said}"
+    said = f"{chosen.fresh} others use nothing that changed{'' if since else '; --all runs them too'}"
+    if limit:
+        said = f"{len(late)} more can be affected and were not reached within {limit:g} s" if late else ""
     if not args:
         return None, {}, said, failed
     if min(spent, limit or spent) > PARALLEL_S:
@@ -187,12 +189,12 @@ def main(argv: list[str]) -> int:
         if code == 5 and plan:
             code = 0  # Every test of the files that changed still has a valid record.
         # stderr first: a plugin warning there must not become the last line, which is the summary.
-        shown = summarize(proc.stderr + proc.stdout, code)
+        shown = summarize(proc.stderr + proc.stdout, code, max_chars=MAX_CHARS // 2 if limit else MAX_CHARS)
         if before := sorted(t for t in failed if f"FAILED {t}" in proc.stdout or f"ERROR {t}" in proc.stdout):
             shown += "\nFailed before too, when last recorded: " + ", ".join(before)
     if said:
         shown = f"{shown} ({said})" if code == 0 else f"{shown}\n({said})"
-    found = lint()
+    found = "" if limit else lint()
     print(f"{shown}\n{found[:MAX_CHARS]}" if found else shown)
     return code or (1 if found else 0)
 

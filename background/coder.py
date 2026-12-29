@@ -114,6 +114,7 @@ import vault_paths  # noqa: E402
 from sandbox import SANDBOX_ROOT, SandboxRefused, bwrap_argv, pasta_problem  # noqa: E402
 from dream_ports import PRIORITY_HEADER, ask_model, context_call  # noqa: E402
 from box_wait import box_wait_s  # noqa: E402
+import affected  # noqa: E402
 import track_record  # noqa: E402
 import tier_selection  # noqa: E402
 from run_monitor import (  # noqa: E402
@@ -581,6 +582,7 @@ def sandbox_argv(
     web: bool = False,
     tools: str = "",
     resume: str = "",
+    tests_after_edit_s: float = 0,
 ) -> list[str]:
     """The whole command for one sandboxed level: bwrap, then omp inside it.
 
@@ -620,13 +622,19 @@ def sandbox_argv(
     # Confined, so the gate judges it against the engine's `sandboxed` bar: the
     # owner is not asked about a call that can reach nothing but this repo.
     passed["PRONIS_POLICY_CONTEXT"] = "sandboxed"
+    # The sandbox has no git to find the map by.
+    passed["PRONIS_TEST_MAP"] = SANDBOX_TEST_MAP
+    if ready := _READY.get(Path(cwd).resolve()):
+        passed["PRONIS_TESTS_SINCE"] = f"{ready:.3f}"
+    if tests_after_edit_s and any(target == SANDBOX_TEST_MAP for _, target in mounts):
+        passed["PRONIS_TESTS_AFTER_EDIT"] = f"{tests_after_edit_s:g}"
     return bwrap_argv(
         inner,
         cwd,
         env=passed,
         # The hook imports `pane_state.js` from beside it, so the directory is
         # the unit that gets mounted, not the one file; it reads `NAME` from one level above.
-        ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY), (HOOK.parents[2] / "NAME", "/opt/NAME"), (RUN_TESTS, SANDBOX_TESTS),
+        ro_binds=(*omp_binds, (HOOK.parent, SANDBOX_POLICY), (HOOK.parents[2] / "NAME", "/opt/NAME"), *TEST_TOOL,
                   *((base, base) for base in [_venv_base(cwd)] if base), *mounts),
         rw_binds=((session_dir, SANDBOX_SESSIONS), (profile_root, SANDBOX_OMP_HOME)),
         repo_read_only=read_only,
@@ -706,8 +714,12 @@ def run_step(
     kind: str = "",
     web: bool = False,
     tools: str = "",
+    tests_after_edit_s: float = 0,
 ) -> StepResult:
     """Run one level to completion in its own omp process.
+
+    `tests_after_edit_s` runs up to that many seconds of the tests an edit can affect after each one
+    (`machine/policy/tests_after_edit.js`), in a repository with a map of them.
 
     `web` gives the run the internet (`sandbox_argv`), refused on a box whose pasta cannot hold it.
     `tools` replaces the run's omp tool list (`OMP_READER_TOOLS` or `OMP_TOOLS`) when given.
@@ -738,6 +750,8 @@ def run_step(
         profile_root = sandbox_profile(Path(scope.enter_context(
             tempfile.TemporaryDirectory(prefix="pronis-coder-omp-"))), model=model, edit=edit, window=window, omp_model=omp_model,
             helper=helper, kind=kind, web=web)
+        if not read_only:
+            mounts = (*mounts, *test_mounts(cwd, Path(scope.enter_context(tempfile.TemporaryDirectory(prefix="pronis-coder-tests-")))))
         ports = bridged_ports(profile_root)
         bridge = (scope.enter_context(port_bridge(ports)), ports)
         found: list[Path] = []
@@ -770,6 +784,7 @@ def run_step(
                 web=web,
                 tools=tools,
                 resume=resume,
+                tests_after_edit_s=0 if read_only else tests_after_edit_s,
             )
             if monitor is not None and runner is subprocess.run:
                 watched = run_watched(
@@ -1144,9 +1159,12 @@ RUNNERS = ("ctx", "omp", "claude")
 #: When a task's tests run: `during`, by the agent itself before it stops; `after`, only
 #: by the lane's `check` once it has stopped, which keeps their output out of its context.
 TEST_MODES = ("during", "after")
-#: The agent's test command (`run_tests.py`), and where an omp sandbox mounts it.
+#: The agent's test command (`run_tests.py`), and where an omp sandbox mounts it, what it imports and
+#: the repository's map of what each test uses (`affected.py`), when it has one.
 RUN_TESTS = Path(__file__).resolve().parent / "run_tests.py"
 SANDBOX_TESTS = "/opt/pronis-tests.py"
+TEST_TOOL = ((RUN_TESTS, SANDBOX_TESTS), *((RUN_TESTS.with_name(n), f"/opt/{n}") for n in ("affected.py", "affected_plugin.py")))
+SANDBOX_TEST_MAP = "/opt/pronis-tests.sqlite"
 #: A locked install from a warm uv cache takes seconds; a cold one downloads.
 UV_SYNC_TIMEOUT_S = 600
 #: omp 18's edit tool variants.
@@ -1271,6 +1289,9 @@ class Catalogue:
     monitor: MonitorLimits = field(default_factory=MonitorLimits)
     #: `[roles] tests`, out of TEST_MODES.
     tests: str = "during"
+    #: `[roles] tests_after_edit_s`: after each edit an omp agent makes, up to this many seconds of the tests it
+    #: can affect run and their result is added to the edit's; 0 never.
+    tests_after_edit_s: float = 10
     #: `[roles] ask`: the claude tier the `code` tool's `ask` runner answers on; empty, it refuses.
     ask: str = ""
     #: `[lane] concurrency`: how many independent tasks run at once; 1 is one after another.
@@ -1292,6 +1313,10 @@ class Catalogue:
     test_writer: str = ""
     #: `[sizes]`: per task size the planner picks, what its attempts, minutes and tool calls are multiplied by.
     sizes: dict[str, float] = field(default_factory=lambda: dict(TASK_SIZES))
+
+    def edit_tests_s(self) -> float:
+        """The seconds of tests that run after each edit: none when the agent is not to run any."""
+        return self.tests_after_edit_s if self.tests == "during" else 0
 
     def sized(self, size: str) -> Catalogue:
         """This catalogue as one task of `size` sees it: a bigger task gets more attempts, and more
@@ -1432,6 +1457,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         selection=_selection(data.get("selection") or {}),
         monitor=_monitor_limits(data.get("monitor") or {}),
         tests=str(roles.get("tests", "during")),
+        tests_after_edit_s=float(roles.get("tests_after_edit_s", 10)),
         ask=str(roles.get("ask", "")),
         concurrency=int(lane.get("concurrency", 2)),
         max_tasks=int(lane.get("max_tasks", MAX_TASKS)),
@@ -1443,6 +1469,8 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
     )
     if "medium" not in catalogue.sizes or any(v <= 0 for v in catalogue.sizes.values()):
         raise CoderError("[sizes] names medium, the plan's default, and every scale is above 0")
+    if not 0 <= catalogue.tests_after_edit_s <= 20:
+        raise CoderError("[roles] tests_after_edit_s is seconds, 0 (never) to 20: omp waits 30 for a hook")
     if catalogue.quota_wait_s < 0:
         raise CoderError("[roles] quota_wait_s is seconds, 0 or more (0 never waits)")
     if catalogue.pinned_retries < 0:
@@ -1504,6 +1532,26 @@ def _venv_base(repo: Path) -> str | None:
     # `home` is `.../uv/python/cpython-3.12-<platform>/bin`; the link chain spans the whole root.
     root = Path(home).parent.parent
     return str(root) if home and root.is_relative_to(Path.home()) else None
+
+
+def test_mounts(cwd: Path, scratch: Path) -> list[tuple[Path, str]]:
+    """What an editing agent's sandbox gets to run only the tests its change can affect: a copy of the
+    repository's map, and for a worktree of Pronis itself the engine, whose Python its tests run with."""
+    found: list[tuple[Path, str]] = []
+    if recorded := affected.recorded_map(cwd):
+        affected.copy_map(recorded, scratch / "tests.sqlite")
+        found.append((scratch / "tests.sqlite", SANDBOX_TEST_MAP))
+    engine = REPO / "engine"
+    if (cwd / "background" / "coder.py").is_file() and not (cwd / "engine" / ".venv").exists() and (engine / ".venv").exists():
+        # Binds need a place to land: made here, and not in the agent's repository. `.git` marks it as another one.
+        for name in ("src", ".venv", ".git"):
+            (scratch / "engine" / name).mkdir(parents=True)
+        found.append((scratch / "engine", f"{SANDBOX_ROOT}/engine"))
+        # At its own path too: the environment's editable install names it.
+        found += [(engine / name, target) for name in ("src", ".venv") for target in (f"{SANDBOX_ROOT}/engine/{name}", str(engine.resolve() / name))]
+        if base := _venv_base(engine):
+            found.append((Path(base), base))
+    return found
 
 
 def _reopened_paths(cwd: Path) -> list[str]:
@@ -2131,6 +2179,7 @@ def run_tier(
     mounts: Sequence[tuple[Path, str]] = (),
     kind: str | None = "code",
     unsafe: bool = False,
+    tests_after_edit_s: float = 0,
 ) -> StepResult:
     """One agent run on one tier, whatever runs that tier.
 
@@ -2194,6 +2243,7 @@ def run_tier(
             prompt, session_dir=session_dir, cwd=cwd, max_time_s=max_time_s, runner=runner, model=tier.model,
             thinking=tier.thinking, edit=tier.edit, window=tier.window, omp_model=tier.omp_model, read_only=read_only, monitor=watch, spawn=spawn,
             helper=tier.helper, mounts=mounts, kind=kind or "", web=web, tools=tools or "",
+            tests_after_edit_s=tests_after_edit_s,
         )
         summary = read_session(step.session_path) if step.session_path else None
         return record_run(
@@ -2231,6 +2281,13 @@ def step_dict(step: StepResult) -> dict:
 #: A run's worktree -> the `.git` pointer file it was created with. An agent can rewrite
 #: it to aim host git at a repository (and config) of its choosing.
 _POINTERS: dict[Path, str] = {}
+#: The same worktree -> when it was ready. What was written later is the run's own change.
+_READY: dict[Path, float] = {}
+
+
+def _remember_worktree(path: Path) -> None:
+    _POINTERS[path.resolve()] = (path / ".git").read_text(encoding="utf-8")
+    _READY[path.resolve()] = time.time()
 
 
 def _check_pointer(repo: Path) -> None:
@@ -2519,12 +2576,18 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
     return said
 
 
+def tests_told(cwd: Path, catalogue: Catalogue) -> dict[str, float]:
+    """What `agent_context` says of the tests: whether this repository has a map of them, and the seconds after an edit."""
+    return {"mapped": affected.recorded_map(cwd) is not None, "after_edit_s": catalogue.edit_tests_s()}
+
+
 def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared: str, budget: str = "",
-                  mounts: Sequence[tuple[str, str]] = (), web: bool = False, helper: str = "") -> str:
+                  mounts: Sequence[tuple[str, str]] = (), web: bool = False, helper: str = "",
+                  tested: Mapping[str, float] | None = None) -> str:
     """What an agent is told about where it runs and what it cannot do, so it never
     spends its budget finding a limit by failing (ENGINEERING.md). `mounts` are the
     `(sandbox path, what it holds)` of read-only folders bound beside the repo; `helper`
-    is the tier's cloud model behind omp's `task` tool, if it has one."""
+    is the tier's cloud model behind omp's `task` tool, if it has one; `tested` is `tests_told`'s answer."""
     after = (f"The lane runs `{shlex.join(check)}` after you stop, and if it fails the next attempt"
              " is shown why." if check else "")
     if runner == "ctx":
@@ -2565,9 +2628,18 @@ def agent_context(runner: str, tests: str, check: Sequence[str] | None, prepared
     else:
         command = (f"python3 {SANDBOX_TESTS}" if runner == "omp"
                    else "python -m pytest -q --no-header --tb=short -rfE -p no:cacheprovider")
-        lines.append(f"Before you stop, run the tests this task touches with `{command} <test files>` and"
-                     " make them pass. It shows only the failures, so run the files you touched, not the"
-                     " whole suite." + (" It also runs the repository's ruff on the files you changed; a"
+        selects = runner == "omp" and tested is not None and tested["mapped"]
+        if selects and tested["after_edit_s"]:
+            lines.append("After each edit you make, the tests it can affect run by themselves for a few seconds and"
+                         " their result is added to the edit's own. In the middle of a change a failure there can"
+                         " be expected; go on, and look again after the edit that completes it.")
+        which = (f"Before you stop, run `{command}` with no arguments and make it pass: it runs the tests your"
+                 " changes can affect and no others, and shows only the failures. Give it a test file to run that whole file."
+                 if selects else
+                 f"Before you stop, run the tests this task touches with `{command} <test files>` and"
+                 " make them pass. It shows only the failures, so run the files you touched, not the"
+                 " whole suite.")
+        lines.append(which + (" It also runs the repository's ruff on the files you changed; a"
                                         " finding it prints fails the grade like a failing test, so fix it too."
                                         " It runs pytest tests only: run any other tests with the repository's"
                                         " own command."
@@ -3594,7 +3666,7 @@ def revise_tests(result: OrchestraResult, index: int, why: str, *, cwd: Path, ca
         folder=WRITTEN_TESTS, run=WRITTEN_RUN, index=index, title=task.title, instruction=task.instruction, why=why,
         context=agent_context(writer.runner, catalogue.tests, None, prepared,
                               budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
-                              helper=writer.helper)))
+                              helper=writer.helper, tested=tests_told(cwd, catalogue))))
     if (cwd / WRITTEN_RUN).is_file():
         guard_real_sh(cwd / WRITTEN_RUN, cwd)
     stage(cwd)
@@ -4222,6 +4294,7 @@ def orchestrate(
                 max_time_s=max_time or max_time_s, read_only=read_only, web=web, runner=runner, tools=tools,
                 # An executor is counted; a read-only run only when handed its own `limits`.
                 monitor=limits if read_only else own.monitor,
+                tests_after_edit_s=own.edit_tests_s(),
             )
             with cost_lock:  # fanned-out tasks add from their own threads
                 result.cost_usd += step.cost_usd
@@ -4423,7 +4496,7 @@ def orchestrate(
         cleanup = catalogue.tier(catalogue.cleanup)
         context = agent_context(cleanup.runner, catalogue.tests, check, prepared,
                                 budget=agent_budget(cleanup, catalogue.monitor, max_time_s), web=web,
-                                helper=cleanup.helper)
+                                helper=cleanup.helper, tested=tests_told(cwd, catalogue))
         # Tidying gets a small task's limits: lane run 41's local clean-up ran the tier's whole six hours.
         step = run(catalogue.cleanup, sized=catalogue.sized("small") if "small" in catalogue.sizes else None,
                    prompt=CLEANUP_PROMPT.format(
@@ -4511,7 +4584,7 @@ def _run_fanned_out(
             for path in paths.values():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 git(cwd, "worktree", "add", "-q", "--detach", str(path), head)
-                _POINTERS[path.resolve()] = (path / ".git").read_text(encoding="utf-8")
+                _remember_worktree(path)
                 checkout_submodules(path, timeout_s=catalogue.look.fetch_timeout_s)
 
             def work(n: int, path: Path) -> None:
@@ -4671,7 +4744,7 @@ def write_tests(goal: str, result: OrchestraResult, numbers: Sequence[int], *, c
                  f" could recur in these tasks, a test checks it:\n{result.earlier}") if result.earlier else "",
         context=agent_context(writer.runner, catalogue.tests, None, prepared,
                               budget=agent_budget(writer, catalogue.monitor, max_time_s), web=web,
-                              helper=writer.helper)), ask_again=True)
+                              helper=writer.helper, tested=tests_told(cwd, catalogue))), ask_again=True)
     info: dict = {"tasks": list(numbers), "step": step_dict(step)}
     written["tier"] = catalogue.test_writer
     written.setdefault("writes", []).append(info)
@@ -4753,7 +4826,8 @@ def _run_task(
                "check_stop": agent_context(catalogue.tier(tier_name).runner, catalogue.tests, check, prepared,
                                            budget=agent_budget(catalogue.tier(tier_name), catalogue.monitor,
                                                                max_time_s),
-                                           web=web, helper=catalogue.tier(tier_name).helper)},
+                                           web=web, helper=catalogue.tier(tier_name).helper,
+                                           tested=tests_told(cwd, catalogue))},
             rules=rules_for(cwd, "Build"),
             previous=f"\nReports from the tasks already done:\n{previous}" if previous else "",
             retry=retry,
@@ -4986,7 +5060,7 @@ def add_worktree(repo: Path, run_dir: Path) -> Worktree:
         base = git(top, "commit-tree", EMPTY_TREE, "-m", "empty start of a coding run").strip()
     branch, work = BRANCH_PREFIX + run_dir.name, run_dir / "repo"
     git(top, "worktree", "add", "-q", "-b", branch, str(work), base)
-    _POINTERS[work.resolve()] = (work / ".git").read_text(encoding="utf-8")
+    _remember_worktree(work)
     return Worktree(run_dir, top, base_branch, base, branch, work)
 
 
