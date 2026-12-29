@@ -311,6 +311,11 @@ if [ -n "$MISSING" ]; then
 else
   note "window   xvfb-run, xdotool, a window manager — the window checks can run"
 fi
+# The test-map job records what each test uses with it; without it every test runs every time.
+command -v strace >/dev/null 2>&1 || {
+  note "WARNING: strace is missing, so a change to the code runs every test instead of those it can affect"
+  note "  sudo pacman -S strace, or sudo apt install strace"
+}
 # The cockpit's "Turn on at" writes the RTC alarm just before powering off; the kernel makes
 # the file root-only, and there is no sudo here, so this only warns. Setting the time is the owner's.
 if [ ! -w /sys/class/rtc/rtc0/wakealarm ]; then

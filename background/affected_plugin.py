@@ -7,6 +7,7 @@ Loaded with `-p affected_plugin`, told what to do by its environment:
 - `AFFECTED_OUT`: record. Every function executed goes through `sys.monitoring` (Python 3.12), and an
   open of `/TESTMARK/<test>`, a path that never exists, tells the trace which test is running.
 - `AFFECTED_NAMES`: write the names of all collected tests there.
+- `AFFECTED_FAILED`: write the names of the tests that failed there, one a line.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import pytest
 PLAN = json.loads(Path(os.environ["AFFECTED_PLAN"]).read_text()) if os.environ.get("AFFECTED_PLAN") else {}
 OUT = os.environ.get("AFFECTED_OUT")
 NAMES = os.environ.get("AFFECTED_NAMES")
+FAILED = os.environ.get("AFFECTED_FAILED")
 #: Pytest runs started by a test are not this one.
 for _key in ("AFFECTED_PLAN", "AFFECTED_OUT", "AFFECTED_NAMES"):
     os.environ.pop(_key, None) if OUT or NAMES else None
@@ -31,6 +33,7 @@ for _key in ("AFFECTED_PLAN", "AFFECTED_OUT", "AFFECTED_NAMES"):
 STDLIB_READERS = re.compile(r"/(os|glob|fnmatch)\.py$|/pathlib(\.py|/\w+\.py)$|^<frozen os>$")
 
 _names: list[str] = []
+_failed: dict[str, None] = {}
 
 
 @pytest.hookimpl(trylast=True)
@@ -46,7 +49,15 @@ def pytest_collection_modifyitems(config, items):
     items[:] = keep
 
 
-def pytest_sessionfinish():
+def pytest_runtest_logreport(report):
+    if report.failed:
+        _failed[report.nodeid] = None
+
+
+def pytest_sessionfinish(session):
+    # Under pytest-xdist only the controller sees every failure.
+    if FAILED and not hasattr(session.config, "workerinput"):
+        Path(FAILED).write_text("".join(f"{name}\n" for name in _failed))
     if NAMES:
         with open(NAMES, "w") as f:
             json.dump(_names, f)

@@ -38,6 +38,7 @@ import affected
 MAX_CHARS = 4000
 #: More recorded test time than this is worth starting several workers for.
 PARALLEL_S = 20
+ASKED = "; the test-map job does it when this computer is idle"
 #: The banner pytest opens its tracebacks with.
 SECTION = re.compile(r"^=+ (FAILURES|ERRORS) =+$")
 SUMMARY = re.compile(r"^=+ short test summary info =+$")
@@ -132,13 +133,16 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
     everything = files if any(e.is_dir() and Path(e.path, ".git").exists() for e in os.scandir(root)) else []
     path = affected.map_path(root)
     if path is None or not path.exists():
-        return everything, {}, "every test: they have not been recorded yet", set()
+        asked = path is not None and affected.ask_for_map(path)
+        return everything, {}, f"every test: they have not been recorded yet{ASKED if asked else ''}", set()
     try:
         map_ = affected.Map(path)
         chosen = affected.select(map_, affected.Tree(root, python, map_.known), files)
         failed = {t for (t,) in map_.db.execute("select test from tried where why=?", (affected.FAILED,))}
     except sqlite3.Error as e:
         return everything, {}, f"every test: the map cannot be read, {e}", set()
+    if not chosen.fresh and not failed:
+        return everything, {}, f"every test: they have not been recorded yet{ASKED}", set()
     order = sorted(chosen.why, key=lambda t: chosen.why[t][:2])
     late: set[str] = set()
     spent = 0.0

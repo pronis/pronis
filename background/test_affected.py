@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import affected
@@ -359,7 +361,7 @@ def test_the_command_runs_what_the_edit_broke_and_says_what_it_left_out(repo):
     assert done.returncode == 1
     assert "FAILED test_lib.py::test_total" in done.stdout and f"1 failed, {len(IN_LIB) - 1} deselected" in done.stdout
     assert f"({left - 1} others use nothing that changed; --all runs them too)" in done.stdout
-    edit(repo, "lib.py", "return x * 3", "return x + x")
+    edit(repo, "lib.py", "return x * 3", "return sum((x, x))")  # another length: Python trusts a .pyc of the same second and size
     assert command(repo).stdout.startswith("1 passed")
 
 
@@ -431,6 +433,80 @@ def test_a_limit_runs_the_closest_tests_and_counts_the_rest(repo, monkeypatch):
     assert run_tests._choose(sys.executable, 1)[0] == ["test_lib.py"], "the closest test runs however small the limit"
     done = command(repo, "--limit", "10")
     assert done.returncode == 0 and done.stdout.startswith("1 passed"), done.stdout
+
+
+@traced
+def test_the_gate_names_a_failure_the_selection_would_have_left_out(repo):
+    edit(repo, "lib.py", "return x * 2", "return x * 3")
+    failed = repo.parent / "failed"
+    failed.write_text("test_lib.py::test_total\ntest_lib.py::test_grow\ntest_bad.py::test_fails\n")
+    done = subprocess.run([sys.executable, affected.__file__, "misses", str(failed)], cwd=repo, capture_output=True, text=True,
+                          check=True, env={**os.environ, "PRONIS_TEST_MAP": str(repo.parent / "map.sqlite")})
+    assert done.stdout.startswith("NOTE: test_lib.py::test_grow failed although") and done.stdout.count("\n") == 1
+    assert "test_grow" in (repo.parent / "tests-missed.jsonl").read_text()
+
+
+def test_the_failed_tests_are_written_once_under_several_workers(tmp_path):
+    write(tmp_path, {"test_a.py": "def test_x():\n    assert False\n\n\ndef test_y():\n    pass\n", "p/affected_plugin.py":
+                     Path(affected.__file__).with_name("affected_plugin.py").read_text()})
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin", "-n", "2", "test_a.py"],
+                   cwd=tmp_path, capture_output=True, check=False,
+                   env={**os.environ, "PYTHONPATH": str(tmp_path / "p"), "AFFECTED_FAILED": str(tmp_path / "failed")})
+    assert (tmp_path / "failed").read_text() == "test_a.py::test_x\n"
+
+
+def job(clone: Path) -> str:
+    done = subprocess.run([sys.executable, str(clone / "background/affected.py"), "job"], cwd="/", capture_output=True, text=True,
+                          check=True, env={k: v for k, v in os.environ.items() if k != "PRONIS_TEST_MAP"})
+    return done.stdout
+
+
+@traced
+def test_the_job_records_a_clone_only_once_its_tests_were_run_there(tmp_path):
+    here = Path(affected.__file__).parent
+    clone = tmp_path / "clone"
+    write(clone, {f"background/{n}.py": (here / f"{n}.py").read_text() for n in ("affected", "affected_plugin", "run_tests")})
+    write(clone, {"test_a.py": "import os\n\n\ndef test_env():\n    assert not [k for k in os.environ if k.startswith('PRONIS_')]\n"})
+    subprocess.run(["git", "init", "-q"], cwd=clone, check=True)
+    assert job(clone).startswith("nothing to record")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")}
+    argv = [sys.executable, "background/run_tests.py"]
+    first = subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout
+    assert first.startswith("1 passed") and "the test-map job does it" in first, first
+    os.environ["PRONIS_RUNNER_JOB"] = "test-map"
+    try:
+        assert job(clone).startswith("1 recorded")
+    finally:
+        del os.environ["PRONIS_RUNNER_JOB"]
+    assert subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout.startswith("No test is affected")
+
+
+@traced
+def test_a_recording_killed_halfway_leaves_a_map_that_goes_on(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"test_a.py": "def test_a():\n    pass\n",
+                 "test_z.py": f"import os\nimport time\n\n\ndef test_slow():\n    if not os.path.exists('{tmp_path}/go'):\n        time.sleep(60)\n"})
+    path = tmp_path / "map.sqlite"
+    child = subprocess.Popen([sys.executable, affected.__file__, "record", "--workers", "1"], cwd=root, start_new_session=True,
+                             env={**os.environ, "PRONIS_TEST_MAP": str(path)})
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not (path.exists() and recorded_count(path)):
+        time.sleep(0.1)
+    os.killpg(child.pid, signal.SIGKILL)
+    child.wait()
+    assert recorded_count(path) == 1
+    (tmp_path / "go").touch()
+    assert affected.record(root, sys.executable, path, say=pytest.fail)["recorded"] == 1
+
+
+def recorded_count(path: Path) -> int:
+    db = sqlite3.connect(path)
+    try:
+        return db.execute("select count(*) from run where test like '%::%'").fetchone()[0]
+    except sqlite3.OperationalError:
+        return 0
+    finally:
+        db.close()
 
 
 def test_a_map_of_another_version_or_a_damaged_one_is_refused(tmp_path):

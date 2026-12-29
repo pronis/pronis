@@ -16,6 +16,12 @@ The first list holds the jobs the runner starts, one row per job under a line of
 
 The list order is the order the runner offers jobs a turn when several are due; drag a job by its grip (⠿, left of its switch) to another place, and the other jobs slide aside to show where it lands. From the keyboard, Tab to a job's grip and press the up or down arrow key to move it one place, or hold Shift to send it to the top or the bottom. The grip and Run now stay faint until you point at the row. These settings are kept per machine and are not shared between machines. How the dream jobs work is on the Dreaming page.
 
+## The map of the tests
+
+The `test-map` job is for whoever changes Pronis's code. It runs Pronis's own tests once each and notes what every one of them uses: the files it opens, the folders it lists, the functions it executes. `python3 background/run_tests.py` then runs only the tests a change can affect, usually seconds of work instead of minutes, and says how many it left out ([how it works](coding-lane.md#running-the-tests-a-change-can-affect)).
+
+It works ten minutes at a time while you are away and the computer is on mains power, so the first map takes a few runs; after that it records only what changed. On a computer where nobody ever ran `run_tests.py` it does nothing. It needs the program `strace`, which the installer names when it is missing. Switched off, the map stays as it is: the command still works, and runs more tests as the code moves away from the map.
+
 ## Adding a job
 
 **Add a job** on the runner's line opens a form. A job runs one of two things:

@@ -5,6 +5,8 @@ the box is idle. By hand, in a repository:
 
     python affected.py record [test file ...]   record the tests that have no valid record
     python affected.py select                   name the tests that would run, and why
+    python affected.py misses <file>            of the failed tests named in a file, those the selection would have left out
+    python affected.py job                      what the job does: record this clone, if its tests are ever run here
 
 A test is recorded by running it once under `strace` with `affected_plugin.py` loaded. Its record is
 a list of inputs, each with the value it had: a file's hash, whether a path existed, the names in a
@@ -248,6 +250,20 @@ class Tree:
         return self.value(kind, path) == value
 
 
+def ask_for_map(path: Path) -> bool:
+    """Start an empty map, which tells the `test-map` job that this clone's tests are run here.
+
+    Only for the clone this file is in, the one the job records. A box where nobody runs them never pays for it.
+    """
+    if map_path(Path(__file__).resolve().parent) != path:
+        return False
+    try:
+        Map(path, write=True).db.close()
+    except (OSError, sqlite3.Error):
+        return False
+    return True
+
+
 def python_for(root: Path) -> str:
     """The Python a repository's tests run with: its own environment, else this one. Pronis's is the engine's."""
     return next((str(p) for p in (root / ".venv/bin/python", root / "engine/.venv/bin/python") if p.exists()), sys.executable)
@@ -484,7 +500,9 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
                 folders[rel] = before.value("list", rel)
     started = time.time()
     out, trace = work / "out.json", work / "trace"
-    env = {**plugin(root, work, {"only": only}), "AFFECTED_OUT": str(out)}
+    # What this box or the job set for itself (a root to act on, a display) must not steer a test.
+    env = {k: v for k, v in plugin(root, work, {"only": only}).items()
+           if not k.startswith(("PRONIS_", "HAI_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {"AFFECTED_OUT": str(out)}
     argv = ["strace", "-f", "--seccomp-bpf", "-qq", "-y", "-s", "4096", "-e", "signal=none", "-e", f"trace={_CALLS}",
             "-o", str(trace), python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin", file]
     with (work / "log").open("w") as log:
@@ -627,28 +645,52 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
     return count
 
 
+def _misses(map_: Map, tree: Tree, failed: list[str], path: Path) -> int:
+    """Print and log each failed test whose record says nothing it uses changed. The gate calls this."""
+    chosen = select(map_, tree, sorted({name.split("::")[0] for name in failed}))
+    recorded = {test for (test,) in map_.db.execute("select distinct test from run")}
+    for test in failed:
+        if test in recorded and test not in chosen.why:
+            print(f"NOTE: {test} failed although nothing it was recorded using changed: it is flaky, depends on something"
+                  " outside the repository, or the map has a hole (background/affected.py)")
+            with path.with_name("tests-missed.jsonl").open("a") as log:
+                log.write(json.dumps({"at": int(time.time()), "test": test}) + "\n")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=("record", "select"))
+    parser.add_argument("action", choices=("record", "select", "job", "misses"))
     parser.add_argument("files", nargs="*")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--budget", type=float, help="start no new group after this many seconds")
     parser.add_argument("--retry", action="store_true", help="also try the tests that could not be recorded today")
     args = parser.parse_args(argv)
+    if args.action == "job":
+        os.chdir(Path(__file__).resolve().parent.parent)
+        os.nice(19)
     root = Path.cwd()
     python = python_for(root)
     path = map_path(root)
     if path is None:
         print("not a git repository, and PRONIS_TEST_MAP names no map")
         return 1
-    if args.action == "record":
+    if args.action == "job" and not path.exists():
+        print("nothing to record: background/run_tests.py was never run in this clone")
+        return 0
+    if args.action in ("record", "job"):
         if not shutil.which("strace"):
-            print("strace is not installed: sudo pacman -S strace, or sudo apt install strace")
-            return 1
+            print("strace is not installed, so every test runs every time: sudo pacman -S strace, or sudo apt install strace")
+            return 0 if args.action == "job" else 1
         count = record(root, python, path, args.files or None, workers=args.workers, budget=args.budget, retry=args.retry)
         print(", ".join(f"{n} {word}" for word, n in count.items()))
         return 0
+    if not path.exists():
+        print("no map here")
+        return 0
     map_ = Map(path)
+    if args.action == "misses":
+        return _misses(map_, Tree(root, python, map_.known), Path(args.files[0]).read_text().splitlines(), path)
     chosen = select(map_, Tree(root, python, map_.known), args.files or test_files(root))
     for test, (_, seconds, why) in sorted(chosen.why.items(), key=lambda item: item[1]):
         print(f"{seconds:7.2f}s  {test}  {why}")
