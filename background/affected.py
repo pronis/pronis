@@ -112,8 +112,9 @@ def _is_mark(decorator: ast.expr) -> bool:
 
 
 def _reads_code(node: ast.AST) -> bool:
+    written = {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)}
     return any(isinstance(n, ast.Attribute) and n.attr in READS_CODE
-               or isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES | READS_CODE
+               or isinstance(n, ast.Call) and id(n) not in written and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES | READS_CODE
                or isinstance(n, ast.keyword) and n.arg == "autospec"
                or isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("__") and n.value in READS_CODE
                or isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(node))

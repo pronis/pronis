@@ -445,6 +445,12 @@ def test_a_function_added_and_called_changes_nothing_for_who_only_imports_the_fi
     assert affected._same_top(then, now, "m.py") and then["fn"]["main"] == now["fn"]["main"] and then["fn"]["parse"] != now["fn"]["parse"]
 
 
+def test_a_module_that_only_writes_its_globals_reads_no_code():
+    """The usual lazy `__getattr__` of a package: as a reader, it made every test that imports it depend on whole files."""
+    assert affected.parts(b"def __getattr__(name):\n    globals()[name] = 1\n")["reads"] == []
+    assert affected.parts(b"def run(name):\n    return globals()[name]()\n")["reads"] == ["run"]
+
+
 @traced
 def test_after_an_edit_a_limit_holds_whatever_else_changed_since_the_recording(tmp_path):
     root = tmp_path / "r"
