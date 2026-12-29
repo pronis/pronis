@@ -8,7 +8,7 @@ Allow forty minutes, most of it downloads. You need a Linux account with `git` a
 
 On Windows, run everything below inside WSL2; [On Windows, use WSL2](../windows.md#on-windows-use-wsl2) sets it up first and lists the steps that differ. On a Mac, run it inside the Linux VM that [On a Mac](../how-to/run-in-a-vm.md#on-a-mac) sets up. On Linux too, you can keep Pronis apart from your own desktop in a virtual machine and use it from your usual browser: [Run Pronis in a virtual machine](../how-to/run-in-a-vm.md) sets up the guest, you follow this page inside it, and in step 7 you open the cockpit from your own browser as [Reach the cockpit from the host](../how-to/run-in-a-vm.md#4-reach-the-cockpit-from-the-host) shows.
 
-One prerequisite needs an administrator, once. The hands addon (desktop control, on by default) depends on pygobject, which publishes no wheel, so its install step builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them: without them that step stops before building, names the line below, and the rest of the install goes on without hands until you run it and install again:
+Nothing below needs an administrator unless you want desktop control. The hands addon (desktop control, off by default) depends on pygobject, which publishes no wheel, so its install step builds it from source against the system cairo and gobject-introspection headers. A stock Ubuntu/Mint desktop does not ship them: without them that step stops before building, names the line below, and the rest of the install goes on without hands until you run it and install again. Run it before you switch desktop control on:
 
 ```sh
 sudo apt install libcairo2-dev libgirepository1.0-dev pkg-config python3-dev
@@ -209,7 +209,7 @@ To ask the model a question, use the Talk panel on the Cockpit page: type in the
 
 ## Add more from the Marketplace
 
-A fresh install runs the core plus the addons the catalogue turns on by default: research (cited web research and vault search for the agent), desktop control and the morning brief. Everything else, such as messages, voice, events and news, money and the desktop senses, is off until you switch it on. The welcome tour shows the Marketplace, and the setup card has a Marketplace button too.
+A fresh install runs the core plus the addons the catalogue turns on by default: research (cited web research and vault search for the agent), the morning brief and Shared memory. Everything else, such as desktop control, messages, voice, events and news, money and the desktop senses, is off until you switch it on. The welcome tour shows the Marketplace, and the setup card has a Marketplace button too.
 
 To open it later, open the window menu (the first button left of the avatar) and press its +, beside the pencil that edits the layout. It has three tabs: Addons (switch a feature on or off), Companions (programs that work with Pronis, installed from a tick-list) and Blueprint (the one-page map of the system). Switching an addon on downloads it, links its panels, jobs and services, and opens a terminal tab that finishes the install. [The Marketplace](../marketplace.md) describes each step.
 

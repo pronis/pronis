@@ -102,6 +102,17 @@ connector_sync_minutes = 5
 """
 
 
+def test_missing_approver_explains_both_blocks_and_offers_the_owner(tmp_path):
+    config = tmp_path / "config.toml"
+    old = BEFORE_SANDBOXED.replace('always_ask_approvers = ["cockpit"]\n', '')
+    config.write_text(old)
+    key = next(k for k in engine_config.missing(old, Dial.PARTNER) if k.id == "always_ask_approvers")
+    assert "private notes" in key.why and "model" in key.why
+    assert config.read_text() == old
+    engine_config.apply([key.id], path=config, dial=Dial.PARTNER, now=NOW)
+    assert tomllib.loads(config.read_text())["security"][key.id] == ["cockpit"]
+
+
 def test_an_old_config_lacks_only_the_sandboxed_bar():
     assert [k.id for k in engine_config.missing(BEFORE_SANDBOXED, Dial.PARTNER)] == ["sandboxed"]
 

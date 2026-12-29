@@ -29,7 +29,7 @@
 !/machine/alignment/proposals/SOUL.md
 !/machine/alignment/proposals/SEEDING.md
 !/background/dream.local.toml
-// background/jobs.local.toml is deliberately not carried: job switches are per machine (D.95).
+// Job switches are per machine and deliberately not carried (D.95); a box not yet moved (D.218) still has them in background/jobs.local.toml.
 !/EvolveJarvis/PATCHES.md
 !/EvolveJarvis/PROGRESS.md
 !/EvolveJarvis/.leak-words

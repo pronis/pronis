@@ -36,7 +36,7 @@ The Android app has no model of its own and connects to a box, a Linux computer 
 
 ### Your own box: Linux
 
-Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing) and, once, the cairo and gobject-introspection headers from your package manager. A graphics card is optional. There is no Docker image: Pronis runs as services in your desktop session, so on Windows or a Mac a Linux virtual machine is the supported route.
+Pronis runs on a Linux desktop: KDE Plasma on Wayland and Hyprland are both used daily; Windows works through WSL2 or a Linux virtual machine ([Pronis and Windows](docs/windows.md)), and a Mac through a Linux virtual machine ([On a Mac](docs/how-to/run-in-a-vm.md#on-a-mac)). It needs Python 3.12 (the installer fetches [uv](https://github.com/astral-sh/uv) if it is missing); desktop control, an addon that is off until you switch it on, also needs the cairo and gobject-introspection headers from your package manager. A graphics card is optional. There is no Docker image: Pronis runs as services in your desktop session, so on Windows or a Mac a Linux virtual machine is the supported route.
 
 ```sh
 git clone https://github.com/pronis/pronis.git && cd pronis
@@ -66,7 +66,7 @@ First check which operating system this computer runs. Pronis runs on Linux only
 
 1. Clone it into the Linux home (under WSL2 or in a virtual machine, never into a folder shared with Windows or macOS): git clone https://github.com/pronis/pronis.git && cd pronis
 2. Read README.md, then docs/tutorials/first-box.md end to end. That tutorial is the procedure; follow it step by step. SYSTEM.md names every process, port and contract; docs/how-to/find-out-what-is-broken.md is the troubleshooting guide.
-3. Check the prerequisites the tutorial lists (Linux, Python 3.12, the cairo and gobject-introspection headers, cargo). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
+3. Check the prerequisites the tutorial lists (Linux, Python 3.12, cargo; the cairo and gobject-introspection headers only if I want desktop control). For any system package, print the exact apt/pacman/dnf command and ask me to run it: never run sudo yourself.
 4. Run machine/install/install.sh --dry-run and show me a short summary of what it will do. Then run machine/install/install.sh.
 5. Ask me before machine/install/model-backend.sh: it builds llama.cpp and downloads a ~3.1 GB local model.
 6. Start it: systemctl --user enable --now pronis.target. Then run machine/doctor/doctor.
@@ -89,12 +89,12 @@ At the end, give me: what is installed, what doctor says, every change you made,
 
 - [Get Pronis](#get-pronis)
 - [Why this exists](#why-this-exists)
+- [The Blueprint: build it yourself](#the-blueprint-build-it-yourself)
 - [Find your way in](#find-your-way-in)
 - [What it does](#what-it-does)
 - [How it gets the most out of a small model](#how-it-gets-the-most-out-of-a-small-model)
 - [You stay in the driver's seat](#you-stay-in-the-drivers-seat)
 - [AI shared within a community](#ai-shared-within-a-community)
-- [The Blueprint: build it yourself](#the-blueprint-build-it-yourself)
 - [A cockpit you shape](#a-cockpit-you-shape)
 - [How it fits together](#how-it-fits-together)
 - [Learn more](#learn-more)
@@ -115,6 +115,16 @@ So I built it, on top of [OpenJarvis](https://github.com/open-jarvis/OpenJarvis)
 I am a software engineer with a master's in cybersecurity, and I thought it through part by part: every decision is written down with what it rejected and why ([`DECISIONS.md`](DECISIONS.md)), and the rules every agent works by are on one page ([`ENGINEERING.md`](machine/alignment/ENGINEERING.md)). I built and tested it with friends, on their own computers, and kept it behind closed doors until it was ready.
 
 The goal is not an AI that does the work for you. It is one that makes you more capable, so you can use AI to live better and be yourself. The short version is in [`WHY.md`](WHY.md).
+
+## The Blueprint: build it yourself
+
+<p align="center"><img src="docs/img/blueprint.png" alt="The Blueprint: a robot figure whose parts (router, context manager, security, memory, voice, hands and others) are each labelled with what fills that slot, beside a 'Build your own AI system' summary" width="900"></p>
+
+Every AI assistant is made of the same kinds of part: something that routes requests, something that manages context, memory, security, a voice, hands. The Blueprint draws an AI system as a robot taken apart, with each part labelled by what fills it.
+
+It opens on what your box runs, and you can compare it with Pronis's defaults, OpenJarvis as shipped or a minimal local build. Click a part to see the alternatives weighed for that slot and the decision behind the default. Pick others, and **Ask an AI** hands the build you chose to any AI chat as a Markdown file, asking what it would take to build. **Share** saves the whole page as one file that opens offline in any browser.
+
+You start from a working system and change any part of it. The Blueprint lives in the cockpit's Marketplace ([how it works](docs/marketplace.md)); its data, every slot with its options and reasons, is [`docs/blueprint.json`](docs/blueprint.json).
 
 ## Find your way in
 
@@ -178,7 +188,7 @@ An assistant that acts for you needs limits you chose. Pronis has them, with a c
 
 ## AI shared within a community
 
-A good graphics card can answer for more than one person. Pronis lends the model you have loaded to the people you add on your Tailscale network, friends or members of a community,, and lets you use the models they lend you.
+A good graphics card can answer for more than one person. Pronis lends the model you have loaded to the people you add on your Tailscale network, friends or members of a community, and lets you use the models they lend you.
 
 - A request goes straight from one computer to the other, with no company in the middle. Tailscale decides who may connect; your box decides who may use the model, from a list you keep. There is no key or password to hand out.
 - The door it opens answers "which model do you have?" and "answer this conversation", and nothing else: no files, memory or terminal. A friend's tools and files stay on their machine, and yours on yours.
@@ -186,16 +196,6 @@ A good graphics card can answer for more than one person. Pronis lends the model
 - Several laptops can [pool their memory](docs/how-to/pool-laptops.md) to run a model too big for any one of them.
 
 The aim is GPUs combined between people who trust each other, so nobody is at the mercy of one provider. The details are in [Sharing your model with friends](docs/sharing.md); [Borrowed AI, explained](https://htmlpreview.github.io/?https://github.com/pronis/pronis/blob/main/docs/borrowed-ai.html) is the version for people who borrow.
-
-## The Blueprint: build it yourself
-
-<p align="center"><img src="docs/img/blueprint.png" alt="The Blueprint: a robot figure whose parts (router, context manager, security, memory, voice, hands and others) are each labelled with what fills that slot, beside a 'Build your own AI system' summary" width="900"></p>
-
-Every AI assistant is made of the same kinds of part: something that routes requests, something that manages context, memory, security, a voice, hands. The Blueprint draws an AI system as a robot taken apart, with each part labelled by what fills it.
-
-It opens on what your box runs, and you can compare it with Pronis's defaults, OpenJarvis as shipped or a minimal local build. Click a part to see the alternatives weighed for that slot and the decision behind the default. Pick others, and **Ask an AI** hands the build you chose to any AI chat as a Markdown file, asking what it would take to build. **Share** saves the whole page as one file that opens offline in any browser.
-
-You start from a working system and change any part of it. The Blueprint lives in the cockpit's Marketplace ([how it works](docs/marketplace.md)); its data, every slot with its options and reasons, is [`docs/blueprint.json`](docs/blueprint.json).
 
 ## A cockpit you shape
 

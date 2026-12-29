@@ -14,8 +14,8 @@
 #
 # This file is the composition's defaults and is never written by the cockpit.
 # What the panel changes (enabled, gates, min_interval, start, priority, order,
-# model) goes to `jobs.local.toml` beside it: gitignored, merged over this file
-# key by key, and per machine, not synced (D.95).
+# model) goes to `~/.config/pronis/jobs.local.toml`: merged over this file
+# key by key, and per machine, not synced (D.95, D.218).
 
 # voice-transcribe is not registered: voice's transcribe_queue.py takes
 # no manifest-suppliable input today (`run_job` invokes an entrypoint as
@@ -147,6 +147,7 @@ trigger = "idle"
 gates = ["afk", "change", "battery"]
 start = "16:55"
 min_interval = "1h"
+kind = "human"
 model = "ctx-any-local"
 
 # The Morning page's week review (surface `week.py`, `scripts/week_review.py`): a look back
@@ -163,6 +164,7 @@ trigger = "idle"
 gates = ["battery"]
 start = "06:00"
 min_interval = "6h"
+kind = "human"
 model = "ctx-any-local"
 
 # The Morning page's "How you chatted" (surface `brief.py` part `conduct`,
@@ -178,6 +180,7 @@ trigger = "idle"
 gates = ["battery"]
 start = "21:00"
 min_interval = "1h"
+kind = "human"
 model = "ctx-any-local"
 
 # The second way to get the Inbox's reply drafts (docs/inbox.md): the cockpit's

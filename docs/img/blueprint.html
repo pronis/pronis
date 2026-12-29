@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Source of blueprint.png: the cockpit's own blueprint.js on docs/blueprint.json, on the "Pronis default" build, never one box's parts.
+     Render, from a checkout that has surface/ installed: python3 -m http.server 8931 & then
+     google-chrome --headless=new --hide-scrollbars --window-size=1280,668 --force-device-scale-factor=1.5 --virtual-time-budget=5000 --screenshot=docs/img/blueprint.png http://localhost:8931/docs/img/blueprint.html -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The Blueprint</title>
+    <link rel="stylesheet" href="../../surface/cockpit/style.css" />
+    <link rel="stylesheet" href="../../surface/cockpit/blueprint.css" />
+    <style>
+      body {
+        margin: 0;
+      }
+      #plate {
+        position: fixed;
+        inset: 0;
+      }
+      /* the figure and the summary only: the list of gaps would be cut mid-line */
+      #plate .bp-research {
+        display: none;
+      }
+      #plate .bp-svg svg {
+        max-height: 540px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="plate"></div>
+    <script type="module">
+      import { mountBlueprint } from "../../surface/cockpit/blueprint.js";
+      const data = await (await fetch("../blueprint.json")).json();
+      mountBlueprint(document.getElementById("plate"), {
+        data,
+        standalone: true,
+        name: "Pronis",
+      });
+    </script>
+  </body>
+</html>
