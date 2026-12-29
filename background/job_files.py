@@ -141,8 +141,9 @@ def move(manifest: Path) -> list[str]:
             if waits := OLD_CODE(manifest.resolve().parents[1]):
                 return [_stuck(f"job files not moved yet: {waits}")]
         elif not _marker().stat().st_size:
+            said = _left_behind(manifest)  # moved and tidied: every pass from then on
             _stuck_since().unlink(missing_ok=True)
-            return _left_behind(manifest)  # moved and tidied: every pass from then on
+            return said
         with open(_jobs_dir() / "in-use.lock", "w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -178,14 +179,15 @@ def _left_behind(manifest: Path) -> list[str]:
     """Settings beside the manifest after the move come from an older release that ran here since: said
     once for each content, for they hold switches nothing reads."""
     original, told = manifest.with_name(SETTINGS), _jobs_dir() / "left-behind"
-    if not original.is_file():
+    digest = _digest(original) if original.is_file() else ""
+    if not digest or (settings(manifest).is_file() and digest == _digest(settings(manifest))):
+        told.unlink(missing_ok=True)  # the same content left again later is news again
         return []
-    digest = _digest(original)
     if told.is_file() and told.read_text(encoding="utf-8") == digest:
         return []
     _write(told, digest)
     return [f"{CHECK}{original} was written after the move and is no longer read; if it holds the settings you "
-            f"want, delete {_marker()} and run setup again, which moves it over {settings(manifest)}"]
+            f"want, move it over {settings(manifest)}, else delete it"]
 
 
 def _move(manifest: Path, said: list[str]) -> None:
@@ -214,6 +216,7 @@ def _tidy(manifest: Path, said: list[str]) -> None:
     copied = json.loads(text)
     if not isinstance(copied, dict):
         raise ValueError(f"{_marker()} does not hold the list of moved files")
+    changed = []  # said only once the marker is cleared, or a failing tidy repeats it on every pass
     for name, digest in copied.items():
         original = manifest.with_name(name)
         if not original.is_file():
@@ -221,12 +224,12 @@ def _tidy(manifest: Path, said: list[str]) -> None:
         if _digest(original) == digest:
             original.unlink()
         elif name != SETTINGS:  # _left_behind says the settings
-            said.append(f"{CHECK}{original} changed after it was moved and is no longer read; copy what you need "
-                        f"into {state(manifest) / name}")
-    said += _left_behind(manifest)
+            changed.append(f"{CHECK}{original} changed after it was moved and is no longer read; copy what you need "
+                           f"into {state(manifest) / name}")
     for lock in (manifest.with_name(SETTINGS + ".lock"), *manifest.parent.glob("jobs_*.json.lock")):
         lock.unlink(missing_ok=True)
     _write(_marker(), "")
+    said += changed + _left_behind(manifest)
 
 
 def _digest(path: Path) -> str:

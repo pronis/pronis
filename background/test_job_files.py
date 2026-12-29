@@ -217,12 +217,51 @@ def test_settings_changed_under_an_older_release_come_back_as_the_decision_says(
     off_there = "[jobs.news]\nenabled = false\n[jobs.other]\nenabled = false\n"
     box.with_name("jobs.local.toml").write_text(off_there)
     (said,) = job_files.move(box)
-    assert said.startswith(job_files.CHECK) and str(job_files._marker()) in said
+    assert said.startswith(job_files.CHECK) and str(places(tmp_path)[0]) in said
     assert job_files.move(box) == [], "said once"
+    # Its advice, followed; then a switch in the panel, and the same old file left a second time.
+    os.replace(box.with_name("jobs.local.toml"), places(tmp_path)[0])
+    assert job_files.move(box) == [] and trust.configured_jobs_table(box)["news"]["enabled"] is False
+    places(tmp_path)[0].write_text("[jobs.news]\nenabled = true\n")
+    box.with_name("jobs.local.toml").write_text(off_there)
+    assert len(job_files.move(box)) == 1, "the same content left again is said again"
+    # What the decision says to do when going back: the marker goes too, and the next setup moves it.
     job_files._marker().unlink()
     job_files.ask(box)
     job_files.move(box)
     assert places(tmp_path)[0].read_text() == off_there
+
+
+def test_settings_left_behind_unchanged_ask_nothing(box):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files.move(box)
+    box.with_name("jobs.local.toml").write_text(SWITCHES)
+    assert job_files.move(box) == []
+
+
+def test_a_tidy_that_keeps_failing_does_not_repeat_its_notice(box):
+    job_files.ask(box)
+    job_files.move(box)
+    box.with_name("jobs_failing.json").write_text('{"news": 1}')
+    broken = box.with_name("jobs_status.json")
+    broken.chmod(0)
+    for _ in range(2):
+        assert not [line for line in job_files.move(box) if line.startswith(job_files.CHECK)]
+    broken.chmod(0o600)
+    assert len([line for line in job_files.move(box) if line.startswith(job_files.CHECK)]) == 1
+
+
+def test_leftover_settings_that_cannot_be_read_are_shown_after_a_day(box):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files.move(box)
+    box.with_name("jobs.local.toml").write_text("x = 1\n")
+    box.with_name("jobs.local.toml").chmod(0)
+    assert "Permission denied" in job_files.move(box)[0]
+    since = job_files._stuck_since()
+    os.utime(since, (since.stat().st_mtime - 90000,) * 2)
+    assert job_files.move(box)[0].startswith(job_files.CHECK)
 
 
 def test_what_was_put_aside_is_said_even_when_the_move_then_fails(box, tmp_path, monkeypatch):
