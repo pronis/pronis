@@ -107,16 +107,16 @@ A search of your private notes is a question only the cockpit may answer: the en
 
 ## Sending private data to a model
 
-Picking a friend's model chooses who answers. It does not give that computer permission to receive private data. If a request is blocked for that reason, **Send private data?** asks whether the engine may try that request again with your permission. Choose **Deny** if you are unsure, or use a model on your own devices.
+Picking a friend's model or a cloud model chooses who answers. It does not give that computer or service permission to receive private data. If a request is blocked for that reason, **Send private data?** asks whether the engine may try that request again with your permission. Choose **Deny** if you are unsure, or use a model on your own devices.
 
 Read **Flagged this turn** for what raised the warning, then **What this request sends** for the messages about to go out. For example, a search of your notes may have raised the warning earlier. The list can tell you which message carries a search result, but it does not show the note or prove what is private. The check can miss things. It does not remove anything.
 
 **Send private data** allows the send. Check the duration on the card:
 
-- **This request only** means the next private send needs another answer. This applies when the destination can change or is not recognised, and whenever the input includes a picture, even in an older message. A different model may answer a request with a picture.
+- **This request only** means the next private send needs another answer. This applies when the destination can change (**any shared**, or a cloud router that picks the model itself) or is not recognised, and whenever the input includes a picture, even in an older message. A different model may answer a request with a picture.
 - **The rest of this turn** means the same agent run can send more data, including new tool results, to the same destination with the same privacy flags. A different model or tag, a different set of flags or another run needs a new answer. A shared model's name is a label, not proof of who runs it.
 
-There is no “always allow” for this question. Denying it or letting it expire blocks the send. **Turning off tool confirmation blocks private sends that need approval** (`security.enforce_tool_confirmation = false`). It does not give permission.
+The card itself has no “always allow”. The one standing yes is **friends too** in the Sharing panel, which lets friends' models receive private data with no card; a cloud model always asks ([Sharing](sharing.md)). Denying it or letting it expire blocks the send. **Turning off tool confirmation blocks private sends that need approval** (`security.enforce_tool_confirmation = false`). It does not give permission.
 
 If no approver is configured, the engine blocks the send immediately. There is no card to wait for. On an older box, open Setup and review the missing `always_ask_approvers` setting. The standard setup uses `always_ask_approvers = ["cockpit"]` under `[security]`. An empty list means nobody can approve. Check an existing list before changing it: it also controls who can approve searches of your private notes. Restart the engine after a manual change.
 
