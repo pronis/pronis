@@ -3375,3 +3375,19 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** Shared memory needs no restart. Dreaming does, for anneal: its manifest says `[engine] restart = true` since later the same day, so the Restart engine button appears for it, and its details in the Marketplace carry the switches of its two jobs. Whether dreaming and anneal stay at all is issue #142.
 
 **Who:** the owner, 2026-12-26 (the addon and its name) and 2026-12-27 (go for the code; anneal and dreaming off by default); the split into two cards, design and build by Claude.
+
+## D.219 — A team's room bot reads its meetings and comments on them, and its quotes are checked by code
+
+**Date:** 2026-12-29 · **Files:** texting `docs/plans/2026-12-29-bot-meetings.md`, `surface/messages/bot_meetings.py`, `surface/messages/bot_notes.py`, `surface/messages/room_bot.py`
+
+**Decision.** A Matrix room bot can carry notes of the team's vault in its instructions (`prompt_notes`), read again at every new conversation. It can also share a meeting of at least two of the team, as a copy of the parts of the note its settings name, and post one short comment on each new shared meeting without being called: what was settled, what someone absent has to know, and at most one point where the meeting and the plans or values pull apart. Both halves are off by default. The comment goes out without an approval card, once the owner has read what the bot would have said about past meetings. What concerns one person is a mention, or a private message if that person asked for it in their own direct chat.
+
+**Why.** The owner's team wanted something that shows blind spots and priorities and advises without deciding, and he did not want talk with a bot to replace talk between people. A bot that only answers was hardly called. One comment per meeting, silent when nothing holds up, is the smallest thing that is present without filling the room.
+
+**How it is held back.** The box's own model proposes, with no tools. Code drops a point whose quote is not in the meeting, or not in the note it is compared with, and caps the rest. A meeting naming someone's own money, health or a confidential negotiation waits for its author, and every other one is announced an hour before it is copied; `share: true`, written in a note by its author, skips the check and the hour. Once a note of a day was held or marked private, no other note of that day is shared unless its author says so in it, since a renamed and retitled note cannot be recognised. What may leave is named (sections), not what may not: spotting transcripts to cut them kept missing some.
+
+**Rejected.** Moving the note: the vault's sync does not push deletions, so it could come back. An approval card per comment. The roadmap in the chat prompt: only a note the bot opens itself blocks a web search afterwards. A score or share per person: the bot compares tasks only.
+
+**Known limits.** A quote that exists does not make a remark right. The check for personal passages is a model's and can miss one. D.216 reads what members share on a Solid pod and keeps open points; this reads meeting notes in a vault. The next step here, open points before a meeting, takes them from there where they exist.
+
+**Who:** the owner, 2026-12-29 (the room, sharing at two people, no approval card after a trial, private messages by opt-in); shape, checks and build by Claude.
