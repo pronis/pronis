@@ -20,7 +20,9 @@ The owner asked for it on 2026-12-29 and said go the same day: planned, tested t
 - **Recording** is the `test-map` job, on idle: only tests without a valid record, in small groups so one slow file does not hold the rest. A test whose files changed while it ran is not recorded.
 - **Settings:** on by default. `--all` or `PRONIS_AFFECTED_TESTS=0` runs everything. Named test files run exactly as asked, as today. No map, or no `strace` to make one, means every test runs, and it says so.
 - **The gate stays whole.** It also checks the map: a test that fails there though its record says nothing it uses changed is a miss, printed and logged.
-- **Claude Code is told, never run for.** A hook runs outside a tab's sandbox, so a hook that started the tests would run code an agent just wrote with none of its limits. The hook says which command to run; the agent runs it under its own permissions. The lane's agent and its hook are both inside the sandbox, so there the hook does run them.
+- **Claude Code is told, never run for.** A hook runs outside a tab's sandbox, so a hook that started the tests would run code an agent just wrote with none of its limits. A line in `CLAUDE.md`, which every session loads, says which command to run; the agent runs it under its own permissions. The lane's agent and its hook are both inside the sandbox, so there the hook does run them.
+- **In a lane's worktree, only what was written since it was ready is a change.** The worktree has none of the sidecars, so every test that reads one differs from its record before the agent does anything.
+- **What git answers from is an input too:** the list of tracked files for a test that opened the index, the last commit's tree for one that read objects or refs. A test that starts a sandbox of its own is traced without seccomp, which a nested sandbox does not survive.
 
 Turned down: coverage.py (monitoring does it for free and adds no dependency); recording on every run (twice the time in the loop it is meant to shorten); pytest-testmon and `codegraph affected` (the research note); making a bare `pytest` skip tests (someone reading "passed" would believe the suite ran).
 

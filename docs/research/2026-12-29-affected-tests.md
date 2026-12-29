@@ -71,7 +71,7 @@ Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave 
 ## Proposed design (suggested by Claude, not built)
 
 1. **Record.** A background job runs the suite and stores, per test, the files it opened (child processes included), the functions it executed and its duration. Tests that run later refresh their own entry.
-2. **Select.** `background/run_tests.py`, which the lane's agent already calls, gains a `--changed` option: it compares the working tree with the recorded map and runs the affected tests, the quickest and closest first, within a time limit that is a setting. A test with no entry always runs; a changed `conftest.py` or lock file runs everything. It says how many affected tests it did not reach.
+2. **Select.** `background/run_tests.py`, which the lane's agent already calls, runs with no arguments (built as the default, not as an option): it compares the working tree with the recorded map and runs the affected tests, the quickest and closest first, within a time limit that is a setting. A test with no entry always runs; a changed `conftest.py` or lock file runs everything. It says how many affected tests it did not reach.
 3. **Feed back.** A hook runs it after an edit, in the lane and in Claude Code, and shows the model failures only.
 4. **Keep the gate.** The full suite still runs before a merge, and each failure the selection had left out is logged as a miss.
 

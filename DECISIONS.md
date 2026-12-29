@@ -3409,3 +3409,17 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** What an older release saves after a box goes back to it replaces the link with a file of its own, which is not read after the next update; for the settings the Activity panel says so and how to take them over. So a revert of this change must not simply be merged again: the second landing has to take over what the older release saved. Deleting `~/.config/pronis/job-files-moved` while still on the older release makes the next setup move them instead. A box put back in the minutes between the move and the tidy may run the jobs of that one pass a second time. Where the checkout's disk refuses links there are none, and going back loses the switches; Pronis's own Python environments need links, so it is not expected to run there. A manifest other than the installed one (a worktree, a test) keeps its files beside it.
 
 **Who:** the owner, 2026-12-28 ("isn't it more proper to put those there then?") and 2026-12-29 (go); design and build by Claude.
+
+## D.220 — After an edit only the tests it can affect run, and the gate still runs them all
+
+**Decision.** `background/run_tests.py` with no arguments runs the tests whose recorded inputs differ from the files in front of it, and says how many it left out. It is on by default; `--all` or `PRONIS_AFFECTED_TESTS=0` turns it off. The `test-map` job records the inputs while the box is idle. An omp agent of the coding lane gets the same command, and the tests run by themselves after each of its edits. The gate and the lane's `--check` run every test, as before.
+
+**Why.** The root suite is about 900 seconds of tests, and an agent, above all a small local one, waited for whole test files or guessed which to run. On 59 past commits undone one at a time, the selection held all 370 tests that broke, at a median of 27 seconds of tests (`docs/research/2026-12-29-affected-tests.md`).
+
+**How it stays honest.** A test with no valid record runs. The record is made of the values themselves, not of "what git says changed", so a stale map only runs more. The gate names a failure the selection would have left out.
+
+**Rejected.** coverage.py and pytest-testmon: they see Python code, and many of these tests read a script, a config or a folder. Recording on every run: twice the time in the loop it is meant to shorten. A bare `pytest` that skips tests: whoever reads "passed" would believe the suite ran. A Claude Code hook that runs the tests: a hook runs outside the tab's sandbox, so it would run code just written with none of its limits; `CLAUDE.md` names the command instead.
+
+**Known limits.** Nothing outside the repository is an input. A changed constant selects every test that imports its file. The engine and the sidecars have no map yet. Whether a local model does better work with it is not measured.
+
+**Who:** the owner, 2026-12-29 (asked, then "go for it", "optional but defaulting on"); design and build by Claude.
