@@ -80,6 +80,7 @@ def test_setup_asks_and_the_next_pass_moves_everything(box, tmp_path, monkeypatc
 
     # The pass after it leaves only links, so nothing of the box's is left in the checkout.
     assert runner.main(["--manifest", str(box)]) == 0
+    assert all(p.suffix in (".toml", ".json") for p in box.parent.iterdir()), "git ignores no other name"
     assert sorted(p.name for p in box.parent.iterdir() if not p.is_symlink()) == ["dream.toml", "jobs.toml"]
 
 

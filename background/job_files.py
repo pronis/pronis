@@ -226,8 +226,7 @@ def _tidy(manifest: Path, said: list[str]) -> None:
         if _links_to(original, target) or not original.is_file():  # a tidy cut off before its end
             continue
         if _digest(original) == digest:
-            _link(original, target)
-            if not _links_to(original, target):
+            if original.suffix not in (".toml", ".json") or not _link(original, target):
                 original.unlink()
         elif name != SETTINGS:  # _left_behind says the settings
             changed.append(f"{CHECK}{original} changed after it was moved and is no longer read; copy what you need "
@@ -245,22 +244,24 @@ def _link_old_places(manifest: Path) -> None:
     nothing there. On every pass, for a cleaned checkout loses the links, and must have them again before
     an update could put it back. The settings get theirs before there are any: the first switch may come later."""
     for target in (settings(manifest), *_jobs_dir().glob("jobs_*.json")):
-        if not os.path.lexists(manifest.with_name(target.name)):
-            _link(manifest.with_name(target.name), target)
+        with contextlib.suppress(OSError):  # there already, or refused: the next pass tries again
+            manifest.with_name(target.name).symlink_to(target)
 
 
 def _links_to(old: Path, new: Path) -> bool:
     return old.is_symlink() and os.readlink(old) == str(new)
 
 
-def _link(old: Path, new: Path) -> None:
-    """In one step, so `old` is never missing. A link that cannot be made is tried again on the next pass:
-    only going back a release needs it."""
+def _link(old: Path, new: Path) -> bool:
+    """Swap a file for a link in one step, so `old` is never missing; False when it cannot be done."""
     tmp = old.with_name(old.name + ".tmp")
-    with contextlib.suppress(OSError):
+    try:
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(new)
         os.replace(tmp, old)
+    except OSError:
+        return False
+    return True
 
 
 def _digest(path: Path) -> str:
