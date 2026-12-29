@@ -69,7 +69,7 @@ context = "autonomous"
 
 [tools]
 enabled = ["think", "calculator", "web_search", "research", "notify", "code", "learn", "remember",
-           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart", "setup_log",
+           "research_private", "vault_find", "vault_read", "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "past_talks", "chat_messages", "today", "mail", "imap_draft", "document_write", "image_generate", "video_generate", "bluetooth", "myst_status", "myst_restart", "setup_log", "panel_new",
            "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",
            "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",
            "calendar_get_events_today", "calendar_search_events", "calendar_next_meeting", "calendar_add_event",
@@ -360,6 +360,8 @@ def test_the_today_tool_is_offered_to_the_agent_by_both_setup_paths():
     assert "mail" in tools
     # Pictures from the owner's own engine, drawn by a Tiiny through context (2026-11-14).
     assert "image_generate" in tools
+    # Videos from the owner's own engine, made on the Tiiny through context (D.214, 2026-12-26).
+    assert "video_generate" in tools
     # His speaker and headset, connected from a chat (owner, 2026-11-15).
     assert "bluetooth" in tools
     # The Mysterium node, managed from chat; the restart always asks (owner, 2026-11-26).
@@ -386,3 +388,35 @@ def test_the_chat_names_itself_after_the_system_not_the_engine(tmp_path):
     name = (Path(__file__).resolve().parents[2] / "NAME").read_text().strip()
     assert name and f"you are {name}." in out
     assert "identify yourself as OpenJarvis" not in out
+
+
+def _whisper_socket(home: Path) -> None:
+    link = home / ".config/systemd/user/pronis.target.wants/pronis-whisper.socket"
+    link.parent.mkdir(parents=True)
+    link.touch()
+
+
+def test_speech_goes_to_the_door_only_where_the_gpu_worker_runs(tmp_path, monkeypatch):
+    """A box with no GPU worker may have no transcriber behind the door: its engine keeps its own."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert "speech" not in [k.id for k in engine_config.missing("", Dial.PARTNER)]
+    _whisper_socket(tmp_path)
+    assert "speech" in [k.id for k in engine_config.missing("", Dial.PARTNER)]
+
+
+def test_speech_apply_lands_where_the_engine_reads_it_and_keeps_a_chosen_backend(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _whisper_socket(tmp_path)
+    config = tmp_path / "config.toml"
+    config.write_text(BEFORE_SANDBOXED)
+    engine_config.apply(["speech"], path=config, dial=Dial.PARTNER, now=NOW)
+    assert tomllib.loads(config.read_text())["speech"] == {"backend": "openai"}
+    # An owner who picked a backend keeps it: the key counts as present.
+    chosen = '[speech]\nbackend = "faster-whisper"\n'
+    assert "speech" not in [k.id for k in engine_config.missing(chosen, Dial.PARTNER)]
+
+
+def test_a_fresh_gpu_box_gets_the_same_speech_line_as_the_key():
+    text = INSTALL_SH.read_text()
+    block = text[text.index('if [ "$HAS_GPU" = 1 ]; then\n    run "cat >> $ENGINE_CONFIG'):]
+    assert '[speech]\nbackend = \\"openai\\"' in block[:300]

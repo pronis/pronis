@@ -56,7 +56,7 @@ Re-run it when you install a skill, clone a repo or add a tool. Pages you or the
 
 The agent's cross-session memory is anneal, not the memoryfield: episodes recorded as the work happens, compressed into one continuity file per wrap at the end of a session. The two are separate on purpose: the memoryfield answers _what is on this box_, anneal answers _what happened and what we decided_.
 
-This composition runs its own anneal store under `~/.local/state/pronis/anneal`, named to the engine by `PRONIS_ANNEAL_MCP_COMMAND` on `pronis-gateway.service`. If you also run anneal for yourself, keep the two stores apart. Never point a second process at either file while a server holds it: two servers on one SQLite file unlink each other's write-ahead log, and both keep reporting success.
+With the Dreaming addon on, this composition runs its own anneal store under `~/.local/state/pronis/anneal`, named to the engine by `PRONIS_ANNEAL_MCP_COMMAND` on `pronis-gateway.service`. If you also run anneal for yourself, keep the two stores apart. Never point a second process at either file while a server holds it: two servers on one SQLite file unlink each other's write-ahead log, and both keep reporting success.
 
 ## 5. Write the right thing in the right place
 

@@ -17,27 +17,6 @@
 # model) goes to `jobs.local.toml` beside it: gitignored, merged over this file
 # key by key, and per machine, not synced (D.95).
 
-[jobs.dream-tick]
-description = "Runs the dream: the idle-time pass that works on the anneal memory and the repo with every gate in front, writing notes to the vault and review files for you."
-enabled = false
-repo = "~/.local/share/pronis/root"
-entrypoint = "background/dream_tick.py"
-trigger = "idle"
-gates = ["afk", "battery", "signed-in", "change", "soft-budget"]
-model = "ctx-any-local"
-
-# The anneal wrap, hourly and not gated on presence: the engine records episodes
-# while the owner works too. context compresses it under its `wrap` cloud
-# purpose (a free OpenRouter model), the one purpose the scheduler may escalate for.
-[jobs.dream-wrap]
-description = "Every hour, rewrites the anneal-memory file one day of episodes at a time (up to seven days a run), on the free OpenRouter model, writing into the composition's anneal store."
-enabled = false
-repo = "~/.local/share/pronis/root"
-entrypoint = "background/dream_wrap.py"
-trigger = "idle"
-gates = ["soft-budget"]
-min_interval = "1h"
-
 # voice-transcribe is not registered: voice's transcribe_queue.py takes
 # no manifest-suppliable input today (`run_job` invokes an entrypoint as
 # `subprocess.run([python, script])`, no args, no env) and hard-requires a
@@ -290,10 +269,31 @@ repo = "~/.local/share/pronis/root"
 entrypoint = "background/trim_model_log.py"
 trigger = "idle"
 gates = []
+# Its first run on a log from before rewrites it whole, holding model calls for about two minutes
+# (5 GB: 105 s, 2026-12-26),
+# so it waits for the night.
+start = "23:00"
+window = "7h"
 min_interval = "1d"
 warns = "This empties the text of model calls older than {count} days, and it cannot be brought back."
 count = "PRONIS_MODEL_LOG_DAYS"
 count_words = { before = "keeps", after = "days of text", default = "7", help = "how many days the full text is kept; empty is its default, 7" }
+
+# Off by default: it deletes on its own. Only caches that refill themselves, at night while the
+# person is away and on mains power, so a rebuilt cache never slows their day.
+[jobs.clean-caches]
+description = "Frees disk space at night: once between 23:00 and 06:00, while you are away and on mains power, it deletes your temporary files nobody changed or read for the number of days it keeps, and empties caches that programs rebuild by themselves when they need them: unused uv packages, Docker's dangling images and old build cache, and Stremio's stream cache (its web cache too while Stremio is closed; your login stays). A program that is not installed is skipped. Sends a notice saying how much it freed (\"Freed 7.2 GB\"). Costs no tokens."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/clean_caches.py"
+trigger = "idle"
+gates = ["afk", "battery"]
+start = "23:00"
+window = "7h"
+min_interval = "1d"
+warns = "This deletes caches and your temporary files untouched for {count} days, for good."
+count = "PRONIS_CLEAN_TMP_DAYS"
+count_words = { before = "keeps", after = "days of temporary files", default = "7", help = "temporary files untouched this many days are deleted; empty is its default, 7" }
 
 # Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
 # them; the Background panel shows each with its timer's last and next fire and its last

@@ -57,8 +57,9 @@ class Dial(Enum):
     PARTNER = "partner"
     #: Above Partner, not beside it: the gateway's approval bars are unchanged
     #: (still Partner's), and the one thing this dial position adds is that
-    #: `surface/terminal.py` drops `--dangerously-skip-permissions` into
-    #: `[terminals.claude]`'s argv — the owner's own Claude Code, on this box
+    #: `surface/terminal.py` drops `--allow-dangerously-skip-permissions` into
+    #: `[terminals.claude]`'s argv, so bypass mode can be switched on but is never
+    #: where a tab starts — the owner's own Claude Code, on this box
     #: only. It never touches the cloud lane: `context`'s `escalate()` gate
     #: (app.py) still refuses every principal but `gateway`, dial or no dial.
     EXPERIMENTAL = "experimental"
@@ -128,7 +129,8 @@ class TrustBudget:
     auto_approve_tiers: frozenset[str]
     max_proactive_items: int
     approval_bars: ApprovalBars
-    #: Whether `[terminals.claude]` runs with no permission gate at all. False
+    #: Whether `[terminals.claude]` may be switched to run with no permission gate
+    #: at all (bypass mode, offered but never where a tab starts). False
     #: for every dial but Experimental — this is the one field that loosens
     #: something `security_toml` does not already cover (Claude Code's own
     #: prompt, not the gateway's approval policy), so it stays a separate flag

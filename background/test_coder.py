@@ -646,6 +646,35 @@ def test_a_torn_last_line_is_a_truncated_session_not_a_crash(tmp_path: Path) -> 
 # --- the level loop --------------------------------------------------------
 
 
+def test_a_level_whose_check_fails_runs_again_told_what_it_found_until_it_passes(tmp_path: Path) -> None:
+    runner = fake_omp("wrote it")
+    answers = iter([coder.CheckResult(False, 1, "disk: opened: the panel shows nothing"),
+                    coder.CheckResult(True, 0, "disk: ok")])
+    result = coder.run_levels(["write the panel"], session_dir=tmp_path, cwd=tmp_path, runner=runner,
+                              check=lambda cwd: next(answers), tries=3)
+    assert len(runner.calls) == 2 and len(result.steps) == 2
+    assert "the panel shows nothing" not in runner.calls[0][-1]
+    again = runner.calls[1][-1]
+    assert "write the panel" in again and "the panel shows nothing" in again and "runs again after you" in again
+
+
+def test_a_level_whose_check_keeps_failing_stops_after_its_tries(tmp_path: Path) -> None:
+    runner = fake_omp("wrote it")
+    coder.run_levels(["write the panel"], session_dir=tmp_path, cwd=tmp_path, runner=runner,
+                     check=lambda cwd: coder.CheckResult(False, 1, "still broken"), tries=2)
+    assert len(runner.calls) == 3  # the level, then its two tries
+
+
+def test_check_tries_is_a_setting_and_refuses_a_negative(tmp_path: Path) -> None:
+    text = coder.TIERS.read_text(encoding="utf-8")
+    assert coder.load_catalogue().check_tries == 3
+    bad = tmp_path / "tiers.toml"
+    assert "check_tries = 3" in text
+    bad.write_text(text.replace("check_tries = 3", "check_tries = -1"), encoding="utf-8")
+    with pytest.raises(coder.CoderError, match="check_tries"):
+        coder.load_catalogue(bad)
+
+
 def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: Path) -> None:
     runner = fake_omp("level said this")
     result = coder.run_levels(
@@ -661,6 +690,246 @@ def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: P
     assert "level said this" in second
     # The first was told nothing about a predecessor.
     assert "previous step" not in runner.calls[0][-1]
+
+
+def _repo(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    # A commit's own background maintenance puts a lock among the objects for a moment.
+    coder.git(path, "config", "maintenance.auto", "false")
+    (path / "kept.py").write_text("x = 1\n")
+    coder.git(path, "add", "kept.py")
+    coder.git(path, "commit", "-qm", "start")
+    return path
+
+
+def _writing(runner, writes):
+    def run(argv, **kwargs):
+        writes()
+        return runner(argv, **kwargs)
+    run.calls = runner.calls
+    return run
+
+
+def test_the_level_judge_reads_the_diff_and_leaves_the_index_alone(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    prompts: list[str] = []
+
+    def ask(prompt: str) -> str:
+        prompts.append(prompt)
+        return "VERDICT: pass\nWHY: ok."
+
+    def writes():
+        (repo / "kept.py").write_text("x = 2\n")
+        (repo / "disk.py").write_text("free = 'shown to the judge'\n")
+
+    coder.run_levels(["add disk"], session_dir=tmp_path / "s", cwd=repo, runner=_writing(fake_omp("I did it"), writes),
+                     ask=ask, skill=None)
+    graded = [p for p in prompts if "grading one step" in p]
+    assert len(graded) == 1
+    assert "+free = 'shown to the judge'" in graded[0] and "-x = 1" in graded[0] and "+x = 2" in graded[0]
+    assert "I did it" in graded[0]
+    # The lane's merge and the panel check read the index and the untracked list: neither moved.
+    assert coder.git(repo, "diff", "--cached", "--name-only").strip() == ""
+    assert coder.git(repo, "ls-files", "--others").split() == ["disk.py"]
+
+
+def test_a_snapshot_sees_a_same_size_edit_made_in_the_second_of_the_commit(tmp_path: Path) -> None:
+    # git rereads a file whose cached mtime is not older than the index's own; a copy of the index stamped
+    # later lost that, and the judge was shown no `x = 2` when the commit and the edit shared a second.
+    repo = _repo(tmp_path / "repo")
+    second = int(time.time()) - 60
+    os.utime(repo / "kept.py", (second, second))
+    coder.git(repo, "update-index", "--refresh")
+    os.utime(repo / ".git" / "index", (second, second))
+    before = coder.snapshot(repo, tmp_path / "store")
+    (repo / "kept.py").write_text("x = 2\n")
+    os.utime(repo / "kept.py", (second, second))
+    after = coder.snapshot(repo, tmp_path / "store")
+    assert before.tree and after.tree and before.tree != after.tree, (before, after)
+
+
+def test_the_level_judge_is_told_when_there_is_no_diff_to_read(tmp_path: Path) -> None:
+    prompts: list[str] = []
+    coder.run_levels(["one"], session_dir=tmp_path / "s", cwd=tmp_path, runner=fake_omp(),
+                     ask=lambda p: prompts.append(p) or "VERDICT: unclear\nWHY: x.")
+    assert "not available: the folder is no git repository" in next(p for p in prompts if "grading one step" in p)
+    repo = _repo(tmp_path / "repo")
+    prompts.clear()
+    coder.run_levels(["one"], session_dir=tmp_path / "s2", cwd=repo, runner=fake_omp(),
+                     ask=lambda p: prompts.append(p) or "VERDICT: fail\nWHY: x.")
+    assert "(no change at all)" in next(p for p in prompts if "grading one step" in p)
+
+
+def test_a_run_that_ends_mid_level_of_another_leaves_its_diff_alone(tmp_path: Path) -> None:
+    # Talk's `code` runs share one session folder and run on threads: one finishing removes only its own store.
+    first, second = _repo(tmp_path / "a"), _repo(tmp_path / "b")
+    (first / "before.txt").write_text("untracked, so the tree before exists only in the store\n")
+    prompts: list[str] = []
+
+    def ask(prompt: str) -> str:
+        prompts.append(prompt)
+        return "VERDICT: pass\nWHY: ok."
+
+    def writes_then_another_run_ends():
+        (first / "mine.py").write_text("first_run = 1\n")
+        coder.run_levels(["other"], session_dir=tmp_path / "s", cwd=second, runner=fake_omp(), ask=ask)
+
+    coder.run_levels(["mine"], session_dir=tmp_path / "s", cwd=first, ask=ask,
+                     runner=_writing(fake_omp(), writes_then_another_run_ends))
+    graded = [p for p in prompts if "grading one step" in p]
+    assert len(graded) == 2 and "+first_run = 1" in graded[1]
+    assert not [p for p in (tmp_path / "s").iterdir() if p.name.startswith("judged-")]
+
+
+def test_a_level_that_raises_or_a_killed_run_leaves_no_store_behind(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    (repo / "untracked.txt").write_text("x\n")
+    sessions = tmp_path / "s"
+    sessions.mkdir()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    old = time.time() - 2 * 86_400
+    for name in (f"judged-{dead.pid}-1-2", f"judged-{os.getpid()}-1-2", "judged-99999999999-1-2", "judged-x"):
+        (sessions / name).mkdir()
+        os.utime(sessions / name, (old, old))
+    (sessions / f"judged-{dead.pid}-3-4").mkdir()  # dead here, but recent: perhaps a run in another pid namespace
+
+    def raises(argv, **kwargs):
+        raise coder.CoderError("no model catalogue")
+
+    with pytest.raises(coder.CoderError):
+        coder.run_levels(["one"], session_dir=sessions, cwd=repo, runner=raises, ask=lambda p: "VERDICT: pass")
+    # Only the day-old store of a gone process goes; a live run's, a recent one and names it did not write stay.
+    assert sorted(p.name for p in sessions.glob("judged-*")) == sorted(
+        [f"judged-{os.getpid()}-1-2", "judged-99999999999-1-2", "judged-x", f"judged-{dead.pid}-3-4"])
+
+
+def test_a_nested_repository_without_a_commit_is_named_as_why_there_is_no_diff(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
+    subprocess.run(["git", "init", "-q", str(repo / "empty")], check=True)
+    (repo / "empty" / "f.txt").write_text("x")
+    assert "does not have a commit checked out" in coder.level_diff(repo, store, before)
+
+
+def test_a_long_level_diff_is_cut_and_names_the_files_past_the_cut(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    (repo / "old name.py").write_text("moved = 1\n" * 20)
+    coder.git(repo, "add", "-A")
+    coder.git(repo, "commit", "-qm", "more")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
+    (repo / "a_big.txt").write_text("y\n" * coder.DIFF_MAX_CHARS)
+    (repo / "z_after.py").write_text("late = 1\n")
+    (repo / "zé.py").write_text("accent = 1\n")
+    (repo / "old name.py").rename(repo / "z renamed.py")
+    shown = coder.level_diff(repo, store, before)
+    assert len(shown) < coder.DIFF_MAX_CHARS + 300
+    left = shown.rsplit("Files left out entirely: ", 1)[1]
+    # A rename and a name git quotes are named too, not dropped as "none".
+    assert "z_after.py" in left and "z renamed.py" in left and "old name.py" in left and "z\\303\\251.py" in left
+
+
+def test_the_level_diff_writes_nothing_into_the_repository(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    (repo / "big.bin").write_bytes(os.urandom(200_000))
+    objects = sorted(p.name for p in (repo / ".git" / "objects").rglob("*") if p.is_file())
+    index = (repo / ".git" / "index").read_bytes()
+    store = tmp_path / "s" / "judged-objects"
+    before = coder.snapshot(repo, store)
+    (repo / "big.bin").write_bytes(os.urandom(200_000))
+    assert "Binary files" in coder.level_diff(repo, store, before)
+    assert sorted(p.name for p in (repo / ".git" / "objects").rglob("*") if p.is_file()) == objects
+    assert (repo / ".git" / "index").read_bytes() == index and not store.exists()
+
+
+def test_the_level_diff_says_why_when_git_cannot_read_the_folder(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
+    locked = repo / "locked.txt"
+    locked.write_text("x")
+    locked.chmod(0)
+    try:
+        shown = coder.level_diff(repo, store, before)
+    finally:
+        locked.chmod(0o600)
+    assert shown.startswith("(not available: git could not read the folder:") and "no git repository" not in shown
+
+
+def test_the_level_diff_survives_another_encoding_and_names_nested_repositories(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    store = tmp_path / "store"
+    before = coder.snapshot(repo, store)
+    (repo / "latin.txt").write_bytes(b"x = '\xe9'\n")
+    _repo(repo / "inner")
+    shown = coder.level_diff(repo, store, before)
+    assert "+x = '\ufffd'" in shown
+    assert shown.endswith("(Nested repositories, whose own files this diff does not show: inner)")
+
+
+def _panel_skill(tmp_path: Path, monkeypatch) -> "coder.SkillRef":
+    md = tmp_path / "skills" / "cockpit-panel" / "SKILL.md"
+    md.parent.mkdir(parents=True)
+    md.write_text("---\nname: cockpit-panel\ndescription: add a panel to the cockpit\n---\nRun new.py.\n")
+    other = tmp_path / "skills" / "commit-work" / "SKILL.md"
+    other.parent.mkdir(parents=True)
+    other.write_text("---\nname: commit-work\ndescription: make good commits\n---\nSplit them.\n")
+    refs = {"commit-work": coder.SkillRef("commit-work", "curated", other, "make good commits"),
+            "cockpit-panel": coder.SkillRef("cockpit-panel", "curated", md, "add a panel to the cockpit")}
+    monkeypatch.setattr(coder, "skill_catalogue", lambda: refs)
+    # "ghost" is a page with no skill behind it on this box: never offered.
+    monkeypatch.setattr(coder, "memory_hits", lambda goal, kinds=None: coder.MemoryHits(
+        True, ["commit-work", "ghost", "cockpit-panel"]))
+    return refs["cockpit-panel"]
+
+
+def test_every_level_is_handed_the_skill_the_model_picked_from_the_list(tmp_path: Path, monkeypatch) -> None:
+    _panel_skill(tmp_path, monkeypatch)
+    asked: list[str] = []
+
+    def ask(prompt: str) -> str:
+        asked.append(prompt)
+        return "2" if "The skills:" in prompt else "VERDICT: pass\nWHY: it did."
+
+    runner = fake_omp()
+    result = coder.run_levels(["add a disk panel", "check it"], session_dir=tmp_path / "s", cwd=tmp_path,
+                              runner=runner, ask=ask)
+    assert result.skill == "cockpit-panel"
+    assert "1. commit-work: make good commits\n2. cockpit-panel: add a panel to the cockpit" in asked[0]
+    assert "ghost" not in asked[0]
+    assert len(runner.calls) == 2 and all("Run new.py." in call[-1] for call in runner.calls)
+
+
+@pytest.mark.parametrize("answer", ["0", "3", "cockpit-panel", "", "I think 1 or 2"])
+def test_an_answer_that_is_not_one_of_the_numbers_is_no_skill(tmp_path: Path, monkeypatch, answer) -> None:
+    _panel_skill(tmp_path, monkeypatch)
+    picked = coder.choose_skill("add a disk panel", lambda prompt: answer)
+    assert picked is None
+
+
+def test_a_number_with_words_around_it_on_the_last_line_is_read(tmp_path: Path, monkeypatch) -> None:
+    ref = _panel_skill(tmp_path, monkeypatch)
+    assert coder.choose_skill("add a disk panel", lambda prompt: "Thinking.\nAnswer: 2.") == ref
+
+
+def test_no_memory_or_a_failing_model_is_no_skill_and_the_run_goes_on(tmp_path: Path, monkeypatch) -> None:
+    def down(prompt: str) -> str:
+        raise OSError("context refused")
+
+    _panel_skill(tmp_path, monkeypatch)
+    assert coder.choose_skill("add a disk panel", down) is None
+
+    def judge_failed(prompt: str) -> str:  # an orchestrated task asks through `run(catalogue.judge, ...)`
+        raise coder.CoderError("the judge tier is out of quota")
+
+    assert coder.choose_skill("add a disk panel", judge_failed) is None
+    monkeypatch.setattr(coder, "memory_hits", lambda goal, kinds=None: coder.MemoryHits(False))
+    result = coder.run_levels(["one"], session_dir=tmp_path / "s", cwd=tmp_path, runner=fake_omp(),
+                              ask=lambda _: "VERDICT: pass\nWHY: it did.")
+    assert result.skill == "" and len(result.steps) == 1
 
 
 def test_a_judged_failure_stops_the_plan(tmp_path: Path) -> None:
@@ -4205,7 +4474,7 @@ def test_the_real_sh_guard_never_follows_a_link_out_of_the_repository(tmp_path: 
 
 
 def omp_natives() -> Path | None:
-    found = sorted(Path.home().glob(".omp/natives/*/pi_natives.linux-x64-modern.node"))
+    found = sorted(Path.home().glob(".omp/natives/**/pi_natives.linux-x64*.node"))
     return found[-1] if found and shutil.which("node") else None
 
 
@@ -4214,7 +4483,6 @@ def test_a_guarded_run_sh_passes_env_i_under_omps_builtin_sh(tmp_path: Path) -> 
     # Lane run 34's first agent typed `sh tests/written/run.sh 1` despite being told `/bin/sh`, and spent its
     # 150 calls on why `env -i ... sh -c` printed nothing there: the prompt line alone did not hold.
     body = 'env -i PATH=/usr/bin:/bin sh -c "echo inner"\necho "rc=$? args=$*"\n'
-    (tmp_path / "plain.sh").write_text("#!/bin/sh\n" + body)
     (tmp_path / "guarded.sh").write_text("#!/bin/sh\n" + body)
     coder.guard_real_sh(tmp_path / "guarded.sh")
     drive = tmp_path / "drive.mjs"
@@ -4225,11 +4493,10 @@ def test_a_guarded_run_sh_passes_env_i_under_omps_builtin_sh(tmp_path: Path) -> 
         'for (const command of process.argv.slice(2)) { let out = "";\n'
         '  await sh.run({ command, cwd: process.cwd(), timeoutMs: 30000 }, (e, c) => { if (!e) out += c; });\n'
         '  console.log(JSON.stringify(out)); }\n')
-    done = subprocess.run(["node", str(drive), "sh plain.sh", "sh guarded.sh 1 2"], cwd=tmp_path,
+    done = subprocess.run(["node", str(drive), "sh guarded.sh 1 2"], cwd=tmp_path,
                           capture_output=True, text=True, timeout=60, check=True)
-    plain, guarded = map(json.loads, done.stdout.splitlines())
-    assert "inner" not in plain, "omp's built-in sh no longer fails env -i: the guard may be dropped"
-    assert guarded == "inner\nrc=0 args=1 2\n"
+    # Whether an unguarded script fails there depends on the box's omp version, so only the guarded one is run.
+    assert json.loads(done.stdout) == "inner\nrc=0 args=1 2\n"
 
 
 def test_the_crash_advice_names_a_way_past_a_layer_conda_forge_lacks() -> None:

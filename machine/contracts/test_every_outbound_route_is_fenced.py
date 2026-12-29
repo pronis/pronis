@@ -178,6 +178,15 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "a prompt sent to the box's image model for the owner's phone engine or a guest he"
             " lends images and the box to; a PNG comes back, never a cloud model",
         ),
+        ("context/boxes.py", "BoxLane._film.submit"): (
+            OWN_BOX,
+            "a prompt and optional pictures sent to the box's video model for the owner or a"
+            " friend he lends videos and the box to, with that box's own key; never a cloud model",
+        ),
+        ("context/boxes.py", "BoxLane._film.ask"): (
+            OWN_BOX,
+            "the status and MP4 of that video job read back from the box, with its own key",
+        ),
         ("context/boxes.py", "BoxLane.transcribe.send"): (
             OWN_BOX,
             "a voice clip sent to the box's transcription model, for the owner's services or"
@@ -196,6 +205,11 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             OWN_PEER,
             "POST /v1/images/generations on the owner's own node's door: a picture his engine"
             " asked for, drawn by the box there, carrying no credential",
+        ),
+        ("context/own.py", "OwnLane.video"): (
+            OWN_PEER,
+            "POST /v1/videos/generations on the owner's own node's door: a video his engine"
+            " asked for, made by the box there, carrying no credential",
         ),
         ("context/own.py", "OwnLane._load"): (
             PEER_LISTING,
@@ -314,6 +328,13 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "the anneal MCP client, a stdio subprocess named by PRONIS_ANNEAL_MCP_COMMAND"
             " (RULES.md) — no socket. An MCP server moved to HTTP would be egress and"
             " belongs in the fence, so this entry is the place that would have to change",
+        ),
+        ("context/memory/bridge.py", "ask"): (
+            LOCAL,
+            "a coding session's `pronis-memory serve` handing its MCP message to context's own"
+            " `POST /mcp` on loopback, with the `claude-code` token. A PRONIS_CONTEXT_URL that"
+            " is not loopback is never dialled (context test_memory_bridge.py): the session"
+            " then opens the memoryfield itself",
         ),
         ("context/memory/memoryfield.py", "ollama_embedder.embed"): (
             LOCAL,

@@ -57,6 +57,10 @@ class Docker:
             self.containers[rest[1]]["Name"] = "/" + rest[1]
         elif verb == "rm":
             self.containers.pop(rest[-1], None)
+        elif verb == "image" and rest[0] == "rm":
+            if any(c["Image"] == rest[-1] for c in self.containers.values()):
+                return subprocess.CompletedProcess(cmd, 1, "", "image is being used")
+            self.images.pop(rest[-1], None)
         elif verb == "run":
             if not self.starts:
                 return subprocess.CompletedProcess(cmd, 125, "", "boom")
@@ -123,6 +127,16 @@ def test_a_reviewed_release_is_installed_by_exact_tag_with_every_setting():
                    "--ui.address=0.0.0.0", "service", "--agreed-terms-and-conditions"]
     assert docker.containers["myst-previous"]["Image"] == OLD
     assert "updated" in open(myst_update.pronis_env("PRONIS_JOB_REPORT")).read()
+
+
+def test_an_update_deletes_the_image_of_the_copy_it_replaces_and_keeps_the_way_back():
+    docker = Docker()
+    docker.containers["myst-previous"] = {"Name": "/myst-previous", "Image": "sha256:older",
+                                          "State": {"Running": False}}
+    docker.images["sha256:older"] = {"Id": "sha256:older"}
+    (code, _), _ = go(docker)
+    assert code == 0 and "sha256:older" not in docker.images
+    assert OLD in docker.images and docker.containers["myst-previous"]["Image"] == OLD
 
 
 def test_the_same_version_on_the_next_run_does_not_ask_the_model_again():

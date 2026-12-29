@@ -34,7 +34,7 @@ needs a person: it is left untouched and notified, a merge at once and an edit a
 two hours, since an agent at work commits its own. Every other skip is
 routine or clears by itself, and is heard about only if it keeps repeating
 (T12, see `machine/notify.py`): a server asleep, a rejected push, a fetch that
-failed or an operation in progress goes through `notify.notice()` with an hour
+failed, a commit not pushed yet or an operation in progress goes through `notify.notice()` with an hour
 of grace, then every few hours while it persists, never on every tick. A clean merge of a divergence is one low-urgency notice, so the owner
 knows his boxes had diverged.
 
@@ -77,7 +77,7 @@ sys.path.insert(0, str(ROOT / "machine" / "install"))
 import companions  # noqa: E402 — the repo-to-GitHub-name map lives there, once
 import migrate_pronis  # noqa: E402
 from machine import box_paths, notify  # noqa: E402 — needs ROOT on sys.path first
-from machine.addons.addons import manifest_file  # noqa: E402 — stdlib only, like this file
+from machine.addons.addons import manifest_file, switched_off  # noqa: E402 — stdlib only, like this file
 from machine.name import NAME  # noqa: E402
 from machine.pronis_env import env as pronis_env  # noqa: E402 — stdlib: runs before the engine is pulled
 from machine.pronis_env import home as pronis_home  # noqa: E402
@@ -240,9 +240,10 @@ NOTICE_MARKERS: tuple[tuple[str, str], ...] = (
 
 
 #: Conditions that usually clear by themselves within a tick or two — a
-#: server asleep, a push racing the other box, a person mid-operation — are
+#: server asleep, a push racing the other box, a person mid-operation, a commit its
+#: session has not pushed yet — are
 #: heard only when they outlast this; a conflict is heard at once.
-TRANSIENT = {"busy", "fetch-failed", "push-failed", "held"}
+TRANSIENT = {"busy", "fetch-failed", "push-failed", "pull-request", "held"}
 GRACE_S = 3600.0
 #: An uncommitted edit in the way of an update is mostly an agent at work, and gone once it commits:
 #: the notice and the setup card wait this long (owner, 2026-12-15).
@@ -354,8 +355,8 @@ RUNS: dict[str, tuple[tuple[str, str], ...]] = {
     "pronis-senses-machine": (("senses", "adapters/"), ("senses", "src/")),
     "pronis-surface": (("surface", "src/"), ("surface", "uv.lock"),
                     ("surface", "terminal.tmux.conf"),
-                    # The morning addon's handlers, which addons.py unit_inputs leaves to this row.
-                    ("surface", "addons/")),
+                    # The morning and backup addons' handlers, which addons.py unit_inputs leaves to this row.
+                    ("surface", "addons/"), (".", "machine/backup/pronis_recovery/")),
     # Only the files the window process loads: window/ also holds its checks
     # (test_git_sync.py walks window.py's imports against this list).
     # snapshot.js too: the page keeps the JS it loaded, and since 0ff80b5 an old
@@ -494,6 +495,7 @@ def systemctl(*args: str) -> subprocess.CompletedProcess:
 #: A model bench (`machine/scripts/tiiny_night.sh`, a split's launcher) runs in a transient
 #: user unit named this way. Its lane calls context between steps and its omp tools go
 #: through the gateway's gate, so restarting either voids the cell (split4, 2026-11-13).
+#: The prefix is reserved for benches: a long-lived helper named tiiny-* holds every restart.
 BENCH_UNITS = "tiiny-*.service"
 
 
@@ -1959,6 +1961,9 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
             return f"{name}: {upstream} holds the local commits, but moving onto it stopped ({exc}) — needs a person, skipped"
         return f"{name}: {merged}moved onto {upstream}, which holds the local commits"
     rest = [f for f in mine if not f.startswith(PAGES)]
+    off = switched_off("memory")
+    if off and not rest:
+        return f"{name}: {merged}{ahead} local commit(s) kept here (Shared memory is off)"
     if not rest:
         if dry_run:
             return f"{name}: would {merged}push {ahead} commit(s)"
@@ -1973,6 +1978,8 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     held = (f"{len(rest)} changed file(s) outside {PAGES} ({', '.join(rest[:3])}) stay here: "
             f"open a pull request with them")
     pages = len(mine) - len(rest)
+    if off and pages:
+        return f"{name}: {merged}its pages stay here (Shared memory is off); {held}"
     if dry_run:
         return f"{name}: would {merged}push {pages} page change(s) alone; {held}"
     if not pages:

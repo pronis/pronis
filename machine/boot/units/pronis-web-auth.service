@@ -42,6 +42,7 @@ ExecStart=%h/.local/share/pronis/web/bin/oauth2-proxy \
   --upstream=http://127.0.0.1:18717/reviews \
   --upstream=http://127.0.0.1:18717/reviews/ \
   --upstream=http://127.0.0.1:18717/queue \
+  --upstream=http://127.0.0.1:18717/app/link \
   --upstream=http://127.0.0.1:18740/ \
   --auth-logging=true \
   --request-logging=false \

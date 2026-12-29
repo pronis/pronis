@@ -3319,3 +3319,59 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 **Verified.** `background/test_coder_look.py` (27 tests, no network: a fake for GitHub's API and a local bare repository standing in for the chosen project), each guard broken once and seen red; the coder suites and `machine/bench` pass. The first real look is the greenfield test's eighth lane run.
 
 **Who:** the owner, 2026-12-04 (direction and approval); design and build by Claude.
+
+## D.212 — The app signs in through the friend's website and holds a token per device
+
+**Date:** 2026-12-23 · **Files:** `docs/plans/2026-12-23-app-sign-in.md`, context `src/context/guests.py`, `machine/install/web/Caddyfile`
+
+**Decision.** The desktop and Android app reach a friend's Pronis through the friend's website (D.209) as well as over Tailscale. The app opens the system browser on the site's `/app/link`; the person signs in with Google there and presses Allow; the site returns a one-time code to the app (a loopback address on the desktop, `pronis://link` on Android), which the app exchanges with its PKCE verifier for a token for that device. The app sends the token as a bearer; Caddy passes such requests straight to context's web listener, which maps the token to the login and applies the guest door exactly as for a tailnet login. Tokens are stored hashed, expire after 30 days unused, are capped at 5 per login, and are revoked from the Sharing panel or by the app's sign-out. The owner's email is refused, as on the site.
+
+**Why.** Tailscale is where people stop (D.209); a browser sign-in is what most apps do.
+
+**Rejected.** Google sign-in inside the app: Google refuses embedded web views, and each box has its own Google project, so the public app would need a client id per box. oauth2-proxy's bearer mode (`skip_jwt_bearer_tokens`) with Google ID tokens: the same per-box client id problem, and ID tokens last an hour. Loading the site inside the app's web view: Google refuses the sign-in there on Android. Tailscale Funnel alone: it removes no step for the person.
+
+**Tradeoff.** The device route skips oauth2-proxy, so context's token check is the only gate on it. A stolen token works until revoked or idle for 30 days.
+
+**Who:** the owner, 2026-12-23 ("logging in online that's what most apps do"; desktop and Android; "go for it fully"); the device-link shape suggested by Claude.
+
+## D.213 — The phone answers event suggestions over the owner's Talk socket
+
+**Date:** 2026-12-26 · **Files:** prospects `prospects/handlers.py`, context `src/context/guests.py` (`TALK_KINDS`), engine `frontend/src/lib/prospects.ts`, `frontend/src/pages/ProspectsPage.tsx`, `frontend/src/lib/talkLive.ts` (`takeFrames`), engine `docs/design/2026-12-26-events-and-news-page.md`
+
+**Decision.** The phone app's owner-only Events and news page reads the prospects addon's suggestions and news and answers a suggestion through the existing Talk route: the app's `/talk` socket, the door's owner-only check (the box owner's Tailscale login, an app origin), and surface's `phone` principal. The addon marks `prospects.suggestions` (new, answered as `prospects.read`), `prospects.answer` (was cockpit-only) and `prospects.news` (was the owner's) as `TALK`, and the door adds those three to `TALK_KINDS`. Sources, the log and every write stay where they were, so the phone cannot make the box fetch a URL.
+
+**Why.** The owner, 2026-12-26: "when you're the owner you can easily see both the events suggested (and approve from there) and the news too from it in a new tab". The Talk route is the one path the box already trusts for the owner's phone (D.128 put `approval` on it with the same guards), so the change is three kinds on two lists rather than a new token or route.
+
+**Rejected.** The cockpit token on the phone: it can do everything the cockpit can. A door HTTP route reading the addon's state files directly: a second reader of `events.json` beside `store.py`, with its own lock and calendar logic. A new `phone-prospects` principal: the `phone` principal already stands for exactly this login through exactly this door.
+
+**Tradeoff.** The phone now sees the suggestions' calendar clashes (the clashing event's title) and the graded news, as Talk already shows the owner's conversation; both stay behind the owner's own login. On a box with separate tokens an agent token still cannot answer a suggestion (`TALK` excludes it); a box still on the single shared secret lets its one `gateway` token through `TALK` as it does for every owner kind, so there the answer is no tighter than the cockpit's other owner kinds. The phone's news reply carries the day's drawer only, never the feed list; each item in it still carries its `feed` field (the feed's URL, or the focus feed's name), which is what the page shows as the source.
+
+**Who:** the owner, 2026-12-26 (the ask); the route and the kinds chosen by Claude.
+
+## D.214 — Videos are made on the box, and the owner lets friends in one by one
+
+**Date:** 2026-12-26 · **Files:** `docs/plans/2026-12-26-video.md`, context `src/context/boxes.py`, `src/context/guests.py`, engine `src/openjarvis/tools/video_tool.py`, surface `cockpit/sharing.js`
+
+**Decision.** A Video chip beside Image asks the engine's `video_generate` tool for a short video; the door's `POST /v1/videos/generations` makes it on the Tiiny through the box's async job API (submit, poll, download, delete) and answers with the MP4, so the engine tool stays as simple as the picture one. A friend may make videos only with `"videos": true` or `"pick_models": true` on their entry; the owner always may. The box gate is held for the whole video and one video counts as one media call. The video model is whichever one the box has installed (running, then loading, downloaded, error), unless `PRONIS_VIDEO_MODEL` names one.
+
+**Why.** The owner asked for a per-friend opt-in like picking models (2026-12-26), with every friend who may pick models getting videos too. A video holds the box for minutes, which is a bigger cost to everyone else than a picture, so it is lent person by person rather than with one switch for all friends like pictures.
+
+**Rejected.** A box-wide `videos` switch like `images` (the owner wants it per friend). Handing the box's async job id back to the app to poll (a second protocol in every front end, and the box forgets jobs on a restart anyway). The box's streaming route `/v1/video/generate` (fMP4 chunks need a player that takes them; a finished MP4 plays everywhere). A fixed default model name (the first one written, Wan2.2, was not installed on the owner's box, so every video would have failed until someone set it).
+
+## D.215 — Shared memory is an addon, on by default; dreaming and anneal are one, off by default
+
+**Date:** 2026-12-27 · **Files:** `docs/plans/2026-12-26-memory-addon.md`, `memory/addon.toml`, `background/dreaming/`, `machine/addons/addons.py`, `machine/sync/git_sync.py`, context `src/context/memory/memoryfield.py`, `src/context/memory/plugin.py`
+
+**Decision.** The learned pages that cross boxes (D.52, D.185) are an addon, `memory`, on by default and kept by every existing box. The two dream jobs and anneal, the engine's store of episodes, are another, `dreaming`, off by default: an existing box keeps it only where a dream job was on, and every other box is told once that it is off. This amends D.152, which put all memory in the core: facts, the knowledge store and the box's own page index stay core. With `memory` off, a learned page is written beside the box's own pages (which Syncthing may carry between the owner's boxes, never to anyone else's), the shared pages are neither read nor pushed, and a learned skill is not shared. With `dreaming` off, the engine does not start anneal, setup does not install it, and the Background panel does not list the jobs. Nothing is deleted.
+
+**Why.** What an agent learns reached every box on the same memoryfield, other people's included, and a person had no switch for it. The owner asked for one, on by default (2026-12-26). It first covered anneal too; the owner then judged that anneal and dreaming add little for now and asked for them to be off by default in the same change (2026-12-27), which one switch cannot say while the pages stay on. The evidence is in issue #142: 3 episodes in the store, 2 pages kept from 1,586 harvested candidates.
+
+**How off is read.** Off means the box's stored set lacks `memory` and `addons-seen` holds it. A missing row alone also describes a box that pulled the code before its first sync, and reading that as off would silently stop its sharing. context cannot import this repository, so the rule exists twice (`context.pronis.addon_off`, `addons.switched_off`), each with the same table of states as its test. A press of the switch marks the addon as told, so a choice made before the first sync stands. It is asked on every use, so sessions started on this release obey without a restart; a change to anneal waits for one, a sandboxed tab for its next opening, and a session from before the update for its own restart.
+
+An addon that is off by default needs no such care: it is on only when the stored set names it (`addon_on`, `switched_on`).
+
+**Rejected.** Parts within one addon, each with its own default (a later feature of every addon, issue #134). Skipping the clone while off: the coding agents' rules and skills live in the same repository. Dropping the shared pages from the index while off: switching back on would embed every one of them again; they are skipped at read time instead. Moving `anneal-sync` into the addon: it carries the owner's Claude Code store, not the engine's. Sending pages learned while off once it is on again: they were written under the promise that they stay.
+
+**Known limits.** Shared memory needs no restart. Dreaming does, for anneal: its manifest says `[engine] restart = true` since later the same day, so the Restart engine button appears for it, and its details in the Marketplace carry the switches of its two jobs. Whether dreaming and anneal stay at all is issue #142.
+
+**Who:** the owner, 2026-12-26 (the addon and its name) and 2026-12-27 (go for the code; anneal and dreaming off by default); the split into two cards, design and build by Claude.

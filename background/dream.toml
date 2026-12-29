@@ -32,8 +32,16 @@ afk_gate = "senses:adapters.dream_gate.away_for_at_least"
 afk_minutes = 10.0
 # Every gated job waits while more than this many cockpit coding sessions are at
 # work (an agent mid-turn, or its subagents still running): each holds gigabytes
-# of RAM. A job with `gates = []` is never held.
+# of RAM. A job with `gates = []` is not held by it.
 max_coding_sessions = 2
+# Every job, ungated ones too, waits while less memory is free (GB, MemAvailable)
+# than it used at its peak over its last runs plus this margin; a gated job also
+# waits while the 5-minute load average is above this per core. A key absent from
+# both this file and dream.local.toml is no limit.
+min_free_gb = 2.0
+max_load_per_core = 0.5
+# Days a due job may be held for room before one notice says so; absent, never.
+busy_notice_days = 3
 # R7/R9: one dial instead of a per-limit slider set. Every ceiling comes from
 # background/trust.py's TRUST_TABLE entry for this dial, so this is the only
 # line to change when the owner's trust level changes. There is no spend

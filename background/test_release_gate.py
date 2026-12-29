@@ -265,8 +265,10 @@ def test_the_default_model_run_is_the_picked_tier_read_only_with_web_in_an_empty
 
     def fake_run_tier(tier, prompt, **kw):
         seen.update(tier=tier, prompt=prompt, empty=list(kw["cwd"].iterdir()), **kw)
-        return SimpleNamespace(text=INSTALL, ok=True)
+        return SimpleNamespace(text=INSTALL, ok=True, session_path=searched_session)
 
+    searched_session = tmp_path / "searched.jsonl"
+    searched_session.write_text(json.dumps(CLAUDE_SEARCH) + "\n")
     monkeypatch.setattr(coder, "load_catalogue", lambda: SimpleNamespace(
         tier=lambda name: SimpleNamespace(name=name), monitor=None))
     monkeypatch.setattr(coder, "run_tier", fake_run_tier)
@@ -443,3 +445,36 @@ def test_a_new_name_that_cannot_be_read_never_falls_back_to_the_old_one():
     text = 'diff --git a/old "b/bad"\nrename from old\n--- a/old\n+++ "b/bad\\"\n@@ -1 +1 @@\n-a\n+b\n'
     got = release_gate.with_patches(compare, lambda url: text, REPO, "1.41.0", "1.42.0")
     assert got["files"][0].get("patch") is None
+
+
+# Rows as each runner writes them (trimmed): Claude Code's session JSONL, then omp's.
+CLAUDE_SEARCH = {"type": "assistant", "message": {"role": "assistant", "content": [
+    {"type": "tool_use", "id": "toolu_01", "name": "WebSearch", "input": {"query": "acme node 1.42.0 advisory"}}]}}
+OMP_SEARCH_PART = {"type": "message", "message": {"role": "assistant", "content": [
+    {"type": "toolCall", "id": "c1", "name": "web_search", "arguments": {"query": "acme node 1.42.0"}}]}}
+OMP_SEARCH_ROW = {"type": "custom", "customType": "tool_execution_start",
+                  "data": {"toolCallId": "c1", "toolName": "web_search", "args": {}}}
+CLAUDE_FETCH_ONLY = {"type": "assistant", "message": {"role": "assistant", "content": [
+    {"type": "tool_use", "id": "toolu_02", "name": "WebFetch", "input": {"url": "https://example.com"}}]}}
+
+
+@pytest.mark.parametrize("rows,expected", [
+    ([CLAUDE_SEARCH], True), ([OMP_SEARCH_PART], True), ([OMP_SEARCH_ROW], True),
+    ([CLAUDE_FETCH_ONLY], False), ([], False)])
+def test_searched_reads_a_search_call_from_either_runners_session(tmp_path, rows, expected):
+    path = tmp_path / "s.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows) + '{"torn')
+    assert release_gate.searched(path) is expected
+    assert release_gate.searched(None) is False and release_gate.searched(tmp_path / "gone") is False
+
+
+def test_a_review_that_made_no_web_search_is_a_hold_asked_again(tmp_path, monkeypatch):
+    no_search = tmp_path / "s.jsonl"
+    no_search.write_text(json.dumps(CLAUDE_FETCH_ONLY) + "\n")
+    monkeypatch.setattr(coder, "load_catalogue", lambda: SimpleNamespace(
+        tier=lambda name: SimpleNamespace(name=name), monitor=None))
+    monkeypatch.setattr(coder, "run_tier", lambda *a, **kw: SimpleNamespace(text=INSTALL, ok=True, session_path=no_search))
+    got = release_gate.review("myst", REPO, "1.41.0", RELEASES[0], fetch=make_fetch(), now=lambda: NOW)
+    assert got["verdict"] == "HOLD" and "no web search" in got["reasons"]
+    assert release_gate.verdict_of("myst", "1.42.0", now=lambda: NOW)["verdict"] == "HOLD"
+    assert release_gate.verdict_of("myst", "1.42.0", now=lambda: NOW + release_gate.RETRY) is None

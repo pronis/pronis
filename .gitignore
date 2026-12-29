@@ -14,7 +14,7 @@ machine/bench/report.md
 .hai-shared
 .pronis-shared/
 background/jobs_*.json
-background/jobs_last_run.json.lock
+background/jobs_*.json.lock
 # Per-session leftovers: Claude Code handoff notes, Playwright MCP console logs,
 # and the memoryfield writer's lock.
 .claude/handoffs/

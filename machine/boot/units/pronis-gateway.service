@@ -46,7 +46,8 @@ Environment=PRONIS_MEMORYFIELD_SHARED_ROOT=%h/.local/share/pronis/root/memoryfie
 # `--no-baton`: since anneal 1.0 a new store wraps only under a claimed session id, and
 # this server has none, so the dream's nightly wrap would never land. A pre-1.0 binary
 # rejects the flag before creating anything and its plain `init` is already open.
-ExecStartPre=/bin/sh -c 'test -f %h/.local/state/pronis/anneal/memory.db || { mkdir -p %h/.local/state/pronis/anneal && { %h/.local/bin/anneal-memory --db %h/.local/state/pronis/anneal/memory.db --project-name "HAI OS" init --no-baton || %h/.local/bin/anneal-memory --db %h/.local/state/pronis/anneal/memory.db --project-name "HAI OS" init; }; }'
+# No binary (Dreaming, the addon that installs anneal, is off by default): nothing to create.
+ExecStartPre=/bin/sh -c 'test -f %h/.local/state/pronis/anneal/memory.db || ! test -x %h/.local/bin/anneal-memory || { mkdir -p %h/.local/state/pronis/anneal && { %h/.local/bin/anneal-memory --db %h/.local/state/pronis/anneal/memory.db --project-name "HAI OS" init --no-baton || %h/.local/bin/anneal-memory --db %h/.local/state/pronis/anneal/memory.db --project-name "HAI OS" init; }; }'
 # Web search's SearXNG (D.100) is a Docker container, and docker.service can be left
 # disabled with only docker.socket on: the daemon, and so the container, then stays down
 # after boot until something touches the socket (2026-11-20, research fell to ddgs).

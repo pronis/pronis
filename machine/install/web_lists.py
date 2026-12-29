@@ -104,7 +104,10 @@ def geo_snippet(countries: list[str]) -> str:
         "@foreign {\n\tnot {\n\t\tmaxmind_geolocation {\n"
         "\t\t\tdb_path {$WEB_CONF}/dbip-country.mmdb\n"
         f"\t\t\tallow_countries {' '.join(countries)}\n"
-        "\t\t}\n\t}\n}\n"
+        "\t\t}\n\t}\n"
+        # The home network (a box behind the router's hairpin, this box) has no country: it is let in.
+        # Safe because Caddy trusts no proxy, so a private client_ip is the real socket peer.
+        "\tnot client_ip private_ranges\n}\n"
         "log_append @foreign <reason country\n"
         "abort @foreign\n"
     )

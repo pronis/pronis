@@ -47,7 +47,7 @@ dir     = "money"
 default = false
 art     = "money.webp"
 suggests_apps = ["obsidian"]
-stability = "beta"
+stability = "experimental"
 includes = ["Actual's sync server, from npm, where the budget is kept"]
 uses = ["Docker, to run the actual-ai classifier that sorts each transaction"]
 
@@ -76,6 +76,32 @@ art     = "hands.webp"
 stability = "beta"
 warning = "It can move the mouse and type as you; each input asks first."
 uses = ["On X11: xdotool, xprop, xwininfo and ImageMagick", "On KDE Wayland: Spectacle and KWin scripting"]
+
+[addons.dreaming]
+name    = "Dreaming"
+description = "Works on what it learned while you are away: a short briefing, a look back at its own failures, drafts of facts from your coding sessions, and anneal, the engine's store of past episodes."
+from_core = true
+repo    = "pronis"
+commit  = ""
+dir     = "pronis"
+path    = "background/dreaming"
+default = false
+adopts  = ["dream-tick", "dream-wrap"]
+art     = "dreaming.webp"
+stability = "experimental"
+
+[addons.memory]
+name    = "Shared memory"
+description = "Shares the pages your agents learn with every box on the same memoryfield and reads the ones other boxes learned."
+from_core = true
+repo    = "pronis"
+commit  = ""
+dir     = "pronis"
+path    = "memory"
+default = true
+adopts_all = true
+art     = "memory.webp"
+stability = "beta"
 
 [addons.morning]
 name    = "Morning brief, mail"
@@ -109,7 +135,7 @@ name    = "Events and news"
 description = "Finds events and reads the news for you, and leaves suggestions on the Morning page and clippings in your vault."
 from_core = true
 repo    = "prospects"
-commit  = "e15bfce73b5c14f718c2b4ed9a16e9c2316fb2a2"
+commit  = "b2ff5c1fe47f9f25ebb4bbd9ea7a1e708b04c0d1"
 dir     = "prospects"
 default = false
 art     = "prospects.webp"
@@ -135,7 +161,7 @@ name    = "Messages"
 description = "Your own Matrix server, the Signal, Slack, Telegram and WhatsApp bridges, the Messages dialog in the cockpit and @jarvis in your chats."
 from_core = true
 repo    = "texting"
-commit  = "d9507daf35b75d93717717d975e34adbface7ce7"
+commit  = "bf96b3cc3b1a937728bff38792e1a911c9d5e3c1"
 dir     = "texting"
 default = false
 art     = "messages.webp"

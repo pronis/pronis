@@ -141,6 +141,9 @@ exit 0""")
         # The dial write is the one step that targets the checkout rather than
         # the home; without this it lands on the developer's own dream.toml.
         PRONIS_DREAM_TOML=str(dream_toml),
+        # The jobs manifest's neighbours (jobs_status.json, jobs.local.toml) are the live box's own
+        # when the checkout is its root; a fresh box must not see them as signs it was installed.
+        PRONIS_JOBS_TOML=str(shutil.copy(ROOT / "background/jobs.toml", tmp_path / "jobs.toml")),
         # The server is otherwise read off this checkout's own remote, which a moved box has on GitHub.
         PRONIS_GIT_BASE="http://git.invalid/pronis",
         # One try, no second between tries: a container that does not answer is a test case, not a wait.

@@ -23,7 +23,7 @@ def curated(name, info):
             "Use owner-controlled sources, not shared writable folders.")
     require(not name.startswith(".") and name.lower() not in {"id_rsa", "id_ed25519", "wallet.dat", "passwords"}
             and not name.lower().endswith((".key", ".pem", ".p12", ".kdbx")),
-            "Leave hidden files, keys and credentials outside the handoff.")
+            "Leave hidden files, keys and credentials out. Copy irreplaceable keys once, encrypted, beside primary.key.")
 
 
 def entries(path, relative=Path(), parent=None, expected=None):

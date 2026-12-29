@@ -1,6 +1,8 @@
 """Local-only tests. No owner files, sockets, services or model calls."""
 
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -9,6 +11,14 @@ import pytest
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+
+
+@pytest.fixture(scope="session")
+def node_path() -> str:
+    """The real node, found before `home` moves HOME: mise's shim there refuses a config it no longer trusts."""
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    return subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True, check=True).stdout.strip()
 
 
 @pytest.fixture(autouse=True)
@@ -443,15 +453,208 @@ def test_server_requires_paired_mount_capacity_and_distinct_passwords(home, monk
             routes.preview(state)
 
 
-def test_panel_private_flow(home):
-    import shutil
-    import subprocess
-    if not shutil.which("node"):
-        pytest.skip("needs node")
+@pytest.mark.parametrize("mode", ["", "--legacy", "--missing", "--summary-after-pause"],
+                         ids=["main", "legacy-reply", "missing-reply", "summary-after-pause"])
+def test_panel_private_flow(home, node_path, mode):
     data = agreed()
-    result = subprocess.run(["node", str(HERE / "panel.test.cjs")], input=json.dumps(data),
+    args = [node_path, str(HERE / "panel.test.cjs")] + ([mode] if mode else [])
+    result = subprocess.run(args, input=json.dumps(data),
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.fixture
+def backup_reply(monkeypatch):
+    import asyncio
+    import importlib.util
+    from types import ModuleType, SimpleNamespace
+
+    from pronis_recovery import lifecycle
+
+    registry = {}
+
+    def handles(kind, principal):
+        def register(fn):
+            registry[kind] = principal, fn
+            return fn
+        return register
+
+    def no_model(*args, **kwargs):
+        pytest.fail("guided planning must not call a model")
+
+    monkeypatch.setitem(sys.modules, "surface", ModuleType("surface"))
+    monkeypatch.setattr(sys.modules["surface"], "llm", SimpleNamespace(complete=no_model), raising=False)
+    monkeypatch.setitem(sys.modules, "surface.handlers", SimpleNamespace(handles=handles, COCKPIT_ONLY="cockpit"))
+    monkeypatch.setitem(sys.modules, "surface.config", SimpleNamespace(SURFACE="surface", token_for=lambda *_: None))
+    monkeypatch.setattr(lifecycle, "observe", lambda *a, **k: ("inactive", None))
+    spec = importlib.util.spec_from_file_location("pronis_recovery.test_handlers", HERE / "pronis_recovery/handlers.py")
+    assert spec and spec.loader
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    principal, handler = registry["backup.request"]
+    assert principal == "cockpit"
+    connection = object()
+
+    def reply(message, principal="cockpit"):
+        replies = []
+
+        async def private(recipient, name, produce):
+            assert recipient is connection and name == "backup.read"
+            replies.append(produce())
+
+        asyncio.run(handler(SimpleNamespace(private=private), connection, SimpleNamespace(principal=principal), message))
+        return replies[0] if replies else None
+
+    return reply
+
+
+def interview_packet(facts, number=1):
+    return {"type": "backup.request", "action": "interview", "requestId": number, "facts": facts}
+
+
+def test_private_replies_can_be_matched_to_the_open_desk(backup_reply, home):
+    status = {"type": "backup.request", "action": "status"}
+    assert backup_reply(status | {"requestId": "untrusted path"}).keys() == {"error"}
+    assert not list(home.iterdir())
+    assert backup_reply(status | {"requestId": 2})["requestId"] == 2
+    stale_launch = backup_reply(status | {"action": "launch", "revision": "stale", "requestId": 3})
+    assert stale_launch.keys() == {"error", "requestId"} and stale_launch["requestId"] == 3
+    assert "requestId" not in backup_reply(status)
+
+
+def drive_answers(drives, **extra):
+    return dict(files=["docs"], existing="none", host="pc", upkeep="no", drives=drives,
+                loss="day", restore="wait", **extra)
+
+
+def test_interview_without_drives_only_advises_obtaining_one(backup_reply, home):
+    packet = interview_packet(drive_answers("zero"))
+    reply = backup_reply(packet)
+    assert reply.keys() == {"turn", "requestId"} and reply["requestId"] == packet["requestId"]
+    turn = reply["turn"]
+    assert turn["topic"] == "proposal" and turn["drive"] == "zero"
+    assert "no external drive" in turn["title"].lower()
+    notes = " ".join(turn["notes"]).lower()
+    assert "no new protection" in notes and "obtain a separate drive" in notes
+    assert "one drive here" not in notes and "reuse a suitable drive" not in notes
+    assert not list(home.iterdir())
+
+
+def test_interview_one_drive_limits_the_plan_to_one_primary(backup_reply):
+    turn = backup_reply(interview_packet(drive_answers("one")))["turn"]
+    assert turn["drive"] == "one"
+    assert "one external drive" in turn["title"].lower()
+    assert "one primary backup" in " ".join(turn["notes"]).lower()
+    assert "no independent offsite copy" in " ".join(turn["notes"]).lower()
+
+
+def test_interview_two_local_drives_explicitly_leave_one_spare(backup_reply):
+    turn = backup_reply(interview_packet(drive_answers("two", offsite="no")))["turn"]
+    assert turn["drive"] == "two-local"
+    assert "two drives at the same site" in turn["title"].lower()
+    notes = " ".join(turn["notes"]).lower()
+    assert "one primary backup" in notes and "unused spare" in notes
+    assert "no independent offsite copy" in notes and "trusted site" in notes
+
+
+def test_interview_two_drives_with_trusted_offsite_plan_a_manual_rotation(backup_reply):
+    turn = backup_reply(interview_packet(drive_answers("two", offsite="yes")))["turn"]
+    assert turn["drive"] == "two-offsite"
+    assert "trusted offsite rotation" in turn["title"].lower()
+    notes = " ".join(turn["notes"]).lower()
+    assert "return it offsite" in notes and "since its last update" in notes
+    assert "not protected" in notes and "verified" in notes
+
+
+def test_interview_only_advances_through_the_relevant_closed_choices(backup_reply, home):
+    facts = {"files": ["phone"], "existing": "sync"}
+    packet = interview_packet(facts)
+    assert backup_reply(packet, "gateway") is None
+    assert backup_reply(packet)["turn"]["topic"] == "upload"
+    for topic, code in (("upload", "nextcloud"), ("originals", "partial"), ("received", "no"),
+                        ("delay", "wifi"), ("drives", "one"), ("loss", "hours"), ("restore", "urgent")):
+        turn = backup_reply(interview_packet(facts))["turn"]
+        assert turn["topic"] == topic and code in turn["choices"]
+        facts[topic] = code
+    notes = " ".join(backup_reply(interview_packet(facts))["turn"]["notes"])
+    assert "delivery, not a backup" in notes and "Nothing still on the phone" in notes
+    assert "Service recovery needs a separate" in notes
+
+    initial = {"files": ["phone"], "existing": "sync"}
+    for bad in (initial | {"originals": "yes"}, initial | {"upload": "untrusted path"},
+                initial | {"path": "untrusted path"}, initial | {"files": [["phone"]]},
+                drive_answers("one", offsite="yes"), facts | {"received": "yes"}):
+        reply = backup_reply(interview_packet(bad))
+        assert reply.keys() == {"error", "requestId"} and "untrusted path" not in str(reply)
+    assert backup_reply(packet | {"requestId": "untrusted path"}).keys() == {"error"}
+    assert backup_reply(packet | {"mode": "local"}).keys() == {"error", "requestId"}
+    assert not list(home.iterdir())
+
+
+@pytest.mark.parametrize("scenario, conflict", [("zero", False), ("one", False), ("two-local", False),
+                                               ("two-offsite", False), ("one", True)],
+                         ids=["zero", "one", "two-local", "two-offsite", "concurrent-plan"])
+def test_interview_panel_handoff_reaches_existing_setup(scenario, conflict, backup_reply, node_path, monkeypatch):
+    import select
+    from subprocess import PIPE, Popen
+    from types import SimpleNamespace
+
+    from pronis_recovery import assistant, desk, lifecycle
+
+    launched, wrote, competing = [], [], None
+    monkeypatch.setattr(lifecycle, "installed", lambda: False)
+    monkeypatch.setattr(assistant, "child", None)
+    monkeypatch.setenv("DISPLAY", ":99")
+
+    def fake_launch(args, **kw):
+        launched.append((args, kw))
+        return SimpleNamespace(poll=lambda: None)
+
+    monkeypatch.setattr(assistant.subprocess, "Popen", fake_launch)
+    args = [node_path, str(HERE / "panel.test.cjs"), scenario] + (["conflict"] if conflict else [])
+    with Popen(args, stdin=PIPE, stdout=PIPE, stderr=PIPE, text=True) as node:
+        assert node.stdin and node.stdout and node.stderr
+        try:
+            while True:
+                assert select.select([node.stdout], [], [], 10)[0], "panel test did not send the next request"
+                line = node.stdout.readline()
+                if not line:
+                    break
+                message = json.loads(line)
+                action = message["action"]
+                assert action in {"summary", "status", "interview", "plan", "decide", "launch"}
+                if action == "interview":
+                    assert not (desk.root() / "desk-v2.json").exists()
+                    assert message.keys() == {"type", "action", "requestId", "facts"}
+                elif action in {"plan", "decide", "launch"}:
+                    wrote.append(action)
+                    if conflict and action == "plan":
+                        competing = agreed()
+                reply = backup_reply(message)
+                assert reply is not None
+                node.stdin.write(json.dumps(reply) + "\n")
+                node.stdin.flush()
+            assert node.wait(timeout=10) == 0, node.stderr.read()
+        finally:
+            if node.poll() is None:
+                node.kill()
+    saved = desk.request({"action": "status"})
+    if scenario == "zero":
+        assert not wrote and not launched and not saved.get("answers")
+        return
+    if conflict:
+        assert wrote == ["plan"] and not launched and saved == competing
+        return
+    assert wrote == ["plan", "decide", "launch"]
+    assert len(launched) == 1 and launched[0][0] == ["/usr/bin/python3", "-I", "-B", str(HERE / "backup.py"), "guide"]
+    assert saved["approved"] and not saved["proof"] and not saved["scheduled"]
+    offsite = scenario == "two-offsite"
+    assert saved["answers"]["second"] == ("rotation" if offsite else "none")
+    assert saved["goals"]["offsiteHours"] == (168 if offsite else None)
+    assert saved["plan"]["copies"] == (2 if offsite else 1)
+    guide = assistant.Guide()
+    assert guide.inputs.keys() == ({"1", "2", "primary", "second"} if offsite else {"1", "primary"})
+    assert guide.exports == (["2"] if offsite else [])
+    assert {path.name for path in desk.root().iterdir()} == {"lock", "desk-v2.json"}
 
 
 def test_catalogue_toggle_setup_and_help_are_native_and_off_by_default(home, monkeypatch):
@@ -2513,11 +2716,10 @@ def test_wrong_replacement_map_refused_before_owner_is_stuck_with_it(home, monke
 
 
 def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",), sent=None):
-    """The setup card's row, with the worker's lock held for `hold` seconds by someone else.
+    """The setup card's row, with the worker's lock held by someone else for `hold` seconds, or until the row is read.
     `sent` collects the desktop notifications the check sends instead of reaching the desktop."""
     import runpy
     import threading
-    import time
 
     from pronis_recovery import desk
 
@@ -2535,12 +2737,12 @@ def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",), sent=None):
             return None
         return real_run(argv, **kw)
     monkeypatch.setattr(provider["subprocess"], "run", run)
-    held = threading.Event()
+    held, read = threading.Event(), threading.Event()
 
     def holder():
         with desk.locked():
             held.set()
-            time.sleep(hold)
+            read.wait(hold)
 
     thread = threading.Thread(target=holder)
     if hold:
@@ -2549,6 +2751,7 @@ def setup_row(monkeypatch, *, restic, hold=0.0, tools=("apt",), sent=None):
     try:
         return provider["steps"](None)[0]
     finally:
+        read.set()
         if hold:
             thread.join()
 
@@ -2570,7 +2773,7 @@ def test_setup_row_waits_for_the_panel_reading_at_the_same_moment(monkeypatch):
 
 
 def test_setup_row_stays_quiet_while_a_backup_holds_the_lock(monkeypatch):
-    assert setup_row(monkeypatch, restic=True, hold=4)["ok"]
+    assert setup_row(monkeypatch, restic=True, hold=60)["ok"]
 
 
 @pytest.mark.parametrize("restic, says", [(True, "no checked backup yet"), (False, "sudo apt install restic")])

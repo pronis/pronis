@@ -210,6 +210,7 @@ web_install() {
    web.json has a wrong${_bad%,}, so the browser site was not set up"
     return 0
   fi
+  [ "$WEB_COUNTRIES" != - ] || note "WARNING: the browser site answers every country: add \"countries\": [\"BE\"] (two-letter codes) to web.json to limit it (docs/how-to/web-access.md)"
   [ "$WEB_RATE_PER_MINUTE" != - ] || WEB_RATE_PER_MINUTE=300
   [ "$WEB_RATE_BURST" != - ] || WEB_RATE_BURST=60
   web_build_caddy || { INCOMPLETE="$INCOMPLETE
@@ -298,10 +299,11 @@ EOF
   run "umask 077 && sha256sum < $WEB_DIR/google-client-secret > $WEB_DIR/secret-applied"
   run "umask 077 && printf '%s\\n' '$_edge' > $WEB_DIR/edge-applied"
   note "the router must forward TCP 443 to this box's port 18443 (docs/how-to/web-access.md)"
-  # A firewall with a default deny (ufw on Ubuntu) drops the forwarded port. `limit` also refuses an address
-  # opening 6 connections in 30 s, before TLS, which the rate limit inside Caddy cannot do; IPv4 only, as no
-  # AAAA record is published. Root is needed, and its rules cannot be read without it, so this is always said.
+  # A firewall with a default deny (ufw on Ubuntu) drops the forwarded port. `allow`, never `limit`: ufw's limit
+  # refuses a 7th connection in 30 s, which one phone signing in (browser page, Google's return, the app's own
+  # calls) passes; Caddy's rate limit counts requests instead. IPv4 only, as no AAAA record is published. Root is
+  # needed, and its rules cannot be read without it, so this is always said.
   if command -v ufw >/dev/null 2>&1; then
-    note "if ufw is on, once, as root: sudo ufw limit proto tcp from 0.0.0.0/0 to any port 18443 comment pronis-web"
+    note "if ufw is on, once, as root: sudo ufw allow proto tcp from 0.0.0.0/0 to any port 18443 comment pronis-web"
   fi
 }

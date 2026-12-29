@@ -363,6 +363,8 @@ def test_without_countries_there_is_no_filter_and_no_database(tmp_path):
     box.on()
     out, calls = box.run()
     assert "INCOMPLETE=[]" in out, out
+    # 2026-12-24: the owner chose Belgium only, the key was never written, and nothing said so.
+    assert "answers every country" in out, out
     assert "no country filter" in (box.conf / "refuse-geo.caddy").read_text()
     assert "maxmind" not in (box.conf / "refuse-geo.caddy").read_text()
     assert not (box.conf / "dbip-country.mmdb").exists()
@@ -377,6 +379,7 @@ def test_countries_make_a_matcher_and_fetch_the_database(tmp_path):
     box.on(countries=["BE"])
     out, _ = box.run()
     assert "INCOMPLETE=[]" in out, out
+    assert "answers every country" not in out
     geo = (box.conf / "refuse-geo.caddy").read_text()
     assert "allow_countries BE" in geo and "abort @foreign" in geo and "log_append @foreign <reason country" in geo
     assert (box.conf / "dbip-country.mmdb").read_bytes().count(b"MaxMind.com") == 1
@@ -873,14 +876,14 @@ def test_the_site_build_refuses_a_vite_key_in_a_frontend_env_file(tmp_path):
     """Vite reads .env, .env.local, .env.<mode> and .env.<mode>.local itself and bakes each VITE_ key into the public site."""
     script, frontend, env = build_tree(tmp_path)
     for name in (".env", ".env.local", ".env.production", ".env.production.local", ".env.staging"):
-        for line in ("VITE_SECRET_THING=abc", "export VITE_SECRET_THING = abc", "  VITE_X="):
+        for line in ("VITE_SECRET_THING=zq-value", "export VITE_SECRET_THING = zq-value", "  VITE_X="):
             (frontend / name).write_text(f"# a comment\nOTHER=1\n{line}\n")
             commit_all(frontend)
             out = build(tmp_path, script, env)
             assert out.returncode == 2, (name, line)
             assert out.stdout.strip().splitlines()[-1].startswith(f"build-webui: frontend/{name} defines"), out.stdout
             assert f"frontend/{name}" in out.stdout and "VITE_" in out.stdout and "public" in out.stdout, out.stdout
-            assert "abc" not in out.stdout, "a value is never printed"
+            assert "zq-value" not in out.stdout, "a value is never printed"
             assert not (tmp_path / "seen").exists(), "nothing was built"
         (frontend / name).unlink()
         commit_all(frontend)
@@ -1000,6 +1003,17 @@ def test_every_web_unit_carries_the_sandbox_options_checked_under_the_user_manag
         for option in SANDBOX:
             assert option in lines, (name, option)
         assert f"RestrictAddressFamilies={families}" in lines, name
+
+
+def test_a_failed_sign_in_watcher_is_started_again_by_the_service_it_triggers():
+    # systemd has no Restart= for a path unit: one that failed stayed down, and a removed login kept its access.
+    # Tried on 2026-12-28 with copies of both units: the watcher came back once what blocked it was gone.
+    units = ROOT / "machine" / "boot" / "units"
+    assert "OnFailure=pronis-web-emails.service" in (units / "pronis-web-emails.path").read_text().splitlines()
+    service = (units / "pronis-web-emails.service").read_text().splitlines()
+    rearm, = [line for line in service if line.startswith("ExecStartPost=")]
+    assert "systemctl --user start pronis-web-emails.path && systemctl --user is-active --quiet pronis-web-emails.path" in rearm
+    assert "Restart=on-failure" in service and "RestartSec=60" in service
 
 
 def test_no_web_unit_sets_an_option_that_only_looks_like_it_worked():
@@ -1240,3 +1254,160 @@ def test_the_build_limits_fit_inside_git_syncs_cap():
     limit = int(re.search(r'PRONIS_WEB_BUILD_TIMEOUT:-(\d+)', text).group(1))
     wait = int(re.search(r'PRONIS_WEB_BUILD_LOCK_WAIT:-(\d+)', text).group(1))
     assert wait + 2 * (limit + 10) < 900
+
+
+def test_the_site_lets_its_consent_form_send_the_browser_back_to_the_app():
+    # Browsers apply form-action to the redirect after a form post: /app/link's Allow ends at the app (D.212).
+    policy = re.search(r'Content-Security-Policy "([^"]*)"', caddyfile()).group(1)
+    form = re.search(r"form-action ([^;]*);", policy).group(1).split()
+    assert form == ["'self'", "https://accounts.google.com", "http://127.0.0.1:*", "pronis:"]
+
+
+def test_oauth2_proxy_sends_the_link_page_to_context():
+    unit = (ROOT / "machine" / "boot" / "units" / "pronis-web-auth.service").read_text()
+    assert "--upstream=http://127.0.0.1:18717/app/link \\" in unit
+    assert "--upstream=http://127.0.0.1:18717/app/ " not in unit and "/app/token" not in unit
+
+
+class _Upstream:
+    """A loopback HTTP server that records each request's method, path and headers and answers 200."""
+
+    def __init__(self, name: str):
+        import http.server
+        import threading
+
+        seen = self.seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _any(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                self.rfile.read(length)
+                seen.append((self.command, self.path, {k.lower(): v for k, v in self.headers.items()}))
+                body = name.encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_GET = do_POST = do_DELETE = do_OPTIONS = _any
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_the_apps_token_goes_straight_to_context_and_nothing_else_does_with_the_real_caddy(tmp_path):
+    # The real Caddyfile's site block on plain HTTP, its two upstreams replaced by recorders (never the live ones).
+    caddy = Path.home() / ".local/share/pronis/web/bin/caddy"
+    if not caddy.exists():
+        pytest.skip("no built Caddy on this box")
+    text = (Path(__file__).parent / "web" / "Caddyfile").read_text()
+    snippet = text[text.index("(device_to_context) {"):text.index("\n{$WEB_DOMAIN}:18443 {")]
+    site = text[text.index("\n{$WEB_DOMAIN}:18443 {"):text.index("\n# A friend who types www.")]
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    context, proxy = _Upstream("context"), _Upstream("proxy")
+    site = site.replace("{$WEB_DOMAIN}:18443 {", f"http://127.0.0.1:{port} {{", 1).replace("127.0.0.1:18718", f"127.0.0.1:{proxy.port}")
+    snippet = snippet.replace("127.0.0.1:18717", f"127.0.0.1:{context.port}")
+    assert "18717" not in site and "18718" not in site + snippet
+    conf = tmp_path / "conf"
+    conf.mkdir()
+    (conf / "blocklist.caddy").write_text("")
+    (conf / "refuse-geo.caddy").write_text("")
+    config = tmp_path / "Caddyfile"
+    config.write_text("{\n\tadmin off\n\tauto_https off\n}\n" + snippet + site)
+    env = {**os.environ, "WEB_DOMAIN": "example.org", "WEB_CONF": str(conf), "WEB_STATE": str(tmp_path),
+           "WEB_RATE_BURST": "1000", "WEB_RATE_PER_MINUTE": "1000", "PRONIS_WEB_DOOR_SECRET": "door-secret-for-test",
+           "XDG_DATA_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}
+    server = subprocess.Popen([str(caddy), "run", "--adapter", "caddyfile", "--config", str(config)], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    token = "pdt_" + "A" * 43
+
+    def call(method, path, headers=None, body=None):
+        context.seen.clear()
+        proxy.seen.clear()
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            sent = body if body is not None else (b"{}" if method == "POST" else None)
+            conn.request(method, path, body=sent, headers=headers or {})
+            response = conn.getresponse()
+            body = response.read().decode()
+        finally:
+            conn.close()
+        return response.status, body
+
+    try:
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                break
+            except OSError:
+                assert server.poll() is None, server.stderr.read()
+                assert time.monotonic() < deadline, "caddy did not start"
+                time.sleep(0.05)
+
+        # a token on a door route reaches context with the token and the secret, and no identity a visitor set
+        status, body = call("POST", "/v1/chat/completions", {"Authorization": f"Bearer {token}", "X-Forwarded-Email": "x@example.org",
+                                                             "X-Door-Secret": "forged", "Tailscale-User-Login": "x@example.org"})
+        assert (status, body) == (200, "context") and not proxy.seen
+        (_, path, seen), = context.seen
+        assert path == "/v1/chat/completions" and seen["authorization"] == f"Bearer {token}"
+        assert seen["x-door-secret"] == "door-secret-for-test"
+        assert "x-forwarded-email" not in seen and "tailscale-user-login" not in seen
+        # /owner too: the app asks it of every door, and context answers a device 404 (not the owner)
+        for path in ("/agent/v1/chat", "/agent", "/v1/models", "/mcp", "/queue", "/reviews", "/reviews/owner", "/owner"):
+            assert call("GET", path, {"Authorization": f"Bearer {token}"}) == (200, "context"), path
+
+        # the exchange, a sign-out and the app's preflights reach context with no sign-in
+        assert call("POST", "/app/token") == (200, "context")
+        # the exchange needs no sign-in, so Caddy caps its body before context reads it
+        assert call("POST", "/app/token", body=b"x" * 5000)[0] == 413
+        assert not context.seen
+        assert call("DELETE", "/app/token", {"Authorization": f"Bearer {token}"}) == (200, "context")
+        for origin in ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"):
+            assert call("OPTIONS", "/agent/v1/chat", {"Origin": origin}) == (200, "context"), origin
+            assert call("OPTIONS", "/owner", {"Origin": origin}) == (200, "context"), origin
+            assert call("OPTIONS", "/app/token", {"Origin": origin}) == (200, "context"), origin
+            # the app with no key yet (or a cleared one) must read context's 401 to start a sign-in:
+            # oauth2-proxy's sign-in page carries no CORS header, so the app's fetch would throw
+            assert call("GET", "/agent/health", {"Origin": origin, "X-Forwarded-Email": "x@example.org"}) == (200, "context"), origin
+            (_, _, seen), = context.seen
+            assert "x-forwarded-email" not in seen and seen["x-door-secret"] == "door-secret-for-test"
+
+        # everything else goes through the sign-in, with the visitor's Authorization removed
+        for method, path, headers in (
+            ("GET", "/v1/models", {"Authorization": "Bearer pdt_short"}),
+            ("GET", "/v1/models", {"Authorization": f"Bearer {token}x"}),
+            ("GET", "/v1/models", {"Authorization": f"Basic {token}"}),
+            ("GET", "/updates/x.apk", {"Authorization": f"Bearer {token}"}),
+            ("GET", "/as/key/v1/models", {"Authorization": f"Bearer {token}"}),
+            ("GET", "/app/token", {}),
+            ("GET", "/app/link?challenge=c", {}),
+            ("OPTIONS", "/agent/v1/chat", {"Origin": "https://evil.example"}),
+            ("GET", "/agent/health", {"Origin": "https://evil.example"}),
+            ("GET", "/", {"Origin": "tauri://localhost"}),
+            ("GET", "/app/link?challenge=c", {"Origin": "tauri://localhost"}),
+            ("GET", "/", {}),
+        ):
+            assert call(method, path, headers) == (200, "proxy"), (method, path, headers)
+            assert not context.seen
+            (_, _, seen), = proxy.seen
+            assert "authorization" not in seen, (method, path)
+
+        # a scanner's path is still answered by Caddy itself, token or not
+        assert call("GET", "/.env", {"Authorization": f"Bearer {token}"})[0] == 404
+        assert not context.seen and not proxy.seen
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+        context.close()
+        proxy.close()

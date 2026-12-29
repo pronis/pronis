@@ -88,3 +88,33 @@ def test_it_ships_switched_off():
     # The tracked file alone: `load_jobs` merges this box's own switch over it.
     shipped = tomllib.loads(Path(runner.__file__).with_name("jobs.toml").read_text())
     assert shipped["jobs"]["trim-model-log"]["enabled"] is False
+
+
+def test_a_reply_slower_than_the_timeout_is_asked_again(context, tmp_path, monkeypatch, capsys):
+    """The first pass on a log from before incremental vacuum rewrites it whole, holding context's
+    loop past one call's timeout (5 GB took about 105 s, 2026-12-26): the run asks again, not fails."""
+    import time
+
+    import trim_model_log
+
+    handler = context.RequestHandlerClass
+    answer_once = handler.do_POST
+
+    def slow_first(self):
+        if not context.asked:
+            time.sleep(0.6)
+        answer_once(self)
+
+    monkeypatch.setattr(handler, "do_POST", slow_first)
+    context.answers = [(200, b'{"emptied": 5, "more": false}'), (200, b'{"emptied": 0, "more": false}')]
+    tokens = tmp_path / "tokens"
+    tokens.mkdir()
+    (tokens / "scheduler").write_text("runner-secret")
+    monkeypatch.setattr(trim_model_log.runner, "TOKEN_DIR", tokens)  # read at import, so the env var comes too late
+    monkeypatch.delenv("PRONIS_MODEL_LOG_DAYS", raising=False)
+    monkeypatch.delenv("PRONIS_JOB_REPORT", raising=False)
+    monkeypatch.setattr(trim_model_log, "TIMEOUT_S", 0.3)
+    monkeypatch.setattr(trim_model_log, "RETRY_WAIT_S", 0.5)
+    monkeypatch.setattr(trim_model_log, "URL", f"http://127.0.0.1:{context.server_port}/v1/context/drop-text")
+    assert trim_model_log.main() == 0, capsys.readouterr().err
+    assert len(context.asked) == 2

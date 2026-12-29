@@ -63,8 +63,8 @@ PROXY = "http://127.0.0.1:18701"
 SEARXNG_URL = "http://127.0.0.1:18711"
 ENABLED_TOOLS = (
     '["think", "calculator", "web_search", "notify", "code", "learn", "remember",'
-    ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "chat_messages", "today", "mail", "imap_draft",'
-    ' "document_write", "image_generate", "bluetooth", "myst_status", "myst_restart", "setup_log",'
+    ' "knowledge_search", "docs", "system_status", "recent_commits", "git_sync", "tab_messages", "past_talks", "chat_messages", "today", "mail", "imap_draft",'
+    ' "document_write", "image_generate", "video_generate", "bluetooth", "myst_status", "myst_restart", "setup_log", "panel_new",'
     ' "browser_navigate", "browser_extract", "browser_axtree", "browser_screenshot", "browser_click", "browser_type",'
     # Google tools are hidden from the model until their account is connected (`BaseTool.available`).
     ' "gmail_search_emails", "gmail_get_thread", "gmail_list_unread", "gmail_draft", "gmail_move",'
@@ -145,9 +145,20 @@ class Key:
     includes: tuple[str, ...] = ()
 
 
+def gpu_speech() -> bool:
+    """Whether install.sh enabled the GPU transcription worker (it does on a box with an NVIDIA card)."""
+    return (Path.home() / ".config/systemd/user/pronis.target.wants/pronis-whisper.socket").exists()
+
+
 def keys(dial: Dial) -> tuple[Key, ...]:
     """Every key, in the order `install.sh` has always checked them."""
     bars = budget_for(dial).approval_bars
+    # Only where the door has the GPU worker: elsewhere it may have no transcriber, and the
+    # engine's own Whisper on the CPU is the one that works. Any backend already set is kept.
+    speech = (Key("speech", "speech", {"backend": '"openai"'},
+                  "the engine transcribes with its own copy of Whisper instead of the door's GPU "
+                  "worker: slower, on the CPU or held on the card",
+                  check="backend"),) if gpu_speech() else ()
     return (
         Key("proxy", "engine.llamacpp", {"host": f'"{PROXY}"'},
             "the engine still talks to its own default, not context",
@@ -231,6 +242,7 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "your connected accounts (Google, mail, files) sync only when you "
             "connect them or press Sync on Data Sources",
             check="connector_sync_minutes"),
+        *speech,
     )
 
 

@@ -39,6 +39,8 @@ def skills(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(coder, "skill_catalogue", lambda: {ref.name: ref})
     monkeypatch.setattr(coder, "memory_hits", lambda goal, kinds=None: coder.MemoryHits(True, [ref.name]))
     monkeypatch.setattr(coder, "USAGE", tmp_path / "usage.jsonl")
+    # These scripts count every model call; the skill choice a task without one gets is tested in test_coder.
+    monkeypatch.setattr(coder, "choose_skill", lambda task, ask: None)
 
 
 def omp_lane(**tier) -> coder.Catalogue:
@@ -46,6 +48,10 @@ def omp_lane(**tier) -> coder.Catalogue:
     base = catalogue()
     return dataclasses.replace(base, tiers={**base.tiers, "q": local}, pinned_retries=1,
                                skills=dataclasses.replace(base.skills, control_every=0)).pin(coder="q")
+
+
+#: The real skill choice, before the autouse fixture stubs it.
+CHOOSE_SKILL = coder.choose_skill
 
 
 def run_task(root: Path, cat: coder.Catalogue, reply: str, *, raw: dict | None = None, write=None, web=True,
@@ -152,3 +158,18 @@ def test_a_run_on_one_tier_is_told_to_divide_the_goal_into_parts_that_stand_alon
     lane = catalogue()
     assert "stand alone" in coder.plan_size_lines(lane.pin(coder="haiku"), 900)["after_rule"]
     assert "When in doubt, leave it out" in coder.plan_size_lines(lane, 900)["after_rule"]
+
+
+def test_a_task_with_no_skill_is_given_the_one_its_judge_picks_from_the_memorys_list(root: Path, monkeypatch) -> None:
+    # The autouse stub turns the choice off; this test is the choice, so it wraps the real one.
+    seen: list[str] = []
+
+    def recording(task: str, ask):
+        return CHOOSE_SKILL(task, lambda prompt: (seen.append(prompt), "1")[1])
+
+    monkeypatch.setattr(coder, "choose_skill", recording)
+    task, calls = run_task(root, omp_lane(), "", raw={"prepare": None, "done_when": None})
+    assert seen and "1. debug-vulkan: find a wrong Vulkan call" in seen[0]
+    assert task.skill == "debug-vulkan" and task.skill_state == "trial"
+    agent = [p for p, o in calls if not o.get("read_only")]
+    assert agent and "Run the validation layer." in agent[0]

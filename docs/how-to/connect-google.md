@@ -22,7 +22,7 @@ To let a friend sign in with it, add their Google address as a test user: in the
 3. Describe the app. Open **Google Auth Platform**. Under **Branding**, give the app a name and your email address. Under **Audience**, choose **External**, and under **Test users** add your own Google address (and anyone else who will sign in with this app).
 4. Make the client. Under **Clients**, choose **Create client**, set **Application type** to **Desktop app**, and create it. A Desktop app accepts the sign-in coming back to your own computer at any port, which is what the assistant needs.
 5. Download it. Choose the download button next to the client to get the `client_secret_….json` file.
-6. Give it to the assistant. On a Pronis box, save the file as `~/.config/pronis/google-client.json` and restart the engine as above. In the OpenJarvis app without Pronis, open **Data Sources**, open any Google card, and paste the client ID and client secret from the file.
+6. Give it to the assistant. On a Pronis box, save the file as `~/.config/pronis/google-client.json` and restart the engine as above. In the Pronis app with no box behind it, open **Data Sources**, open any Google card, and paste the client ID and client secret from the file.
 
 ## Sign in
 

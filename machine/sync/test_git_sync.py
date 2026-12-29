@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -67,6 +68,12 @@ def pair(tmp_path: Path) -> tuple[Path, Path]:
     return _pair(tmp_path, "clone")
 
 
+@pytest.fixture(autouse=True)
+def shared_memory_on(monkeypatch):
+    """The owner's own Shared memory switch never decides a test."""
+    monkeypatch.setattr(git_sync, "switched_off", lambda aid: False)
+
+
 @pytest.fixture
 def shared(tmp_path: Path) -> tuple[Path, Path]:
     """The same, as the memoryfield: the one repository a box still pushes."""
@@ -109,6 +116,29 @@ def test_a_memoryfield_commit_is_pushed(shared):
     commit(clone, "two\n", "two", "pages/two.md")
     assert "pushed 1 commit" in git_sync.sync(clone)
     assert run(clone, "rev-parse", "HEAD") == run(server, "rev-parse", "main")
+
+
+def test_with_shared_memory_off_its_pages_stay_and_the_remotes_still_arrive(shared, monkeypatch):
+    server, clone = shared
+    monkeypatch.setattr(git_sync, "switched_off", lambda aid: aid == "memory")
+    commit(clone, "mine\n", "mine", "pages/mine.md")
+    push_from_other(shared, "theirs.txt", "theirs\n", "theirs")
+
+    report = git_sync.sync(clone)
+
+    assert "1 local commit(s) kept here (Shared memory is off)" in report and "merged 1 commit" in report
+    assert git_sync.notice_reason(report) is None
+    assert (clone / "theirs.txt").read_text() == "theirs\n"
+    assert "mine" not in run(server, "log", "--format=%s", "main").split()
+
+    # A rule beside the pages still asks for its pull request, and the page still stays.
+    commit(clone, "rule\n", "rule", "claude/rules/r.md")
+    report = git_sync.sync(clone)
+    assert "its pages stay here (Shared memory is off)" in report and "open a pull request" in report
+    assert "mine" not in run(server, "log", "--format=%s", "main").split()
+
+    monkeypatch.setattr(git_sync, "switched_off", lambda aid: False)
+    assert "pushed" in git_sync.sync(clone)
 
 
 def test_a_checkout_that_opted_out_keeps_its_commits_and_still_takes_the_remotes(shared):
@@ -787,6 +817,39 @@ def test_main_gives_a_transient_condition_and_an_edit_in_progress_their_grace(pa
     assert git_sync.main(["--root", str(clone)]) == 0
     assert calls == [(f"git_sync:{clone.name}:edits",
                       {"urgency": "critical", "grace_s": git_sync.EDITS_GRACE_S})]
+
+
+def test_the_cockpit_s_row_covers_every_addon_that_lives_in_a_core_checkout():
+    """addons.py unit_inputs leaves these addons to the `pronis-surface` row, so one it does not name
+    would never restart the cockpit onto its new handlers."""
+    from machine.addons import addons
+
+    root = git_sync.ROOT
+    hosts = {root.resolve(): ".", (root / "surface").resolve(): "surface"}
+    seen = []
+    for name, row in addons.load_catalogue(root / "machine/addons/catalogue.toml").items():
+        host = hosts.get(addons.checkout(row, root).resolve())
+        manifest = addons.checkout(row, root) / row.get("path", "") / "addon.toml"
+        if host is None or not manifest.is_file():
+            continue
+        for module in tomllib.loads(manifest.read_text()).get("surface", {}).get("handlers", []):
+            code = f"{row['path']}/{module.replace('.', '/')}.py"
+            assert any(h == host and code.startswith(p) for h, p in git_sync.RUNS["pronis-surface"]), (name, code)
+            seen.append(name)
+    assert "backup" in seen
+
+
+def test_a_commit_not_pushed_yet_gets_its_grace(pair, monkeypatch):
+    """A session that commits, tests, then pushes leaves its commit here for some minutes: "pronis needs
+    a look" came one minute after the commit (2026-12-28). One that is still here after the grace is heard."""
+    _, clone = pair
+    commit(clone, "mine\n", "mine")
+
+    calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, *a, **kw: calls.append((key, kw)))
+    monkeypatch.setattr(git_sync.notify, "clear_resolved", lambda active, **kw: None)
+    assert git_sync.main(["--root", str(clone)]) == 0
+    assert calls == [(f"git_sync:{clone.name}:pull-request", {"grace_s": git_sync.GRACE_S})]
 
 
 def test_main_does_not_notify_for_a_routine_sync(pair, monkeypatch):

@@ -2,6 +2,7 @@
 const root = document.getElementById("backup-desk");
 const socket = window.pronisSeam.socket;
 const pages = ["Status", "Devices", "Data", "Storage", "Access", "Risks", "Runbook"];
+const REPLY_TIMEOUT_MS = 25000;
 // The closed panel's headline for each stage of lifecycle.py's describe().
 const HEADLINES = {
   "not planned": "Nothing is backed up yet",
@@ -32,7 +33,8 @@ function facts(plan) {
   ];
 }
 let brief = null;
-let open = false, view, draft, choices, dirty, page, after, note;
+let open = false, view, draft, draftGoals, choices, dirty, page, after, note;
+let interview, requestNumber = 0, pendingReply = null;
 
 function el(tag, text = "", cls = "") {
   const node = document.createElement(tag);
@@ -67,16 +69,32 @@ function card(title, body = "") {
   if (body) box.append(el("p", body));
   return box;
 }
+function stopWaiting() {
+  clearTimeout(pendingReply?.timer);
+  pendingReply = null;
+}
 function send(action, extra = {}, next = page) {
+  stopWaiting();
   after = next;
-  const sent = socket.send({type: "backup.request", action, revision: view?.revision, ...extra});
+  const requestId = ++requestNumber;
+  const sent = socket.send({type: "backup.request", action, requestId, revision: view?.revision, ...extra});
+  if (sent) pendingReply = {id: requestId, timer: setTimeout(() => {
+    if (pendingReply?.id !== requestId || pendingReply.timer === null) return;
+    pendingReply.timer = null;
+    note.textContent = "No private reply arrived. Reconnect by closing and reopening the cockpit, then check Status before repeating any action.";
+  }, REPLY_TIMEOUT_MS)};
   note.textContent = sent ? "Checking…" : "Not connected. Reopen after the gateway reconnects.";
 }
 function askBrief() { socket.send({type: "backup.request", action: "summary"}); }
+function closeDesk() { brief = null; hide(); askBrief(); }
 function hide() {
-  open = false;
-  view = draft = choices = null;
+  stopInterview();
+  stopWaiting();
+  open = dirty = false;
+  view = draft = draftGoals = choices = null;
+  page = after = null;
   note = el("p", "", "br-note");
+  note.setAttribute("role", "status");
   const started = brief?.checked;
   const box = card(HEADLINES[brief?.stage] || (brief?.needsReview ? "The backup needs your review" : "Encrypted backups you can restore"),
     started || brief?.stage === "busy" ? brief.next : "Keeps encrypted copies of the folders, databases and phone exports you choose, and restores one to prove it works.");
@@ -98,10 +116,10 @@ function hide() {
 function nav(name) {
   return button(name, () => render(name), name === page ? "br-current" : "");
 }
-function field(row, key, [title, ...options], decision = false) {
+function field(row, key, [title, ...options], transient = false, labels = {}) {
   const wrap = el("label", "", "br-field");
   wrap.append(el("span", title));
-  function update(value) { row[key] = value; if (!decision) dirty = true; }
+  function update(value) { row[key] = value; if (!transient) dirty = true; }
   {
     const numeric = typeof options[0] === "number";
     const node = el(numeric ? "input" : "select");
@@ -111,7 +129,7 @@ function field(row, key, [title, ...options], decision = false) {
       node.placeholder = `${node.min}–${node.max}`;
     } else {
       for (const item of ["", ...options]) {
-        const opt = el("option", item || "Choose…");
+        const opt = el("option", labels[item] || item || "Choose…");
         opt.value = item;
         node.append(opt);
       }
@@ -134,6 +152,116 @@ function fields(row, spec) {
   for (const [key, choices] of Object.entries(spec)) group.append(field(row, key, choices));
   return group;
 }
+
+const FILE_OPTIONS = {
+  docs: "Documents on this computer", photos: "Photos and videos on this computer", phone: "Photos and videos on my phone",
+};
+const COPY_OPTIONS = {none: "No copy", sync: "Files synced elsewhere", snapshots: "Older versions saved",
+  untested: "An untested backup", restored: "I’ve restored from a backup"};
+function stopInterview() {
+  clearTimeout(interview?.timer);
+  interview = null;
+}
+function startInterview() {
+  if (!open || document.hidden || page !== "Status" || interview || !view || dirty || view.answers) return;
+  stopWaiting();
+  interview = {facts: {files: [], existing: ""}};
+  renderInterview();
+}
+function askInterview() {
+  const current = interview;
+  const requestId = current.requestId = ++requestNumber;
+  renderInterview(null);
+  const sent = socket.send({type: "backup.request", action: "interview", requestId,
+    facts: {...current.facts, files: [...current.facts.files]}});
+  if (!sent) return finishInterview({requestId});
+  current.timer = setTimeout(() => finishInterview({requestId}), 10000);
+}
+function finishInterview(data) {
+  if (!interview || document.hidden || data.requestId !== interview.requestId) return;
+  clearTimeout(interview.timer);
+  interview.requestId = null;
+  renderInterview(data.turn || {});
+}
+function useInterviewDraft(facts, drive) {
+  if (view.answers || dirty) return;
+  const local = facts.files.some(id => id !== "phone");
+  const devices = local ? [{kind: "computer", seen: "here"}] : [];
+  if (facts.files.includes("phone")) devices.push({kind: "phone"});
+  const sets = facts.files.map(id => ({device: id === "phone" ? devices.length : 1,
+    kind: id === "docs" ? "papers" : "photos", method: id === "phone" ? "export" : "files"}));
+  draft = {devices, sets, target: "local", second: drive === "two-offsite" ? "rotation" : "none",
+    privacy: "self", existing: facts.existing};
+  draftGoals = interview.goals;
+  dirty = true;
+  render("Devices");
+  note.textContent = "Unsaved draft. Complete Devices, Data, Storage and Access. Press Review plan twice in Access to save it and see the risks.";
+}
+function renderInterview(turn) {
+  const current = interview, {facts} = current;
+  const bar = el("nav", "", "br-flex");
+  const box = card("Guided planning · no AI", "Only choices go to the private desk. No paths or passwords; nothing is saved here.");
+  const title = el("h3");
+  title.tabIndex = -1;
+  const frame = note = el("p", "", "br-note");
+  note.setAttribute("role", "status");
+  const actions = el("div", "", "br-flex");
+  function action(label, fn, cls) {
+    return button(label, () => {
+      if (open && !document.hidden && interview === current && note === frame) fn();
+    }, cls);
+  }
+  bar.append(action("Cancel planning", () => render("Status")), action("Hide", closeDesk));
+  box.append(title, note);
+  if (turn === undefined) {
+    title.textContent = "What do you want to back up? Choose all that apply.";
+    for (const [id, label] of Object.entries(FILE_OPTIONS)) {
+      const option = action(label, () => {
+        facts.files = facts.files.includes(id) ? facts.files.filter(key => key !== id) : [...facts.files, id];
+        mark();
+      });
+      function mark() {
+        const selected = facts.files.includes(id);
+        option.setAttribute("aria-pressed", String(selected));
+        option.className = selected ? "br-current" : "";
+      }
+      mark();
+      actions.append(option);
+    }
+    box.append(actions, field(facts, "existing", ["Existing copies", ...Object.keys(COPY_OPTIONS)], true, COPY_OPTIONS));
+    box.append(action("Start interview", () => {
+      if (facts.files.length && facts.existing) askInterview();
+      else note.textContent = "Choose at least one type of file and say whether you have a copy.";
+    }, "br-main"));
+  } else if (!turn) {
+    title.textContent = "Checking your choices…";
+  } else if (!turn.topic) {
+    title.textContent = "The next question did not arrive";
+    actions.append(action("Retry", askInterview));
+  } else {
+    title.textContent = turn.title;
+    if (turn.topic === "proposal") {
+      const selected = facts.files.map(key => FILE_OPTIONS[key]);
+      box.append(el("p", turn.first), card("You said", [...selected, COPY_OPTIONS[facts.existing], ...turn.assumptions].join(" · ")));
+      for (const text of turn.notes) box.append(el("p", text));
+      if (turn.drive !== "zero") actions.append(action("Continue with this draft", () => useInterviewDraft(facts, turn.drive), "br-main"));
+    } else {
+      for (const [code, text] of Object.entries(turn.choices)) actions.append(action(text, () => {
+        facts[turn.topic] = code;
+        if (turn.topic === "loss" || turn.topic === "restore") (current.goals ??= {})[turn.topic] = text;
+        askInterview();
+      }));
+    }
+    actions.append(action("Change answers", () => {
+      interview = {facts: {files: facts.files, existing: facts.existing}};
+      renderInterview();
+    }));
+  }
+  if (turn !== undefined) box.append(actions);
+  root.replaceChildren(bar, box);
+  title.focus?.();
+}
+
 function inventory(devices) {
   const key = devices ? "devices" : "sets", rows = draft[key], title = devices ? "Device" : "Set";
   root.append(el("p", devices ? "Choose iPhone/iPad or Android where known. Include absent devices and other owners with permission. Check photos, local files, contacts, messages and authenticator access separately." :
@@ -266,6 +394,7 @@ function status() {
       el("p", life.lastAutomatic ? `Last automatic primary backup ${date(life.lastAutomatic)}` : "No automatic backup recorded"));
   }
   if (view.approved) box.append(openGuide());
+  if (!view.answers && !dirty) box.append(button("Guided planning", startInterview));
   if (view.answers) box.append(el("p", goals(view)), el("p", `Site loss · ${view.plan.losses.site}`));
   const proof = view.proof;
   if (proof.checked) {
@@ -319,15 +448,20 @@ function status() {
   root.append(box, nav(view.approved ? "Runbook" : view.answers ? "Risks" : "Devices"));
 }
 function render(name) {
+  stopInterview();
   page = name;
   const bar = el("nav", "", "br-flex");
-  bar.append(...pages.map(nav), button("Refresh", () => dirty ? warnDraft() : send("status")), button("Hide", () => { hide(); askBrief(); }));
+  bar.append(...pages.map(nav), button("Refresh", () => dirty ? warnDraft() : send("status")), button("Hide", closeDesk));
   note = el("p", "", "br-note");
   note.setAttribute("role", "status");
   root.replaceChildren(bar, note);
   if (page === "Status") status();
   if (page === "Devices" || page === "Data") inventory(page === "Devices");
-  if (page === "Storage") root.append(fields(draft, storageSpec()), nav("Access"));
+  if (page === "Storage") {
+    if (draftGoals) root.append(card("From guided planning",
+      `Work you could lose: ${draftGoals.loss}. Time to get files back: ${draftGoals.restore}. Enter exact hours below.`));
+    root.append(fields(draft, storageSpec()), nav("Access"));
+  }
   if (page === "Access") root.append(card("Private recovery", "Never enter secrets. Keep credentials outside handoffs."),
     fields(draft, view.schema.access),
     el("p", "Saving changes interrupts automation until you approve, verify and restart. An unchanged plan keeps running."),
@@ -347,12 +481,31 @@ socket.on("backup.read", data => {
     return;
   }
   if (!open) return;
+  if (data.requestId == null) {
+    const waiting = pendingReply || (interview?.requestId != null ? interview : null);
+    if (waiting) {
+      clearTimeout(waiting.timer);
+      waiting.timer = null; // Keep the request ID: its matching reply can still arrive.
+      note.textContent = "The gateway reply could not be matched. Reconnect by closing and reopening the cockpit. " +
+        "If this keeps happening, update the box. Check Status before repeating any action.";
+    }
+    return;
+  }
+  if (interview?.requestId != null && data.requestId === interview.requestId) { finishInterview(data); return; }
+  if (data.requestId !== pendingReply?.id) return;
+  stopWaiting();
   if (data.launch) { note.textContent = data.launch; return; }
   if (data.error || data.advice) { note.textContent = data.error || `${data.scenario} · ${data.advice}`; return; }
   view = data;
   draft = JSON.parse(JSON.stringify(view.answers || {devices: [{}], sets: [{device: 1}]}));
+  draftGoals = null;
   choices = {...view.choices}; dirty = false;
   render(after || "Status");
+});
+document.addEventListener("pronis:layout", ({detail}) => {
+  // showPage emits after placing the grid. A reflow can hide all panels briefly,
+  // and a layout document without a current page does not report visibility.
+  if (open && detail?.current && root.closest("section[data-surface]")?.hidden === true) closeDesk();
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); else if (!open) askBrief(); });
 socket.onOpen(() => { hide(); askBrief(); });

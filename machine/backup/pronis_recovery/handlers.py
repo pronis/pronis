@@ -7,8 +7,8 @@ from surface import llm
 from surface.config import SURFACE, token_for
 from surface.handlers import COCKPIT_ONLY, handles
 
-from . import desk
-from .policy import Refused
+from . import desk, interview
+from .policy import Refused, require
 
 
 def advice(gw):
@@ -51,8 +51,21 @@ def summary():
 
 
 def respond(gw, message):
+    if "requestId" in message or message.get("action") == "interview":
+        number = message.get("requestId")
+        if type(number) is not int or not 0 < number < 2**53:
+            return {"error": "Invalid private request number."}
+        packet = {key: value for key, value in message.items() if key != "requestId"}
+        return reply(gw, packet) | {"requestId": number}
+    return reply(gw, message)
+
+
+def reply(gw, message):
     try:
         action = message.get("action")
+        if action == "interview":
+            require(message.keys() == {"type", "action", "facts"} and message["type"] == "backup.request")
+            return {"turn": interview.turn(message["facts"])}
         if action == "summary":
             return summary()
         if action == "launch":
