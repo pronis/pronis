@@ -10,7 +10,8 @@ is beside the settings it makes readable: losing the state folder must not hide 
 The move has two halves. `install.sh` runs `python3 background/job_files.py ask`, which records the
 request and prints what will move. The runner does it at the start of its next pass, the one moment
 no pass is halfway through these files. It copies, then writes the marker, so a move cut off is
-never read; the pass after that removes the originals.
+never read; the pass after that replaces the originals with links to the new files, so a box put back on an
+earlier release still finds its switches there.
 
 A manifest other than the installed one (a worktree, a test) keeps its files beside it.
 Stdlib only: surface runs this source by path (`dreamfile.py`).
@@ -207,8 +208,8 @@ def _move(manifest: Path, said: list[str]) -> None:
 
 
 def _tidy(manifest: Path, said: list[str]) -> None:
-    """Remove the originals the move copied, one pass later so no reader is left holding an old path.
-    One that changed since was written by something still on the old code: kept, and said once."""
+    """Replace the originals the move copied with links, one pass later so no reader is left holding an
+    old path. One that changed since was written by something still on the old code: kept, and said once."""
     text = _marker().read_text(encoding="utf-8")
     if not text:
         return
@@ -218,7 +219,7 @@ def _tidy(manifest: Path, said: list[str]) -> None:
     changed = []  # said only once the marker is cleared, or a failing tidy repeats it on every pass
     for name, digest in copied.items():
         original = manifest.with_name(name)
-        if not original.is_file():
+        if original.is_symlink() or not original.is_file():  # a link is a tidy cut off before its end
             continue
         if _digest(original) == digest:
             original.unlink()
@@ -227,6 +228,11 @@ def _tidy(manifest: Path, said: list[str]) -> None:
                            f"into {state(manifest) / name}")
     for lock in (manifest.with_name(SETTINGS + ".lock"), *manifest.parent.glob("jobs_*.json.lock")):
         lock.unlink(missing_ok=True)
+    # An earlier release reads only here, and would run the jobs switched off if it found nothing. The
+    # settings get their link even before there are any: the first switch may come later.
+    for target in (settings(manifest), *_jobs_dir().glob("jobs_*.json")):
+        if not os.path.lexists(link := manifest.with_name(target.name)):
+            link.symlink_to(target)
     _write(_marker(), "")
     said += changed
     said += _left_behind(manifest)

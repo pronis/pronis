@@ -49,6 +49,13 @@ def places(tmp_path):
     return tmp_path / ".config/pronis/jobs.local.toml", tmp_path / ".local/state/pronis/jobs"
 
 
+def older_release_saves(path, text):
+    """As it does, by renaming over the path: a link there becomes its own file, what it named is untouched."""
+    new = path.with_name(path.name + ".tmp")
+    new.write_text(text)
+    os.replace(new, path)
+
+
 def test_an_update_alone_moves_nothing(box):
     assert job_files.move(box) == []
     assert job_files.settings(box) == box.with_name("jobs.local.toml")
@@ -71,9 +78,42 @@ def test_setup_asks_and_the_next_pass_moves_everything(box, tmp_path, monkeypatc
     assert json.loads((state / "jobs_status.json").read_text())["news"]["status"] == "skipped (disabled)"
     assert trust.configured_jobs_table(box)["news"]["enabled"] is False
 
-    # The pass after it removes the originals, so nothing of the box's is left in the checkout.
+    # The pass after it leaves only links, so nothing of the box's is left in the checkout.
     assert runner.main(["--manifest", str(box)]) == 0
-    assert sorted(p.name for p in box.parent.iterdir()) == ["dream.toml", "jobs.toml"]
+    assert sorted(p.name for p in box.parent.iterdir() if not p.is_symlink()) == ["dream.toml", "jobs.toml"]
+
+
+@pytest.mark.parametrize("switched_before", [True, False])
+def test_a_box_put_back_on_the_release_before_keeps_its_switches_and_history(box, tmp_path, switched_before):
+    """The merge reverted on main: that release knows only the files beside the manifest."""
+    old_place = box.with_name("jobs.local.toml")
+    if not switched_before:
+        old_place.unlink()
+    job_files.ask(box)
+    job_files.move(box)
+    assert job_files.move(box) == []
+    overlay, state = places(tmp_path)
+    if not switched_before:
+        assert not old_place.exists()
+        overlay.write_text(SWITCHES)
+    assert old_place.read_text() == SWITCHES
+    (state / "jobs_last_run.json").write_text("newer")
+    assert box.with_name("jobs_last_run.json").read_text() == "newer"
+    assert job_files.move(box) == [], "a link is not a leftover"
+
+    older_release_saves(old_place, "[jobs.news]\nenabled = true\n")
+    assert overlay.read_text() == SWITCHES
+    assert str(old_place) in job_files.move(box)[0]
+
+
+def test_a_tidy_cut_off_after_its_links_raises_no_false_alarm(box, tmp_path, monkeypatch):
+    job_files.ask(box)
+    job_files.move(box)
+    with monkeypatch.context() as cut:
+        cut.setattr(job_files, "_write", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+        assert "disk full" in job_files.move(box)[-1]
+    places(tmp_path)[1].joinpath("jobs_last_run.json").write_text("newer")
+    assert job_files.move(box) == []
 
 
 def test_a_job_inside_its_cadence_floor_does_not_run_again_after_the_move(box, tmp_path, monkeypatch):
@@ -124,7 +164,7 @@ def test_an_original_changed_after_the_move_is_kept_and_named(box):
     box.with_name("jobs.local.toml").write_text("[jobs.news]\nenabled = true\n")
     said = job_files.move(box)
     assert box.with_name("jobs.local.toml").exists() and "jobs.local.toml" in said[0]
-    assert not box.with_name("jobs_status.json").exists()
+    assert box.with_name("jobs_status.json").is_symlink()
     assert job_files.move(box) == [], "said once, not on every pass"
 
 
@@ -215,7 +255,7 @@ def test_settings_changed_under_an_older_release_come_back_as_the_decision_says(
     job_files.move(box)
     job_files.move(box)
     off_there = "[jobs.news]\nenabled = false\n[jobs.other]\nenabled = false\n"
-    box.with_name("jobs.local.toml").write_text(off_there)
+    older_release_saves(box.with_name("jobs.local.toml"), off_there)
     (said,) = job_files.move(box)
     assert said.startswith(job_files.CHECK) and str(places(tmp_path)[0]) in said
     assert job_files.move(box) == [], "said once"
@@ -223,7 +263,7 @@ def test_settings_changed_under_an_older_release_come_back_as_the_decision_says(
     os.replace(box.with_name("jobs.local.toml"), places(tmp_path)[0])
     assert job_files.move(box) == [] and trust.configured_jobs_table(box)["news"]["enabled"] is False
     places(tmp_path)[0].write_text("[jobs.news]\nenabled = true\n")
-    box.with_name("jobs.local.toml").write_text(off_there)
+    older_release_saves(box.with_name("jobs.local.toml"), off_there)
     assert len(job_files.move(box)) == 1, "the same content left again is said again"
     # What the decision says to do when going back: the marker goes too, and the next setup moves it.
     job_files._marker().unlink()
