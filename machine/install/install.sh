@@ -1212,6 +1212,10 @@ if [ -x "$(checkout EvolveJarvis)/.venv/bin/python" ]; then
   run "$(checkout EvolveJarvis)/.venv/bin/python $ROOT/machine/sync/git_sync.py --restart-only"
 fi
 
+# The Background jobs' settings and history leave the checkout (D.218). Asked here, after the
+# cockpit restarted on the code that finds them; the runner moves them at its next pass.
+run "python3 $ROOT/background/job_files.py ask"
+
 # The skill pages the coding lane's search suggests from. Without them a fresh box's
 # lane has no skill suggestions and says nothing. `pronis-memory seed` needs the embedder
 # (llama-server, :18706), which a first install has not started: then it is pending,

@@ -1,0 +1,244 @@
+"""The Background jobs' settings and state leave the checkout once setup asked, whole or not at all (D.218)."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import runner
+import trust
+from background import job_files
+
+STATE = {"jobs_last_run.json": '{"news": "2026-12-28T19:37:02+00:00"}', "jobs_status.json": '{"news": {"status": "ran"}}',
+         "jobs_memory.json": '{"news": [["2026-12-28T19:37:02+00:00", 0.2]]}', "jobs_retries.json": "{}",
+         "jobs_held.json": "{}", "jobs_waiting.json": "{}", "jobs_waiting.json.noticed": "", "jobs_failing.json": "{}"}
+SWITCHES = '# mine\n[jobs.news]\nenabled = false\n'
+
+
+@pytest.fixture
+def box(tmp_path, monkeypatch):
+    """An installed box: the root link, a manifest, and the files the last release left beside it."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    background = tmp_path / "checkout/background"
+    background.mkdir(parents=True)
+    link = tmp_path / ".local/share/pronis/root"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(background.parent)
+    manifest = background / "jobs.toml"
+    manifest.write_text(f'[jobs.news]\nrepo = "{background}"\nentrypoint = "x.py"\ntrigger = "idle"\n'
+                        'gates = []\nmin_interval = "1d"\n')
+    manifest.with_name("dream.toml").write_text("[operator.gates]\n")
+    manifest.with_name("jobs.local.toml").write_text(SWITCHES)
+    manifest.with_name("jobs.local.toml").chmod(0o600)
+    for name, text in STATE.items():
+        manifest.with_name(name).write_text(text)
+    manifest.with_name("jobs.local.toml.lock").touch()
+    manifest.with_name("jobs_orphan.json.lock").touch()
+    monkeypatch.setattr(job_files, "OLD_CODE", lambda root: "")
+    return manifest
+
+
+def places(tmp_path):
+    return tmp_path / ".config/pronis/jobs.local.toml", tmp_path / ".local/state/pronis/jobs"
+
+
+def test_an_update_alone_moves_nothing(box):
+    assert job_files.move(box) == []
+    assert job_files.settings(box) == box.with_name("jobs.local.toml")
+    assert job_files.state(box) == box.parent
+
+
+def test_setup_asks_and_the_next_pass_moves_everything(box, tmp_path, monkeypatch):
+    said = subprocess.run([sys.executable, job_files.__file__, "ask"], capture_output=True, text=True,
+                          env={**os.environ, "HOME": str(tmp_path)}, check=True).stdout
+    assert "~/.config/pronis/jobs.local.toml" in said and "~/.local/state/pronis/jobs" in said
+    assert job_files.state(box) == box.parent, "asking alone moves nothing"
+
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream: runner.GatePorts())
+    monkeypatch.setattr(runner, "_launch", lambda *a, **k: pytest.fail("a switched-off job ran"))
+    assert runner.main(["--manifest", str(box)]) == 0
+
+    overlay, state = places(tmp_path)
+    assert overlay.read_text() == SWITCHES and overlay.stat().st_mode & 0o777 == 0o600
+    assert (state / "jobs_last_run.json").read_text() == STATE["jobs_last_run.json"]
+    assert json.loads((state / "jobs_status.json").read_text())["news"]["status"] == "skipped (disabled)"
+    assert trust.configured_jobs_table(box)["news"]["enabled"] is False
+
+    # The pass after it removes the originals, so nothing of the box's is left in the checkout.
+    assert runner.main(["--manifest", str(box)]) == 0
+    assert sorted(p.name for p in box.parent.iterdir()) == ["dream.toml", "jobs.toml"]
+
+
+def test_a_job_inside_its_cadence_floor_does_not_run_again_after_the_move(box, tmp_path, monkeypatch):
+    box.with_name("jobs.local.toml").unlink()
+    box.with_name("jobs_last_run.json").write_text(json.dumps({"news": runner._utcnow().isoformat()}))
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream: runner.GatePorts())
+    monkeypatch.setattr(runner, "_launch", lambda *a, **k: pytest.fail("it ran an hour early"))
+    job_files.ask(box)
+    assert runner.main(["--manifest", str(box)]) == 0
+    assert job_files.state(box) == places(tmp_path)[1]
+
+
+def test_a_move_cut_off_halfway_is_not_read_and_is_done_again(box, tmp_path, monkeypatch):
+    job_files.ask(box)
+    copied = []
+
+    def dies(source, target):
+        if copied:
+            raise OSError("disk full")
+        copied.append(target)
+        real(source, target)
+
+    real = job_files._copy
+    monkeypatch.setattr(job_files, "_copy", dies)
+    assert "disk full" in job_files.move(box)[0]
+    assert copied and job_files.settings(box) == box.with_name("jobs.local.toml")
+    monkeypatch.setattr(job_files, "_copy", real)
+    box.with_name("jobs.local.toml").write_text("[jobs.news]\nenabled = true\n")
+    job_files.move(box)
+    assert places(tmp_path)[0].read_text() == "[jobs.news]\nenabled = true\n"
+
+
+def test_it_waits_for_a_cockpit_still_on_the_old_code_and_for_a_run_now(box, monkeypatch):
+    job_files.ask(box)
+    monkeypatch.setattr(job_files, "OLD_CODE", lambda root: "the cockpit is old")
+    assert "cockpit" in job_files.move(box)[0]
+    monkeypatch.setattr(job_files, "OLD_CODE", lambda root: "")
+    with job_files.in_use(box):
+        assert "in use" in job_files.move(box)[0]
+        assert job_files.state(box) == box.parent
+    job_files.move(box)
+    assert job_files.state(box) != box.parent
+
+
+def test_an_original_changed_after_the_move_is_kept_and_named(box):
+    job_files.ask(box)
+    job_files.move(box)
+    box.with_name("jobs.local.toml").write_text("[jobs.news]\nenabled = true\n")
+    said = job_files.move(box)
+    assert box.with_name("jobs.local.toml").exists() and "jobs.local.toml" in said[0]
+    assert not box.with_name("jobs_status.json").exists()
+    assert job_files.move(box) == [], "said once, not on every pass"
+
+
+def test_settings_already_in_the_new_place_are_kept_aside_never_overwritten(box, tmp_path):
+    overlay, _ = places(tmp_path)
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text("[jobs.other]\nenabled = true\n")
+    job_files.ask(box)
+    job_files.move(box)
+    assert overlay.read_text() == SWITCHES
+    (aside,) = overlay.parent.glob("jobs.local.toml.before-*")
+    assert aside.read_text() == "[jobs.other]\nenabled = true\n"
+
+
+def test_a_new_checkout_finds_the_switches_again(box, tmp_path):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files.move(box)
+    fresh = tmp_path / "again/background"
+    fresh.mkdir(parents=True)
+    (fresh / "jobs.toml").write_text(box.read_text())
+    link = tmp_path / ".local/share/pronis/root"
+    link.unlink()
+    link.symlink_to(fresh.parent)
+    assert trust.configured_jobs_table(fresh / "jobs.toml")["news"]["enabled"] is False
+
+
+def test_another_manifest_keeps_its_files_beside_it(box, tmp_path):
+    job_files.ask(box)
+    job_files.move(box)
+    other = tmp_path / "worktree/background/jobs.toml"
+    assert job_files.settings(other) == other.with_name("jobs.local.toml")
+    assert job_files.state(other) == other.parent
+    assert job_files.move(other) == []
+
+
+def test_every_store_the_runner_names_is_moved(box, tmp_path):
+    names = {v for k, v in vars(runner).items() if k.endswith("_STORE")}
+    assert len(names) >= 6 and names <= set(STATE)
+    job_files.ask(box)
+    job_files.move(box)
+    assert {p.name for p in places(tmp_path)[1].glob("jobs_*")} == set(STATE)
+
+
+def test_losing_the_state_folder_never_switches_a_job_back_on(box, tmp_path):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files.move(box)
+    shutil.rmtree(tmp_path / ".local/state/pronis")
+    assert trust.configured_jobs_table(box)["news"]["enabled"] is False
+    job_files.ask(box)
+    assert job_files.move(box) == []
+    assert places(tmp_path)[0].read_text() == SWITCHES
+
+
+@pytest.mark.parametrize("broken", ["{half", "[]"])
+def test_a_marker_that_cannot_be_read_stops_no_job(box, broken):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files._marker().write_text(broken)
+    assert "job files:" in job_files.move(box)[0]
+    assert trust.configured_jobs_table(box)["news"]["enabled"] is False
+
+
+def test_a_state_folder_that_cannot_be_made_stops_no_job(box, tmp_path, monkeypatch):
+    (tmp_path / ".local/state").mkdir(parents=True)
+    (tmp_path / ".local/state/pronis").write_text("a file in the way")
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream: runner.GatePorts())
+    monkeypatch.setattr(runner, "_launch", lambda *a, **k: None)
+    assert runner.main(["--manifest", str(box)]) == 0
+
+
+def test_what_needs_the_owner_reaches_the_activity_panel(box, monkeypatch):
+    told = []
+    monkeypatch.setattr(runner, "NOTIFY", lambda title, text, *a, **k: told.append(text))
+    monkeypatch.setattr(runner, "build_gate_ports", lambda dream: runner.GatePorts())
+    monkeypatch.setattr(runner, "_launch", lambda *a, **k: None)
+    job_files.ask(box)
+    runner.main(["--manifest", str(box)])
+    assert told == []
+    box.with_name("jobs.local.toml").write_text("[jobs.news]\nenabled = true\n")
+    runner.main(["--manifest", str(box)])
+    assert len(told) == 1 and "no longer read" in told[0]
+
+
+def test_it_moves_only_once_nothing_on_the_old_code_can_write(tmp_path, monkeypatch):
+    from machine.sync import git_sync
+
+    said = {"list-units": (0, ""), "is-active": (3, "inactive\n")}
+    monkeypatch.setattr(git_sync, "systemctl", lambda verb, *a: subprocess.CompletedProcess(a, *said[verb], ""))
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: None)
+    assert job_files._old_code(tmp_path) == "", "a box without the cockpit has nothing to wait for"
+    code = tmp_path / "surface/src/surface/dreamfile.py"
+    code.parent.mkdir(parents=True)
+    code.write_text("old\n")
+    assert "cockpit" in job_files._old_code(tmp_path)
+    code.write_text("job_files\n")
+    os.utime(code, (1000, 1000))
+    assert job_files._old_code(tmp_path) == ""
+    said["is-active"] = (1, "")  # systemd did not answer
+    assert "cockpit" in job_files._old_code(tmp_path)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: 999)
+    assert "cockpit" in job_files._old_code(tmp_path)
+    monkeypatch.setattr(git_sync, "unit_started", lambda unit: 1001)
+    assert job_files._old_code(tmp_path) == ""
+    said["list-units"] = (0, "pronis-job-news.service loaded active running x\n")
+    assert "by hand" in job_files._old_code(tmp_path)
+
+
+def test_a_pass_holds_the_files_until_it_ends(box, monkeypatch):
+    def looks(dream):
+        with open(job_files._jobs_dir() / "in-use.lock", "w") as lock, pytest.raises(BlockingIOError):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return runner.GatePorts()
+
+    monkeypatch.setattr(runner, "build_gate_ports", looks)
+    assert runner.main(["--manifest", str(box)]) == 0

@@ -21,6 +21,7 @@ stdlib only (RULES.md keeps this repo's python on stdlib + openjarvis + pytest).
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import fcntl
 import json
@@ -57,7 +58,7 @@ from dream_tick import (
 # `jobs_last_run.json` has never existed and the background lane has never run.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from background import job_renames, observe_timer  # noqa: E402
+from background import job_files, job_renames, observe_timer  # noqa: E402
 from machine import notify  # noqa: E402
 from machine.doctor.doctor import (  # noqa: E402
     DEFAULT_TOKEN_DIR,
@@ -865,7 +866,7 @@ def group_memory_gb(pgid: int) -> float:
     return kib / 1024**2
 
 
-#: Each job's peak memory over its last runs, beside the manifest: `{job: [[iso, gb], ...]}`.
+#: Each job's peak memory over its last runs: `{job: [[iso, gb], ...]}`.
 MEMORY_STORE = "jobs_memory.json"
 #: A job's need is its largest peak over this many runs, ignoring any older than `MEMORY_KEPT_FOR`:
 #: a peak the box never has room for would otherwise hold the job for good, since only a run
@@ -1163,7 +1164,7 @@ def _atomic_write(path: Path, payload: dict) -> None:
         raise
 
 
-#: What the last pass did with every job, beside the manifest. Unlike
+#: What the last pass did with every job. Unlike
 #: `jobs_last_run.json` (written only for jobs with a `min_interval`), this is
 #: written every pass, so the cockpit can say why a job did not run.
 STATUS_STORE = "jobs_status.json"
@@ -1222,7 +1223,7 @@ def _notice_failing(manifest: Path, statuses: dict[str, str], now: datetime,
     failing = {job_id for job_id, status in statuses.items() if status == "FAILED"}
     # A skipped turn ran nothing, so it says nothing about whether the job works.
     judged = {job_id for job_id, status in statuses.items() if not status.startswith("skipped")}
-    store = manifest.with_name(FAILING_STORE)
+    store = job_files.state(manifest) / FAILING_STORE
     try:
         for job_id, entry in load_jobs_table(manifest).items():
             timer = entry.get("timer")
@@ -1286,7 +1287,7 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
     job the box never has room for does not stop unseen. The clock starts at its first `busy` hold,
     keeps going through other holds while it stays due (away, sessions), and restarts once it runs,
     fails, is not due (`min-interval`, which also follows a Run now) or is switched off. Best effort."""
-    store = manifest.with_name(HELD_STORE)
+    store = job_files.state(manifest) / HELD_STORE
     try:
         try:
             before = json.loads(store.read_text(encoding="utf-8"))
@@ -1335,7 +1336,7 @@ def _notice_held(manifest: Path, statuses: dict[str, str], now: datetime, after_
 
 def _clear_held(manifest: Path, job_id: str) -> None:
     """A Run now is a run: the job's held clock restarts. Best effort, like the notice."""
-    store = manifest.with_name(HELD_STORE)
+    store = job_files.state(manifest) / HELD_STORE
     try:
         held = json.loads(store.read_text(encoding="utf-8"))
         if isinstance(held, dict) and held.pop(job_id, None) is not None:
@@ -1457,8 +1458,8 @@ def run_now(manifest: Path, job_id: str) -> int:
     if job is None:
         print(f"no job {job_id!r} in {manifest.name}", file=sys.stderr)
         return 2
-    store_path = manifest.with_name("jobs_last_run.json")
-    memory = manifest.with_name(MEMORY_STORE)
+    store_path = job_files.state(manifest) / "jobs_last_run.json"
+    memory = store_path.with_name(MEMORY_STORE)
     waiting = False
     try:
         _launch(job, on_peak=lambda job_id, gb: record_memory(memory, job_id, gb))
@@ -1483,8 +1484,6 @@ def run_now(manifest: Path, job_id: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
-
     parser = argparse.ArgumentParser(description="BG3 job runner")
     parser.add_argument(
         "--manifest", type=Path, default=Path(__file__).with_name("jobs.toml")
@@ -1499,8 +1498,19 @@ def main(argv: list[str] | None = None) -> int:
         "(the cockpit's Run now); the run is recorded like a scheduled one",
     )
     args = parser.parse_args(argv)
+    if args.run is None:
+        for line in job_files.move(args.manifest):
+            print(line)
+            if line.startswith(job_files.CHECK):
+                with contextlib.suppress(Exception):  # a lost notice must not stop the pass
+                    NOTIFY("Background job settings", line, "normal")
+    with job_files.in_use(args.manifest):
+        return _run(args)
+
+
+def _run(args: argparse.Namespace) -> int:
     try:
-        for line in job_renames.carry_over(args.manifest.with_name("jobs.local.toml")):
+        for line in job_renames.carry_over(job_files.settings(args.manifest)):
             print(line)
     except (OSError, ValueError) as not_moved:  # ValueError: also a file that is not TOML or UTF-8
         print(f"runner could not start: {not_moved}", file=sys.stderr)
@@ -1517,8 +1527,8 @@ def main(argv: list[str] | None = None) -> int:
     except GateConfigError as bad_gates:
         print(f"runner could not start: {bad_gates}", file=sys.stderr)
         return 2
-    store_path = args.manifest.with_name("jobs_last_run.json")
-    memory = args.manifest.with_name(MEMORY_STORE)
+    store_path = job_files.state(args.manifest) / "jobs_last_run.json"
+    memory = store_path.with_name(MEMORY_STORE)
     ports.job_memory = lambda job_id: job_memory(memory, job_id)
     ports.record_memory = lambda job_id, gb: record_memory(memory, job_id, gb)
     skip_reasons: dict[str, str] = {}
@@ -1533,7 +1543,7 @@ def main(argv: list[str] | None = None) -> int:
         else f"skipped ({skip_reasons.get(job_id, '?')})"
         for job_id, ran in results.items()
     }
-    _write_status(args.manifest.with_name(STATUS_STORE), statuses, _utcnow())
+    _write_status(store_path.with_name(STATUS_STORE), statuses, _utcnow())
     refused = {job.id: f"{job.model or 'The model this job names'} is not cleared for {job.kind} work: pick "
                        "another model in the Background panel for this job, or clear it in the clearance "
                        "panel. It cannot run until then."

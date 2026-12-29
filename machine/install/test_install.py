@@ -607,6 +607,7 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     make_checkouts(box)
     first = install(box)
     assert first.returncode == 0, first.stdout + first.stderr
+    assert (box["home"] / ".local/state/pronis/jobs/move-asked").exists(), "the runner is asked to move the job files"
 
     token = box["home"] / ".config" / "pronis" / "token"
     tokens_dir = box["home"] / ".config" / "pronis" / "tokens"
