@@ -1214,7 +1214,7 @@ fi
 
 # The Background jobs' settings and history leave the checkout (D.218). Asked here, after the
 # cockpit restarted on the code that finds them; the runner moves them at its next pass.
-run "python3 $ROOT/background/job_files.py ask"
+run "python3 $ROOT/background/job_files.py ask || echo 'WARNING: the Background jobs files stay in the checkout for now; the line above says why, and the next Run setup asks again'"
 
 # The skill pages the coding lane's search suggests from. Without them a fresh box's
 # lane has no skill suggestions and says nothing. `pronis-memory seed` needs the embedder

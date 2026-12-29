@@ -301,6 +301,17 @@ def test_a_switch_saved_between_two_tries_is_no_false_alarm(box, tmp_path):
     assert not list((tmp_path / ".config/pronis").glob("*.before-*"))
 
 
+def test_a_home_without_locks_still_runs_its_jobs(box, monkeypatch):
+    def none(*args):
+        raise OSError(37, "No locks available")
+
+    monkeypatch.setattr(job_files.fcntl, "flock", none)
+    with job_files.in_use(box, required=False):
+        assert job_files.state(box) == box.parent
+    with pytest.raises(OSError), job_files.in_use(box):
+        pytest.fail("a save went on without the lock")
+
+
 def test_a_save_that_cannot_hold_the_move_off_is_refused(box, tmp_path):
     (tmp_path / ".local/state").mkdir(parents=True)
     (tmp_path / ".local/state/pronis").write_text("a file in the way")

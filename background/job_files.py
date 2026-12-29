@@ -68,16 +68,14 @@ def in_use(manifest: Path, required: bool = True) -> Iterator[None]:
     if not _installed(manifest):
         yield
         return
-    try:
-        _jobs_dir().mkdir(parents=True, exist_ok=True)
-        lock = open(_jobs_dir() / "in-use.lock", "w")
-    except OSError:
-        if required:
-            raise
-        yield
-        return
-    with lock:
-        fcntl.flock(lock, fcntl.LOCK_SH)
+    with contextlib.ExitStack() as held:
+        try:
+            _jobs_dir().mkdir(parents=True, exist_ok=True)
+            # flock is in here too: a home on a network drive may have no locks at all
+            fcntl.flock(held.enter_context(open(_jobs_dir() / "in-use.lock", "w")), fcntl.LOCK_SH)
+        except OSError:
+            if required:
+                raise
         yield
 
 
