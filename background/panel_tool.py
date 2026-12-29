@@ -109,8 +109,9 @@ def check_mounts() -> list[Path]:
     """What panelcheck reads, bound read-only in its sandbox: surface and the composition root it reads
     files from (a worktree's root links into the live one), surface's Python, and Playwright's Chrome."""
     surface = SURFACE.resolve()
-    root = surface.parent
-    found = {surface, root, Path.home() / ".cache/ms-playwright"}
+    root = SURFACE.parent
+    # In a worktree the check execs by this root's path, not the live root surface resolves into: bind both.
+    found = {surface, root, surface.parent, Path.home() / ".cache/ms-playwright"}
     found |= {p.resolve() for p in root.iterdir() if p.is_symlink() and not p.resolve().is_relative_to(root)}
     if base := coder._venv_base(surface):
         found.add(Path(base))
