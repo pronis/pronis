@@ -18,7 +18,7 @@ sandbox without git all work.
 What a record cannot see: anything outside the repository (the home folder, a system program, a
 service) except the installed Python packages; git's settings, tags, commit messages and the name of the
 branch; a file's size and dates, where a test asks for those and never opens it; a new module that shadows
-an installed one; whether another module has a function it lacked before (`hasattr`); what a sandbox started by a shell script reads under another name; a docstring only a library
+an installed one; whether another module has a function it lacked before (`hasattr`); where a link to a folder points; what a sandbox started by a shell script reads under another name; a docstring only a library
 reads; the line a piece of code stands on; and a value an earlier test of the same file left in memory. Test files are
 `test_*.py` and `*_test.py`, whatever pytest's settings say. The repository's full gate still runs everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
 
@@ -111,8 +111,13 @@ def _is_mark(decorator: ast.expr) -> bool:
     return _dump(node).count("Name(id='pytest'") == 1 and isinstance(node, ast.Attribute) and "attr='mark'" in _dump(node)
 
 
+def _written(node: ast.AST) -> set[int]:
+    """What stands before the brackets of each `x[...] = y`: `globals()` there writes a name and reads nothing."""
+    return {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)}
+
+
 def _reads_code(node: ast.AST) -> bool:
-    written = {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)}
+    written = _written(node)
     return any(isinstance(n, ast.Attribute) and n.attr in READS_CODE
                or isinstance(n, ast.Call) and id(n) not in written and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES | READS_CODE
                or isinstance(n, ast.keyword) and n.arg == "autospec"
@@ -143,6 +148,11 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
     at_import: list[str] = []
     early_ones: set[str] = set()
     reads: set[str] = set()
+    decorated = {n.name for n in tree.body if isinstance(n, FUNCTION) and not all(map(_is_mark, n.decorator_list))}
+    written = _written(tree)
+    # A module that makes names as it runs can hold any name, so no function added to it is new for sure.
+    makes_names = any(isinstance(n, ast.Call) and id(n) in written and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES
+                      or isinstance(n, FUNCTION) and n.name == "__getattr__" for n in ast.walk(tree))
     lazy_annotations = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
                            and any(a.name == "annotations" for a in n.names) for n in tree.body)
 
@@ -155,7 +165,7 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
                 name = prefix + child.name
                 if _reads_code(child):
                     reads.add(name)
-                simple = node is tree and all(map(_is_mark, child.decorator_list))
+                simple = node is tree and child.name not in decorated
                 if simple:
                     plain.add(name)
                     child.body = bare(child.body)
@@ -197,7 +207,7 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
     bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
     bound |= {(a.asname or a.name).split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
               for a in n.names}
-    bound |= {n.name for n in tree.body if isinstance(n, (*FUNCTION, ast.ClassDef))}
+    bound |= {n.name for n in ast.walk(tree) if isinstance(n, (*FUNCTION, ast.ClassDef))} | ({"*"} if makes_names else set())
     if _reads_code(tree):
         reads.add("")
     return {"reads": sorted(reads), "order": order, "top": _sha(_dump(tree) + "\n".join(at_import)), "fn": {k: _sha(v) for k, v in functions.items()},
@@ -210,8 +220,8 @@ def _same_top(then: dict, now: dict, path: str) -> bool:
     file = os.path.basename(path)
     if any(name.startswith(("pytest_", "__")) for name in added):
         return False
-    if added and file == "__init__.py":
-        return False  # It can hide a module of the package that has the same name.
+    if added and (file == "__init__.py" or "*" in then["bound"]):
+        return False  # It can hide a module of the package that has the same name, or a name made while running.
     if (file == "conftest.py" or TEST_FILE.match(file)) and not all(name.startswith("test") for name in added):
         return False  # Pytest calls some functions by their name alone, as `setup_function`.
     return (then["top"] == now["top"] and then["order"] == [name for name in now["order"] if name not in added]
@@ -276,9 +286,14 @@ class Tree:
         return (f"l{_sha(os.fsencode(os.readlink(path)))}" if os.path.islink(path) else "") + ("x" if os.stat(path).st_mode & 0o100 else "")
 
     def _list(self, path: str) -> str:
+        def shown(entry: os.DirEntry) -> str:
+            with contextlib.suppress(OSError):  # A link in a circle, or to a place we may not see.
+                return entry.name + "/" * entry.is_dir()
+            return entry.name
+
         try:
             with os.scandir(path) as entries:
-                return _sha("\n".join(sorted(e.name + "/" * e.is_dir() for e in entries if e.name not in IGNORED)))
+                return _sha("\n".join(sorted(shown(e) for e in entries if e.name not in IGNORED)))
         except OSError:
             return "-"
 
@@ -526,7 +541,10 @@ def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) 
         used = {i for name in of_file[file] for _, ids, _ in runs.get(name, ()) for i in ids}
         if used & recent or any(inputs[i][1] in written for i in used):
             return True
-        words = {Path(w).stem for w in written} | {Path(w).name for w in written}
+        if any(Path(w).name == "conftest.py" and Path(w).parent in Path(file).parents for w in written):
+            return True
+        # A package is named by its folder.
+        words = {name for w in map(Path, written) for name in (w.stem, w.name, w.parent.name if w.stem == "__init__" else w.name)}
         return bool(words) and bool(words & set(re.findall(r"[\w.-]+|\w+", Path(tree.root, file).read_text(errors="replace"))))
 
     def verdict(test: str) -> tuple[int, float, str] | None:
@@ -563,6 +581,7 @@ def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) 
                 out.why[name] = found
         if listed is None and names and not moved(file):
             listed = names
+            out.unknown += len(fresh) == len(names) and not any(verdict(name) for name in names)  # A test added to it since.
         if listed is None or len(fresh) < len(listed):
             out.files[file] = fresh
     return out
@@ -728,15 +747,16 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
         for kind, rel in pairs:
             found.add((kind, rel, "", after.value(kind, rel)))
         for kind, rel, _, value in found:
-            if kind in ("list", "tracked", "head") and folders.get((kind, rel), "-") != value:
+            real = after.relative(os.path.realpath(os.path.join(after.root, rel)))  # The walk enters no link.
+            if kind in ("list", "tracked", "head") and folders.get((kind, rel), folders.get((kind, real), "-")) != value:
                 return f"{rel} changed while it ran"
             if kind in ("file", "top") and value not in ("-", "dir") and os.stat(os.path.join(after.root, rel)).st_ctime >= started:
                 return f"{rel} changed while it ran"
         return found
 
     # Pytest looks at every file beside a test; only one it missed (a conftest.py) could change a result,
-    # unless a conftest.py has functions that ran then: they may have looked too.
-    if not any(filename.endswith("/conftest.py") and name != "<module>" for filename, name in report["ran"].get("*", ())):
+    # unless a hook of the repository ran then: it may have looked too.
+    if not any(name.startswith("pytest_") or filename.endswith("/conftest.py") and name != "<module>" for filename, name in report["ran"].get("*", ())):
         touched["*"] = {(kind, rel) for kind, rel in touched["*"] if kind != "exists" or after.value(kind, rel) == "-"}
     shared, started_with = inputs(""), inputs("*")
     common = next((x for x in (shared, started_with) if isinstance(x, str)), "")

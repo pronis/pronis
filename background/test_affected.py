@@ -751,6 +751,19 @@ HOLES = {
                "mod_loader.py", "1", "2"),
     "submodule": ({"pk_submodule/__init__.py": "", "pk_submodule/helper.py": "X = 1\n", "test_submodule.py": "from pk_submodule import helper\n\n\ndef test_submodule():\n    assert helper.X\n"},
                   "pk_submodule/__init__.py", None, "def helper():\n    pass\n"),
+    "lazy": ({"mod_lazy.py": "for n in ('red', 'blue'):\n    globals()[n] = lambda: 'red'\n\n\ndef go():\n    return red()\n", "test_lazy.py": "import mod_lazy\n\n\ndef test_lazy():\n    assert mod_lazy.go() == 'red'\n"},
+             "mod_lazy.py", "def go", "def red():\n    return 'dark'\n\n\ndef go"),
+    "attribute": ({"mod_attribute.py": "def __getattr__(name):\n    return 1\n", "test_attribute.py": "import mod_attribute\n\n\ndef test_attribute():\n    assert mod_attribute.foo == 1\n"},
+                  "mod_attribute.py", "    return 1\n", "    return 1\n\n\ndef foo():\n    pass\n"),
+    "badlink": ({"d/a.md": "", "test_badlink.py": "from pathlib import Path\n\n\ndef test_badlink():\n    assert len(list(Path(__file__).with_name('d').glob('*.md'))) == 1\n"}, "d/b.md", None, ""),
+    "hooked": ({"flag.txt": "", "test_hooked.py": "import os\nfrom pathlib import Path\n\n\ndef pytest_generate_tests(metafunc):\n    os.environ['HOLE_HOOKED'] = str(Path(__file__).with_name('flag.txt').exists())\n\n\ndef test_hooked():\n    assert os.environ['HOLE_HOOKED'] == 'True'\n"},
+               "flag.txt", None, "unlink"),
+    "decorated": ({"mod_decorated.py": "SEEN = []\n\n\ndef reg(name):\n    SEEN.append(name)\n    return lambda f: f\n\n\n@reg('a')\ndef _():\n    pass\n\n\ndef _():\n    pass\n",
+                   "test_decorated.py": "import mod_decorated\n\n\ndef test_decorated():\n    assert mod_decorated.SEEN == ['a']\n"}, "mod_decorated.py", "reg('a')", "reg('b')"),
+    "inside": ({"mod_inside.py": "if True:\n    class H:\n        x = 1\n\n\ndef go():\n    return H.x\n", "test_inside.py": "import mod_inside\n\n\ndef test_inside():\n    assert mod_inside.go() == 1\n"},
+               "mod_inside.py", "def go", "def H():\n    pass\n\n\ndef go"),
+    "broken": ({"mod_broken.py": "def (\n", "test_broken.py": "import pytest\n\n\ndef test_broken():\n    with pytest.raises(SyntaxError):\n        import mod_broken  # noqa: F401\n"},
+               "mod_broken.py", "def (\n", "X = 1\n"),
 }
 
 
@@ -760,6 +773,7 @@ def holes(tmp_path_factory):
     for folder, (files, *_) in HOLES.items():
         write(root, {f"{folder}/{name}": text for name, text in files.items()})
     (root / "link/ln").symlink_to("a.txt")
+    (root / "badlink/d/loop").symlink_to("loop")
     count = affected.record(root, sys.executable, root.parent / "map.sqlite", workers=6, say=pytest.fail)
     assert count == {"recorded": len(HOLES), "unrecorded": 0, "left": 0}
     return root
@@ -808,6 +822,12 @@ def test_after_a_time_a_test_without_a_record_runs_when_its_file_uses_or_names_w
     assert after("far.py", "", "X = 1\n") == (set(), 1, 2), "counted, and never called unaffected"
     assert after("m.py", "def g():\n    return 1", "def g():\n    return 3") == ({"test_failed_before"}, 1, 1)
     assert after("n.py", "1", "3") == ({"test_k"}, 1, 1)
+    write(root, {"p/__init__.py": "", "test_p.py": "import p\n\n\ndef test_p():\n    assert p.__name__\n"})
+    assert "test_p.py" in affected.select(map_, affected.Tree(root, sys.executable, map_.known), ["test_p.py"], time.time() - 5).files
+    time.sleep(0.05)
+    since = time.time()
+    write(root, {"p/__init__.py": "X = 1\n"})
+    assert "test_p.py" in affected.select(map_, affected.Tree(root, sys.executable, map_.known), ["test_p.py"], since).files, "a package is named by its folder"
 
 
 @traced

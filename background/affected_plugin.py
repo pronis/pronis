@@ -196,7 +196,9 @@ class Recorder:
                 if module is not None and not (isinstance(file, str) and self.is_ours(file)):
                     continue
                 places = [os.path.join(os.path.abspath(f), name.rpartition(".")[2]) for f in folders]
-                self.paths.setdefault("" if module else test, set()).update(("exists", p + end) for p in places for end in ("", ".py"))
+                # One that is there and still did not load (a syntax error) counts by its content.
+                source = "exists" if module else "file"
+                self.paths.setdefault("" if module else test, set()).update(x for p in places for x in (("exists", p), (source, p + ".py")))
 
     def pytest_unconfigure(self):
         self.looked_for()
