@@ -27,6 +27,7 @@ stdlib only (RULES.md keeps pronis python on stdlib + openjarvis + pytest).
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -49,7 +50,11 @@ def prefix_for(repo: Path | None) -> str:
     """
     if repo is None:
         return ""
-    repo = repo.resolve()
+    # abspath first: in a worktree a sidecar is a symlink to the live checkout, and
+    # resolving it first would leave it outside ROOT, so its hits would go unreported.
+    repo = Path(os.path.abspath(repo))
+    if repo.parent != ROOT:
+        repo = repo.resolve()
     if repo == ROOT or repo.parent != ROOT:
         return ""
     return f"{repo.name}/"  # the folder itself, never a link beside it: the list names folders

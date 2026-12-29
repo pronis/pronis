@@ -27,7 +27,6 @@ import pytest
 import runner
 from dream_tick import GateConfigError, TickBlocked
 from runner import (
-    DEFAULT_REPOS_BASE,
     GATED_ENV,
     GatePorts,
     Job,
@@ -804,15 +803,17 @@ def test_existing_jobs_toml_still_loads_and_behaves_as_before():
     assert (wrap["entrypoint"], wrap["gates"], wrap["min_interval"], wrap["enabled"]) == (
         "background/dream_wrap.py", ["soft-budget"], "1h", False)
     assert not set(dreams) & set(tomllib.loads(manifest.read_text())["jobs"]), "in both files it is refused as a duplicate"
-    # jobs.toml names the composition root by absolute path, and since the
-    # 2026-09-08 relocation that root IS DEFAULT_REPOS_BASE — the manifest
-    # resolving anywhere else would mean pointing at a pre-relocation copy.
-    assert jobs["dream-tick"].repo == DEFAULT_REPOS_BASE
+    # jobs.toml names the composition root by the installed link, and since the
+    # 2026-09-08 relocation that link leads to the live root (this checkout's root in
+    # the live checkout; a worktree differs by design) — the manifest resolving
+    # anywhere else would mean pointing at a pre-relocation copy.
+    installed = Path("~/.local/share/pronis/root").expanduser().resolve()
+    assert jobs["dream-tick"].repo == installed
     assert "voice-transcribe" not in jobs
     assert jobs["bench-slice"].trigger == "idle"
     assert jobs["bench-slice"].gates == ("afk", "battery", "soft-budget")
     assert jobs["bench-slice"].min_interval is None
-    assert jobs["bench-slice"].repo == DEFAULT_REPOS_BASE
+    assert jobs["bench-slice"].repo == installed
     assert jobs["bench-slice"].entrypoint == "machine/bench/bench_slice.py"
 
 
