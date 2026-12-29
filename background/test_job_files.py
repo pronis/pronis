@@ -252,6 +252,17 @@ def test_a_tidy_that_keeps_failing_does_not_repeat_its_notice(box):
     assert len([line for line in job_files.move(box) if line.startswith(job_files.CHECK)]) == 1
 
 
+def test_a_changed_history_file_is_named_even_when_leftover_settings_cannot_be_read(box):
+    box.with_name("jobs.local.toml").unlink()
+    job_files.ask(box)
+    job_files.move(box)
+    box.with_name("jobs_failing.json").write_text('{"news": 1}')
+    box.with_name("jobs.local.toml").write_text("x = 1\n")
+    box.with_name("jobs.local.toml").chmod(0)
+    said = job_files.move(box)
+    assert "jobs_failing.json" in said[0] and "Permission denied" in said[-1]
+
+
 def test_leftover_settings_that_cannot_be_read_are_shown_after_a_day(box):
     job_files.ask(box)
     job_files.move(box)

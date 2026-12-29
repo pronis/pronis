@@ -187,7 +187,8 @@ def _left_behind(manifest: Path) -> list[str]:
         return []
     _write(told, digest)
     return [f"{CHECK}{original} was written after the move and is no longer read; if it holds the settings you "
-            f"want, move it over {settings(manifest)}, else delete it"]
+            f"want, keep a copy of {settings(manifest)} and move it over that file, which it replaces whole; "
+            "else delete it"]
 
 
 def _move(manifest: Path, said: list[str]) -> None:
@@ -229,7 +230,8 @@ def _tidy(manifest: Path, said: list[str]) -> None:
     for lock in (manifest.with_name(SETTINGS + ".lock"), *manifest.parent.glob("jobs_*.json.lock")):
         lock.unlink(missing_ok=True)
     _write(_marker(), "")
-    said += changed + _left_behind(manifest)
+    said += changed
+    said += _left_behind(manifest)
 
 
 def _digest(path: Path) -> str:
