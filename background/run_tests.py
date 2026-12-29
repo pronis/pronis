@@ -1,4 +1,10 @@
-"""Run a repository's pytest and print only what a coding agent needs from it.
+"""Run the tests a change can affect and print only what a coding agent needs from them.
+
+With no arguments it runs the tests whose recorded inputs changed, the closest to the change first
+(`affected.py`; the `test-map` job records them), and says how many it left out. It runs every test
+when there is no map yet, with `--all`, or with `PRONIS_AFFECTED_TESTS=0` in the environment.
+`--limit SECONDS` stops at that much recorded test time and says how many it did not reach. Any other
+argument goes to pytest unchanged and nothing is left out: test files, `-k`, `-x`.
 
 Everything passing is one line. A failure prints pytest's failure sections and its
 short summary, cut to `MAX_CHARS`, never the progress dots or the passing tests: a
@@ -6,7 +12,7 @@ small model's window is spent on what it has to fix, not on what already works.
 
 Runs with whatever python is at hand (inside the lane's sandbox, the system one) and
 hands the tests to the repository's own `.venv` when the lane installed one, else to
-itself. Arguments go to pytest unchanged: test files, `-k`, `-x`.
+itself.
 
 Then it runs ruff, as the repository's gate does, over the Python files changed since
 HEAD, and fails on any finding those files did not already have at HEAD: the gate fails
@@ -19,12 +25,19 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
+import tempfile
+from importlib.util import find_spec
 from pathlib import Path
+
+import affected
 
 #: What the agent is shown of a failing run, at most.
 MAX_CHARS = 4000
+#: More recorded test time than this is worth starting several workers for.
+PARALLEL_S = 20
 #: The banner pytest opens its tracebacks with.
 SECTION = re.compile(r"^=+ (FAILURES|ERRORS) =+$")
 SUMMARY = re.compile(r"^=+ short test summary info =+$")
@@ -102,21 +115,82 @@ def lint() -> str:
     return "\n".join([head_line, *new])
 
 
+def _parallel(python: str) -> list[str]:
+    """pytest-xdist's flags when the tests' python has it."""
+    packages = Path(python).parent.parent.glob("lib/python3*/site-packages/xdist")
+    if not any(packages) and not (python == sys.executable and find_spec("xdist")):
+        return []
+    return ["-n", os.environ.get("PRONIS_TEST_WORKERS") or str(min(4, os.cpu_count() or 1))]
+
+
+def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, str, set[str]]:
+    """What to hand pytest: its arguments (None: nothing to run), the plugin's plan, what to say of the
+    choice, and the tests known to have failed before."""
+    root = Path.cwd()
+    files = affected.test_files(root)
+    # A bare pytest would also collect the repositories checked out inside this one.
+    everything = files if any(e.is_dir() and Path(e.path, ".git").exists() for e in os.scandir(root)) else []
+    path = affected.map_path(root)
+    if path is None or not path.exists():
+        return everything, {}, "every test: they have not been recorded yet", set()
+    try:
+        map_ = affected.Map(path)
+        chosen = affected.select(map_, affected.Tree(root, python, map_.known), files)
+        failed = {t for (t,) in map_.db.execute("select test from tried where why=?", (affected.FAILED,))}
+    except sqlite3.Error as e:
+        return everything, {}, f"every test: the map cannot be read, {e}", set()
+    order = sorted(chosen.why, key=lambda t: chosen.why[t][:2])
+    late: set[str] = set()
+    spent = 0.0
+    for test in order:
+        spent += chosen.why[test][1]
+        if limit and spent > limit and test != order[0]:
+            late.add(test)
+    skip = {t for tests in chosen.files.values() for t in tests} | late
+    args = [f for f in chosen.files if any(t.startswith(f + "::") for t in chosen.why.keys() - late)
+            or not any(t.startswith(f + "::") for t in chosen.why)]
+    said = f"{chosen.fresh} others use nothing that changed; --all runs them too"
+    if late:
+        said = f"{len(late)} more can be affected and were not reached within {limit:g} s; {said}"
+    if not args:
+        return None, {}, said, failed
+    if min(spent, limit or spent) > PARALLEL_S:
+        args += _parallel(python)
+    return args, {"skip": sorted(skip), "first": order}, said, failed
+
+
 def main(argv: list[str]) -> int:
-    venv = Path(".venv/bin/python")
-    python = str(venv) if venv.exists() else sys.executable
-    argv_ = [python, "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", "--tb=short", "-rfE", *argv]
-    env = dict(os.environ)
-    if Path("src").is_dir():
-        # A repo with no install of its own still imports its package, through `src/` directly.
-        # shortcut: src layout only (every sidecar's); a flat package imports from cwd anyway.
-        env["PYTHONPATH"] = os.pathsep.join(p for p in ("src", env.get("PYTHONPATH", "")) if p)
-    proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
-    # stderr first: a plugin warning there must not become the last line, which is the summary.
-    shown = summarize(proc.stderr + proc.stdout, proc.returncode)
+    limit = None
+    if argv[:1] == ["--limit"] and len(argv) == 2:
+        limit, argv = float(argv[1]), []
+    python = affected.python_for(Path())
+    plan, said, failed = {}, "", set()
+    if argv == ["--all"]:
+        argv = affected.test_files(Path())
+    elif not argv and os.environ.get("PRONIS_AFFECTED_TESTS") != "0":
+        argv, plan, said, failed = _choose(python, limit)
+    if argv is None:
+        code, shown = 0, "No test is affected by the change"
+    else:
+        with tempfile.TemporaryDirectory(prefix="affected-") as work:
+            # `src/` goes on the path there: a repo with no install of its own still imports its package.
+            # shortcut: src layout only (every sidecar's); a flat package imports from cwd anyway.
+            env = affected.plugin(Path(), Path(work), plan)
+            argv_ = [python, "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", "-p", "affected_plugin",
+                     "--tb=short", "-rfE", *argv]
+            proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
+        code = proc.returncode
+        if code == 5 and plan:
+            code = 0  # Every test of the files that changed still has a valid record.
+        # stderr first: a plugin warning there must not become the last line, which is the summary.
+        shown = summarize(proc.stderr + proc.stdout, code)
+        if before := sorted(t for t in failed if f"FAILED {t}" in proc.stdout or f"ERROR {t}" in proc.stdout):
+            shown += "\nFailed before too, when last recorded: " + ", ".join(before)
+    if said:
+        shown = f"{shown} ({said})" if code == 0 else f"{shown}\n({said})"
     found = lint()
     print(f"{shown}\n{found[:MAX_CHARS]}" if found else shown)
-    return proc.returncode or (1 if found else 0)
+    return code or (1 if found else 0)
 
 
 if __name__ == "__main__":

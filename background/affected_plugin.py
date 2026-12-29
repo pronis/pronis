@@ -158,9 +158,10 @@ class Recorder:
         self.enter(test)
 
     def pytest_runtest_logreport(self, report):
-        entry = self.tests.setdefault(report.nodeid, {"passed": True, "seconds": 0.0})
+        entry = self.tests.setdefault(report.nodeid, {"passed": True, "failed": False, "seconds": 0.0})
         entry["seconds"] += report.duration
         entry["passed"] &= report.passed
+        entry["failed"] |= report.failed
 
     def pytest_unconfigure(self):
         sys.monitoring.set_events(self.TOOL, 0)

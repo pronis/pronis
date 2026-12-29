@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -10,6 +11,7 @@ from pathlib import Path
 
 import affected
 import pytest
+import run_tests
 
 FILES = {
     "lib.py": '''"""A library."""
@@ -58,8 +60,8 @@ class Box:
         return self.size - 1
 ''',
     "lazy.py": "import lib\n\nVALUE = lib.add(1, 1)\n\n\ndef value():\n    return VALUE\n",
-    "child.py": "import helper\n\nprint(helper.word())\n",
-    "helper.py": "def word():\n    return 'hi'\n",
+    "tool/child.py": "import helper\n\nprint(helper.word())\n",
+    "tool/helper.py": "def word():\n    return 'hi'\n",
     "run.sh": "#!/bin/sh\n. ./part.sh\necho \"$WORD\"\n",
     "part.sh": "WORD=hello\n",
     "data.json": '{"a": 1}\n',
@@ -69,8 +71,9 @@ class Box:
     "test_lib.py": '''import subprocess
 import sys
 
-import lib
 import pytest
+
+import lib
 
 
 def test_add(base):
@@ -102,11 +105,11 @@ def test_limit():
 
 
 def test_shell():
-    assert subprocess.run(["sh", "run.sh"], capture_output=True, text=True).stdout == "hello\\n"
+    assert subprocess.run(["sh", "run.sh"], capture_output=True, text=True, check=False).stdout == "hello\\n"
 
 
 def test_child():
-    assert subprocess.run([sys.executable, "child.py"], capture_output=True, text=True).stdout == "hi\\n"
+    assert subprocess.run([sys.executable, "tool/child.py"], capture_output=True, text=True, check=False).stdout == "hi\\n"
 
 
 @pytest.mark.parametrize("text", ["a b", 'say "x"', "back\\\\slash", "é"])
@@ -222,7 +225,7 @@ def test_nothing_changed_runs_only_what_has_no_record(repo):
     ("data.json", "1", "2", {"test_settings"}),
     ("wide.json", "1", "2", IN_WIDE),
     ("part.sh", "hello", "bye", {"test_shell"}),
-    ("helper.py", "'hi'", "'ho'", {"test_child"}),
+    ("tool/helper.py", "'hi'", "'ho'", {"test_child"}),
     ("lazy.py", "return VALUE", "return VALUE + 0", {"test_imports_late"}),
     ("lazy.py", "lib.add(1, 1)", "lib.add(1, 2)", IN_WIDE),
     ("conftest.py", "return 10", "return 11", {"test_add"}),
@@ -238,8 +241,10 @@ def test_an_edit_picks_the_tests_that_use_it(repo, name, old, new, expected):
 def test_a_new_file_picks_the_tests_that_list_its_folder_or_looked_for_it(repo):
     write(repo, {"pages/two.md": "two\n"})
     assert picked(repo) == {"test_pages"}
-    # A Python started by a test lists its script's folder to import from it.
     write(repo, {"override.txt": "yes"})
+    assert picked(repo) == {"test_pages", "test_override"}
+    # A Python started by a test lists its script's folder to import from it.
+    write(repo, {"tool/new.py": ""})
     assert picked(repo) == {"test_pages", "test_override", "test_child"}
 
 
@@ -252,7 +257,7 @@ def test_a_new_conftest_or_pytest_setting_picks_every_test(repo):
 @traced
 def test_a_deleted_file_picks_the_tests_that_read_it(repo):
     (repo / "data.json").unlink()
-    assert picked(repo) == {"test_settings", "test_child"}
+    assert picked(repo) == {"test_settings"}
 
 
 @traced
@@ -333,6 +338,99 @@ def test_fork():
     assert picked(root) == set()
     edit(root, "lib.py", "return 1", "return 2")
     assert picked(root) == {"test_fork"}
+
+
+def command(root: Path, *args: str, **env: str) -> subprocess.CompletedProcess:
+    """The command as an agent types it, in `root`."""
+    where = {"PRONIS_TEST_MAP": str(root.parent / "map.sqlite"), **env}
+    return subprocess.run([sys.executable, run_tests.__file__, *args], cwd=root, capture_output=True, text=True, check=False,
+                          env={**os.environ, **where})
+
+
+@traced
+def test_the_command_runs_what_the_edit_broke_and_says_what_it_left_out(repo):
+    (repo / "test_bad.py").unlink()  # its failure and its skip have no record
+    done = command(repo)
+    assert (done.returncode, done.stdout.count("\n")) == (0, 1), done.stdout
+    left = len(IN_LIB) + len(IN_WIDE)
+    assert done.stdout.startswith(f"No test is affected by the change ({left} others")
+    edit(repo, "lib.py", "return x * 2", "return x * 3")
+    done = command(repo)
+    assert done.returncode == 1
+    assert "FAILED test_lib.py::test_total" in done.stdout and f"1 failed, {len(IN_LIB) - 1} deselected" in done.stdout
+    assert f"({left - 1} others use nothing that changed; --all runs them too)" in done.stdout
+    edit(repo, "lib.py", "return x * 3", "return x + x")
+    assert command(repo).stdout.startswith("1 passed")
+
+
+@traced
+def test_the_command_runs_a_test_written_since_the_recording(repo):
+    (repo / "test_bad.py").unlink()
+    with (repo / "test_wide.py").open("a") as f:
+        f.write("\n\ndef test_new():\n    assert False\n")
+    done = command(repo)
+    assert "FAILED test_wide.py::test_new" in done.stdout and "1 failed, 4 deselected" in done.stdout
+    write(repo, {"sub/test_other.py": "def test_there():\n    assert False\n"})
+    assert "FAILED sub/test_other.py::test_there" in command(repo).stdout
+
+
+@traced
+@pytest.mark.parametrize(("args", "env"), [(["--all"], {}), ([], {"PRONIS_AFFECTED_TESTS": "0"}), ([], {"PRONIS_TEST_MAP": "/none"})])
+def test_everything_runs_when_asked_or_without_a_map(repo, args, env):
+    done = command(repo, *args, **env)
+    assert f"1 failed, {len(IN_LIB) + len(IN_WIDE) + 1} passed, 1 skipped" in done.stdout
+    assert ("have not been recorded" in done.stdout) == ("PRONIS_TEST_MAP" in env)
+
+
+@traced
+def test_a_damaged_map_runs_everything_and_says_so(repo):
+    (repo.parent / "map.sqlite").write_bytes(b"no database here" * 200)
+    done = command(repo)
+    assert f"{len(IN_LIB) + len(IN_WIDE) + 1} passed" in done.stdout and "the map cannot be read" in done.stdout
+
+
+@traced
+def test_a_named_file_runs_whole(repo):
+    assert command(repo, "test_wide.py").stdout.strip().startswith("4 passed")
+    assert "others use nothing" not in command(repo, "test_wide.py").stdout
+
+
+@traced
+def test_a_failure_from_before_the_change_is_told_apart(repo):
+    done = command(repo)
+    assert done.returncode == 1
+    assert "Failed before too, when last recorded: test_bad.py::test_fails" in done.stdout
+
+
+@traced
+def test_a_map_on_a_read_only_mount_is_read(repo):
+    folder = repo.parent / "map"
+    folder.mkdir()
+    (repo.parent / "map.sqlite").rename(folder / "map.sqlite")
+    folder.chmod(0o555)
+    try:
+        done = command(repo, PRONIS_TEST_MAP=str(folder / "map.sqlite"))
+    finally:
+        folder.chmod(0o755)
+    assert "others use nothing that changed" in done.stdout
+
+
+@traced
+def test_a_limit_runs_the_closest_tests_and_counts_the_rest(repo, monkeypatch):
+    (repo / "test_bad.py").unlink()
+    edit(repo, "lib.py", "return x * 2", "return x + x")
+    edit(repo, "wide.json", "1", "2")
+    with sqlite3.connect(repo.parent / "map.sqlite") as db:
+        db.execute("update run set seconds = 10")
+    db.close()
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("PRONIS_TEST_MAP", str(repo.parent / "map.sqlite"))
+    files, plan, said, _ = run_tests._choose(sys.executable, 10)
+    assert files == ["test_lib.py"] and plan["first"][0] == "test_lib.py::test_total", "a changed function is closer than a file read"
+    assert said.startswith("4 more can be affected and were not reached within 10 s")
+    assert run_tests._choose(sys.executable, 1)[0] == ["test_lib.py"], "the closest test runs however small the limit"
+    done = command(repo, "--limit", "10")
+    assert done.returncode == 0 and done.stdout.startswith("1 passed"), done.stdout
 
 
 def test_a_map_of_another_version_or_a_damaged_one_is_refused(tmp_path):

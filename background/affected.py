@@ -57,6 +57,9 @@ RECORD_DAYS = 60
 #: A test that could not be recorded (it fails, or does not survive the trace) is tried again after this.
 RETRY_S = 24 * 3600
 
+#: Why a test that failed while it was recorded has no record.
+FAILED = "it failed when it was last recorded"
+
 SCHEMA = """
 create table if not exists meta(key text primary key, value text);
 create table if not exists parts(sha text primary key, data text);
@@ -243,6 +246,11 @@ class Tree:
         if kind == "top":
             return self.value("file", path) == value or (value in self.known and _same_top(self.known[value], self.parts(path)))
         return self.value(kind, path) == value
+
+
+def python_for(root: Path) -> str:
+    """The Python a repository's tests run with: its own environment, else this one. Pronis's is the engine's."""
+    return next((str(p) for p in (root / ".venv/bin/python", root / "engine/.venv/bin/python") if p.exists()), sys.executable)
 
 
 def test_files(root: Path) -> list[str]:
@@ -453,6 +461,17 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
     return seen, git
 
 
+def plugin(root: Path, work: Path, plan: dict) -> dict[str, str]:
+    """The environment that makes `-p affected_plugin` load and follow `plan`.
+
+    The plugin is copied: its own folder on PYTHONPATH would let a test import what it could not otherwise.
+    """
+    shutil.copy(Path(__file__).resolve().parent / "affected_plugin.py", work)
+    (work / "plan.json").write_text(json.dumps(plan))
+    paths = ("src" if (root / "src").is_dir() else "", os.environ.get("PYTHONPATH", ""), str(work))
+    return {**os.environ, "AFFECTED_PLAN": str(work / "plan.json"), "PYTHONPATH": os.pathsep.join(p for p in paths if p)}
+
+
 def _record_group(root: Path, python: str, file: str, only: list[str], timeout: float, work: Path, git_dirs: tuple[str, ...],
                   ) -> tuple[dict[str, dict], list[str], dict[str, set[tuple[str, str, str, str]] | str], Tree]:
     """Run `only` from one test file under the trace and return each test's inputs, or why it has none."""
@@ -464,15 +483,8 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
             if rel := before.relative(folder):
                 folders[rel] = before.value("list", rel)
     started = time.time()
-    out, trace, keep = work / "out.json", work / "trace", work / "only.json"
-    keep.write_text(json.dumps({"only": only}))
-    here = str(Path(__file__).resolve().parent)
-    env = {**os.environ, "AFFECTED_PLAN": str(keep), "AFFECTED_OUT": str(out),
-           "PYTHONPATH": os.pathsep.join(p for p in ("src" if (root / "src").is_dir() else "", os.environ.get("PYTHONPATH", ""),
-                                                     str(work / "plugin")) if p)}
-    # The plugin is loaded from its own folder: this one may hold the modules under test.
-    (work / "plugin").mkdir()
-    shutil.copy(Path(here, "affected_plugin.py"), work / "plugin")
+    out, trace = work / "out.json", work / "trace"
+    env = {**plugin(root, work, {"only": only}), "AFFECTED_OUT": str(out)}
     argv = ["strace", "-f", "--seccomp-bpf", "-qq", "-y", "-s", "4096", "-e", "signal=none", "-e", f"trace={_CALLS}",
             "-o", str(trace), python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin", file]
     with (work / "log").open("w") as log:
@@ -523,7 +535,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     for test, result in report["tests"].items():
         own = inputs(test)
         if not result["passed"]:
-            results[test] = "failed or skipped"
+            results[test] = FAILED if result["failed"] else "skipped"
         elif git & {test, "", "*"}:
             results[test] = "reads this repository's git data"
         else:
@@ -535,10 +547,7 @@ def _collect(root: Path, python: str, files: list[str], work: Path) -> dict[str,
     """The tests in each of `files`, as pytest names them."""
     names: dict[str, list[str]] = defaultdict(list)
     out = work / "names.json"
-    env = {**os.environ, "AFFECTED_NAMES": str(out),
-           "PYTHONPATH": os.pathsep.join(p for p in ("src" if (root / "src").is_dir() else "", os.environ.get("PYTHONPATH", ""),
-                                                     str(work)) if p)}
-    shutil.copy(Path(__file__).resolve().parent / "affected_plugin.py", work)
+    env = {**plugin(root, work, {}), "AFFECTED_NAMES": str(out)}
     subprocess.run([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin",
                     "--continue-on-collection-errors", *files], cwd=root, env=env, capture_output=True, check=False)
     for name in json.loads(out.read_text()) if out.exists() else []:
@@ -622,12 +631,12 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=("record", "select"))
     parser.add_argument("files", nargs="*")
-    parser.add_argument("--python", default=sys.executable, help="the Python the tests run with")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--budget", type=float, help="start no new group after this many seconds")
     parser.add_argument("--retry", action="store_true", help="also try the tests that could not be recorded today")
     args = parser.parse_args(argv)
     root = Path.cwd()
+    python = python_for(root)
     path = map_path(root)
     if path is None:
         print("not a git repository, and PRONIS_TEST_MAP names no map")
@@ -636,11 +645,11 @@ def main(argv: list[str]) -> int:
         if not shutil.which("strace"):
             print("strace is not installed: sudo pacman -S strace, or sudo apt install strace")
             return 1
-        count = record(root, args.python, path, args.files or None, workers=args.workers, budget=args.budget, retry=args.retry)
+        count = record(root, python, path, args.files or None, workers=args.workers, budget=args.budget, retry=args.retry)
         print(", ".join(f"{n} {word}" for word, n in count.items()))
         return 0
     map_ = Map(path)
-    chosen = select(map_, Tree(root, args.python, map_.known), args.files or test_files(root))
+    chosen = select(map_, Tree(root, python, map_.known), args.files or test_files(root))
     for test, (_, seconds, why) in sorted(chosen.why.items(), key=lambda item: item[1]):
         print(f"{seconds:7.2f}s  {test}  {why}")
     print(f"{len(chosen.why)} tests to run, {chosen.fresh} left out")
