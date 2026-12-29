@@ -14,10 +14,10 @@ export PATH="$BIN:$PATH"
 
 PASST_URL="https://snapshot.debian.org/archive/debian/20260127T023013Z/pool/main/p/passt/passt_0.0~git20250503.587980c-2+deb13u1_amd64.deb"
 PASST_SHA256=dfbca023b20c84a3345e36bbbe182c18bf262583d31386fc7e3050a708850f0d
-# The sandbox tests run the real bubblewrap and pasta; Ubuntu 24.04 refuses them user namespaces by default.
+# The sandbox tests run the real bubblewrap and pasta; Ubuntu 24.04 refuses them user namespaces by default. The test map is recorded with strace.
 if command -v sudo >/dev/null; then
   sudo apt-get update -qq
-  sudo apt-get install -y -qq bubblewrap tmux >/dev/null
+  sudo apt-get install -y -qq bubblewrap strace tmux >/dev/null
   # Debian's passt: the sandbox needs --map-host-loopback, which Ubuntu 24.04's does not have.
   tmp=$(mktemp -d)
   curl -fsSL --retry 3 -o "$tmp/passt.deb" "$PASST_URL"

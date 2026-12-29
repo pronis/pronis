@@ -1,6 +1,6 @@
 # Running only the tests an edit can affect, 2026-12-29
 
-The question: can the tests that an edit can affect be found automatically and run right after it, so that a coding agent, above all a small local model, gets its answer in seconds instead of minutes? Measured on the root suite of this repository; nothing described under "Proposed design" is built.
+The question: can the tests that an edit can affect be found automatically and run right after it, so that a coding agent, above all a small local model, gets its answer in seconds instead of minutes? Measured on the root suite of this repository; the design at the end was built the same day (`docs/plans/2026-12-29-affected-tests.md`; how it works is in `docs/coding-lane.md`).
 
 ## Answer
 
@@ -53,8 +53,13 @@ What this check does not show:
 
 - 73 tests fail in the private copy of the checkout even on clean code, most of them because they start a sandbox of their own. They could not be judged, and most are in `background/test_coder.py`. With the 7 others that have no usable recording they are left out of the sizes above; running them every time would add about 300 test-seconds.
 - Three commits account for 240 of the 370 failing tests, so the count of commits says more than the count of tests.
-- The map was fresh. How a map some days old does was not tried.
 - A commit whose tests did not cover its change shows nothing here.
+
+### The same check on the finished code
+
+`proof/judge_built.py` undoes the same 59 commits in a real worktree and asks the code that ships, with a map its own recorder made: 370 of 370 failing tests chosen, none missed. The median is 57 tests and 14 of 1,192 test-seconds, the 90th percentile 87 test-seconds, and choosing takes about 0.3 s. Tests with no valid record come on top, on every run.
+
+A map from other days leaves out less, and what it leaves out still holds. With this map on the code of one day before, 1,013 tests were left out, and of six days before, 536; all of them pass there (`proof/left_out.py`). The map was newer than the code here, where in use it is older; the comparison is the same both ways.
 
 ## Existing tools
 
@@ -68,11 +73,11 @@ What this check does not show:
 
 Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave Qwen3-Coder 30B a map from code to tests: on 100 SWE-bench Verified instances, the share of passing tests it broke fell from 6.08% to 1.82%, while the share of issues solved went from 31% to 29%. Telling the model to work test-first without the map made breakage worse (9.94%). In this repository's own bench a failing test written by a cloud model raised the local model's passes on real fixes from 3 to 7 of 11 (`2026-11-local-coding-bench.md`). No controlled study of running affected tests after every edit was found.
 
-## Proposed design (suggested by Claude, not built)
+## Design (suggested by Claude, built since)
 
 1. **Record.** A background job runs the suite and stores, per test, the files it opened (child processes included), the functions it executed and its duration. Tests that run later refresh their own entry.
 2. **Select.** `background/run_tests.py`, which the lane's agent already calls, runs with no arguments (built as the default, not as an option): it compares the working tree with the recorded map and runs the affected tests, the quickest and closest first, within a time limit that is a setting. A test with no entry always runs; a changed `conftest.py` or lock file runs everything. It says how many affected tests it did not reach.
-3. **Feed back.** A hook runs it after an edit, in the lane and in Claude Code, and shows the model failures only.
+3. **Feed back.** A hook runs it after an edit, in the lane and in Claude Code, and shows the model failures only. (Built for the lane; Claude Code gets the command in `CLAUDE.md` instead, because a hook runs outside the tab's sandbox.)
 4. **Keep the gate.** The full suite still runs before a merge, and each failure the selection had left out is logged as a miss.
 
 It is done when the 73 tests above are recorded and judged too, when a map some days old still shows no miss, and when the lane's bench has been run with and without the hook on the local model.
