@@ -57,9 +57,13 @@ What this check does not show:
 
 ### The same check on the finished code
 
-`proof/judge_built.py` undoes the same 59 commits in a real worktree and asks the code that ships, with a map its own recorder made: 370 of 370 failing tests chosen, none missed. The median is 57 tests and 14 of 1,192 test-seconds, the 90th percentile 87 test-seconds, and choosing takes about 0.3 s. Tests with no valid record come on top, on every run.
+`proof/judge_built.py` undoes the same 59 commits in a real worktree and asks the code that ships, with a map its own recorder made: 370 of 370 failing tests chosen, none missed (2 of them only because they always run). The median is 109 tests and 31 of 1,192 test-seconds, the 90th percentile 236 test-seconds, and choosing takes about 1 s. Tests with no valid record come on top, on every run: 170 here, most of them because a repository linked into the worktree had a new commit.
 
-A map from other days leaves out less, and what it leaves out still holds. With this map on the code of one day before, 1,013 tests were left out, and of six days before, 536; all of them pass there (`proof/left_out.py`). The map was newer than the code here, where in use it is older; the comparison is the same both ways.
+Past commits only show breaks somebody made. Two reviews by agents that built edits to fool the first version found about thirty it missed, among them a module only a `conftest.py` imports, a function moved below its use, and a folder listed by a child process. Each now has a test in `background/test_affected.py` or is named as a limit in `docs/coding-lane.md`. Closing them is why the selection is wider than the 57 tests and 14 seconds of the first version.
+
+`proof/seeded.py` then broke code at random on the final version: in eight rounds, functions that raise, modules that fail to import and emptied data files, 8 functions, 2 modules or 15 files at a time. The 27,000 runs of tests that were left out all passed. A round counts only what the selection leaves out, so it says nothing about how much it runs too many.
+
+A map from other days leaves out less, and what it leaves out still holds. With the first version's map on the code of one day before, 1,013 tests were left out, and of six days before, 536; all of them pass there (`proof/left_out.py`). The map was newer than the code here, where in use it is older; the comparison is the same both ways.
 
 ## Existing tools
 
