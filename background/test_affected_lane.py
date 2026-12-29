@@ -58,7 +58,7 @@ def test_an_agent_in_the_lane_runs_only_the_tests_its_edit_can_affect(clone, tmp
         (folder / "s").mkdir(parents=True)
     command = ("python3", coder.SANDBOX_TESTS)
     said = inside(work, scratch[0], *command)
-    assert said.startswith("No test is affected by the change (2 others use nothing that changed)"), said
+    assert said.startswith("No recorded test uses what changed (2 others use nothing that changed)"), said
 
     (work / "lib.py").write_text(FILES["lib.py"].replace("x * 2", "x * 30"))
     said = inside(work, scratch[1], *command)

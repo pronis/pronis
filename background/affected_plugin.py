@@ -78,6 +78,7 @@ class Recorder:
         self.binds: dict[str, list] = {}
         self.tests: dict[str, dict] = {}
         self.importing: list[str] = []
+        self.wanted: dict[str, dict[str, list[str]]] = {}
         self.ours: dict[str, bool] = {}
         self.pid = os.getpid()
         events = sys.monitoring.events
@@ -104,6 +105,11 @@ class Recorder:
         return self.ours[filename]
 
     def started(self, code, _offset):
+        if code.co_name == "_find_spec" and code.co_filename.startswith("<frozen importlib"):
+            # A module looked for: one that is missing now, or found further down the path, could be there later.
+            asked = sys._getframe(1).f_locals
+            self.wanted.setdefault(self.test, {})[asked["name"]] = [p for p in asked["path"] or sys.path if isinstance(p, str)]
+            return None
         if self.is_ours(code.co_filename):
             if code.co_name == "<module>":
                 # An import stays for every later test of this process, so it belongs to all of them.
@@ -174,7 +180,19 @@ class Recorder:
         entry["passed"] &= report.passed
         entry["failed"] |= report.failed
 
+    def looked_for(self) -> None:
+        """Every place a module of the repository, or one that is nowhere, was looked for."""
+        for test, names in self.wanted.items():
+            for name, folders in names.items():
+                module = sys.modules.get(name)
+                file = getattr(module, "__file__", None)
+                if module is not None and not (isinstance(file, str) and self.is_ours(file)):
+                    continue
+                places = [os.path.join(os.path.abspath(f), name.rpartition(".")[2]) for f in folders]
+                self.paths.setdefault("" if module else test, set()).update(("exists", p + end) for p in places for end in ("", ".py"))
+
     def pytest_unconfigure(self):
+        self.looked_for()
         sys.monitoring.set_events(self.TOOL, 0)
         sys.monitoring.free_tool_id(self.TOOL)
         if os.getpid() == self.pid:
@@ -184,6 +202,10 @@ class Recorder:
                            "paths": {k: sorted(v) for k, v in self.paths.items()}}, f)
 
 
+#: Started as pytest loads this file, before any conftest.py: what those import counts too.
+RECORDER = Recorder() if OUT else None
+
+
 def pytest_configure(config):
-    if OUT:
-        config.pluginmanager.register(Recorder(), "affected-recorder")
+    if RECORDER:
+        config.pluginmanager.register(RECORDER, "affected-recorder")

@@ -409,7 +409,7 @@ def test_the_command_runs_what_the_edit_broke_and_says_what_it_left_out(repo):
     done = command(repo)
     assert (done.returncode, done.stdout.count("\n")) == (0, 1), done.stdout
     left = len(IN_LIB) + len(IN_WIDE)
-    assert done.stdout.startswith(f"No test is affected by the change ({left} others")
+    assert done.stdout.startswith(f"No recorded test uses what changed ({left} others")
     edit(repo, "lib.py", "return x * 2", "return x * 3")
     done = command(repo)
     assert done.returncode == 1
@@ -435,7 +435,7 @@ def test_the_command_runs_a_test_written_since_the_recording(repo):
 def test_everything_runs_when_asked_or_without_a_map(repo, args, env):
     done = command(repo, *args, **env)
     assert f"1 failed, {len(IN_LIB) + len(IN_WIDE) + 1} passed, 1 skipped" in done.stdout
-    assert ("have not been recorded" in done.stdout) == ("PRONIS_TEST_MAP" in env)
+    assert "use nothing that changed" not in done.stdout
 
 
 @traced
@@ -507,15 +507,20 @@ def test_after_a_time_only_what_was_written_since_counts(repo):
 
     assert since() == set(), "nothing was written since"
     edit(repo, "lib.py", "return x * 2", "return x + x")
-    assert since() == {"test_total"}
+    # `wide.json` and `data.json` changed before: the records of these tests no longer say all they use.
+    stale = {"test_settings", *IN_WIDE}
+    assert since() == {"test_total", *stale}
     write(repo, {"override.txt": "yes", "pages/two.md": "2\n", "test_new.py": "def test_new():\n    pass\n"})
-    assert since() == {"test_total", "test_override", "test_pages", "test_new.py"}
+    assert since() == {"test_total", *stale, "test_override", "test_pages", "test_new.py"}
     (repo / "test_new.py").write_text("def test_new():\n    assert False, 'seen'\n")
     done = command(repo, "--limit", "10", PRONIS_TESTS_SINCE=str(before))
     tree = affected.Tree(repo, sys.executable)
     assert affected._touched_since(tree, "gone/a.txt", before), "a deleted folder is a change"
-    assert not affected._touched_since(tree, "engine/a.py", before), "a sidecar this worktree never had is not"
-    assert "test_new" in done.stdout and "test_settings" not in done.stdout and "--all" not in done.stdout, done.stdout
+    assert affected._never_here(tree, "engine/a.py") and not affected._never_here(tree, "gone/a.txt")
+    map_ = affected.Map(path)
+    why = affected.select(map_, tree, affected.test_files(repo), before).why
+    assert min(why, key=lambda t: why[t][:2]) == "test_lib.py::test_total", "what is known to use the edit comes first"
+    assert "test_new" in done.stdout and "--all" not in done.stdout, done.stdout
 
 
 @traced
@@ -552,8 +557,13 @@ def test_the_job_records_a_clone_only_once_its_tests_were_run_there(tmp_path):
     write(clone, {"test_a.py": "import os\n\n\ndef test_env():\n    assert not [k for k in os.environ if k.startswith('PRONIS_')]\n"})
     subprocess.run(["git", "init", "-q"], cwd=clone, check=True)
     assert job(clone).startswith("nothing to record")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")} | {"HOME": str(tmp_path)}
     argv = [sys.executable, "background/run_tests.py"]
+    # Another clone than the one the job records: no promise, and no map that nobody would fill.
+    assert subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout.startswith("1 passed")
+    assert job(clone).startswith("nothing to record")
+    (tmp_path / ".local/share/pronis").mkdir(parents=True)
+    (tmp_path / ".local/share/pronis/root").symlink_to(clone)
     first = subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout
     assert first.startswith("1 passed") and "the test-map job does it" in first, first
     os.environ["PRONIS_RUNNER_JOB"] = "test-map"
@@ -561,7 +571,7 @@ def test_the_job_records_a_clone_only_once_its_tests_were_run_there(tmp_path):
         assert job(clone).startswith("1 recorded")
     finally:
         del os.environ["PRONIS_RUNNER_JOB"]
-    assert subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout.startswith("No test is affected")
+    assert subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout.startswith("No recorded test uses")
 
 
 @traced
@@ -657,3 +667,109 @@ def test_a_trace_line_is_read_whatever_its_shape(tmp_path):
     seen = affected.read_trace(lines, affected.Tree(tmp_path, sys.executable), ("/clone/.git/",), {name: [[f"{root}/tool.py", "/opt/tool.py"]]})
     assert dict(seen) == {name: {("file", "a.txt"), ("exists", "b.txt"), ("exists", "sub/d.txt"), ("file", "c.sh"), ("file", "tool.py"), ("file", "pkg/m.py"),
                                  ("head", ".")}}
+
+
+#: Folder: its files, what is edited (file, old, new; no old text writes the file), and the test that then breaks.
+HOLES = {
+    "early": ({"settings_early.py": "LIMIT = 3\n", "conftest.py": "import sys, pathlib\nsys.path.insert(0, str(pathlib.Path(__file__).parent))\nfrom settings_early import LIMIT\nimport pytest\n\n\n@pytest.fixture\ndef limit():\n    return LIMIT\n",
+               "test_early.py": "def test_early(limit):\n    assert limit == 3\n"}, "settings_early.py", "3", "4"),
+    "environ": ({"conftest.py": "import os\nos.environ['HOLE_MODE'] = 'a'\n",
+                 "test_environ.py": "import os\n\n\ndef test_environ():\n    assert os.environ['HOLE_MODE'] == 'a'\n"}, "conftest.py", "'a'", "'b'"),
+    "hook": ({"conftest.py": "import os\n", "test_hook.py": "def test_hook():\n    pass\n"},
+             "conftest.py", "import os\n", "import os\n\n\ndef pytest_runtest_setup(item):\n    raise RuntimeError\n"),
+    "setup": ({"test_setup.py": "def test_setup():\n    pass\n"},
+              "test_setup.py", "def test_setup", "def setup_function(f):\n    raise RuntimeError\n\n\ndef test_setup"),
+    "moved": ({"mod_moved.py": "def g():\n    return k()\n\n\ndef k():\n    return 1\n\n\nX = g()\n", "test_moved.py": "import mod_moved\n\n\ndef test_moved():\n    assert mod_moved.X\n"},
+              "mod_moved.py", "def k():\n    return 1\n\n\nX = g()\n", "X = g()\n\n\ndef k():\n    return 1\n"),
+    "star": ({"base_star.py": "def h():\n    return 1\n", "mod_star.py": "from base_star import *\n\n\ndef go():\n    return h()\n",
+              "test_star.py": "import mod_star\n\n\ndef test_star():\n    assert mod_star.go() == 1\n"},
+             "mod_star.py", "\n\ndef go", "\n\ndef h():\n    return 2\n\n\ndef go"),
+    "listed": ({"mod_listed.py": "def cmd_a():\n    pass\n\n\ndef names():\n    return [n for n in globals() if n.startswith('cmd_')]\n",
+                "test_listed.py": "import mod_listed\n\n\ndef test_listed():\n    assert mod_listed.names() == ['cmd_a']\n"},
+               "mod_listed.py", "def names", "def cmd_b():\n    pass\n\n\ndef names"),
+    "doc": ({"cmds_doc.py": "def run():\n    \"\"\"Run.\"\"\"\n", "mod_doc.py": "import cmds_doc\n\n\ndef usage():\n    return [c.__doc__ for c in (cmds_doc.run,)]\n",
+             "test_doc.py": "import mod_doc\n\n\ndef test_doc():\n    assert mod_doc.usage() == ['Run.']\n"}, "cmds_doc.py", "Run.", "Walk."),
+    "signature": ({"mod_signature.py": "def f(a):\n    pass\n", "test_signature.py": "import inspect\n\nimport mod_signature\n\n\ndef test_signature():\n    assert 'a' in inspect.signature(mod_signature.f).parameters\n"},
+                  "mod_signature.py", "f(a)", "f(b)"),
+    "moduledoc": ({"mod_moduledoc.py": '"""One."""\n', "test_moduledoc.py": "import mod_moduledoc\n\n\ndef test_moduledoc():\n    assert mod_moduledoc.__doc__ == 'One.'\n"},
+                  "mod_moduledoc.py", "One.", "Two."),
+    "optional": ({"mod_optional.py": "try:\n    import local_optional\nexcept ImportError:\n    local_optional = None\n",
+                  "test_optional.py": "import mod_optional\n\n\ndef test_optional():\n    assert mod_optional.local_optional is None\n"}, "local_optional.py", None, "X = 1\n"),
+    "findspec": ({"test_findspec.py": "from importlib.util import find_spec\n\n\ndef test_findspec():\n    assert find_spec('local_findspec') is None\n"},
+                 "local_findspec.py", None, "X = 1\n"),
+    "mode": ({"tool.sh": "true\n", "test_mode.py": "import os\nfrom pathlib import Path\n\n\ndef test_mode():\n    assert not os.access(Path(__file__).with_name('tool.sh'), os.X_OK)\n"},
+             "tool.sh", None, "chmod"),
+}
+
+
+@pytest.fixture(scope="module")
+def holes(tmp_path_factory):
+    root = tmp_path_factory.mktemp("holes") / "r"
+    for folder, (files, *_) in HOLES.items():
+        write(root, {f"{folder}/{name}": text for name, text in files.items()})
+    count = affected.record(root, sys.executable, root.parent / "map.sqlite", workers=6, say=pytest.fail)
+    assert count == {"recorded": len(HOLES), "unrecorded": 0, "left": 0}
+    return root
+
+
+@traced
+@pytest.mark.parametrize("folder", HOLES)
+def test_what_a_test_uses_without_running_it_counts_too(holes, tmp_path, folder):
+    _, file, old, new = HOLES[folder]
+    root = tmp_path / "r"
+    shutil.copytree(holes, root, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(holes.parent / "map.sqlite", tmp_path)
+    assert picked(root) == set()
+    path = root / folder / file
+    if new == "chmod":
+        path.chmod(0o755)
+    elif old is None:
+        path.write_text(new)
+    else:
+        assert old in path.read_text()
+        path.write_text(path.read_text().replace(old, new))
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", folder], cwd=root, capture_output=True, text=True, check=False)
+    assert done.returncode, "the edit breaks its test, else this shows nothing"
+    assert picked(root) == {f"test_{folder}"}
+
+
+@traced
+def test_after_a_time_a_test_without_a_record_runs_when_its_file_uses_or_names_what_was_written(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"m.py": "def f():\n    return 1\n\n\ndef g():\n    return 1\n", "n.py": "def k():\n    return 1\n", "far.py": "",
+                 "test_m.py": "import m\nimport pytest\n\n\ndef test_ok():\n    assert m.f()\n\n\ndef test_failed_before():\n    assert m.g() == 2\n",
+                 "test_n.py": "import n\n\n\ndef test_k():\n    assert n.k() == 2\n"})
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 1
+    map_ = affected.Map(tmp_path / "map.sqlite")
+
+    def after(file, old, new):
+        time.sleep(0.05)
+        since = time.time()
+        edit(root, file, old, new) if old else write(root, {file: new})
+        chosen = affected.select(map_, affected.Tree(root, sys.executable, map_.known), affected.test_files(root), since)
+        return {t.split("::")[1] for t in chosen.why}, chosen.fresh, chosen.unknown
+
+    assert after("far.py", "", "X = 1\n") == (set(), 1, 2), "counted, and never called unaffected"
+    assert after("m.py", "def g():\n    return 1", "def g():\n    return 3") == ({"test_failed_before"}, 1, 1)
+    assert after("n.py", "1", "3") == ({"test_k"}, 1, 1)
+
+
+@traced
+def test_a_damaged_map_is_started_again_by_the_next_recording(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"test_a.py": "def test_a():\n    pass\n"})
+    (tmp_path / "map.sqlite").write_text("not a database " * 100)
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 1
+
+
+@pytest.mark.parametrize("args", [[], ["--all"]])
+def test_a_repository_without_a_map_runs_what_its_own_settings_say(tmp_path, args):
+    root = tmp_path / "r"
+    write(root, {"pyproject.toml": "[tool.pytest.ini_options]\ntestpaths = ['tests']\n", "tests/test_t.py": "def test_t():\n    pass\n",
+                 "examples/test_e.py": "def test_e():\n    assert False\n", "sub/.git/HEAD": "", "sub/test_s.py": "def test_s():\n    assert False\n"})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")} | {"PRONIS_TEST_MAP": str(tmp_path / "none")}
+    done = subprocess.run([sys.executable, run_tests.__file__, *args], cwd=root, env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and done.stdout.startswith("1 passed") and "record" not in done.stdout, done.stdout
+    if not args:
+        done = subprocess.run([sys.executable, run_tests.__file__, "--limit", "5"], cwd=root, env=env, capture_output=True, text=True, check=False)
+        assert done.stdout == "No tests were run: there is no map to choose them from\n"

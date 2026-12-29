@@ -11,14 +11,15 @@ the box is idle. By hand, in a repository:
 A test is recorded by running it once under `strace` with `affected_plugin.py` loaded. Its record is
 a list of inputs, each with the value it had: a file's hash, whether a path existed, the names in a
 folder, the hash of a function it executed, the code of a module outside its plain functions, the
-files git tracks, the commit it is on. The test runs again as soon as one input has another value, or
+files git tracks, the files of the last commit. The test runs again as soon as one input has another value, or
 when it has no record. Nothing here asks git what changed, so uncommitted edits, branches and a
 sandbox without git all work.
 
 What a record cannot see: anything outside the repository (the home folder, a system program, a
-service) except the installed Python packages; git's settings and the name of the branch; a new module
-that shadows one a test imports; and a value an earlier test of the same file left in memory. The repository's full gate still runs
-everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
+service) except the installed Python packages; git's settings, tags, commit messages and the name of the
+branch; a file's size and dates, where a test asks for those and never opens it; a new module that shadows
+an installed one; whether another module has a function it lacked before (`hasattr`); what a sandbox started by a shell script reads under another name; and a value an
+earlier test of the same file left in memory. The repository's full gate still runs everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
 
 Standard library only, and any Python from 3.11: the coding lane's sandbox runs the selection with
 the system's Python. Recording needs 3.12 in the repository's own environment.
@@ -33,6 +34,7 @@ import builtins
 import concurrent.futures
 import contextlib
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -53,6 +55,10 @@ MARK = "/TESTMARK/"
 IGNORED = {"__pycache__", ".git", ".venv", "node_modules", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".codegraph"}
 TEST_FILE = re.compile(r"^(test_.*|.*_test)\.py$")
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
+#: Code that reads other code without running it: a test that runs such code depends on whole files.
+READS_CODE = {"__doc__", "__dict__", "__annotations__", "__code__", "__defaults__", "getdoc", "getsource", "getsourcelines", "getmembers",
+              "getfullargspec", "signature", "get_type_hints"}
+READS_NAMES = {"globals", "vars", "dir"}
 #: Records kept for one test, so that switching branches does not lose them.
 VARIANTS = 3
 #: A test recorded this long ago is recorded again: what lies outside the repository moved since.
@@ -103,18 +109,25 @@ def _is_mark(decorator: ast.expr) -> bool:
     return _dump(node).count("Name(id='pytest'") == 1 and isinstance(node, ast.Attribute) and "attr='mark'" in _dump(node)
 
 
+def _reads_code(node: ast.AST) -> bool:
+    return any(isinstance(n, ast.Attribute) and n.attr in READS_CODE
+               or isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES | READS_CODE
+               or isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(node))
+
+
 def parts(source: bytes) -> dict:
     """A Python file split into what a test can depend on separately.
 
     `fn` holds a hash per function (a nested one belongs to its outer one), `plain` the top-level
     functions nothing runs at import, `top` everything else: constants, imports, classes,
-    decorators, signatures of methods. A docstring counts only where code can read it.
+    decorators, signatures of methods. A docstring counts only where the file reads its own. `reads`
+    names the functions that look at other code without running it, "" for the module itself.
     """
     try:
         tree = ast.parse(source)
         return _parts(tree, keep_docs=b"__doc__" in source)
     except (SyntaxError, ValueError, RecursionError):
-        return {"top": f"unparsed {_sha(source)}", "fn": {}, "plain": [], "bound": [], "classes": []}
+        return {"top": f"unparsed {_sha(source)}", "fn": {}, "plain": [], "bound": [], "classes": [], "reads": []}
 
 
 def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
@@ -122,6 +135,10 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
     plain: set[str] = set()
     classes: set[str] = set()
     at_import: list[str] = []
+    reads: set[str] = set()
+    # What each top-level statement names, itself and through the functions and classes it names.
+    names = [{n.id for n in ast.walk(s) if isinstance(n, ast.Name)} for s in tree.body]
+    defined = {s.name: at for at, s in enumerate(tree.body) if isinstance(s, (*FUNCTION, ast.ClassDef))}
     lazy_annotations = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
                            and any(a.name == "annotations" for a in n.names) for n in tree.body)
 
@@ -132,6 +149,8 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
         for child in list(ast.iter_child_nodes(node)):
             if isinstance(child, FUNCTION):
                 name = prefix + child.name
+                if _reads_code(child):
+                    reads.add(name)
                 simple = node is tree and all(map(_is_mark, child.decorator_list))
                 if simple:
                     plain.add(name)
@@ -159,18 +178,34 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
                 walk(child, prefix)
 
     walk(tree, "")
+    for at, statement in enumerate(tree.body):
+        if not (isinstance(statement, FUNCTION) and statement.name in plain):
+            reach, todo = set(), names[at] & defined.keys()
+            while todo:
+                reach |= todo
+                todo = set().union(*(names[defined[n]] for n in todo)) & defined.keys() - reach
+            # Run at import, a function has to be there already: moving one below its use breaks the module.
+            if early := sorted(n for n in reach & plain if defined[n] < at):
+                at_import.append(f"{_sha(_dump(statement))} after {early}")
     tree.body = [n for n in bare(tree.body) if not (isinstance(n, FUNCTION) and n.name in plain)]
     bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
     bound |= {(a.asname or a.name).split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
               for a in n.names}
     bound |= {n.name for n in tree.body if isinstance(n, (*FUNCTION, ast.ClassDef))}
-    return {"top": _sha(_dump(tree) + "\n".join(at_import)), "fn": {k: _sha(v) for k, v in functions.items()},
+    if _reads_code(tree):
+        reads.add("")
+    return {"reads": sorted(reads), "top": _sha(_dump(tree) + "\n".join(at_import)), "fn": {k: _sha(v) for k, v in functions.items()},
             "plain": sorted(plain), "bound": sorted(bound), "classes": sorted(classes)}
 
 
-def _same_top(then: dict, now: dict) -> bool:
+def _same_top(then: dict, now: dict, path: str) -> bool:
     """Whether importing the file gives the same module, new plain functions aside."""
     added = set(now["plain"]) - set(then["plain"])
+    file = os.path.basename(path)
+    if any(name.startswith(("pytest_", "__")) for name in added):
+        return False
+    if (file == "conftest.py" or TEST_FILE.match(file)) and not all(name.startswith("test") for name in added):
+        return False  # Pytest calls some functions by their name alone, as `setup_function`.
     return (then["top"] == now["top"] and set(then["plain"]) <= set(now["plain"])
             and not any(name in then["bound"] or hasattr(builtins, name) for name in added))
 
@@ -218,14 +253,19 @@ class Tree:
     def _file(self, path: str) -> str:
         try:
             with open(path, "rb") as f:
-                return _sha(f.read())
+                return _sha(f.read()) + self._kind(path)
         except IsADirectoryError:
             return "dir"
         except OSError:
             return "-"
 
     def _exists(self, path: str) -> str:
-        return "dir" if os.path.isdir(path) else "file" if os.path.exists(path) else "-"
+        return "dir" if os.path.isdir(path) else "file" + self._kind(path) if os.path.exists(path) else "-"
+
+    @staticmethod
+    def _kind(path: str) -> str:
+        """What git keeps of a file beside its content."""
+        return ("l" if os.path.islink(path) else "") + ("x" if os.stat(path).st_mode & 0o100 else "")
 
     def _list(self, path: str) -> str:
         try:
@@ -266,7 +306,7 @@ class Tree:
         if kind == "fn":
             return self.parts(path)["fn"].get(name) == value
         if kind == "top":
-            return self.value("file", path) == value or (value in self.known and _same_top(self.known[value], self.parts(path)))
+            return self.value("file", path) == value or (value in self.known and _same_top(self.known[value], self.parts(path), path))
         if kind in ("tracked", "head"):
             # Without git (the coding lane's sandbox) nothing can be added or committed either.
             return self.value(kind, path) in (value, "")
@@ -276,9 +316,10 @@ class Tree:
 def ask_for_map(path: Path) -> bool:
     """Start an empty map, which tells the `test-map` job that this clone's tests are run here.
 
-    Only for the clone this file is in, the one the job records. A box where nobody runs them never pays for it.
+    Only for the clone the job records. A box where nobody runs them never pays for it.
     """
-    if map_path(Path(__file__).resolve().parent) != path:
+    installed = Path.home() / ".local/share/pronis/root"
+    if os.environ.get("PRONIS_TEST_MAP") or not installed.is_dir() or map_path(installed.resolve()) != path:
         return False
     try:
         Map(path, write=True).db.close()
@@ -320,6 +361,11 @@ class Map:
         if write:
             path.parent.mkdir(parents=True, exist_ok=True)
             self.db = sqlite3.connect(path, timeout=30)
+            if not self._sound():
+                # Nothing in it is worth a repair: it is all recorded again.
+                self.db.close()
+                path.unlink()
+                self.db = sqlite3.connect(path, timeout=30)
             if self._version() not in (None, VERSION):
                 for table in ("meta", "parts", "input", "run", "tried"):
                     self.db.execute(f"drop table if exists {table}")
@@ -332,6 +378,14 @@ class Map:
             if self._version() != VERSION:
                 raise sqlite3.DatabaseError("the map was written by another version")
         self.known = {sha: json.loads(data) for sha, data in self.db.execute("select sha, data from parts")}
+
+    def _sound(self) -> bool:
+        try:
+            return self.db.execute("pragma quick_check").fetchone() == ("ok",)
+        except sqlite3.OperationalError:
+            raise  # Locked, or a full disk: no reason to throw the map away.
+        except sqlite3.DatabaseError:
+            return False
 
     def _version(self) -> str | None:
         if not self.db.execute("select 1 from sqlite_master where name='meta'").fetchone():
@@ -394,6 +448,8 @@ class Selection:
         #: Test to (how far the change is from it, its seconds, why it runs).
         self.why: dict[str, tuple[int, float, str]] = {}
         self.fresh = 0
+        #: With a time given: the tests left out although no record says whether the change affects them.
+        self.unknown = 0
 
 
 _NEAR = {"fn": 0, "file": 1, "top": 2, "exists": 3, "list": 3, "tracked": 3, "head": 3, "env": 4}
@@ -401,68 +457,99 @@ _WORDS = {"fn": "runs {path}:{name}", "file": "reads {path}", "top": "imports {p
           "list": "lists {path}", "tracked": "asks git which files it tracks", "head": "reads the last commit", "env": "runs with other Python packages"}
 
 
+def _never_here(tree: Tree, path: str) -> bool:
+    """Whether a path is in a repository checked out inside this one elsewhere, and not here."""
+    top = path.split("/")[0]
+    return f"/{top}/" in tree.ignored and not os.path.exists(os.path.join(tree.root, top))
+
+
 def _touched_since(tree: Tree, path: str, since: float) -> bool:
     """Whether the file, or for a missing one the folder it would be in, was written after `since`."""
     full = os.path.join(tree.root, path)
-    top = path.split("/")[0]
-    if not os.path.exists(os.path.join(tree.root, top)) and f"/{top}/" in tree.ignored:
-        return False  # A repository checked out inside this one elsewhere, and never here.
     while not os.path.exists(full):
         full = os.path.dirname(full)
     # The kernel stamps a file with a clock that is a few milliseconds late.
     return os.stat(full).st_ctime >= since - 0.02
 
 
+def _written_since(tree: Tree, since: float) -> set[str]:
+    """The files of the repository written after `since`."""
+    found = set()
+    for folder, dirs, names in os.walk(tree.root):
+        dirs[:] = [d for d in dirs if d not in IGNORED]
+        for name in names:
+            full = os.path.join(folder, name)
+            with contextlib.suppress(OSError):
+                if os.lstat(full).st_ctime >= since - 0.02:
+                    found.add(os.path.relpath(full, tree.root))
+    return found
+
+
 def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) -> Selection:
     """The tests of `files` with no record that still holds. Everything unknown runs.
 
     With `since`, a time, only what was written after it counts as a change: a worktree without the
-    sidecars, or the edits of an hour ago, make no test run.
+    sidecars, or the edits of an hour ago, make no test run. A test without a record that holds then runs
+    when something its file is known to use, or names, was written since; else it is counted in `unknown`.
     """
     inputs = {row[0]: row[1:] for row in map_.db.execute("select id, kind, path, name, value from input")}
-    broken = {i: row for i, row in inputs.items() if not tree.holds(*row)}
+    broken = {i: row for i, row in inputs.items() if not tree.holds(*row) and (since is None or not _never_here(tree, row[1]))}
     recent = {i for i, row in broken.items() if since is None
               or row[0] not in ("env", "tracked", "head") and _touched_since(tree, row[1], since)}
     runs: dict[str, list[tuple[float, array.array, str | None]]] = defaultdict(list)
     for test, seconds, blob, names in map_.db.execute("select test, seconds, inputs, names from run order by id desc"):
         runs[test].append((seconds, array.array("I", blob), names))
 
-    def moved(name: str) -> bool:
-        """Whether anything a test, or the list of a file's tests, depends on was written after `since`."""
-        return (since is None or _touched_since(tree, name.split("::")[0], since)
-                or any(i in recent for _, ids, _ in runs[name] for i in ids))
+    tried = dict(map_.db.execute("select test, why from tried"))
+    of_file: dict[str, list[str]] = defaultdict(list)
+    for name in dict.fromkeys((*runs, *tried)):
+        of_file[name.split("::")[0]].append(name)
+    written = _written_since(tree, since) if since is not None else set()
+
+    @functools.cache
+    def moved(file: str) -> bool:
+        """Whether anything the tests of a file use, or its text names, was written after `since`."""
+        if since is None or file in written:
+            return True
+        used = {i for name in of_file[file] for _, ids, _ in runs.get(name, ()) for i in ids}
+        if used & recent or any(inputs[i][1] in written for i in used):
+            return True
+        words = {Path(w).stem for w in written} | {Path(w).name for w in written}
+        return bool(words) and bool(words & set(re.findall(r"[\w.-]+|\w+", Path(tree.root, file).read_text(errors="replace"))))
 
     def verdict(test: str) -> tuple[int, float, str] | None:
         """None when a record holds, else how near the change is, the seconds it took, and why."""
         best = None
-        if not moved(test):
-            return None
         for seconds, ids, _ in runs[test]:
             hits = [i for i in ids if i in broken]
             if not hits:
                 return None
             near = broken[min(hits, key=lambda i: (i not in recent, _NEAR[broken[i][0]]))]
-            best = best or (_NEAR[near[0]], seconds, _WORDS[near[0]].format(path=near[1], name=near[2]))
-        return best or (0, 1.0, f"has no record{f' ({tried[test]})' if test in tried else ''}")
+            # With a time given, what is known to use the newest edit comes first.
+            far = since is not None and not any(i in recent for i in hits)
+            best = best or (_NEAR[near[0]] + 10 * far, seconds, _WORDS[near[0]].format(path=near[1], name=near[2]))
+        return best or (0 if since is None else 5, 1.0, f"has no record{f' ({tried[test]})' if test in tried else ''}")
 
-    tried = dict(map_.db.execute("select test, why from tried"))
     out = Selection()
     for file in files:
         listed = next((json.loads(names) for _, ids, names in runs[file] if names and not any(i in broken for i in ids)), None)
         # Without a valid list, pytest finds the names itself; every name ever recorded can still be left out.
-        names = listed if listed is not None else [t for t in runs if t.startswith(file + "::")]
+        names = listed if listed is not None else [t for t in of_file[file] if "::" in t]
         fresh = set()
         for name in names:
             found = verdict(name)
             if found is None:
                 fresh.add(name)
+                out.fresh += 1
+            elif not moved(file):
+                fresh.add(name)
+                out.unknown += 1
             else:
                 out.why[name] = found
         if listed is None and names and not moved(file):
             listed = names
         if listed is None or len(fresh) < len(listed):
             out.files[file] = fresh
-        out.fresh += len(fresh)
     return out
 
 
@@ -486,8 +573,8 @@ def _unescape(text: str) -> str:
     return raw.encode("latin-1", "replace").decode("utf-8", "surrogateescape")
 
 
-#: What git reads for an answer. Its other files (`config`, `HEAD`) are opened by every git command to find the repository.
-_GIT_DATA = re.compile(r"/(?:(index)$|objects/|refs/|packed-refs$)")
+#: What git reads for an answer. Its other files (`config`, `HEAD`, and since 2.56 `objects/info/alternates`) are opened by every git command to find the repository.
+_GIT_DATA = re.compile(r"/(?:(index)$|objects/(?!info/)|refs/|packed-refs$)")
 
 
 def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], binds: dict[str, list[list[str]]],
@@ -602,6 +689,8 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     with trace.open(errors="surrogateescape") as lines:
         touched = read_trace(lines, after, git_dirs, report["binds"])
 
+    readers: set[str] = set()
+
     def inputs(test: str) -> set[tuple[str, str, str, str]] | str:
         """The inputs `test` alone used, or which of them moved under it."""
         pairs = set(touched.get(test, ()))
@@ -614,6 +703,8 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
             content = after.parts(rel)
             found.add(("top", rel, "", after.value("file", rel)))
             outer = name.split(".<locals>")[0]
+            if ("" if outer == "<module>" else outer) in content["reads"]:
+                readers.add(test)
             if outer in content["fn"]:
                 found.add(("fn", rel, outer, content["fn"][outer]))
             elif "<" not in outer and outer not in content["classes"]:
@@ -631,13 +722,18 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     touched["*"] = {(kind, rel) for kind, rel in touched["*"] if kind != "exists" or after.value(kind, rel) == "-"}
     shared, started_with = inputs(""), inputs("*")
     common = next((x for x in (shared, started_with) if isinstance(x, str)), "")
-    results = {} if common else {"": shared | started_with}
+
+    def whole(names: set[str], found: set) -> set:
+        """The same inputs, with every module as a whole file for code that reads code."""
+        return found | {("file", rel, "", value) for kind, rel, _, value in found if kind == "top"} if names & readers else found
+
+    results = {} if common else {"": whole({"", "*"}, shared | started_with)}
     for test, result in report["tests"].items():
         own = inputs(test)
         if not result["passed"]:
             results[test] = FAILED if result["failed"] else SKIPPED
         else:
-            results[test] = common or (own if isinstance(own, str) else own | results[""])
+            results[test] = common or (own if isinstance(own, str) else whole({test, "", "*"}, own | results[""]))
     return report["tests"], report["names"], results, after
 
 
@@ -762,6 +858,7 @@ def main(argv: list[str]) -> int:
     if args.action == "job":
         os.chdir(Path(__file__).resolve().parent.parent)
         os.nice(19)
+        subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], check=False)
     root = Path.cwd()
     python = python_for(root)
     path = map_path(root)

@@ -125,17 +125,21 @@ def _parallel(python: str) -> list[str]:
     return ["-n", os.environ.get("PRONIS_TEST_WORKERS") or str(min(4, os.cpu_count() or 1))]
 
 
+def _everything() -> list[str]:
+    """Pytest's arguments for every test: a bare pytest would also collect the repositories checked out inside this one."""
+    return [f"--ignore={e.name}" for e in os.scandir() if e.is_dir() and Path(e.path, ".git").is_dir()]
+
+
 def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, str, set[str]]:
     """What to hand pytest: its arguments (None: nothing to run), the plugin's plan, what to say of the
     choice, and the tests known to have failed before."""
     root = Path.cwd()
     files = affected.test_files(root)
-    # A bare pytest would also collect the repositories checked out inside this one.
-    everything = files if any(e.is_dir() and Path(e.path, ".git").exists() for e in os.scandir(root)) else []
+    everything = _everything()
     path = affected.map_path(root)
     if path is None or not path.exists():
         asked = path is not None and affected.ask_for_map(path)
-        return everything, {}, f"every test: they have not been recorded yet{ASKED if asked else ''}", set()
+        return everything, {}, f"every test: they have not been recorded yet{ASKED}" if asked else "", set()
     try:
         map_ = affected.Map(path)
         since = float(os.environ.get("PRONIS_TESTS_SINCE") or 0) or None
@@ -144,7 +148,7 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
     except sqlite3.Error as e:
         return everything, {}, f"every test: the map cannot be read, {e}", set()
     if not chosen.fresh and not failed:
-        return everything, {}, f"every test: they have not been recorded yet{ASKED}", set()
+        return everything, {}, "every test: none has a record that holds", set()
     order = sorted(chosen.why, key=lambda t: chosen.why[t][:2])
     late: set[str] = set()
     spent = 0.0
@@ -155,7 +159,8 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
     skip = {t for tests in chosen.files.values() for t in tests} | late
     args = [f for f in chosen.files if any(t.startswith(f + "::") for t in chosen.why.keys() - late)
             or not any(t.startswith(f + "::") for t in chosen.why)]
-    said = f"{chosen.fresh} others use nothing that changed{'' if since else '; --all runs them too'}"
+    unknown = f"; {chosen.unknown} have no record that still holds, so nothing says whether it affects them" if chosen.unknown else ""
+    said = f"{chosen.fresh} others use nothing that changed{'' if since else '; --all runs them too'}{unknown}"
     if limit:
         said = f"{len(late)} more can be affected and were not reached within {limit:g} s" if late else ""
     if not args:
@@ -172,11 +177,13 @@ def main(argv: list[str]) -> int:
     python = affected.python_for(Path())
     plan, said, failed = {}, "", set()
     if argv == ["--all"]:
-        argv = affected.test_files(Path())
+        argv = _everything()
     elif not argv and os.environ.get("PRONIS_AFFECTED_TESTS") != "0":
         argv, plan, said, failed = _choose(python, limit)
     if argv is None:
-        code, shown = 0, "No test is affected by the change"
+        code, shown = 0, "No recorded test uses what changed"
+    elif limit and not plan:
+        code, shown, said = 0, "No tests were run: there is no map to choose them from", ""
     else:
         with tempfile.TemporaryDirectory(prefix="affected-") as work:
             # `src/` goes on the path there: a repo with no install of its own still imports its package.

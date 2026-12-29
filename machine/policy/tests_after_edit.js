@@ -16,6 +16,9 @@ const KILL_MS = 25_000;
 
 const COMMAND = ["python3", "/opt/pronis-tests.py"];
 
+/** The command prints 2,000 characters at most; only a test that writes past it could send more. */
+const MAX_OUT = 100_000;
+
 /** The command's output, or why there is none. Its whole process group ends with it. */
 function run(command, seconds, since, killMs) {
   return new Promise((resolve) => {
@@ -28,8 +31,8 @@ function run(command, seconds, since, killMs) {
       resolve(text);
     };
     const timer = setTimeout(() => end(`they did not finish within ${killMs / 1000} s and were stopped`), killMs);
-    child.stdout.on("data", (data) => { out += data; });
-    child.stderr.on("data", (data) => { out += data; });
+    child.stdout.on("data", (data) => { if (out.length < MAX_OUT) out += data; });
+    child.stderr.on("data", (data) => { if (out.length < MAX_OUT) out += data; });
     child.on("error", (err) => end(`they could not be started (${err.message})`));
     child.on("exit", () => setTimeout(() => end(out.trim()), 50));
   });
