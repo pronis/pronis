@@ -177,10 +177,22 @@ def doc_paths(root: Path = GITHUB) -> list[Path]:
     else is an app shell, whose markup would only pollute search.
     """
     found: list[Path] = []
-    for here, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in DOCS_SKIP and not d.startswith(".")]
-        in_docs = "docs" in Path(here).relative_to(root).parts
-        found += [Path(here) / f for f in files if f.endswith(".md") or (in_docs and f.endswith(".html"))]
+    # In a worktree each sidecar is a symlink to its live checkout, which os.walk does not
+    # enter; follow the links directly under the root that lead outside it, once per target
+    # (a sidecar's old-name alias points at the same place), and no deeper, so a link inside
+    # a sidecar cannot loop or double-count.
+    tops, seen = [root], set()
+    for p in sorted(Path(root).iterdir()):
+        target = p.resolve()
+        if (p.is_symlink() and p.is_dir() and not p.name.startswith(".") and target.name not in DOCS_SKIP
+                and not target.is_relative_to(Path(root).resolve()) and target not in seen):
+            seen.add(target)
+            tops.append(p)
+    for top in tops:
+        for here, dirs, files in os.walk(top):
+            dirs[:] = [d for d in dirs if d not in DOCS_SKIP and not d.startswith(".")]
+            in_docs = "docs" in Path(here).relative_to(root).parts
+            found += [Path(here) / f for f in files if f.endswith(".md") or (in_docs and f.endswith(".html"))]
     return sorted(found)
 
 

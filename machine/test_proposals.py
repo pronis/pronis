@@ -467,4 +467,6 @@ def test_the_offer_job_runs_the_verb_and_is_on():
     jobs = {j.id: j for j in load_jobs(Path(__file__).resolve().parents[1] / "background" / "jobs.toml")}
     job = jobs["offer-shared-skills"]
     assert job.enabled and job.gates == ()
-    assert job.script == Path(proposals.__file__).resolve() and job.args == ("offer-shared",)
+    # The manifest names the installed root, a link to the live checkout; a worktree's copy differs by design.
+    installed = Path("~/.local/share/pronis/root").expanduser().resolve()
+    assert job.script == (installed / "machine/proposals.py").resolve() and job.args == ("offer-shared",)

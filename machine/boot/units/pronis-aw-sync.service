@@ -16,7 +16,7 @@ Environment=AW_SYNC_DIR=%h/.local/share/pronis/root/.hai-shared/activitywatch
 # entry), never as a unit After= could name, so the daemon waits up to 80 s for
 # :5600 to answer; without that it raced the login on every boot and the
 # 60 s restart below read as a down service.
-ExecStart=/bin/sh -c 'b="$${AW_SYNC_BIN:-$$(command -v aw-sync || echo %h/activitywatch/aw-server-rust/aw-sync)}"; m=$$("$$b" daemon --help | grep -q -- --mode && echo "--mode both"); i=0; until curl -fs -m 2 -o /dev/null http://127.0.0.1:5600/api/0/info || [ $$i -ge 40 ]; do i=$$((i+1)); sleep 2; done; exec "$$b" daemon $$m'
+ExecStart=/bin/sh -c 'b="$${AW_SYNC_BIN:-$$(command -v aw-sync || echo %h/activitywatch/aw-server-rust/aw-sync)}"; command -v "$$b" >/dev/null || exit 127; m=$$("$$b" daemon --help | grep -q -- --mode && echo "--mode both"); i=0; until curl -fs -m 2 -o /dev/null http://127.0.0.1:5600/api/0/info || [ $$i -ge 40 ]; do i=$$((i+1)); sleep 2; done; exec "$$b" daemon $$m'
 # The daemon exits when aw-server is still not up, so a slower login retries.
 Restart=on-failure
 RestartSec=60

@@ -56,18 +56,20 @@ class FakeTiiny(BaseHTTPRequestHandler):
             return self._send(400, {"error": {"message": "model not running"}})
         if not self.busy.acquire(blocking=False):
             return self._send(200, {"code": 150004, "message": "busy"})
+        # Freed before the answer is sent: a client that has its answer must find the box free, or the
+        # probe's next call raced this thread's release and read "busy" (flaky under a loaded gate).
         try:
             if body["max_tokens"] == 64:
                 time.sleep(0.3)
-            if body.get("stream"):
-                chunks = [{"choices": [{"delta": {"content": "Rivers"}}]},
-                          {"choices": [], "usage": {"completion_tokens": 1}}]
-                raw = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
-                return self._send(200, raw.encode(), "text/event-stream")
-            self._send(200, {"choices": [{"message": {"content": "Rivers"}}],
-                             "usage": {"completion_tokens": body["max_tokens"]}})
         finally:
             self.busy.release()
+        if body.get("stream"):
+            chunks = [{"choices": [{"delta": {"content": "Rivers"}}]},
+                      {"choices": [], "usage": {"completion_tokens": 1}}]
+            raw = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+            return self._send(200, raw.encode(), "text/event-stream")
+        self._send(200, {"choices": [{"message": {"content": "Rivers"}}],
+                         "usage": {"completion_tokens": body["max_tokens"]}})
 
 
 @pytest.fixture

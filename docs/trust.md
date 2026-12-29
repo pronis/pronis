@@ -166,7 +166,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 - The **headless** context has a bar on every position, but no lane runs in it.
 - Two machines turning the dial at once leave a sync-conflict copy to resolve by hand.
-- Changes the Background panel makes to a job land in the untracked `background/jobs.local.toml`, which belongs to this machine and is not synced; the tracked `background/jobs.toml` holds only the shipped defaults.
+- Changes the Background panel makes to a job land in `~/.config/pronis/jobs.local.toml`, which belongs to this machine and is not synced; the tracked `background/jobs.toml` holds only the shipped defaults.
 
 ## Technical details
 

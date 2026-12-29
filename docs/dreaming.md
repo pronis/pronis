@@ -123,7 +123,7 @@ A job that is running now shows "running since 22:00" on its row in the Backgrou
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| On or off, per job | Background panel (written to `background/jobs.local.toml`); the shipped default is `enabled` in `background/dreaming/jobs.toml` | both off, and unlisted until the addon is on |
+| On or off, per job | Background panel (written to `~/.config/pronis/jobs.local.toml`); the shipped default is `enabled` in `background/dreaming/jobs.toml` | both off, and unlisted until the addon is on |
 | Minutes away before a tick | Background panel, General block | 10 |
 | Seconds allowed for a wrap | Background panel, Dreaming block | 120 |
 | Days of memory one wrap run rewrites at most | `wrap_max_steps` in `[operator.gates]` in `background/dream.local.toml` | 7 |
@@ -151,10 +151,10 @@ The owner's own values live in `background/dream.local.toml`, which is not track
 
 - The two dream jobs are defined in `background/dreaming/jobs.toml`, the Dreaming addon's; every other job is in `background/jobs.toml` or its own addon's file. These are the shipped defaults.
 - The runner is `background/runner.py`.
-- The folder is saved in this machine's `background/jobs.local.toml`, and so is the reads number, as the same `background/jobs.local.toml` file the panel writes.
-- Behind the arrows the panel rewrites every job's `priority` key in `background/jobs.local.toml` in one write, so no number is shown. The other keys are `start` and `min_interval`.
+- The folder is saved in this machine's `~/.config/pronis/jobs.local.toml`, and so is the reads number, as the same `~/.config/pronis/jobs.local.toml` file the panel writes.
+- Behind the arrows the panel rewrites every job's `priority` key in `~/.config/pronis/jobs.local.toml` in one write, so no number is shown. The other keys are `start` and `min_interval`.
 - Run now goes through `runner.py --run <job>`.
-- Nothing the panel changes touches `background/jobs.toml`, which holds the composition's shipped defaults and is tracked by git. Every change made in the panel (the switch, the gates, `start`, `min_interval`, the order and the model) is written to `background/jobs.local.toml` beside it, which is not tracked, belongs to this machine alone and is not synced. The runner reads the two together, key by key: a value in the local file wins, and a key it does not hold falls back to the shipped one.
+- Nothing the panel changes touches `background/jobs.toml`, which holds the composition's shipped defaults and is tracked by git. Every change made in the panel (the switch, the gates, `start`, `min_interval`, the order and the model) is written to `~/.config/pronis/jobs.local.toml`, which belongs to this machine alone and is not synced. The runner reads the two together, key by key: a value in the local file wins, and a key it does not hold falls back to the shipped one.
 
 **What a tick does.**
 

@@ -62,15 +62,17 @@ The same list shows every line of your crontab (`crontab -l`), with its schedule
 
 | Setting | Where |
 | --- | --- |
-| A shipped job's switch, gates, from, every, model, order | Background panel, written to `background/jobs.local.toml` |
-| A job you added | Background panel's Add a job or `python -m surface.jobs`, written to `background/jobs.local.toml` as `command` or `prompt`, with `workdir`, `model` and `edits` |
+| A shipped job's switch, gates, from, every, model, order | Background panel, written to `~/.config/pronis/jobs.local.toml` |
+| A job you added | Background panel's Add a job or `python -m surface.jobs`, written to `~/.config/pronis/jobs.local.toml` as `command` or `prompt`, with `workdir`, `model` and `edits` |
 | A timer you added | Background panel's Add under "Not in this list", written as `timer` |
 | Pronis's own timers | `background/jobs.toml` |
 
 ## Technical details
 
-**The jobs the runner starts.** These settings are kept in `background/jobs.local.toml`. When an update renames a job, the runner moves this box's settings to the new name before it starts any job; if it cannot move them all, it starts nothing and its log says which job to rename by hand.
+**Where they are kept.** Your settings are in `~/.config/pronis/jobs.local.toml`, and the record of what ran and when is in `~/.local/state/pronis/jobs/`. Neither is part of the code, so an update, a fresh copy of the code or a cleaned folder leaves them alone. Earlier releases kept both in the code's `background/` folder. Run setup says that they will move, and the next background run moves them; until then they are read and written where they were. Links to the new files stay in `background/`, so a computer put back on an earlier release keeps its switches and history. The move waits while a job you started by hand is running or the cockpit has not restarted since the update; a wait longer than a day shows in the Activity panel, with the reason.
 
-**Jobs on their own timers.** Git sync's switch and picker are kept in `background/jobs.local.toml` and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/pronis-git-sync.timer.d/50-hai-panel.conf`).
+**The jobs the runner starts.** These settings are kept in `~/.config/pronis/jobs.local.toml`. When an update renames a job, the runner moves this box's settings to the new name before it starts any job; if it cannot move them all, it starts nothing and its log says which job to rename by hand.
+
+**Jobs on their own timers.** Git sync's switch and picker are kept in `~/.config/pronis/jobs.local.toml` and take effect at once as a systemd drop-in beside the timer (`~/.config/systemd/user/pronis-git-sync.timer.d/50-hai-panel.conf`).
 
 **Timers that are not in the list.** Every timer Pronis itself installs (`machine/boot/units/*.timer`) must have an entry in `background/jobs.toml`; a test fails when one does not.
