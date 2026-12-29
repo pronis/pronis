@@ -539,18 +539,23 @@ def test_the_job_records_a_clone_only_once_its_tests_were_run_there(tmp_path):
 def test_a_recording_killed_halfway_leaves_a_map_that_goes_on(tmp_path):
     root = tmp_path / "r"
     write(root, {"test_a.py": "def test_a():\n    pass\n",
-                 "test_z.py": f"import os\nimport time\n\n\ndef test_slow():\n    if not os.path.exists('{tmp_path}/go'):\n        time.sleep(60)\n"})
+                 "test_z.py": f"import os\nimport time\n\n\ndef test_slow():\n    if not os.path.exists('{tmp_path}/go'):\n        open('{tmp_path}/pid', 'w').write(str(os.getpid()))\n        time.sleep(60)\n"})
     path = tmp_path / "map.sqlite"
     child = subprocess.Popen([sys.executable, affected.__file__, "record", "--workers", "1"], cwd=root, start_new_session=True,
                              env={**os.environ, "PRONIS_TEST_MAP": str(path)})
     deadline = time.monotonic() + 30
-    while time.monotonic() < deadline and not (path.exists() and recorded_count(path)):
+    pid = tmp_path / "pid"
+    while time.monotonic() < deadline and not (path.exists() and recorded_count(path) and pid.exists() and pid.read_text()):
         time.sleep(0.1)
     os.killpg(child.pid, signal.SIGKILL)
     child.wait()
+    while time.monotonic() < deadline and Path(f"/proc/{pid.read_text()}").exists():
+        time.sleep(0.1)
+    assert not Path(f"/proc/{pid.read_text()}").exists(), "the test it was recording still runs"
     assert recorded_count(path) == 1
     (tmp_path / "go").touch()
     assert affected.record(root, sys.executable, path, say=pytest.fail)["recorded"] == 1
+    assert sorted(p.name for p in tmp_path.glob("map*")) == ["map.sqlite", "map.sqlite.lock"]
 
 
 def recorded_count(path: Path) -> int:
