@@ -314,12 +314,66 @@ def test_a_recording_stopped_by_its_budget_goes_on_later(tmp_path):
 
 
 @traced
-def test_a_test_that_reads_git_is_never_left_out(tmp_path):
+def test_a_test_that_reads_git_runs_when_what_it_read_changes(tmp_path):
     root = tmp_path / "r"
-    write(root, {"test_a.py": "import subprocess\n\n\ndef test_git():\n    subprocess.run(['git', 'ls-files'], check=True)\n"})
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    ask = "import subprocess\n\n\ndef git(*args):\n    subprocess.run(['git', *args], check=True)\n"
+    write(root, {"a.txt": "a\n", "test_a.py": ask + """
+
+def test_tracked():
+    git("ls-files")
+
+
+def test_commit():
+    git("cat-file", "-p", "HEAD")
+
+
+def test_status():
+    git("status", "--porcelain")
+
+
+def test_origin():
+    git("rev-parse", "--git-dir")
+"""})
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", *args],
+                       cwd=root, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("add", "a.txt", "test_a.py")
+    git("commit", "-qm", "one")
     count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
-    assert count == {"recorded": 0, "unrecorded": 1, "left": 0}
+    assert count == {"recorded": 4, "unrecorded": 0, "left": 0}
+    assert picked(root) == set()
+    edit(root, "a.txt", "a", "bb")
+    assert picked(root) == {"test_status"}
+    write(root, {"b.txt": "b\n"})
+    git("add", "b.txt")
+    assert picked(root) == {"test_status", "test_tracked"}
+    git("commit", "-qam", "two")
+    assert picked(root) == {"test_status", "test_tracked", "test_commit"}
+    # The coding lane's sandbox has the files and no git: nothing there can be added or committed.
+    (root / ".git").rename(tmp_path / "gone")
+    assert picked(root) == {"test_status"}
+
+
+@traced
+def test_a_test_that_starts_a_sandbox_is_recorded(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"a.txt": "a\n", "test_a.py": """import os
+import subprocess
+
+
+def test_inside():
+    argv = ["bwrap", "--ro-bind", "/", "/", "--ro-bind", os.getcwd(), "/mnt", "--unshare-pid", "cat", "/mnt/a.txt"]
+    assert subprocess.run(argv, capture_output=True, text=True, check=True).stdout
+"""})
+    if not shutil.which("bwrap") or subprocess.run(["bwrap", "--ro-bind", "/", "/", "true"], check=False).returncode:
+        pytest.skip("no working bwrap here")
+    count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    assert count == {"recorded": 1, "unrecorded": 0, "left": 0}
+    edit(root, "a.txt", "a", "bb")
+    assert picked(root) == {"test_inside"}
 
 
 @traced
@@ -561,9 +615,11 @@ def test_a_trace_line_is_read_whatever_its_shape(tmp_path):
         f'11 openat(AT_FDCWD</>, "/oldroot{root}/c.sh", O_RDONLY) = 3</oldroot{root}/c.sh>',
         '11 openat(AT_FDCWD</repo>, "/opt/tool.py", O_RDONLY) = 3</opt/tool.py>',
         f'11 openat(AT_FDCWD<{root}>, "pkg/__pycache__/m.cpython-312.pyc", O_RDONLY) = 3<{root}/pkg/__pycache__/m.cpython-312.pyc>',
+        f'11 openat(AT_FDCWD<{root}>, ".git/config", O_RDONLY) = 3<{root}/.git/config>',
+        '11 openat(AT_FDCWD</>, "/clone/.git/refs/heads/x", O_RDONLY) = 3</clone/.git/refs/heads/x>',
         "11 +++ exited with 0 +++",
     ]
     name = 't.py::test_x["q" é \\\\]'
-    seen, git = affected.read_trace(lines, affected.Tree(tmp_path, sys.executable), (), {name: [[f"{root}/tool.py", "/opt/tool.py"]]})
-    assert dict(seen) == {name: {("file", "a.txt"), ("exists", "b.txt"), ("exists", "sub/d.txt"), ("file", "c.sh"), ("file", "tool.py"), ("file", "pkg/m.py")}}
-    assert git == set()
+    seen = affected.read_trace(lines, affected.Tree(tmp_path, sys.executable), ("/clone/.git/",), {name: [[f"{root}/tool.py", "/opt/tool.py"]]})
+    assert dict(seen) == {name: {("file", "a.txt"), ("exists", "b.txt"), ("exists", "sub/d.txt"), ("file", "c.sh"), ("file", "tool.py"), ("file", "pkg/m.py"),
+                                 ("head", ".")}}

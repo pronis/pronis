@@ -10,13 +10,14 @@ the box is idle. By hand, in a repository:
 
 A test is recorded by running it once under `strace` with `affected_plugin.py` loaded. Its record is
 a list of inputs, each with the value it had: a file's hash, whether a path existed, the names in a
-folder, the hash of a function it executed, the code of a module outside its plain functions. The
-test runs again as soon as one input has another value, or when it has no record. Nothing here asks
-git what changed, so uncommitted edits, branches and a sandbox without git all work.
+folder, the hash of a function it executed, the code of a module outside its plain functions, the
+files git tracks, the commit it is on. The test runs again as soon as one input has another value, or
+when it has no record. Nothing here asks git what changed, so uncommitted edits, branches and a
+sandbox without git all work.
 
 What a record cannot see: anything outside the repository (the home folder, a system program, a
-service) except the installed Python packages; a new module that shadows one a test imports; and a
-value an earlier test of the same file left in memory. The repository's full gate still runs
+service) except the installed Python packages; git's settings and the name of the branch; a new module
+that shadows one a test imports; and a value an earlier test of the same file left in memory. The repository's full gate still runs
 everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
 
 Standard library only, and any Python from 3.11: the coding lane's sandbox runs the selection with
@@ -61,6 +62,7 @@ RETRY_S = 24 * 3600
 
 #: Why a test that failed while it was recorded has no record.
 FAILED = "it failed when it was last recorded"
+SKIPPED = "it was skipped when it was last recorded"
 
 SCHEMA = """
 create table if not exists meta(key text primary key, value text);
@@ -229,6 +231,22 @@ class Tree:
         except OSError:
             return "-"
 
+    def _tracked(self, path: str) -> str:
+        return self._git(path, "ls-files")
+
+    def _head(self, path: str) -> str:
+        return self._git(path, "rev-parse", "HEAD^{tree}")
+
+    @staticmethod
+    def _git(path: str, *args: str) -> str:
+        """What git answers in the repository at `path`, "" when it cannot."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        try:
+            proc = subprocess.run(["git", "-C", path, *args], env=env, capture_output=True, check=False)
+        except OSError:
+            return ""
+        return _sha(proc.stdout) if proc.returncode == 0 else ""
+
     def _env(self, _: str) -> str:
         return environment(self.python)
 
@@ -247,6 +265,9 @@ class Tree:
             return self.parts(path)["fn"].get(name) == value
         if kind == "top":
             return self.value("file", path) == value or (value in self.known and _same_top(self.known[value], self.parts(path)))
+        if kind in ("tracked", "head"):
+            # Without git (the coding lane's sandbox) nothing can be added or committed either.
+            return self.value(kind, path) in (value, "")
         return self.value(kind, path) == value
 
 
@@ -356,9 +377,9 @@ class Selection:
         self.fresh = 0
 
 
-_NEAR = {"fn": 0, "file": 1, "top": 2, "exists": 3, "list": 3, "env": 4}
+_NEAR = {"fn": 0, "file": 1, "top": 2, "exists": 3, "list": 3, "tracked": 3, "head": 3, "env": 4}
 _WORDS = {"fn": "runs {path}:{name}", "file": "reads {path}", "top": "imports {path}", "exists": "looks for {path}",
-          "list": "lists {path}", "env": "runs with other Python packages"}
+          "list": "lists {path}", "tracked": "asks git which files it tracks", "head": "reads the last commit", "env": "runs with other Python packages"}
 
 
 def select(map_: Map, tree: Tree, files: list[str]) -> Selection:
@@ -419,15 +440,18 @@ def _unescape(text: str) -> str:
     return raw.encode("latin-1", "replace").decode("utf-8", "surrogateescape")
 
 
+#: What git reads for an answer. Its other files (`config`, `HEAD`) are opened by every git command to find the repository.
+_GIT_DATA = re.compile(r"/(?:(index)$|objects/|refs/|packed-refs$)")
+
+
 def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], binds: dict[str, list[list[str]]],
-               ) -> tuple[dict[str, set[tuple[str, str]]], set[str]]:
-    """Per test, the (kind, path) it touched; and the tests that read this repository's git data.
+               ) -> dict[str, set[tuple[str, str]]]:
+    """Per test, the (kind, path) it touched. `git_dirs` is where this repository's own git data is.
 
     `""` is what ran outside any one test, `*` what pytest did to find the tests. In pytest's own process the plugin sees Python files and
     folder listings better than a trace does, so here they count only for other processes.
     """
     seen: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    git: set[str] = set()
     main, test, cwd, parent = None, "*", {}, None
     for line in lines:
         if fork := _FORK.match(line):
@@ -457,8 +481,10 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
             both |= {source + p[len(target):] for p in list(both) if p == target or p.startswith(target.rstrip("/") + "/")}
         opened = call in ("open", "openat", "execve")
         for p in both:
-            if opened and any(p.startswith(g) for g in git_dirs):
-                git.add(test)
+            if opened and (data := _GIT_DATA.search(p)):
+                repo = "." if p.startswith(git_dirs) else tree.relative(p.split("/.git/")[0]) if "/.git/" in p else None
+                if repo:
+                    seen[test].add(("tracked" if data[1] else "head", repo))
             compiled = _PYC.search(p)
             p = _PYC.sub(r"\1.py", p)
             rel = tree.relative(p)
@@ -474,7 +500,11 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
                 seen[test].add(("file", rel))
             elif not compiled:
                 seen[test].add(("exists", rel))
-    return seen, git
+    for touched in seen.values():
+        if any(kind == "tracked" for kind, _ in touched):
+            # `git status` only looks at a file's date to know it is unchanged: its content is what counts.
+            touched |= {("file", rel) for kind, rel in touched if kind == "exists"}
+    return seen
 
 
 def plugin(root: Path, work: Path, plan: dict) -> dict[str, str]:
@@ -489,21 +519,26 @@ def plugin(root: Path, work: Path, plan: dict) -> dict[str, str]:
 
 
 def _record_group(root: Path, python: str, file: str, only: list[str], timeout: float, work: Path, git_dirs: tuple[str, ...],
-                  ) -> tuple[dict[str, dict], list[str], dict[str, set[tuple[str, str, str, str]] | str], Tree]:
-    """Run `only` from one test file under the trace and return each test's inputs, or why it has none."""
+                  *, fast: bool = True) -> tuple[dict[str, dict], list[str], dict[str, set[tuple[str, str, str, str]] | str], Tree]:
+    """Run `only` from one test file under the trace and return each test's inputs, or why it has none.
+
+    `fast` traces through seccomp, under which a test that starts a sandbox of its own cannot.
+    """
     before = Tree(root, python)
     folders = {}
     for top in (before.root, *before.links):
         for folder, dirs, _ in os.walk(top):
             dirs[:] = [d for d in dirs if d not in IGNORED]
             if rel := before.relative(folder):
-                folders[rel] = before.value("list", rel)
+                folders["list", rel] = before.value("list", rel)
+                if os.path.exists(os.path.join(folder, ".git")):
+                    folders |= {(kind, rel): before.value(kind, rel) for kind in ("tracked", "head")}
     started = time.time()
     out, trace = work / "out.json", work / "trace"
     # What this box or the job set for itself (a root to act on, a display) must not steer a test.
     env = {k: v for k, v in plugin(root, work, {"only": only}).items()
            if not k.startswith(("PRONIS_", "HAI_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {"AFFECTED_OUT": str(out)}
-    argv = ["strace", "-f", "--seccomp-bpf", "-qq", "-y", "-s", "4096", "-e", "signal=none", "-e", f"trace={_CALLS}",
+    argv = ["strace", "-f", *(["--seccomp-bpf"] if fast else []), "-qq", "-y", "-s", "4096", "-e", "signal=none", "-e", f"trace={_CALLS}",
             "-o", str(trace), python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin", file]
     with (work / "log").open("w") as log:
         proc = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
@@ -518,7 +553,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     report = json.loads(out.read_text())
     after = Tree(root, python)
     with trace.open(errors="surrogateescape") as lines:
-        touched, git = read_trace(lines, after, git_dirs, report["binds"])
+        touched = read_trace(lines, after, git_dirs, report["binds"])
 
     def inputs(test: str) -> set[tuple[str, str, str, str]] | str:
         """The inputs `test` alone used, or which of them moved under it."""
@@ -539,7 +574,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
         for kind, rel in pairs:
             found.add((kind, rel, "", after.value(kind, rel)))
         for kind, rel, _, value in found:
-            if kind == "list" and folders.get(rel, "-") != value:
+            if kind in ("list", "tracked", "head") and folders.get((kind, rel), "-") != value:
                 return f"{rel} changed while it ran"
             if kind in ("file", "top") and value not in ("-", "dir") and os.stat(os.path.join(after.root, rel)).st_ctime >= started:
                 return f"{rel} changed while it ran"
@@ -553,9 +588,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     for test, result in report["tests"].items():
         own = inputs(test)
         if not result["passed"]:
-            results[test] = FAILED if result["failed"] else "skipped"
-        elif git & {test, "", "*"}:
-            results[test] = "reads this repository's git data"
+            results[test] = FAILED if result["failed"] else SKIPPED
         else:
             results[test] = common or (own if isinstance(own, str) else own | results[""])
     return report["tests"], report["names"], results, after
@@ -592,7 +625,7 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
         recent = {t for t, at in map_.db.execute("select test, at from tried") if at > time.time() - RETRY_S and not retry}
         common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], cwd=root,
                                 capture_output=True, text=True, check=False).stdout.split("\n")
-        git_dirs = tuple({f"{d}/" for d in common if d} | {f"{t}/.git/" for t in Tree(root, python).links})
+        git_dirs = tuple(f"{d}/" for d in common if d)
         end = time.time() + budget if budget else None
         with tempfile.TemporaryDirectory(prefix="affected-") as tmp:
             names = _collect(root, python, list(chosen.files), Path(tmp)) if chosen.files else {}
@@ -609,7 +642,15 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
                 work = Path(tmp, str(number))
                 work.mkdir()
                 try:
-                    return file, only, _record_group(root, python, file, only, timeout, work, git_dirs)
+                    ran, listed, found, tree = _record_group(root, python, file, only, timeout, work, git_dirs)
+                    if again := [t for t in only if found.get(t) in (FAILED, SKIPPED)]:
+                        slow = work / "slow"
+                        slow.mkdir()
+                        more = _record_group(root, python, file, again, timeout, slow, git_dirs, fast=False)
+                        ran |= more[0]
+                        found |= {t: more[2][t] for t in again if t in more[2]}
+                        tree.known.update(more[3].known)
+                    return file, only, (ran, listed, found, tree)
                 except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
                     return file, only, e
                 finally:
