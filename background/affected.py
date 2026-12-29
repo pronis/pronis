@@ -18,8 +18,9 @@ sandbox without git all work.
 What a record cannot see: anything outside the repository (the home folder, a system program, a
 service) except the installed Python packages; git's settings, tags, commit messages and the name of the
 branch; a file's size and dates, where a test asks for those and never opens it; a new module that shadows
-an installed one; whether another module has a function it lacked before (`hasattr`); what a sandbox started by a shell script reads under another name; and a value an
-earlier test of the same file left in memory. The repository's full gate still runs everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
+an installed one; whether another module has a function it lacked before (`hasattr`); what a sandbox started by a shell script reads under another name; a docstring only a library
+reads; the line a piece of code stands on; and a value an earlier test of the same file left in memory. Test files are
+`test_*.py` and `*_test.py`, whatever pytest's settings say. The repository's full gate still runs everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
 
 Standard library only, and any Python from 3.11: the coding lane's sandbox runs the selection with
 the system's Python. Recording needs 3.12 in the repository's own environment.
@@ -49,15 +50,16 @@ from collections.abc import Iterable
 from pathlib import Path
 
 #: Raised when a record's meaning changes; a map of another version is not read.
-VERSION = "1"
+VERSION = "2"
 MARK = "/TESTMARK/"
 #: Never an input: caches, git's own files, and installed packages, which `environment()` stands for.
 IGNORED = {"__pycache__", ".git", ".venv", "node_modules", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".codegraph"}
 TEST_FILE = re.compile(r"^(test_.*|.*_test)\.py$")
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 #: Code that reads other code without running it: a test that runs such code depends on whole files.
-READS_CODE = {"__doc__", "__dict__", "__annotations__", "__code__", "__defaults__", "getdoc", "getsource", "getsourcelines", "getmembers",
-              "getfullargspec", "signature", "get_type_hints"}
+READS_CODE = {"__doc__", "__dict__", "__annotations__", "__code__", "__defaults__", "__kwdefaults__", "getdoc", "getsource", "getsourcelines", "getmembers",
+              "getfullargspec", "signature", "get_type_hints", "create_autospec", "iscoroutinefunction",
+              "isgeneratorfunction", "isasyncgenfunction"}
 READS_NAMES = {"globals", "vars", "dir"}
 #: Records kept for one test, so that switching branches does not lose them.
 VARIANTS = 3
@@ -112,6 +114,8 @@ def _is_mark(decorator: ast.expr) -> bool:
 def _reads_code(node: ast.AST) -> bool:
     return any(isinstance(n, ast.Attribute) and n.attr in READS_CODE
                or isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES | READS_CODE
+               or isinstance(n, ast.keyword) and n.arg == "autospec"
+               or isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("__") and n.value in READS_CODE
                or isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(node))
 
 
@@ -121,13 +125,14 @@ def parts(source: bytes) -> dict:
     `fn` holds a hash per function (a nested one belongs to its outer one), `plain` the top-level
     functions nothing runs at import, `top` everything else: constants, imports, classes,
     decorators, signatures of methods. A docstring counts only where the file reads its own. `reads`
-    names the functions that look at other code without running it, "" for the module itself.
+    names the functions that look at other code without running it, "" for the module itself. `order` is
+    the plain functions in place, "=" for each other statement and "=name" for one with a default an import evaluates.
     """
     try:
         tree = ast.parse(source)
         return _parts(tree, keep_docs=b"__doc__" in source)
     except (SyntaxError, ValueError, RecursionError):
-        return {"top": f"unparsed {_sha(source)}", "fn": {}, "plain": [], "bound": [], "classes": [], "reads": []}
+        return {"top": f"unparsed {_sha(source)}", "fn": {}, "plain": [], "bound": [], "classes": [], "reads": [], "order": []}
 
 
 def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
@@ -135,10 +140,8 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
     plain: set[str] = set()
     classes: set[str] = set()
     at_import: list[str] = []
+    early_ones: set[str] = set()
     reads: set[str] = set()
-    # What each top-level statement names, itself and through the functions and classes it names.
-    names = [{n.id for n in ast.walk(s) if isinstance(n, ast.Name)} for s in tree.body]
-    defined = {s.name: at for at, s in enumerate(tree.body) if isinstance(s, (*FUNCTION, ast.ClassDef))}
     lazy_annotations = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
                            and any(a.name == "annotations" for a in n.names) for n in tree.body)
 
@@ -164,6 +167,7 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
                         early += [a.annotation for a in every if a and a.annotation]
                         early += [child.returns] if child.returns else []
                     if early:
+                        early_ones.add(name)
                         at_import.append(name + "".join(map(_dump, early)))
                 else:
                     # A decorator or a class can read the docstring and the signature: both stay in `top`.
@@ -178,15 +182,16 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
                 walk(child, prefix)
 
     walk(tree, "")
-    for at, statement in enumerate(tree.body):
-        if not (isinstance(statement, FUNCTION) and statement.name in plain):
-            reach, todo = set(), names[at] & defined.keys()
-            while todo:
-                reach |= todo
-                todo = set().union(*(names[defined[n]] for n in todo)) & defined.keys() - reach
-            # Run at import, a function has to be there already: moving one below its use breaks the module.
-            if early := sorted(n for n in reach & plain if defined[n] < at):
-                at_import.append(f"{_sha(_dump(statement))} after {early}")
+    # Where the plain functions stand between the statements an import runs: moving one below its use breaks the module.
+    order: list[str] = []
+    between: list[str] = []
+    for statement in [*bare(tree.body), None]:
+        name = statement.name if isinstance(statement, FUNCTION) and statement.name in plain else None
+        if name is None or name in early_ones:
+            order += [*sorted(between), f"={name}" if name else "="]
+            between = []
+        else:
+            between.append(name)
     tree.body = [n for n in bare(tree.body) if not (isinstance(n, FUNCTION) and n.name in plain)]
     bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
     bound |= {(a.asname or a.name).split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
@@ -194,7 +199,7 @@ def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
     bound |= {n.name for n in tree.body if isinstance(n, (*FUNCTION, ast.ClassDef))}
     if _reads_code(tree):
         reads.add("")
-    return {"reads": sorted(reads), "top": _sha(_dump(tree) + "\n".join(at_import)), "fn": {k: _sha(v) for k, v in functions.items()},
+    return {"reads": sorted(reads), "order": order, "top": _sha(_dump(tree) + "\n".join(at_import)), "fn": {k: _sha(v) for k, v in functions.items()},
             "plain": sorted(plain), "bound": sorted(bound), "classes": sorted(classes)}
 
 
@@ -204,9 +209,11 @@ def _same_top(then: dict, now: dict, path: str) -> bool:
     file = os.path.basename(path)
     if any(name.startswith(("pytest_", "__")) for name in added):
         return False
+    if added and file == "__init__.py":
+        return False  # It can hide a module of the package that has the same name.
     if (file == "conftest.py" or TEST_FILE.match(file)) and not all(name.startswith("test") for name in added):
         return False  # Pytest calls some functions by their name alone, as `setup_function`.
-    return (then["top"] == now["top"] and set(then["plain"]) <= set(now["plain"])
+    return (then["top"] == now["top"] and then["order"] == [name for name in now["order"] if name not in added]
             and not any(name in then["bound"] or hasattr(builtins, name) for name in added))
 
 
@@ -265,11 +272,12 @@ class Tree:
     @staticmethod
     def _kind(path: str) -> str:
         """What git keeps of a file beside its content."""
-        return ("l" if os.path.islink(path) else "") + ("x" if os.stat(path).st_mode & 0o100 else "")
+        return (f"l{_sha(os.fsencode(os.readlink(path)))}" if os.path.islink(path) else "") + ("x" if os.stat(path).st_mode & 0o100 else "")
 
     def _list(self, path: str) -> str:
         try:
-            return _sha("\n".join(sorted(set(os.listdir(path)) - IGNORED)))
+            with os.scandir(path) as entries:
+                return _sha("\n".join(sorted(e.name + "/" * e.is_dir() for e in entries if e.name not in IGNORED)))
         except OSError:
             return "-"
 
@@ -333,12 +341,15 @@ def python_for(root: Path) -> str:
     return next((str(p) for p in (root / ".venv/bin/python", root / "engine/.venv/bin/python") if p.exists()), sys.executable)
 
 
-def test_files(root: Path) -> list[str]:
-    """Every test file of this repository, never those of a repository inside it."""
+def test_files(root: Path, nested: list[str] | None = None) -> list[str]:
+    """Every test file of this repository, never those of a repository inside it: `nested` gets those repositories."""
     found = []
     for folder, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in IGNORED
-                         and not os.path.exists(os.path.join(folder, d, ".git")))
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in IGNORED)
+        inside = [d for d in dirs if os.path.exists(os.path.join(folder, d, ".git"))]
+        if nested is not None:
+            nested += [os.path.relpath(os.path.join(folder, d), root) for d in inside]
+        dirs[:] = [d for d in dirs if d not in inside]
         found += [os.path.relpath(os.path.join(folder, f), root) for f in sorted(files) if TEST_FILE.match(f)]
     return found
 
@@ -535,6 +546,9 @@ def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) 
         listed = next((json.loads(names) for _, ids, names in runs[file] if names and not any(i in broken for i in ids)), None)
         # Without a valid list, pytest finds the names itself; every name ever recorded can still be left out.
         names = listed if listed is not None else [t for t in of_file[file] if "::" in t]
+        if not names and listed is None and not moved(file):
+            out.unknown += 1
+            continue
         fresh = set()
         for name in names:
             found = verdict(name)
@@ -630,7 +644,8 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
                 if pid != main:
                     seen[test].add(("file", rel))
             elif opened or line.find('"/oldroot') > 0:
-                seen[test].add(("file", rel))
+                # A folder can be opened like a file, and then listed.
+                seen[test].add(("list" if opened and pid != main and os.path.isdir(os.path.join(tree.root, rel)) else "file", rel))
             elif not compiled:
                 seen[test].add(("exists", rel))
     for touched in seen.values():
@@ -718,8 +733,10 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
                 return f"{rel} changed while it ran"
         return found
 
-    # Pytest looks at every file beside a test; only one it missed (a conftest.py) could change a result.
-    touched["*"] = {(kind, rel) for kind, rel in touched["*"] if kind != "exists" or after.value(kind, rel) == "-"}
+    # Pytest looks at every file beside a test; only one it missed (a conftest.py) could change a result,
+    # unless a conftest.py has functions that ran then: they may have looked too.
+    if not any(filename.endswith("/conftest.py") and name != "<module>" for filename, name in report["ran"].get("*", ())):
+        touched["*"] = {(kind, rel) for kind, rel in touched["*"] if kind != "exists" or after.value(kind, rel) == "-"}
     shared, started_with = inputs(""), inputs("*")
     common = next((x for x in (shared, started_with) if isinstance(x, str)), "")
 
@@ -858,7 +875,8 @@ def main(argv: list[str]) -> int:
     if args.action == "job":
         os.chdir(Path(__file__).resolve().parent.parent)
         os.nice(19)
-        subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], check=False)
+        if shutil.which("ionice"):
+            subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], check=False)
     root = Path.cwd()
     python = python_for(root)
     path = map_path(root)

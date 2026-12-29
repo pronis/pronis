@@ -127,7 +127,8 @@ def _parallel(python: str) -> list[str]:
 
 def _everything() -> list[str]:
     """Pytest's arguments for every test: a bare pytest would also collect the repositories checked out inside this one."""
-    return [f"--ignore={e.name}" for e in os.scandir() if e.is_dir() and Path(e.path, ".git").is_dir()]
+    affected.test_files(Path(), nested := [])
+    return [f"--ignore={path}" for path in nested]
 
 
 def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, str, set[str]]:
@@ -144,10 +145,11 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
         map_ = affected.Map(path)
         since = float(os.environ.get("PRONIS_TESTS_SINCE") or 0) or None
         chosen = affected.select(map_, affected.Tree(root, python, map_.known), files, since)
+        recorded = map_.db.execute("select 1 from run limit 1").fetchone()
         failed = {t for (t,) in map_.db.execute("select test from tried where why=?", (affected.FAILED,))}
     except sqlite3.Error as e:
         return everything, {}, f"every test: the map cannot be read, {e}", set()
-    if not chosen.fresh and not failed:
+    if not recorded or not (chosen.fresh or failed or limit):
         return everything, {}, "every test: none has a record that holds", set()
     order = sorted(chosen.why, key=lambda t: chosen.why[t][:2])
     late: set[str] = set()
@@ -162,7 +164,8 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
     unknown = f"; {chosen.unknown} have no record that still holds, so nothing says whether it affects them" if chosen.unknown else ""
     said = f"{chosen.fresh} others use nothing that changed{'' if since else '; --all runs them too'}{unknown}"
     if limit:
-        said = f"{len(late)} more can be affected and were not reached within {limit:g} s" if late else ""
+        said = (f"{len(late)} more can be affected and were not reached within {limit:g} s" if late else "") + unknown
+        said = said.removeprefix("; ")
     if not args:
         return None, {}, said, failed
     if min(spent, limit or spent) > PARALLEL_S:

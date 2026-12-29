@@ -78,7 +78,7 @@ class Recorder:
         self.binds: dict[str, list] = {}
         self.tests: dict[str, dict] = {}
         self.importing: list[str] = []
-        self.wanted: dict[str, dict[str, list[str]]] = {}
+        self.wanted: dict[str, dict[str, set[str]]] = {}
         self.ours: dict[str, bool] = {}
         self.pid = os.getpid()
         events = sys.monitoring.events
@@ -108,7 +108,8 @@ class Recorder:
         if code.co_name == "_find_spec" and code.co_filename.startswith("<frozen importlib"):
             # A module looked for: one that is missing now, or found further down the path, could be there later.
             asked = sys._getframe(1).f_locals
-            self.wanted.setdefault(self.test, {})[asked["name"]] = [p for p in asked["path"] or sys.path if isinstance(p, str)]
+            places = self.wanted.setdefault(self.test, {}).setdefault(asked["name"], set())
+            places.update(p for p in asked["path"] or sys.path if isinstance(p, str))
             return None
         if self.is_ours(code.co_filename):
             if code.co_name == "<module>":
@@ -152,10 +153,16 @@ class Recorder:
     def asked_by_the_test() -> bool:
         """False for the import system and pytest itself, which read every module and folder they pass."""
         frame = sys._getframe(2)
-        while frame and STDLIB_READERS.search(frame.f_code.co_filename):
+        while frame:
+            name = frame.f_code.co_filename
+            if name.startswith("<frozen importlib"):
+                # A loader also reads a file for whoever asks (`pkgutil.get_data`, `get_source`).
+                if frame.f_code.co_name in ("get_code", "_fill_cache", "_find_spec"):
+                    return False
+            elif not STDLIB_READERS.search(name):
+                return "/_pytest/" not in name
             frame = frame.f_back
-        name = frame.f_code.co_filename if frame else ""
-        return not (name.startswith("<frozen importlib") or "/_pytest/" in name)
+        return True
 
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_protocol(self, item):

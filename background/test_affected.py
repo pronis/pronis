@@ -438,6 +438,31 @@ def test_everything_runs_when_asked_or_without_a_map(repo, args, env):
     assert "use nothing that changed" not in done.stdout
 
 
+def test_a_function_added_and_called_changes_nothing_for_who_only_imports_the_file():
+    """The commonest edit there is, in a file that ends in `if __name__`, as most scripts do."""
+    then = affected.parts(b"def main():\n    parse()\n\n\ndef parse():\n    return 1\n\n\nif __name__ == '__main__':\n    main()\n")
+    now = affected.parts(b"def main():\n    parse()\n\n\ndef clean():\n    return 1\n\n\ndef parse():\n    return clean()\n\n\nif __name__ == '__main__':\n    main()\n")
+    assert affected._same_top(then, now, "m.py") and then["fn"]["main"] == now["fn"]["main"] and then["fn"]["parse"] != now["fn"]["parse"]
+
+
+@traced
+def test_after_an_edit_a_limit_holds_whatever_else_changed_since_the_recording(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"pyproject.toml": "[tool.pytest.ini_options]\n", "m.py": "def f():\n    return 1\n", "far.py": "",
+                 "test_m.py": "import m\n\n\ndef test_m():\n    assert m.f()\n"})
+    affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    write(root, {"pyproject.toml": "[tool.pytest.ini_options]\naddopts = ''\n", "test_new.py": "def test_new():\n    assert False\n"})
+
+    def after(file, text):
+        time.sleep(0.05)
+        env = {**os.environ, "PRONIS_TEST_MAP": str(tmp_path / "map.sqlite"), "PRONIS_TESTS_SINCE": str(time.time())}
+        write(root, {file: text})
+        return subprocess.run([sys.executable, run_tests.__file__, "--limit", "10"], cwd=root, env=env, capture_output=True, text=True, check=False).stdout
+
+    assert after("far.py", "X = 1\n") == "No recorded test uses what changed (2 have no record that still holds, so nothing says whether it affects them)\n"
+    assert "1 failed" in after("m.py", "def f():\n    return 0\n")
+
+
 @traced
 def test_a_damaged_map_runs_everything_and_says_so(repo):
     (repo.parent / "map.sqlite").write_bytes(b"no database here" * 200)
@@ -699,6 +724,27 @@ HOLES = {
                  "local_findspec.py", None, "X = 1\n"),
     "mode": ({"tool.sh": "true\n", "test_mode.py": "import os\nfrom pathlib import Path\n\n\ndef test_mode():\n    assert not os.access(Path(__file__).with_name('tool.sh'), os.X_OK)\n"},
              "tool.sh", None, "chmod"),
+    "annotation": ({"mod_annotation.py": "class C:\n    pass\n\n\ndef f(x: C):\n    pass\n", "test_annotation.py": "import mod_annotation\n\n\ndef test_annotation():\n    assert mod_annotation.C\n"},
+                   "mod_annotation.py", "class C:\n    pass\n\n\ndef f(x: C):\n    pass\n", "def f(x: C):\n    pass\n\n\nclass C:\n    pass\n"),
+    "default": ({"mod_default.py": "def g():\n    return 1\n\n\ndef f(x=g()):\n    pass\n", "test_default.py": "import mod_default\n\n\ndef test_default():\n    assert mod_default.f\n"},
+                "mod_default.py", "def g():\n    return 1\n\n\ndef f(x=g()):\n    pass\n", "def f(x=g()):\n    pass\n\n\ndef g():\n    return 1\n"),
+    "circle": ({"a_circle.py": "def f():\n    return 1\n\n\nimport b_circle\n", "b_circle.py": "from a_circle import f\n",
+                "test_circle.py": "import a_circle\n\n\ndef test_circle():\n    assert a_circle.b_circle\n"},
+               "a_circle.py", "def f():\n    return 1\n\n\nimport b_circle\n", "import b_circle\n\n\ndef f():\n    return 1\n"),
+    "autospec": ({"mod_autospec.py": "def f(a):\n    pass\n", "test_autospec.py": "from unittest import mock\n\nimport mod_autospec\n\n\ndef test_autospec():\n    with mock.patch('mod_autospec.f', autospec=True):\n        mod_autospec.f(1)\n"},
+                 "mod_autospec.py", "f(a)", "f(a, b)"),
+    "getattr": ({"mod_getattr.py": "def f():\n    \"\"\"One.\"\"\"\n", "test_getattr.py": "import mod_getattr\n\n\ndef test_getattr():\n    assert getattr(mod_getattr.f, '__doc__', '') == 'One.'\n"},
+                "mod_getattr.py", "One.", "Two."),
+    "generated": ({"flag.txt": "", "conftest.py": "import os\nfrom pathlib import Path\n\n\ndef pytest_generate_tests(metafunc):\n    os.environ['HOLE_FLAG'] = str(Path(__file__).with_name('flag.txt').exists())\n",
+                   "test_generated.py": "import os\n\n\ndef test_generated():\n    assert os.environ['HOLE_FLAG'] == 'True'\n"}, "flag.txt", None, "unlink"),
+    "opened": ({"d/a.md": "", "test_opened.py": "import subprocess\nimport sys\nfrom pathlib import Path\n\n\ndef test_opened():\n    code = 'import os, sys; print(len(os.listdir(os.open(sys.argv[1], os.O_RDONLY))))'\n"
+                "    assert subprocess.check_output([sys.executable, '-c', code, Path(__file__).with_name('d')]) == b'1\\n'\n"}, "d/b.md", None, ""),
+    "folder": ({"d/x": "", "test_folder.py": "import os\nfrom pathlib import Path\n\n\ndef test_folder():\n    assert not next(os.walk(Path(__file__).with_name('d')))[1]\n"}, "d/x", None, "mkdir"),
+    "link": ({"a.txt": "", "b.txt": "", "test_link.py": "import os\nfrom pathlib import Path\n\n\ndef test_link():\n    assert os.readlink(Path(__file__).with_name('ln')) == 'a.txt'\n"}, "ln", None, "link"),
+    "loader": ({"mod_loader.py": "X = 1\n", "test_loader.py": "from importlib.util import find_spec\n\n\ndef test_loader():\n    assert find_spec('mod_loader').loader.get_source('mod_loader') == 'X = 1\\n'\n"},
+               "mod_loader.py", "1", "2"),
+    "submodule": ({"pk_submodule/__init__.py": "", "pk_submodule/helper.py": "X = 1\n", "test_submodule.py": "from pk_submodule import helper\n\n\ndef test_submodule():\n    assert helper.X\n"},
+                  "pk_submodule/__init__.py", None, "def helper():\n    pass\n"),
 }
 
 
@@ -707,6 +753,7 @@ def holes(tmp_path_factory):
     root = tmp_path_factory.mktemp("holes") / "r"
     for folder, (files, *_) in HOLES.items():
         write(root, {f"{folder}/{name}": text for name, text in files.items()})
+    (root / "link/ln").symlink_to("a.txt")
     count = affected.record(root, sys.executable, root.parent / "map.sqlite", workers=6, say=pytest.fail)
     assert count == {"recorded": len(HOLES), "unrecorded": 0, "left": 0}
     return root
@@ -717,12 +764,15 @@ def holes(tmp_path_factory):
 def test_what_a_test_uses_without_running_it_counts_too(holes, tmp_path, folder):
     _, file, old, new = HOLES[folder]
     root = tmp_path / "r"
-    shutil.copytree(holes, root, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(holes, root, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy(holes.parent / "map.sqlite", tmp_path)
     assert picked(root) == set()
     path = root / folder / file
     if new == "chmod":
         path.chmod(0o755)
+    elif new in ("unlink", "mkdir", "link"):
+        path.unlink()
+        path.mkdir() if new == "mkdir" else path.symlink_to("b.txt") if new == "link" else None
     elif old is None:
         path.write_text(new)
     else:
@@ -766,7 +816,8 @@ def test_a_damaged_map_is_started_again_by_the_next_recording(tmp_path):
 def test_a_repository_without_a_map_runs_what_its_own_settings_say(tmp_path, args):
     root = tmp_path / "r"
     write(root, {"pyproject.toml": "[tool.pytest.ini_options]\ntestpaths = ['tests']\n", "tests/test_t.py": "def test_t():\n    pass\n",
-                 "examples/test_e.py": "def test_e():\n    assert False\n", "sub/.git/HEAD": "", "sub/test_s.py": "def test_s():\n    assert False\n"})
+                 "examples/test_e.py": "def test_e():\n    assert False\n", "sub/.git/HEAD": "", "sub/test_s.py": "def test_s():\n    assert False\n",
+                 "tests/deep/.git": "gitdir: x", "tests/deep/test_d.py": "def test_d():\n    assert False\n"})
     env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")} | {"PRONIS_TEST_MAP": str(tmp_path / "none")}
     done = subprocess.run([sys.executable, run_tests.__file__, *args], cwd=root, env=env, capture_output=True, text=True, check=False)
     assert done.returncode == 0 and done.stdout.startswith("1 passed") and "record" not in done.stdout, done.stdout
