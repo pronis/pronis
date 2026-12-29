@@ -695,6 +695,8 @@ def test_each_level_gets_its_own_process_and_the_previous_conclusion(tmp_path: P
 def _repo(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", str(path)], check=True)
+    # A commit's own background maintenance puts a lock among the objects for a moment.
+    coder.git(path, "config", "maintenance.auto", "false")
     (path / "kept.py").write_text("x = 1\n")
     coder.git(path, "add", "kept.py")
     coder.git(path, "commit", "-qm", "start")
@@ -730,6 +732,21 @@ def test_the_level_judge_reads_the_diff_and_leaves_the_index_alone(tmp_path: Pat
     # The lane's merge and the panel check read the index and the untracked list: neither moved.
     assert coder.git(repo, "diff", "--cached", "--name-only").strip() == ""
     assert coder.git(repo, "ls-files", "--others").split() == ["disk.py"]
+
+
+def test_a_snapshot_sees_a_same_size_edit_made_in_the_second_of_the_commit(tmp_path: Path) -> None:
+    # git rereads a file whose cached mtime is not older than the index's own; a copy of the index stamped
+    # later lost that, and the judge was shown no `x = 2` when the commit and the edit shared a second.
+    repo = _repo(tmp_path / "repo")
+    second = int(time.time()) - 60
+    os.utime(repo / "kept.py", (second, second))
+    coder.git(repo, "update-index", "--refresh")
+    os.utime(repo / ".git" / "index", (second, second))
+    before = coder.snapshot(repo, tmp_path / "store")
+    (repo / "kept.py").write_text("x = 2\n")
+    os.utime(repo / "kept.py", (second, second))
+    after = coder.snapshot(repo, tmp_path / "store")
+    assert before.tree and after.tree and before.tree != after.tree, (before, after)
 
 
 def test_the_level_judge_is_told_when_there_is_no_diff_to_read(tmp_path: Path) -> None:
@@ -4457,7 +4474,7 @@ def test_the_real_sh_guard_never_follows_a_link_out_of_the_repository(tmp_path: 
 
 
 def omp_natives() -> Path | None:
-    found = sorted(Path.home().glob(".omp/natives/*/pi_natives.linux-x64-modern.node"))
+    found = sorted(Path.home().glob(".omp/natives/**/pi_natives.linux-x64*.node"))
     return found[-1] if found and shutil.which("node") else None
 
 
@@ -4466,7 +4483,6 @@ def test_a_guarded_run_sh_passes_env_i_under_omps_builtin_sh(tmp_path: Path) -> 
     # Lane run 34's first agent typed `sh tests/written/run.sh 1` despite being told `/bin/sh`, and spent its
     # 150 calls on why `env -i ... sh -c` printed nothing there: the prompt line alone did not hold.
     body = 'env -i PATH=/usr/bin:/bin sh -c "echo inner"\necho "rc=$? args=$*"\n'
-    (tmp_path / "plain.sh").write_text("#!/bin/sh\n" + body)
     (tmp_path / "guarded.sh").write_text("#!/bin/sh\n" + body)
     coder.guard_real_sh(tmp_path / "guarded.sh")
     drive = tmp_path / "drive.mjs"
@@ -4477,11 +4493,10 @@ def test_a_guarded_run_sh_passes_env_i_under_omps_builtin_sh(tmp_path: Path) -> 
         'for (const command of process.argv.slice(2)) { let out = "";\n'
         '  await sh.run({ command, cwd: process.cwd(), timeoutMs: 30000 }, (e, c) => { if (!e) out += c; });\n'
         '  console.log(JSON.stringify(out)); }\n')
-    done = subprocess.run(["node", str(drive), "sh plain.sh", "sh guarded.sh 1 2"], cwd=tmp_path,
+    done = subprocess.run(["node", str(drive), "sh guarded.sh 1 2"], cwd=tmp_path,
                           capture_output=True, text=True, timeout=60, check=True)
-    plain, guarded = map(json.loads, done.stdout.splitlines())
-    assert "inner" not in plain, "omp's built-in sh no longer fails env -i: the guard may be dropped"
-    assert guarded == "inner\nrc=0 args=1 2\n"
+    # Whether an unguarded script fails there depends on the box's omp version, so only the guarded one is run.
+    assert json.loads(done.stdout) == "inner\nrc=0 args=1 2\n"
 
 
 def test_the_crash_advice_names_a_way_past_a_layer_conda_forge_lacks() -> None:

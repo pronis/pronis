@@ -533,8 +533,12 @@ def test_a_finished_run_stamps_the_root_commit_it_set_up(box: dict) -> None:
     stamp = box["home"] / ".local/state/pronis/setup-head"
     assert install(box, "--dry-run").returncode == 0
     assert not stamp.exists()
+    # A step that only asks for a later move never stops a setup: here its folder cannot be made.
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    (stamp.parent / "jobs").write_text("a file in the way")
     result = install(box)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "WARNING: the Background jobs files stay in the checkout" in result.stdout
     head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
     assert stamp.read_text() == head.stdout
 
@@ -607,6 +611,7 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     make_checkouts(box)
     first = install(box)
     assert first.returncode == 0, first.stdout + first.stderr
+    assert (box["home"] / ".local/state/pronis/jobs/move-asked").exists(), "the runner is asked to move the job files"
 
     token = box["home"] / ".config" / "pronis" / "token"
     tokens_dir = box["home"] / ".config" / "pronis" / "tokens"

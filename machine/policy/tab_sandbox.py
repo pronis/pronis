@@ -128,10 +128,11 @@ def embed_proxy(sockets: Path, port: int = EMBED_PORT) -> Iterator[None]:
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
+            # Read before any refusal: a client still sending would get a broken pipe, not the 404.
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if self.path != "/v1/embeddings":
                 self.send_error(404)
                 return
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             headers = {"Content-Type": "application/json"}
             try:
                 key = Path(pronis_env("PRONIS_LLAMA_KEY_FILE", LLAMA_KEY_FILE)).expanduser().read_text().strip()

@@ -61,6 +61,7 @@ from trust import load_jobs_table  # run as a script from background/, which is 
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path(pronis_env("PRONIS_HOME_OVERRIDE") or Path.home())
 sys.path.insert(0, str(REPO))
+from background import job_files  # noqa: E402
 from machine import box_paths  # noqa: E402
 from machine.addons.addons import switched_off, switched_on  # noqa: E402
 
@@ -850,13 +851,13 @@ def context() -> dict:
 def operator() -> dict:
     """Blueprint slot 13: what the box does on its own, and when it last did it.
 
-    `runner.py` writes `jobs_status.json` beside the manifest on every pass —
+    `runner.py` writes `jobs_status.json` (`job_files.state`) on every pass —
     each job's last status and when it last actually ran — so a missing store
     is not an error: it is the answer on a box whose scheduler never fired.
     """
     manifest = Path(pronis_env("PRONIS_JOBS_TOML") or REPO / "background/jobs.toml")
     jobs = load_jobs_table(manifest)
-    store = manifest.with_name("jobs_status.json")
+    store = job_files.state(manifest) / "jobs_status.json"
     status = json.loads(store.read_text()) if store.is_file() else {}
     rows = []
     for name, spec in sorted(jobs.items()):

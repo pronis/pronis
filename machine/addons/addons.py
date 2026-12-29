@@ -96,6 +96,14 @@ def _companions():
     return mod
 
 
+def _job_settings(root: Path) -> Path:
+    """This box's own job settings, wherever `background/job_files.py` says they are."""
+    spec = importlib.util.spec_from_file_location("pronis_job_files", HERE.parents[1] / "background/job_files.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.settings(root / "background/jobs.toml")
+
+
 def ticked_apps() -> list[str]:
     """The companion ids the owner ticked, read through companions.py so there is one reader."""
     return _companions().chosen()
@@ -406,16 +414,17 @@ def _config_word(path: Path) -> str:
 def adopt(catalogue: dict, root: Path, state: Path, seen: Path | None = None) -> list[str]:
     """Switch on, once per addon, each addon that took over something this box was using, so a pull
     that moves a feature out of core does not take it away. An addon is adopted when a job in its
-    `adopts` is on in `background/jobs.local.toml`, any job in its `adopts_unless_off` is not switched off there (a job that ran by default), the row says `adopts_all`, a companion in its `adopts_apps` is installed
+    `adopts` is on in this box's job settings, any job in its `adopts_unless_off` is not switched off there (a job that ran by default), the row says `adopts_all`, a companion in its `adopts_apps` is installed
     here, or a file in its `adopts_config` (`~/.config/pronis/<name>`) holds one of the listed words, and only until this box has seen its catalogue row
     (`addons-seen`, which `news` writes after this): from then on the owner's switch stands. Returns the ids it added."""
     told = _told(seen or seen_path())[0]
+    settings = _job_settings(root)
     try:
-        local = tomllib.loads((root / "background/jobs.local.toml").read_text(encoding="utf-8")).get("jobs", {})
+        local = tomllib.loads(settings.read_text(encoding="utf-8")).get("jobs", {})
     except FileNotFoundError:
         local = {}
     except tomllib.TOMLDecodeError as exc:
-        raise ManifestError(f"{root / 'background/jobs.local.toml'}: {exc}") from exc
+        raise ManifestError(f"{settings}: {exc}") from exc
     jobs = {j for j, t in local.items() if isinstance(t, dict) and t.get("enabled") is True}
     # shortcut: companions are read only when a row asks, so an ordinary box never loads companions.py here.
     apps = {r["id"] for r in _companions().read() if r["installed"]} if any(

@@ -113,8 +113,8 @@ def test_activitywatch_detected_by_its_aw_sync(home):
 
 
 def test_omp_detected_where_the_cockpit_tabs_look(home, monkeypatch):
-    # A mise install on a second box: the shim, not ~/.bun/bin, holds omp.
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    # A mise install on a second box: the shim, not ~/.bun/bin, holds omp. Omarchy packages omp in /usr/bin.
+    monkeypatch.setenv("PATH", str(home / "empty"))
     assert next(r for r in companions.read() if r["id"] == "omp")["installed"] is False
     (home / ".local/share/mise/shims").mkdir(parents=True)
     (home / ".local/share/mise/shims/omp").write_text("")
