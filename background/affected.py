@@ -288,7 +288,7 @@ def ask_for_map(path: Path) -> bool:
 
 
 def python_for(root: Path) -> str:
-    """The Python a repository's tests run with: its own environment, else this one. Pronis's is the engine's."""
+    """The Python a repository's tests run with: its own environment, else this one. The engine's where the engine is inside it."""
     return next((str(p) for p in (root / ".venv/bin/python", root / "engine/.venv/bin/python") if p.exists()), sys.executable)
 
 
@@ -583,7 +583,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     out, trace = work / "out.json", work / "trace"
     # What this box or the job set for itself (a root to act on, a display) must not steer a test.
     env = {k: v for k, v in plugin(root, work, {"only": only}).items()
-           if not k.startswith(("PRONIS_", "HAI_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {"AFFECTED_OUT": str(out)}
+           if not k.startswith("PRONIS_") and k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {"AFFECTED_OUT": str(out)}
     # Killed with this process, and strace takes the tests along: a stopped recording leaves nothing running.
     argv = ["setpriv", "--pdeathsig", "KILL", "strace", "-f", *(["--seccomp-bpf"] if fast else []), "-qq", "-y", "-s", "4096", "-e", "signal=none", "-e", f"trace={_CALLS}",
             "-o", str(trace), python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin", file]

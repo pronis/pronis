@@ -16,7 +16,7 @@ import coder
 import pytest
 
 FILES = {
-    "background/coder.py": "",  # What tells the lane that this is Pronis, whose tests run with the engine's Python.
+    "background/coder.py": "",  # What tells the lane that this repository is its own, whose tests run with the engine's Python.
     "lib.py": "def add(a, b):\n    return a + b\n\n\ndef twice(x):\n    return x * 2\n",
     "test_lib.py": "import lib\n\n\ndef test_add():\n    assert lib.add(1, 2) == 3\n\n\ndef test_twice():\n    assert lib.twice(2) == 4\n",
     ".gitignore": "/engine/\n__pycache__/\n",

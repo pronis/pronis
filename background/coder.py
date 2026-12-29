@@ -1536,7 +1536,7 @@ def _venv_base(repo: Path) -> str | None:
 
 def test_mounts(cwd: Path, scratch: Path) -> list[tuple[Path, str]]:
     """What an editing agent's sandbox gets to run only the tests its change can affect: a copy of the
-    repository's map, and for a worktree of Pronis itself the engine, whose Python its tests run with."""
+    repository's map, and for a worktree of this repository itself the engine, whose Python its tests run with."""
     found: list[tuple[Path, str]] = []
     if recorded := affected.recorded_map(cwd):
         affected.copy_map(recorded, scratch / "tests.sqlite")
