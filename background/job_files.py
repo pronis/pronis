@@ -140,7 +140,8 @@ def move(manifest: Path) -> list[str]:
             if waits := OLD_CODE(manifest.resolve().parents[1]):
                 return [_stuck(f"job files not moved yet: {waits}")]
         elif not _marker().stat().st_size:
-            said = _left_behind(manifest)  # moved and tidied: every pass from then on
+            _link_old_places(manifest)  # moved and tidied: every pass from then on
+            said = _left_behind(manifest)
             _stuck_since().unlink(missing_ok=True)
             return said
         with open(_jobs_dir() / "in-use.lock", "w") as lock:
@@ -178,9 +179,11 @@ def _left_behind(manifest: Path) -> list[str]:
     """Settings beside the manifest after the move come from an older release that ran here since: said
     once for each content, for they hold switches nothing reads."""
     original, told = manifest.with_name(SETTINGS), _jobs_dir() / "left-behind"
-    digest = _digest(original) if original.is_file() else ""
-    if not digest or (settings(manifest).is_file() and digest == _digest(settings(manifest))):
+    if _links_to(original, settings(manifest)) or not original.is_file():
         told.unlink(missing_ok=True)  # the same content left again later is news again
+        return []
+    digest = _digest(original)
+    if settings(manifest).is_file() and digest == _digest(settings(manifest)):
         return []
     if told.is_file() and told.read_text(encoding="utf-8") == digest:
         return []
@@ -219,23 +222,45 @@ def _tidy(manifest: Path, said: list[str]) -> None:
     changed = []  # said only once the marker is cleared, or a failing tidy repeats it on every pass
     for name, digest in copied.items():
         original = manifest.with_name(name)
-        if original.is_symlink() or not original.is_file():  # a link is a tidy cut off before its end
+        target = settings(manifest) if name == SETTINGS else state(manifest) / name
+        if _links_to(original, target) or not original.is_file():  # a tidy cut off before its end
             continue
         if _digest(original) == digest:
-            original.unlink()
+            _link(original, target)
+            if not _links_to(original, target):
+                original.unlink()
         elif name != SETTINGS:  # _left_behind says the settings
             changed.append(f"{CHECK}{original} changed after it was moved and is no longer read; copy what you need "
                            f"into {state(manifest) / name}")
     for lock in (manifest.with_name(SETTINGS + ".lock"), *manifest.parent.glob("jobs_*.json.lock")):
         lock.unlink(missing_ok=True)
-    # An earlier release reads only here, and would run the jobs switched off if it found nothing. The
-    # settings get their link even before there are any: the first switch may come later.
-    for target in (settings(manifest), *_jobs_dir().glob("jobs_*.json")):
-        if not os.path.lexists(link := manifest.with_name(target.name)):
-            link.symlink_to(target)
+    _link_old_places(manifest)
     _write(_marker(), "")
     said += changed
     said += _left_behind(manifest)
+
+
+def _link_old_places(manifest: Path) -> None:
+    """An earlier release reads only beside the manifest, and would run the jobs switched off if it found
+    nothing there. On every pass, for a cleaned checkout loses the links, and must have them again before
+    an update could put it back. The settings get theirs before there are any: the first switch may come later."""
+    for target in (settings(manifest), *_jobs_dir().glob("jobs_*.json")):
+        if not os.path.lexists(manifest.with_name(target.name)):
+            _link(manifest.with_name(target.name), target)
+
+
+def _links_to(old: Path, new: Path) -> bool:
+    return old.is_symlink() and os.readlink(old) == str(new)
+
+
+def _link(old: Path, new: Path) -> None:
+    """In one step, so `old` is never missing. A link that cannot be made is tried again on the next pass:
+    only going back a release needs it."""
+    tmp = old.with_name(old.name + ".tmp")
+    with contextlib.suppress(OSError):
+        tmp.unlink(missing_ok=True)
+        tmp.symlink_to(new)
+        os.replace(tmp, old)
 
 
 def _digest(path: Path) -> str:

@@ -106,6 +106,65 @@ def test_a_box_put_back_on_the_release_before_keeps_its_switches_and_history(box
     assert str(old_place) in job_files.move(box)[0]
 
 
+def test_links_lost_or_not_made_yet_are_there_after_the_next_pass(box, tmp_path):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files.move(box)
+    for link in [p for p in box.parent.iterdir() if p.is_symlink()]:
+        link.unlink()  # git clean -fdX
+    state = places(tmp_path)[1]
+    (state / "jobs_new.json").write_text("first written after the move")
+    assert job_files.move(box) == []
+    assert box.with_name("jobs.local.toml").read_text() == SWITCHES
+    assert {p.name for p in box.parent.glob("jobs_*.json")} == {p.name for p in state.glob("jobs_*.json")}
+    assert box.with_name("jobs_new.json").read_text() == "first written after the move"
+
+
+def test_a_checkout_that_refuses_links_is_still_tidied(box, monkeypatch):
+    job_files.ask(box)
+    job_files.move(box)
+    monkeypatch.setattr(Path, "symlink_to", lambda *a, **k: (_ for _ in ()).throw(PermissionError("no links here")))
+    assert job_files.move(box) == [] and job_files.move(box) == []
+    assert not job_files._marker().stat().st_size
+    assert sorted(p.name for p in box.parent.iterdir()) == ["dream.toml", "jobs.toml"]
+
+
+def test_the_old_place_always_holds_the_switches_while_it_is_tidied(box, monkeypatch):
+    job_files.ask(box)
+    job_files.move(box)
+    seen, real = [], os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (
+        seen.append(box.with_name("jobs.local.toml").read_text()), real(a, b),
+        seen.append(box.with_name("jobs.local.toml").read_text())))
+    job_files.move(box)
+    assert seen and set(seen) == {SWITCHES}
+
+
+def test_settings_that_were_a_link_of_the_owners_become_ours(box, tmp_path):
+    dotfiles = tmp_path / "dotfiles.toml"
+    box.with_name("jobs.local.toml").rename(dotfiles)
+    box.with_name("jobs.local.toml").symlink_to(dotfiles)
+    job_files.ask(box)
+    job_files.move(box)
+    assert job_files.move(box) == []
+    places(tmp_path)[0].write_text("[jobs.news]\nenabled = true\n")
+    assert job_files.move(box) == [], "a switch in the panel is no leftover"
+    assert box.with_name("jobs.local.toml").read_text() == "[jobs.news]\nenabled = true\n"
+    assert dotfiles.read_text() == SWITCHES
+
+
+def test_a_leftover_is_said_once_however_the_panel_changes(box, tmp_path):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files.move(box)
+    older_release_saves(box.with_name("jobs.local.toml"), "[jobs.news]\nenabled = true\n")
+    said = []
+    for text in ("a = 1", "[jobs.news]\nenabled = true\n", "a = 1"):
+        places(tmp_path)[0].write_text(text)
+        said += job_files.move(box)
+    assert len(said) == 1
+
+
 def test_a_tidy_cut_off_after_its_links_raises_no_false_alarm(box, tmp_path, monkeypatch):
     job_files.ask(box)
     job_files.move(box)
@@ -307,7 +366,7 @@ def test_leftover_settings_that_cannot_be_read_are_shown_after_a_day(box):
     job_files.ask(box)
     job_files.move(box)
     job_files.move(box)
-    box.with_name("jobs.local.toml").write_text("x = 1\n")
+    older_release_saves(box.with_name("jobs.local.toml"), "x = 1\n")
     box.with_name("jobs.local.toml").chmod(0)
     assert "Permission denied" in job_files.move(box)[0]
     since = job_files._stuck_since()
