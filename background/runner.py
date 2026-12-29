@@ -1504,7 +1504,7 @@ def main(argv: list[str] | None = None) -> int:
             if line.startswith(job_files.CHECK):
                 with contextlib.suppress(Exception):  # a lost notice must not stop the pass
                     NOTIFY("Background job settings", line, "normal")
-    with job_files.in_use(args.manifest):
+    with job_files.in_use(args.manifest, required=False):
         return _run(args)
 
 

@@ -69,7 +69,7 @@ The same list shows every line of your crontab (`crontab -l`), with its schedule
 
 ## Technical details
 
-**Where they are kept.** Your settings are in `~/.config/pronis/jobs.local.toml`, and the record of what ran and when is in `~/.local/state/pronis/jobs/`. Neither is part of the code, so an update, a fresh copy of the code or a cleaned folder leaves them alone. Earlier releases kept both in the code's `background/` folder. Run setup says that they will move, and the next background run moves them; until then they are read and written where they were.
+**Where they are kept.** Your settings are in `~/.config/pronis/jobs.local.toml`, and the record of what ran and when is in `~/.local/state/pronis/jobs/`. Neither is part of the code, so an update, a fresh copy of the code or a cleaned folder leaves them alone. Earlier releases kept both in the code's `background/` folder. Run setup says that they will move, and the next background run moves them; until then they are read and written where they were. The move waits while a job you started by hand is running or the cockpit has not restarted since the update; a wait longer than a day shows in the Activity panel, with the reason.
 
 **The jobs the runner starts.** These settings are kept in `~/.config/pronis/jobs.local.toml`. When an update renames a job, the runner moves this box's settings to the new name before it starts any job; if it cannot move them all, it starts nothing and its log says which job to rename by hand.
 

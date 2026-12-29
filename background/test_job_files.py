@@ -98,7 +98,7 @@ def test_a_move_cut_off_halfway_is_not_read_and_is_done_again(box, tmp_path, mon
 
     real = job_files._copy
     monkeypatch.setattr(job_files, "_copy", dies)
-    assert "disk full" in job_files.move(box)[0]
+    assert "disk full" in job_files.move(box)[-1]
     assert copied and job_files.settings(box) == box.with_name("jobs.local.toml")
     monkeypatch.setattr(job_files, "_copy", real)
     box.with_name("jobs.local.toml").write_text("[jobs.news]\nenabled = true\n")
@@ -208,6 +208,67 @@ def test_what_needs_the_owner_reaches_the_activity_panel(box, monkeypatch):
     box.with_name("jobs.local.toml").write_text("[jobs.news]\nenabled = true\n")
     runner.main(["--manifest", str(box)])
     assert len(told) == 1 and "no longer read" in told[0]
+
+
+def test_settings_changed_under_an_older_release_come_back_as_the_decision_says(box, tmp_path):
+    job_files.ask(box)
+    job_files.move(box)
+    job_files.move(box)
+    off_there = "[jobs.news]\nenabled = false\n[jobs.other]\nenabled = false\n"
+    box.with_name("jobs.local.toml").write_text(off_there)
+    (said,) = job_files.move(box)
+    assert said.startswith(job_files.CHECK) and str(job_files._marker()) in said
+    assert job_files.move(box) == [], "said once"
+    job_files._marker().unlink()
+    job_files.ask(box)
+    job_files.move(box)
+    assert places(tmp_path)[0].read_text() == off_there
+
+
+def test_what_was_put_aside_is_said_even_when_the_move_then_fails(box, tmp_path, monkeypatch):
+    overlay, _ = places(tmp_path)
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text("[jobs.other]\nenabled = true\n")
+    job_files.ask(box)
+    real = job_files._write
+    monkeypatch.setattr(job_files, "_write", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    said = job_files.move(box)
+    assert any(line.startswith(job_files.CHECK) and "kept as" in line for line in said)
+    assert "disk full" in said[-1]
+    monkeypatch.setattr(job_files, "_write", real)
+    job_files.move(box)
+    assert overlay.read_text() == SWITCHES
+
+
+def test_a_switch_saved_between_two_tries_is_no_false_alarm(box, tmp_path):
+    job_files.ask(box)
+    broken = box.with_name("jobs_last_run.json")
+    broken.chmod(0)
+    assert "Permission denied" in job_files.move(box)[-1]
+    broken.chmod(0o600)
+    box.with_name("jobs.local.toml").write_text("[jobs.news]\nenabled = true\n")
+    assert not [line for line in job_files.move(box) if line.startswith(job_files.CHECK)]
+    assert not list((tmp_path / ".config/pronis").glob("*.before-*"))
+
+
+def test_a_save_that_cannot_hold_the_move_off_is_refused(box, tmp_path):
+    (tmp_path / ".local/state").mkdir(parents=True)
+    (tmp_path / ".local/state/pronis").write_text("a file in the way")
+    with pytest.raises(OSError), job_files.in_use(box):
+        pytest.fail("it went on without the lock")
+
+
+def test_a_move_held_up_for_a_day_is_shown_once_a_day(box, monkeypatch):
+    job_files.ask(box)
+    monkeypatch.setattr(job_files, "OLD_CODE", lambda root: "the cockpit is old")
+    since = job_files._stuck_since()
+    shown = lambda: job_files.move(box)[0].startswith(job_files.CHECK)  # noqa: E731
+    assert not shown() and not shown()
+    os.utime(since, (since.stat().st_mtime - 90000,) * 2)
+    assert shown() and not shown()
+    monkeypatch.setattr(job_files, "OLD_CODE", lambda root: "")
+    job_files.move(box)
+    assert not since.exists()
 
 
 def test_it_moves_only_once_nothing_on_the_old_code_can_write(tmp_path, monkeypatch):

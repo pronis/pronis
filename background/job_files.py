@@ -61,15 +61,19 @@ def state(manifest: Path) -> Path:
 
 
 @contextlib.contextmanager
-def in_use(manifest: Path) -> Iterator[None]:
-    """Held by whoever resolves a path here and writes to it later, so the move cannot land in between."""
+def in_use(manifest: Path, required: bool = True) -> Iterator[None]:
+    """Held by whoever resolves a path here and writes to it later, so the move cannot land in between.
+    Raises OSError when it cannot be held; `required=False` goes on without it, for the runner, whose
+    jobs must still run and which is the only one that moves."""
     if not _installed(manifest):
         yield
         return
     try:
         _jobs_dir().mkdir(parents=True, exist_ok=True)
         lock = open(_jobs_dir() / "in-use.lock", "w")
-    except OSError:  # nothing can be moved into such a folder either, and the jobs must still run
+    except OSError:
+        if required:
+            raise
         yield
         return
     with lock:
@@ -129,28 +133,65 @@ def move(manifest: Path) -> list[str]:
     now leaves everything where it was, for the next pass."""
     if not _installed(manifest):
         return []
+    said: list[str] = []  # filled as it goes: what was already done is said even when the rest fails
     try:
         if not _moved(manifest):
             if not (_jobs_dir() / "move-asked").exists():
                 return []
             if waits := OLD_CODE(manifest.resolve().parents[1]):
-                return [f"job files not moved yet: {waits}"]
+                return [_stuck(f"job files not moved yet: {waits}")]
         elif not _marker().stat().st_size:
-            return []  # moved and tidied: every pass from then on
+            _stuck_since().unlink(missing_ok=True)
+            return _left_behind(manifest)  # moved and tidied: every pass from then on
         with open(_jobs_dir() / "in-use.lock", "w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return ["job files not moved yet: in use by a job started by hand or a save in the panel"]
+                return [_stuck("job files not moved yet: in use by a job started by hand or a save in the panel")]
             # Asked again under the lock: another pass may have just moved them.
-            return _tidy(manifest) if _moved(manifest) else _move(manifest)
+            (_tidy if _moved(manifest) else _move)(manifest, said)
+        _stuck_since().unlink(missing_ok=True)
+        return said
     except (OSError, ValueError) as err:  # never a reason to run no job at all
-        return [f"job files: {err}; still read from {state(manifest)}"]
+        return [*said, _stuck(f"job files: {err}; still read from {state(manifest)}")]
 
 
-def _move(manifest: Path) -> list[str]:
-    copied, said = {}, []
-    for source in _originals(manifest):
+def _stuck_since() -> Path:
+    return _jobs_dir() / "move-stuck"
+
+
+def _stuck(line: str) -> str:
+    """The line for the log; once a day while it goes on, one for the owner."""
+    since = _stuck_since()
+    try:
+        if not since.exists():
+            since.touch()
+        elif time.time() - since.stat().st_mtime > 86400:
+            since.touch()
+            return CHECK + line
+    except OSError:
+        return line  # no way to know how long, and every pass would be too often
+    return line
+
+
+def _left_behind(manifest: Path) -> list[str]:
+    """Settings beside the manifest after the move come from an older release that ran here since: said
+    once for each content, for they hold switches nothing reads."""
+    original, told = manifest.with_name(SETTINGS), _jobs_dir() / "left-behind"
+    if not original.is_file():
+        return []
+    digest = _digest(original)
+    if told.is_file() and told.read_text(encoding="utf-8") == digest:
+        return []
+    _write(told, digest)
+    return [f"{CHECK}{original} was written after the move and is no longer read; if it holds the settings you "
+            f"want, delete {_marker()} and run setup again, which moves it over {settings(manifest)}"]
+
+
+def _move(manifest: Path, said: list[str]) -> None:
+    copied = {}
+    # The settings go last: a move that fails before them has put nothing in their new place.
+    for source in sorted(_originals(manifest), key=lambda p: p.name == SETTINGS):
         target = Path.home() / ".config/pronis" / SETTINGS if source.name == SETTINGS else _jobs_dir() / source.name
         if source.name == SETTINGS and target.exists() and _digest(target) != _digest(source):
             aside = target.with_name(f"{SETTINGS}.before-{time.strftime('%Y%m%dT%H%M%S')}")
@@ -159,19 +200,18 @@ def _move(manifest: Path) -> list[str]:
                         f"was using, and kept as {aside.name}")
         copied[source.name] = _digest(source)
         _copy(source, target)
-        said.append(f"moved {source} to {target}")
+        said.append(f"copied {source} to {target}")
     _write(_marker(), json.dumps(copied))
     (_jobs_dir() / "move-asked").unlink(missing_ok=True)
-    return said
 
 
-def _tidy(manifest: Path) -> list[str]:
+def _tidy(manifest: Path, said: list[str]) -> None:
     """Remove the originals the move copied, one pass later so no reader is left holding an old path.
     One that changed since was written by something still on the old code: kept, and said once."""
     text = _marker().read_text(encoding="utf-8")
     if not text:
-        return []
-    copied, said = json.loads(text), []
+        return
+    copied = json.loads(text)
     if not isinstance(copied, dict):
         raise ValueError(f"{_marker()} does not hold the list of moved files")
     for name, digest in copied.items():
@@ -180,13 +220,13 @@ def _tidy(manifest: Path) -> list[str]:
             continue
         if _digest(original) == digest:
             original.unlink()
-        else:
+        elif name != SETTINGS:  # _left_behind says the settings
             said.append(f"{CHECK}{original} changed after it was moved and is no longer read; copy what you need "
-                        f"into {settings(manifest) if name == SETTINGS else state(manifest) / name}")
+                        f"into {state(manifest) / name}")
+    said += _left_behind(manifest)
     for lock in (manifest.with_name(SETTINGS + ".lock"), *manifest.parent.glob("jobs_*.json.lock")):
         lock.unlink(missing_ok=True)
     _write(_marker(), "")
-    return said
 
 
 def _digest(path: Path) -> str:

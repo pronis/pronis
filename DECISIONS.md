@@ -3390,6 +3390,6 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Rejected.** Reading whichever file exists: two copies then answer differently, and a switch saved to the old one is silently ignored. Moving inside setup itself: a pass in progress would write its history to the old place afterwards. Moving on the daily sync: a file moved without a step the person started. Moving `dream.local.toml` too: Syncthing carries it between the owner's boxes from where it is.
 
-**Known limits.** Going back to a release from before this one after the move leaves the old code without the settings: copy both back into `background/` first. A manifest other than the installed one (a worktree, a test) keeps its files beside it.
+**Known limits.** Going back to a release from before this one after the move leaves the old code without the settings: copy both back into `background/` and delete `~/.config/pronis/job-files-moved` first. Without that deletion the settings changed under the older release are not read after the next update, and the Activity panel says so. A manifest other than the installed one (a worktree, a test) keeps its files beside it.
 
 **Who:** the owner, 2026-12-28 ("isn't it more proper to put those there then?") and 2026-12-29 (go); design and build by Claude.
