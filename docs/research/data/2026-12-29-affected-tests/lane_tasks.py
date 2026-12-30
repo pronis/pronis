@@ -58,7 +58,8 @@ def main(worktree, seed, out):
         done = out / "maps" / f"{record['start_sha']}.sqlite"
         if not done.exists():
             began, making = time.time(), done.with_suffix(".making")
-            shutil.copy(last, making)
+            if not making.exists():  # What a stopped run recorded is kept.
+                shutil.copy(last, making)
             git(worktree, "checkout", "-q", "--detach", record["start_sha"])
             run = subprocess.run([str(source / "engine/.venv/bin/python"), str(ROOT / "background/affected.py"), "record", "--workers",
                                   os.environ.get("WORKERS", "3")], cwd=worktree, env={**os.environ, "PRONIS_TEST_MAP": str(making)},
