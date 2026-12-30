@@ -22,6 +22,8 @@ jobs:
           persist-credentials: false
       - name: Build the composition
         run: .github/ci/compose.sh
+        env:
+          HEAD_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
       - name: Run the gate
         run: |
           PYTEST_ADDOPTS="-rfEs $(sed -n 's/^\([^#].*\)/--deselect=\1/p' .github/ci/skipped-tests.txt | tr '\n' ' ')"

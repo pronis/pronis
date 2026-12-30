@@ -39,26 +39,14 @@ if [ ! -x "$BIN/uv" ]; then
   rm -r "$tmp"
 fi
 
-# Each under its GitHub name (engine also as EvolveJarvis, as a box has it). A pull request is
-# checked against the sidecar branch of the same name when there is one (a change spanning repos), else main.
+# Each under its GitHub name (engine also as EvolveJarvis, as a box has it), from where sidecar-source.sh says.
 for repo in engine context surface research senses voice hands; do
-  url="https://github.com/pronis/$repo.git"
   if [ ! -d "$repo" ]; then
-    branch=main
-    if [ -n "${GITHUB_HEAD_REF:-}" ]; then
-      found=0
-      # Exit 2 is "no such branch"; any other failure (network, auth) must stop the run, not fall back to main.
-      git ls-remote --exit-code --heads "$url" "refs/heads/$GITHUB_HEAD_REF" >/dev/null || found=$?
-      case "$found" in
-        0) branch=$GITHUB_HEAD_REF ;;
-        2) ;;
-        *) echo "compose.sh: cannot list the branches of $url" >&2; exit 1 ;;
-      esac
-    fi
-    git clone -q --depth 1 --branch "$branch" "$url" "$repo"
+    from=$(.github/ci/sidecar-source.sh "$repo")
+    git clone -q --depth 1 --branch "${from#* }" "${from%% *}" "$repo"
   fi
   [ "$repo" != engine ] || ln -sfn "$repo" EvolveJarvis
-  echo "$repo at $(git -C "$repo" rev-parse --short HEAD) ($(git -C "$repo" rev-parse --abbrev-ref HEAD))"
+  echo "$repo at $(git -C "$repo" rev-parse --short HEAD) ($(git -C "$repo" rev-parse --abbrev-ref HEAD) of $(git -C "$repo" remote get-url origin))"
 done
 ln -sfn "$ROOT" "$HOME/.local/share/pronis/root"
 

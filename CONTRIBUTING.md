@@ -87,7 +87,7 @@ Before it is marked ready, and again before it is merged:
 
 - **Check it was thought through.** Ask what else the change makes wrong or leaves behind: code, tests, settings, setup steps and pages elsewhere in the codebase (`git grep` the names it changes). Fix them in the same pull request, so it finishes what its title says.
 - **Keep the title and description true.** When the pull request changes, edit its title and description so they say what it now does and why; they become the commit on `main`, never a comment below it.
-- **A change across repositories uses one branch name in each.** The gate here builds each sidecar from its branch of the same name when there is one, otherwise from its `main`. A sidecar branch that is behind its `main` therefore fails this gate on things already fixed there: merge `main` into every one of them and push those first, then push here. It looks for that branch only in the `pronis` repositories, not in forks, so from a fork the gate runs against each sidecar's `main`: name the matching pull requests in the description, so a failure that comes from this is read as such.
+- **A change across repositories uses one branch name in each.** The gate here builds each sidecar from its branch of the same name when there is one, in your fork first and then in the `pronis` repository, otherwise from the `main` here. It finds your fork by name, so keep the name GitHub gives it. A sidecar branch that is behind its `main` therefore fails this gate on things already fixed there: merge `main` into every one of them and push those first, then push here.
 
 ### The title and the squash commit
 
