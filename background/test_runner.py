@@ -1454,13 +1454,14 @@ def test_a_run_records_its_peak_and_the_need_is_the_largest_of_the_last_runs(tmp
 
 def test_a_run_cut_at_its_timeout_still_records_its_peak(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "SAMPLE_EVERY_S", 0.1)
-    job = Job(id="slow", repo=tmp_path, entrypoint="", trigger="idle", timeout=timedelta(seconds=1),
+    # 3 s: on a busy box the job had only reached 38 MB of its 80 after one.
+    job = Job(id="slow", repo=tmp_path, entrypoint="", trigger="idle", timeout=timedelta(seconds=3),
               command=f"{sys.executable} -c 'import time; b = bytearray(80 * 1024**2); time.sleep(30)'")
     peaks = []
     started = time.monotonic()
     with pytest.raises(subprocess.CalledProcessError) as cut:
         runner._launch(job, on_peak=lambda job_id, gb: peaks.append(gb))
-    assert cut.value.returncode == 124 and time.monotonic() - started < 5
+    assert cut.value.returncode == 124 and time.monotonic() - started < 10
     assert peaks and peaks[0] > 0.07
 
 

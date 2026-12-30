@@ -108,7 +108,7 @@ const cases = {
   retry_while_still_pending: () => [serve({ verdict: parked, states: ["pending"] }), null],
   malformed: () => [serve({ body: "<html>not the gate</html>" }), null],
   not_a_decision: () => [serve({ verdict: { decision: "maybe" } }), null],
-  // Every request takes 90% of the per-call timeout, the budget is 700ms and the
+  // Every request takes 270ms, well inside its own timeout, the budget is 700ms and the
   // wait 1000ms: uncapped, the post, the polls and the last poll overrun it.
   ask_slow_gate_within_budget: () => [serve({ verdict: parked, states: ["pending"], delayMs: TIMEOUT_MS * 0.9 }), null],
   retry_slow_gate_keeps_the_row: () => [serve({ verdict: parked, states: ["pending"], delayMs: TIMEOUT_MS * 0.9 }), null],
@@ -174,6 +174,8 @@ if (process.env.PRONIS_TEST_TMUX_PANE) {
 const BUDGET_MS = 700; // HANDLER_BUDGET_MS, shrunk so the last poll straddles it
 const opts = { env, ui, spawn, surface, timeoutMs: TIMEOUT_MS, waitMs: WAIT_MS, pollMs: POLL_MS };
 if (name.includes("slow_gate") || name === "server_down") opts.budgetMs = BUDGET_MS;
+// The budget is what must cut these, never the per-call timeout: 30ms between it and the gate's answer failed on a busy box.
+if (name.includes("slow_gate")) opts.timeoutMs = TIMEOUT_MS * 2;
 const t0 = Date.now();
 const result = await decide(event, opts);
 const elapsedMs = Date.now() - t0;
