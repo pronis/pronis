@@ -1428,15 +1428,15 @@ def test_every_catalogue_checkout_is_ignored_by_the_composition_root(tmp_path):
                    if addons.checkout(row, root) != root})
     assert dirs, "the catalogue lists no addon"
     core = ["engine", "context", "memoryfield", "senses"]
-    paths = [f"{d}/" for d in [*dirs, *core]] + ["EvolveJarvis"]
-    # The root .gitignore judged in a throwaway repo of real directories: in a worktree the
-    # checkouts are symlinks, which git refuses to look through and a `/dir/` pattern never matches.
-    probe = tmp_path / "probe"
-    probe.mkdir()
+    paths = [*dirs, *core, "EvolveJarvis"]
+    # The root .gitignore judged in a throwaway repo where each checkout is a symlink, as in a worktree
+    # (machine/scripts/worktree.py): a `/dir/` pattern matches the live root's directories but never a link.
+    probe, target = tmp_path / "probe", tmp_path / "checkout"
+    target.mkdir()
     subprocess.run(["git", "init", "-q", str(probe)], check=True)
     (probe / ".gitignore").write_text((root / ".gitignore").read_text())
     for p in paths:
-        (probe / p).mkdir(exist_ok=True)
+        (probe / p).symlink_to(target)
     unignored = [p for p in paths if subprocess.run(["git", "-C", str(probe), "check-ignore", "-q", "--no-index", p],
                                                     check=False).returncode != 0]
     assert not unignored, f"add to the root .gitignore: {unignored}"
