@@ -55,8 +55,15 @@ EOF
 [ -z "$skipped" ] || echo "--- unchanged since they passed, skipped (GATE_ALL=1 runs them):$skipped"
 set +e
 # shellcheck disable=SC2086
-"$PY" -m pytest -q -p no:cacheprovider -n auto $dirs $ignore
+failed=$(mktemp -d)
+cp background/affected_plugin.py "$failed/"
+# shellcheck disable=SC2086
+AFFECTED_FAILED="$failed/names" PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$failed" \
+  "$PY" -m pytest -q -p no:cacheprovider -p affected_plugin -n auto $dirs $ignore
 rc=$?
+# The whole suite is also the check on run_tests.py's selection: a failure it would have left out is named.
+[ ! -s "$failed/names" ] || "$PY" background/affected.py misses "$failed/names"
+rm -rf "$failed"
 set -e
 if [ "$rc" = 5 ]; then echo "FAIL: pytest collected nothing in$dirs (collection error, or a filter/conftest hid every test) - not the same as the dirs being absent"; exit 1; fi
 [ "$rc" = 0 ] || exit "$rc"

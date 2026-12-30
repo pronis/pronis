@@ -298,6 +298,21 @@ warns = "This deletes caches and your temporary files untouched for {count} days
 count = "PRONIS_CLEAN_TMP_DAYS"
 count_words = { before = "keeps", after = "days of temporary files", default = "7", help = "temporary files untouched this many days are deleted; empty is its default, 7" }
 
+# What each test uses, so that `background/run_tests.py` runs only what a change can affect
+# (`affected.py`). Off until a developer switches it on: it runs the real tests unattended, and most
+# boxes never run them. Last in the pass and ten minutes at a time: the first map takes several
+# runs, after that only what changed is recorded. No model and no tokens.
+[jobs.test-map]
+description = "For whoever changes Pronis's own code. Runs Pronis's tests once each while you are away and notes what each one uses, so that after an edit only the tests it can affect run. The first time takes about 20 minutes of work, ten at a time. Costs no tokens."
+enabled = false
+repo = "~/.local/share/pronis/root"
+entrypoint = "background/affected.py"
+args = ["job", "--budget", "600", "--workers", "2"]
+trigger = "idle"
+gates = ["afk", "battery"]
+min_interval = "1h"
+priority = -10
+
 # Jobs systemd runs on their own timers (`timer` names the unit). The runner never starts
 # them; the Background panel shows each with its timer's last and next fire and its last
 # result, and Run now starts the service. git sync stays on systemd rather than in a runner

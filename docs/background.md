@@ -16,6 +16,12 @@ The first list holds the jobs the runner starts, one row per job under a line of
 
 The list order is the order the runner offers jobs a turn when several are due; drag a job by its grip (⠿, left of its switch) to another place, and the other jobs slide aside to show where it lands. From the keyboard, Tab to a job's grip and press the up or down arrow key to move it one place, or hold Shift to send it to the top or the bottom. The grip and Run now stay faint until you point at the row. These settings are kept per machine and are not shared between machines. How the dream jobs work is on the Dreaming page.
 
+## The map of the tests
+
+The `test-map` job is for whoever changes Pronis's code. It runs Pronis's own tests once each and notes which files and folders every one of them uses. `python3 background/run_tests.py` then runs only the tests a change can affect and says how many it left out: for half of the past commits it was tried on, under a minute of tests instead of twenty ([how it works](coding-lane.md#running-the-tests-a-change-can-affect)).
+
+It is off until you switch it on in the Background panel, because it runs the real tests while you are away and only helps on a computer where someone edits the code. The first time you run `run_tests.py` without a map, a notice says so, once. Switched on, it starts while you are away and the computer is on mains power, and begins no new tests after ten minutes; the ones under way finish first, at the lowest priority, usually within minutes, for the slowest at worst about half an hour, even if you come back. So the first map takes a few runs; after that it records only what changed. These are the same tests, run the same way, as the repository's gate: what they need of this computer (a home folder, a session) is the real one. It needs the program `strace`, which the notice names when it is missing. With several computers, each keeps its own map and its own switch: the map lives in the clone's git folder, so neither git nor a file sync of other folders carries it, and a computer without one runs every test. Switched off again, the map stays as it is: the command still works, and runs more tests as the code moves away from the map.
+
 ## Adding a job
 
 **Add a job** on the runner's line opens a form. A job runs one of two things:

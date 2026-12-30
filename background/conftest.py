@@ -56,6 +56,9 @@ def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.delenv("PRONIS_CLAUDE_CONFIG_DIR", raising=False)
     patch(coder, "SKILL_ROOTS", ())
     patch(coder, "INSTALLED_PLUGINS", tmp_path / "no-plugins.json")
+    # A claude run asks the installed binary for its plugins: seconds a test, and this box's answer.
+    ask, installed = coder.builtin_plugins, coder.CLAUDE
+    patch(coder, "builtin_plugins", lambda binary: () if Path(binary) == installed else ask(binary))
     patch(coder, "PRONIS_MEMORY", tmp_path / "no-pronis-memory")
     patch(coder, "PRONIS_RESEARCH", tmp_path / "no-pronis-research")
     patch(coder, "PAGES", tmp_path / "pages")

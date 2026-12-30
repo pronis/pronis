@@ -66,6 +66,14 @@ They also stay interchangeable, and we do not maintain them. We pin a version an
 
 Every box pulls and runs what lands on `main` on its next sync, which runs once a day. A commit on `main` is therefore a release to everyone, yours included, and the gate (`./.conductor-check` in each repository) passes before every commit. GitHub runs this repository's gate on every pull request too, without the tests that need a private repository (`.github/ci/skipped-tests.txt`), so a box that has those repositories still runs the whole gate. On a box, the gate skips the full-install tests and the bench tests while `machine/install` and `machine/bench` are unchanged since they last passed there; `GATE_ALL=1 ./.conductor-check` runs them anyway, and the pull request's run always does. The gate needs `dash` on the box (`sudo pacman -S dash` or `sudo apt install dash`): some tests run scripts under it, as Debian's `/bin/sh`, and the gate stops first when it is missing.
 
+While you work, `python3 background/run_tests.py` runs only the tests your changes can affect, committed or not, and says how many it left out. It needs a map of what each test uses; without one it runs every test. Making the map takes a computer with Pronis installed (`install.sh`), in its checkout or a worktree made by `worktree.py`; in a plain clone, name the test files instead. To get one:
+
+1. Install `strace` (`sudo pacman -S strace` or `sudo apt install strace`).
+2. Switch on `test-map` in the Background panel, which records the tests while you are away, or make the map now with `engine/.venv/bin/python background/affected.py record --workers 4` (20 to 30 minutes the first time, later only what changed).
+3. Edit, then run `python3 background/run_tests.py`. Add `--all` for every test, or name test files to run exactly those.
+
+It is a shortcut for the loop between edits, never a replacement for the gate, which still runs everything: the map cannot see what lies outside the repository ([how it works, and what it misses](docs/coding-lane.md#running-the-tests-a-change-can-affect)).
+
 Never work around a gate: not the trust dial, not an approval card, not a failing check. If one blocks you, report that it blocked you and why; a gate that is wrong gets fixed in the open, never bypassed.
 
 Because people run `main` every day, it takes changes in two ways only:

@@ -254,14 +254,15 @@ def bwrap_argv(
     exposed = denied_root(repo_copy)
     if exposed:
         raise SandboxRefused(f"{repo_copy} is inside or over {exposed}, which is never mounted")
-    extra = []
+    extra, inside = [], []
     for flag, entries in (("--ro-bind", ro_binds), ("--bind", rw_binds)):
         for source, target in entries:
             source = Path(source).expanduser().resolve()
             exposed = denied_root(source)
             if exposed:
                 raise SandboxRefused(f"{source} is inside or over {exposed}, which is never mounted")
-            extra += [flag, str(source), target]
+            # The repo's own mount would hide one that lands in it, so that one comes after.
+            (inside if target.startswith(f"{mount_at}/") else extra).extend([flag, str(source), target])
     allowlist = [host for host in egress_allowlist]
     if bridge is not None:
         # With an allowlist the bridge listens on pasta's own loopback, which holds none of the host's.
@@ -311,7 +312,7 @@ def bwrap_argv(
         argv += [repo_bind, str(repo_copy), str(repo_copy)]
     if (repo_copy / ".venv" / "bin").is_dir():
         path = f"{mount_at}/.venv/bin:{path}"
-    argv += [repo_bind, str(repo_copy), mount_at, "--chdir", mount_at]
+    argv += [repo_bind, str(repo_copy), mount_at, *inside, "--chdir", mount_at]
     if (repo_copy / ".git").is_file():
         # A worktree's `.git` names a git directory that is never mounted, so git fails inside;
         # read-only, an agent cannot delete it and `git init` a repo the lane cannot commit from.

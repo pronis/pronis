@@ -47,6 +47,10 @@ quota_wait_s = 21600
 # that prints only the failures); "after", only the lane's --check once the agent has stopped,
 # which keeps test output out of a small model's window but needs a check. `--tests` overrides it.
 tests = "during"
+# After each edit an omp agent makes, up to this many seconds of the tests the edit can affect run by
+# themselves and their result is added to the edit's own, so a break shows at the edit that made it.
+# Only in a repository with a map of its tests (docs/coding-lane.md); 0 turns it off, 20 is the most.
+tests_after_edit_s = 10
 # The tier that writes each task's tests when it starts, under tests/written/, which the agents cannot
 # change; each task's check then runs them. Empty, nobody does. `--test-writer` overrides it for one run.
 test_writer = ""

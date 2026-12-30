@@ -213,7 +213,7 @@ class CliAgentCandidate:
             argv = bwrap_argv(
                 inner_argv(self.harness, tier, prompt, max_time_s=max_time_s, background=background), repo_copy,
                 env=env,
-                ro_binds=((prefix, SANDBOX_HARNESS), (coder.RUN_TESTS, coder.SANDBOX_TESTS),
+                ro_binds=((prefix, SANDBOX_HARNESS), *coder.TEST_TOOL,
                           (Path(__file__).with_name("header_relay.py"), SANDBOX_RELAY),
                           *((base, base) for base in [venv] if base)),
                 rw_binds=((home, SANDBOX_HOME),),

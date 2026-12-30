@@ -46,11 +46,14 @@
  *   PRONIS_POLICY_CONTEXT  optional; the engine context the call is judged in.
  *                   Unset is `autonomous`. The coder lane sets `sandboxed` for a
  *                   run it confined under bwrap, which meets its own bar.
+ *   PRONIS_TESTS_AFTER_EDIT  optional; seconds of tests to run after each edit
+ *                   (`tests_after_edit.js`). Only the coder lane sets it.
  */
 
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { markPane, paneName } from "./pane_state.js";
+import { testsAfterEdit } from "./tests_after_edit.js";
 
 /** The system's display name, from the `NAME` file: two levels up in the repo,
  *  one level up where the coder lane mounts this directory (`/opt/policy`) and
@@ -421,6 +424,8 @@ async function race(call, base, id, pollUrl, ui, event, reason, waitMs, pollMs, 
 }
 
 export default function (pi) {
+  const tests = testsAfterEdit();
+  if (tests) pi.on("tool_result", tests);
   pi.on("tool_call", async (event, ctx) => {
     try {
       return await decide(event, { ui: ctx.hasUI ? ctx.ui : null });
