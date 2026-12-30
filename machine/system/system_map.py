@@ -170,6 +170,14 @@ DOCS_SOURCE = "hai-os-docs"
 DOCS_SKIP = frozenset({"EvolveJarvis", "engine", "memoryfield", "node_modules", ".venv", "__pycache__"})
 
 
+def _sidecar_link(p: Path) -> bool:
+    """A link to a directory, not hidden and not an old-name alias: an alias (`old-name -> voice`) names
+    another entry of the root itself, which is walked under its own name instead."""
+    if not p.is_symlink() or not p.is_dir() or p.name.startswith("."):
+        return False
+    return "/" in os.readlink(p).rstrip("/")  # a bare name is a sibling of the link: an alias
+
+
 def doc_paths(root: Path = GITHUB) -> list[Path]:
     """Every `.md` under pronis and its sidecars, plus the `.html` inside a `docs` directory.
 
@@ -178,13 +186,12 @@ def doc_paths(root: Path = GITHUB) -> list[Path]:
     """
     found: list[Path] = []
     # In a worktree each sidecar is a symlink to its live checkout, which os.walk does not
-    # enter; follow the links directly under the root that lead outside it, once per target
-    # (a sidecar's old-name alias points at the same place), and no deeper, so a link inside
-    # a sidecar cannot loop or double-count.
+    # enter; follow the links directly under the root that lead outside it, once per target,
+    # and no deeper, so a link inside a sidecar cannot loop or double-count.
     tops, seen = [root], set()
     for p in sorted(Path(root).iterdir()):
         target = p.resolve()
-        if (p.is_symlink() and p.is_dir() and not p.name.startswith(".") and target.name not in DOCS_SKIP
+        if (_sidecar_link(p) and target.name not in DOCS_SKIP
                 and not target.is_relative_to(Path(root).resolve()) and target not in seen):
             seen.add(target)
             tops.append(p)

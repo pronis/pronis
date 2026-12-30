@@ -823,8 +823,10 @@ def test_work_summary_job_points_at_a_real_script_in_a_venv_repo():
     assert re.fullmatch(r"\d\d:\d\d", job.start or "")
     # Whichever local model is loaded, the inference box's first (context's `any-local`).
     assert (job.min_interval, job.model) == (timedelta(hours=1), "ctx-any-local")
-    # `surface` on a fresh clone, a link to `surface` once renamed.
-    assert job.script.is_file() and job.repo.resolve() == (Path(__file__).resolve().parents[1] / "surface").resolve()
+    # `surface` on a fresh clone, a link to `surface` once renamed; jobs.toml names it under the installed
+    # root, which a worktree (whose surface may be its own worktree) is not.
+    installed = Path("~/.local/share/pronis/root").expanduser().resolve()
+    assert job.script.is_file() and job.repo.resolve() == (installed / "surface").resolve()
 
 
 def test_every_job_kind_in_jobs_toml_is_one_context_knows():
