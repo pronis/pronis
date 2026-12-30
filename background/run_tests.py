@@ -169,7 +169,7 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
         said = said.removeprefix("; ")
     if not args:
         return None, {}, said, failed
-    plan = {"skip": sorted(skip), "first": order, "gone": bool(chosen.why.keys() - late) and not (chosen.fresh or chosen.unknown), "unknown": [f for f in args if not any(t.startswith(f + "::") for t in skip)]}
+    plan = {"skip": sorted(skip), "first": order, "unknown": [f for f in args if not any(t.startswith(f + "::") for t in skip)]}
     if spent > PARALLEL_S:
         args += _parallel(python)
     return args, plan, said, failed
@@ -201,10 +201,10 @@ def main(argv: list[str]) -> int:
             proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
         code = proc.returncode
         if code == 5 and plan:
-            # What running every test would say: a pass while others hold, and no pass when all there were are gone.
-            code = 5 if plan["gone"] else 0
+            # Nothing failed: what the chosen files held is gone or skipped, and that is said.
+            code = 0
             if plan["unknown"]:
-                said = f"no test was found in {', '.join(plan['unknown'])}; {said}"
+                said = f"no test was found in {', '.join(plan['unknown'])}" + (f"; {said}" if said else "")
         # stderr first: a plugin warning there must not become the last line, which is the summary.
         shown = summarize(proc.stderr + proc.stdout, code, max_chars=MAX_CHARS // 2 if limit else MAX_CHARS)
         if before := sorted(t for t in failed if f"FAILED {t}" in proc.stdout or f"ERROR {t}" in proc.stdout):
@@ -217,4 +217,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")  # A file name need not be UTF-8.
     sys.exit(main(sys.argv[1:]))

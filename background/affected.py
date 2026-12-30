@@ -645,7 +645,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
             itself = after.relative(os.path.join(os.path.realpath(folder), name))  # A link, where `real` is what it leads to.
             if kind in ("file", "exists") and any(p and os.path.lexists(os.path.join(after.root, p)) != (p in there) for p in (itself, real)):
                 return f"{rel} came or went while it ran"
-            if altered(os.path.join(after.root, rel)):
+            if altered(path := os.path.join(after.root, rel)) or altered(os.path.realpath(path)):
                 return f"{rel} changed while it ran"
         return found
 

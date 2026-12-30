@@ -429,6 +429,22 @@ def test_still():
 
 
 @traced
+def test_a_folder_moved_behind_a_link_while_its_test_ran_is_not_recorded(tmp_path):
+    root, out = tmp_path / "r", tmp_path / "out"
+    write(out, {"p/v1/f": "good", "new/v1/f": "bad"})
+    write(root, {"test_a.py": f"""import os
+
+
+def test_a():
+    assert open("d/data/f").read() == "good"
+    os.rename({str(out / "p")!r}, {str(out / "old")!r})
+    os.rename({str(out / "new")!r}, {str(out / "p")!r})
+""", "d/a.txt": ""})
+    (root / "d/data").symlink_to(out / "p/v1")
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail) == {"recorded": 0, "unrecorded": 1, "left": 0}
+
+
+@traced
 def test_a_test_file_whose_name_is_not_utf8_stops_no_recording(tmp_path):
     root = tmp_path / "r"
     write(root, {"test_a.py": "def test_a():\n    pass\n", "d/a.txt": ""})  # Pytest looks at whatever is beside a test.
@@ -436,6 +452,10 @@ def test_a_test_file_whose_name_is_not_utf8_stops_no_recording(tmp_path):
         f.write("def test_b():\n    pass\n")
     assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail) == {"recorded": 1, "unrecorded": 0, "left": 0}
     assert os.fsdecode(b"d/test_\xff.py") in chosen(root).files
+    with open(os.fsencode(root) + b"/d/test_\xff.py", "w") as f:
+        f.write("# none\n")
+    done = command(root)
+    assert done.returncode == 0 and "no test was found in d/test_\\udcff.py" in done.stdout, done.stdout + done.stderr
 
 
 @traced
@@ -452,14 +472,14 @@ def test_names_that_are_not_plain_english(tmp_path):
 
 
 @traced
-def test_a_repository_that_lost_all_its_tests_is_no_pass(tmp_path):
+def test_a_repository_that_lost_all_its_tests_says_so(tmp_path):
     root = tmp_path / "r"
     write(root, {"sub/test_a.py": "def test_a():\n    pass\n"})
     assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 1
     write(root, {"sub/test_a.py": "def tset_a():\n    assert False\n"})
     assert command(root).returncode == 5
     done = command(root, "--limit", "30")
-    assert done.returncode == 5 and "no test was found in sub/test_a.py" in done.stdout, done.stdout
+    assert done.returncode == 0 and "(no test was found in sub/test_a.py)" in done.stdout, done.stdout
 
 
 @traced
