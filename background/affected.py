@@ -574,6 +574,12 @@ def plugin(root: Path, work: Path, plan: dict) -> dict[str, str]:
     return {**os.environ, "AFFECTED_PLAN": str(work / "plan.json"), "PYTHONPATH": os.pathsep.join(p for p in paths if p)}
 
 
+def _recording_env(root: Path, work: Path, plan: dict) -> dict[str, str]:
+    """`plugin` without what this box or the job set for itself (a root to act on, a repository, a display): it must not steer a test."""
+    return {k: v for k, v in plugin(root, work, plan).items()
+            if not k.startswith(("PRONIS_", "GIT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+
+
 def _record_group(root: Path, python: str, file: str, only: list[str], timeout: float, work: Path, git_dirs: tuple[str, ...],
                   *, fast: bool = True) -> tuple[dict[str, dict], list[str], dict[str, set[tuple[str, str, str]] | str], Tree]:
     """Run `only` from one test file under the trace and return each test's inputs, or why it has none.
@@ -592,12 +598,10 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
                     folders |= {(kind, rel): before.value(kind, rel) for kind in ("tracked", "head")}
     started = time.time()
     out, trace = work / "out.json", work / "trace"
-    # What this box or the job set for itself (a root to act on, a display) must not steer a test.
-    env = {k: v for k, v in plugin(root, work, {"only": only}).items()
-           if not k.startswith(("PRONIS_", "GIT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {"AFFECTED_OUT": str(out)}
+    env = _recording_env(root, work, {"only": only}) | {"AFFECTED_OUT": str(out)}
     # Killed with this process, and strace takes the tests along: a stopped recording leaves nothing running.
     argv = ["setpriv", "--pdeathsig", "KILL", "strace", "-f", *(["--seccomp-bpf"] if fast else []), "-qq", "-y", "-s", "4096", "-e", "signal=none", "-e", f"trace={_CALLS}",
-            "-o", str(trace), python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin", file]
+            "-o", str(trace), python, "-m", "pytest", "-q", "--maxfail=0", "-p", "no:cacheprovider", "-p", "affected_plugin", file]
     with (work / "log").open("w") as log:
         proc = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
         try:
@@ -615,12 +619,14 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
 
     @functools.cache
     def altered(path: str) -> bool:
-        """Whether the file at `path`, or a link on the way to it, was written, replaced or given another mode since the start."""
+        """Whether the file at `path`, or a link or folder on the way to it, was written, replaced, moved or given another mode since the start."""
         for _ in range(40):  # As many links in a row as Linux follows.
             for part in (path, *map(str, Path(path).parents)):
                 with contextlib.suppress(OSError):
                     info = os.lstat(part)
-                    if info.st_ctime >= started and (stat.S_ISLNK(info.st_mode) or part == path and not stat.S_ISDIR(info.st_mode)):
+                    # What comes and goes in a folder dates its content too; a move dates only the folder itself.
+                    own = info.st_mtime < started if stat.S_ISDIR(info.st_mode) else part == path or stat.S_ISLNK(info.st_mode)
+                    if info.st_ctime >= started and own:
                         return True
             if not os.path.islink(path):
                 return False
@@ -673,15 +679,14 @@ def _collect(root: Path, python: str, files: list[str], work: Path) -> tuple[dic
     """The tests in each of `files`, as pytest names them, and the files that were read and hold none."""
     names: dict[str, list[str]] = defaultdict(list)
     out = work / "names.json"
-    env = {**plugin(root, work, {}), "AFFECTED_NAMES": str(out)}
-    proc = subprocess.run([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin",
-                    "--continue-on-collection-errors", *files], cwd=root, env=env, capture_output=True, check=False)
-    found = json.loads(out.read_text()) if out.exists() else {"names": [], "broken": files}
+    env = _recording_env(root, work, {}) | {"AFFECTED_NAMES": str(out)}
+    subprocess.run([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin",
+                    "--continue-on-collection-errors", "--maxfail=0", *files], cwd=root, env=env, capture_output=True, check=False)
+    found = json.loads(out.read_text()) if out.exists() else {"names": [], "read": []}
     for name in found["names"]:
         names[name.split("::")[0]].append(name)
-    # 0, 1 and 5: every file was looked at. Any other code is a pytest that stopped before the end.
-    empty = [f for f in files if f not in names and f not in found["broken"]] if proc.returncode in (0, 1, 5) else []
-    return names, empty
+    # Only a file pytest says it read holds none: one it skipped, failed on or never reached may still hold its tests.
+    return names, [f for f in files if f not in names and f in found["read"]]
 
 
 def record(root: Path, python: str, map_file: Path, files: list[str] | None = None, *, workers: int = 2,
@@ -699,7 +704,8 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
             return count
         map_ = Map(map_file, write=True)
         map_.prune()
-        chosen = select(map_, Tree(root, python), files if files is not None else test_files(root))
+        files = test_files(root) if files is None else list(dict.fromkeys(f.split("::")[0] for f in files))
+        chosen = select(map_, Tree(root, python), files)
         recent = {t for t, at in map_.db.execute("select test, at from tried") if at > time.time() - RETRY_S and not retry}
         common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], cwd=root, env=_own_env(),
                                 capture_output=True, text=True, check=False).stdout.split("\n")

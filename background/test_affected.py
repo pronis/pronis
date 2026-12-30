@@ -347,9 +347,47 @@ def test_a_file_left_without_tests_fails_only_until_the_next_recording(tmp_path)
 
 
 @traced
+@pytest.mark.parametrize("why", ["-x", "PRONIS_X", "GIT_DIR", "DISPLAY", "skipped"])
+def test_tests_pytest_did_not_get_to_see_are_not_forgotten(tmp_path, monkeypatch, why):
+    root = tmp_path / "r"
+    write(root, {"lib.py": "X = 1\n", "test_a.py": "def test_a():\n    pass\n", "test_b.py": f"""import os
+
+import lib
+import pytest
+
+if os.environ.get({why!r}) or lib.X == "skipped":
+    pytest.skip("not here", allow_module_level=True)
+
+
+def test_b():
+    assert lib.X
+"""})
+    for name in ("PRONIS_X", "GIT_DIR", "DISPLAY"):
+        monkeypatch.delenv(name, raising=False)
+
+    def tests():
+        return {t for (t,) in affected.Map(tmp_path / "map.sqlite").db.execute("select test from run") if "::" in t}
+
+    def record(*files):
+        affected.record(root, sys.executable, tmp_path / "map.sqlite", list(files) or None, say=lambda _: None)
+
+    record()
+    assert tests() == {"test_a.py::test_a", "test_b.py::test_b"}
+    write(root, {"lib.py": f"X = {why!r}\n", "test_a.py": "def test_a(:\n"})
+    if why == "-x":
+        write(root, {"pytest.ini": "[pytest]\naddopts = -x\n"})
+    elif why != "skipped":
+        monkeypatch.setenv(why, str(tmp_path / "elsewhere"))
+    record("test_a.py", "test_b.py::test_b")
+    assert tests() == {"test_a.py::test_a", "test_b.py::test_b"}
+    if why != "skipped":
+        assert "test_b.py::test_b" not in chosen(root).why, "it was recorded again"
+
+
+@traced
 def test_a_mode_or_a_link_changed_while_its_test_ran_is_not_recorded(tmp_path):
     root = tmp_path / "r"
-    write(root, {"run.sh": "", "d/one/a.txt": "1", "d/two/a.txt": "2", "test_a.py": '''import os
+    write(root, {"run.sh": "", "d/one/a.txt": "1", "d/two/a.txt": "2", "d/x/a.txt": "3", "d/y/a.txt": "4", "test_a.py": '''import os
 
 
 def point(link, to):
@@ -377,14 +415,20 @@ def test_link_to_a_link():
     point("d/near.txt", "two/a.txt")
 
 
+def test_folder():
+    assert open("d/x/a.txt").read() == "3"
+    os.rename("d/x", "d/z")
+    os.rename("d/y", "d/x")
+
+
 def test_still():
     assert open("d/one/a.txt").read() == "1"
 '''})
     for link, to in {"ln.txt": "one/a.txt", "ln": "one", "far.txt": "near.txt", "near.txt": "one/a.txt"}.items():
         (root / "d" / link).symlink_to(to)
     count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
-    assert count == {"recorded": 1, "unrecorded": 4, "left": 0}
-    assert picked(root) == {"test_mode", "test_link", "test_folder_link", "test_link_to_a_link"}
+    assert count == {"recorded": 1, "unrecorded": 5, "left": 0}
+    assert picked(root) == {"test_folder", "test_mode", "test_link", "test_folder_link", "test_link_to_a_link"}
 
 
 @traced
