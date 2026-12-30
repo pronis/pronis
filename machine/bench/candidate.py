@@ -511,6 +511,8 @@ class AgentCandidate:
     skill: str = ""
     #: The skill follows the sandbox text instead of preceding it (run W: does its place cost passes?).
     skill_after: bool = False
+    #: Maps of the tests, `<start commit>.sqlite` each: the agent gets its task's, and what the lane does with one.
+    test_maps: Path | None = None
     #: The internet for the agent (`coder.run_tier`'s `web`), context still bridged.
     web: bool = False
 
@@ -518,7 +520,8 @@ class AgentCandidate:
     def name(self) -> str:
         return (f"agent/{self.label}@{self.tier}" + (f"+test-by-{self.test_by}" if self.test_by else "")
                 + ("+context" if self.context else "") + "".join(f"+{kind}" for kind in self.mounts)
-                + (f"+skill-{self.skill}" if self.skill else "") + ("-after" if self.skill_after else ""))
+                + (f"+skill-{self.skill}" if self.skill else "") + ("-after" if self.skill_after else "")
+                + ("+tests-after-edit" if self.test_maps else ""))
 
     def run(self, repo_copy: Path, prompt: str) -> CandidateResult:
         from mounts import time_cut
@@ -536,11 +539,21 @@ class AgentCandidate:
         skill = "\n\n" + coder.inline_skill(coder.skill_catalogue()[self.skill]).rstrip() if self.skill else ""
         if not self.skill_after:
             prompt += skill
+        tested = {}
+        if self.test_maps:
+            # Where the lane looks for it. A task without its map would quietly be the other variant.
+            to = repo_copy / ".git/pronis-gate/tests.sqlite"
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.test_maps / f"{coder.git(repo_copy, 'rev-parse', 'HEAD').strip()}.sqlite", to)
+            tested = {"tested": coder.tests_told(repo_copy, catalogue)}
+            if not (tested["tested"]["mapped"] and tested["tested"]["after_edit_s"]):
+                raise ValueError(f"{self.name}: the map holds no record, or [roles] tests_after_edit_s is 0")
+            kwargs["tests_after_edit_s"] = catalogue.edit_tests_s()
         if self.context:
             tier = catalogue.tier(self.tier)
             budget = coder.agent_budget(tier, catalogue.monitor, self.max_time_s or coder.DEFAULT_MAX_TIME_S)
             prompt += "\n\n" + coder.agent_context(tier.runner, catalogue.tests, None, prepared, budget=budget,
-                                                    mounts=[(target, holds) for _, target, holds in cut])
+                                                    mounts=[(target, holds) for _, target, holds in cut], **tested)
         if self.skill_after:
             prompt += skill
         before = self.spent()
