@@ -312,12 +312,44 @@ def test_comes():
     Path("d/new.txt").write_text("")
 
 
+def test_links():
+    import os
+    assert not os.path.lexists("d/ln")
+    os.symlink("a.txt", "d/ln")
+
+
 def test_own_file():
     Path("d/own.txt").write_text("")
     Path("d/own.txt").unlink()
 '''})
     count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
-    assert count == {"recorded": 1, "unrecorded": 2, "left": 0}
+    assert count == {"recorded": 1, "unrecorded": 3, "left": 0}
+
+
+@traced
+def test_names_that_are_not_plain_english(tmp_path):
+    root = tmp_path / "é"
+    write(root, {"a.txt": "a", "test_a.py": "import subprocess\n\n\ndef test_child():\n    assert subprocess.check_output(['cat', 'a.txt']) == b'a'\n\n\n"
+                 "def test_open():\n    assert open('a.txt').read() == 'a'\n\n\ndef test_bytes():\n    assert open(b'd/\\xff.txt').read() == ''\n"})
+    (root / "d").mkdir()
+    open(os.fsencode(root) + b"/d/\xff.txt", "w").close()
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail) == {"recorded": 2, "unrecorded": 1, "left": 0}
+    assert picked(root) == {"test_bytes"}
+    write(root, {"a.txt": "b"})
+    assert picked(root) == {"test_child", "test_open", "test_bytes"}
+
+
+@traced
+def test_tests_that_disappeared_are_no_pass(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"sub/conftest.py": "", "sub/test_a.py": "def test_a():\n    pass\n", "test_b.py": "def test_b():\n    pass\n"})
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 2
+    write(root, {"sub/conftest.py": "def pytest_collection_modifyitems(items):\n    items[:] = [i for i in items if i.name != 'test_a']\n"})
+    done = command(root, PRONIS_TEST_MAP=str(tmp_path / "map.sqlite"))
+    assert done.returncode == 5 and "no test was found in sub/test_a.py" in done.stdout, done.stdout
+    write(root, {"sub/conftest.py": "", "sub/test_a.py": "def tset_a():\n    assert False\n"})
+    done = command(root, PRONIS_TEST_MAP=str(tmp_path / "map.sqlite"))
+    assert done.returncode == 5 and "no test was found in sub/test_a.py" in done.stdout, done.stdout
 
 
 @traced
@@ -333,7 +365,7 @@ def test_a_plugin_pytests_settings_name_is_an_input(tmp_path):
 
 @traced
 @pytest.mark.parametrize(("named", "reason"), [('("a.txt")', "traced"), ('("folder",)', "traced"), ('("typo.txt",)', "traced"),
-                                               ('("a.txt",)', "a program is missing")])
+                                               ('("a.txt",)', "needs the tracer package")])
 def test_a_mistake_in_what_a_test_names_leaves_it_running(tmp_path, named, reason):
     root = tmp_path / "r"
     write(root, {"a.txt": "a", "folder/b.txt": "", "test_a.py": "import pytest\n\nUSES_WHEN_NOT_TRACED = " + named

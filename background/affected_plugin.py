@@ -112,7 +112,10 @@ class Recorder:
             # A module looked for: one that is missing now, or found further down the path, could be there later.
             asked = sys._getframe(1).f_locals
             places = self.wanted.setdefault(self.test, {}).setdefault(asked["name"], set())
-            places.update(os.path.abspath(p) for p in asked["path"] or sys.path if isinstance(p, str))
+            path = [p for p in asked["path"] or sys.path if isinstance(p, str)]
+            places.update(p for p in path if os.path.isabs(p))
+            with contextlib.suppress(OSError):  # The current folder may be gone.
+                places.update(os.path.abspath(p) for p in path if not os.path.isabs(p))
             return None
         if self.is_ours(code.co_filename):
             if code.co_name == "<module>":
@@ -189,7 +192,7 @@ class Recorder:
         entry["passed"] &= report.passed
         entry["failed"] |= report.failed
         # `USES_WHEN_NOT_TRACED` counts only for a test skipped because of the trace, and whose reason says so.
-        entry["traced"] |= report.skipped and isinstance(report.longrepr, tuple) and "trace" in report.longrepr[2]
+        entry["traced"] |= report.skipped and isinstance(report.longrepr, tuple) and bool(re.search(r"\bs?traced?\b", report.longrepr[2]))
 
     def looked_for(self) -> None:
         """Every place a module of the repository, or one that is nowhere, was looked for."""

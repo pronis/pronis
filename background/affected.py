@@ -20,7 +20,9 @@ What a record cannot see: anything outside the repository (the home folder, a sy
 service) except the installed Python packages; an environment variable; git's settings, tags, commit messages and
 the name of the branch; a file's size and dates, where a test asks for those and never opens it; a new module that
 shadows an installed one; where a link to a folder points; a file opened or
-looked for relative to an open folder's number (`dir_fd`, `fchdir`) in pytest's own process; a file of the repository reached through a link made
+looked for relative to an open folder's number (`dir_fd`, `fchdir`) in pytest's own process; what a plugin named in
+pytest's own settings looked for and did not find; a file that comes or goes behind a link to a folder outside while
+the test is recorded; a file of the repository reached through a link made
 outside it, when it is only looked for or linked again; what a sandbox started by a shell script reads under
 another name; and a value an earlier test of the same file left in memory. Test files are
 `test_*.py` and `*_test.py`, whatever pytest's settings say. The repository's full gate still runs everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
@@ -131,7 +133,7 @@ class Tree:
             return "-"
 
     def _exists(self, path: str) -> str:
-        return "dir" if os.path.isdir(path) else "file" + self._kind(path) if os.path.exists(path) else "link" if os.path.islink(path) else "-"
+        return "dir" if os.path.isdir(path) else "file" + self._kind(path) if os.path.exists(path) else "link" + _sha(os.fsencode(os.readlink(path))) if os.path.islink(path) else "-"
 
     @staticmethod
     def _kind(path: str) -> str:
@@ -241,7 +243,7 @@ def map_path(root: Path) -> Path | None:
     if given := os.environ.get("PRONIS_TEST_MAP"):
         return Path(given)
     proc = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root,
-                          capture_output=True, text=True, check=False)
+                          env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, capture_output=True, text=True, check=False)
     return Path(proc.stdout.strip()) / "pronis-gate" / "tests.sqlite" if proc.returncode == 0 else None
 
 
@@ -505,20 +507,21 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
             test = path[len(MARK):]
             again.clear()
             continue
-        here = m["at"] if m["at"] and "(AT_FDCWD<" in line else None
+        at = _unescape(m["at"] or "")
+        here = at if at and "(AT_FDCWD<" in line else None
         if here:
             cwd[pid] = here
-        if call != "chdir" and (m["at"] or path.startswith("/")):
+        if call != "chdir" and (at or path.startswith("/")):
             again[pid == main, said] = here
         # A sandbox (bwrap) reads what it mounts under /oldroot, then shows it under another name.
         path = path.removeprefix("/oldroot")
-        path = os.path.normpath(os.path.join(m["at"] or cwd[pid], path))
+        path = os.path.normpath(os.path.join(at or cwd[pid], path))
         if call == "chdir":
             if line.rstrip().endswith("= 0"):
                 cwd[pid] = path
             continue
         result = _RESULT.search(line)
-        both = {path, result["real"]} if result and result["real"] else {path}
+        both = {path, _unescape(result["real"])} if result and result["real"] else {path}
         for source, target in binds.get(test, ()):
             both |= {source + p[len(target):] for p in list(both) if p == target or p.startswith(target.rstrip("/") + "/")}
         opened = call in ("open", "openat", "openat2", "execve")
@@ -606,10 +609,16 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
         pairs |= {(kind, rel) for kind, path in report["paths"].get(test, ()) if (rel := after.relative(path))}
         found = {("env", "", after.value("env", ""))} | {(kind, rel, after.value(kind, rel)) for kind, rel in pairs}
         for kind, rel, value in found:
+            try:
+                rel.encode()
+            except UnicodeEncodeError:
+                return "it uses a file whose name is not UTF-8"
             real = after.relative(os.path.realpath(os.path.join(after.root, rel)))  # The walk enters no link.
             if kind in ("list", "tracked", "head") and folders.get((kind, rel), folders.get((kind, real), "-")) != value:
                 return f"{rel} changed while it ran"
-            if kind in ("file", "exists") and real and os.path.lexists(os.path.join(after.root, real)) != (real in there):
+            folder, name = os.path.split(os.path.join(after.root, rel))
+            itself = after.relative(os.path.join(os.path.realpath(folder), name))  # A link, where `real` is what it leads to.
+            if kind in ("file", "exists") and any(p and os.path.lexists(os.path.join(after.root, p)) != (p in there) for p in (itself, real)):
                 return f"{rel} came or went while it ran"
             if kind == "file" and value not in ("-", "dir") and os.stat(os.path.join(after.root, rel)).st_ctime >= started:
                 return f"{rel} changed while it ran"

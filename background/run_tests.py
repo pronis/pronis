@@ -169,7 +169,7 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
         said = said.removeprefix("; ")
     if not args:
         return None, {}, said, failed
-    plan = {"skip": sorted(skip), "first": order, "unknown": [f for f in args if not any(t.startswith(f + "::") for t in skip)]}
+    plan = {"skip": sorted(skip), "first": order, "known": bool(chosen.why.keys() - late), "unknown": [f for f in args if not any(t.startswith(f + "::") for t in skip)]}
     if spent > PARALLEL_S:
         args += _parallel(python)
     return args, plan, said, failed
@@ -188,7 +188,8 @@ def main(argv: list[str]) -> int:
     if argv is None:
         code, shown = 0, "No test was run" if "not reached" in said else "No recorded test uses what changed"
     elif limit and not plan:
-        why = said.removeprefix("every test: ") or "there is no map to choose them from"
+        why = said.removeprefix("every test: ") or ("choosing them is switched off" if os.environ.get("PRONIS_AFFECTED_TESTS") == "0"
+                                                    else "there is no map to choose them from")
         code, shown, said = 0, f"No tests were run: {why}", ""
     else:
         with tempfile.TemporaryDirectory(prefix="affected-") as work:
@@ -200,7 +201,8 @@ def main(argv: list[str]) -> int:
             proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
         code = proc.returncode
         if code == 5 and plan:
-            code = 0  # Every test of the files that changed still has a valid record, or a file holds none: a typo is named.
+            # No pass when tests that were there are gone. Else each still has a valid record, or its file never held one.
+            code = 5 if plan["known"] else 0
             if plan["unknown"]:
                 said = f"no test was found in {', '.join(plan['unknown'])}; {said}"
         # stderr first: a plugin warning there must not become the last line, which is the summary.
