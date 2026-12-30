@@ -36,6 +36,21 @@ def test_the_gate_sees_no_token_and_cannot_write_the_real_home(tmp_path, home):
     assert not (tmp_path / "outside").exists()
 
 
+def test_the_gate_can_start_the_python_of_a_repo_linked_into_the_copy(tmp_path, home):
+    real = home / "uv/python/bin/python3"
+    real.parent.mkdir(parents=True)
+    real.write_text("#!/bin/sh\necho engine-python-ran\n")
+    real.chmod(0o755)
+    gate = "#!/bin/sh\nexec engine/.venv/bin/python\n"
+    repo, start, golden = _mini_repo(tmp_path, gate=gate, golden_tests=False)
+    (repo / ".git/info/exclude").write_text("engine\n")
+    subprocess.run(["git", "init", "-q", str(repo / "engine")], check=True)
+    (repo / "engine/.venv/bin").mkdir(parents=True)
+    (repo / "engine/.venv/bin/python").symlink_to(real)
+    out: list[str] = []
+    assert bench_run.score(_copy(repo, start, tmp_path), golden, repo, gate_output=out)[0] is True, out
+
+
 def test_the_golden_tests_see_no_token(tmp_path, home):
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
     copy = _copy(repo, start, tmp_path)
