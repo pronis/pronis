@@ -447,9 +447,17 @@ def test_workers_that_died_are_no_pass(tmp_path):
     write(root, {"test_a.py": "def test_a():\n    pass\n", "test_b.py": "def test_b():\n    pass\n", "ruff.toml": "exclude = ['*']\n"})
     (root / "circle").symlink_to("circle")
     affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
-    write(root, {"test_a.py": "import os\n\nos.kill(os.getpid(), 11)\n"})
+    # SIGKILL never dumps core; SIGSEGV here filled the desktop with crash notifications.
+    write(root, {"test_a.py": "import os\n\nos.kill(os.getpid(), 9)\n"})
     done = command(root, PYTEST_ADDOPTS="-n 2")
     assert done.returncode == 5 and "node down" in done.stdout, done.stdout
+
+
+def test_no_test_kills_itself_with_a_signal_that_dumps_core():
+    """Each such death is a core dump and a crash notification on the desktop of whoever runs the tests."""
+    dumping = r"kill\(os\.getpid\(\), *((3|4|6|7|8|11|31)\)|signal\.SIG(QUIT|ILL|ABRT|BUS|FPE|SEGV|SYS))|os\.abort\(\)|kill -(SEGV|ABRT) \$\$"
+    done = subprocess.run(["git", "grep", "-nE", dumping, "--", "*test_*.py"], cwd=Path(__file__).parents[1], capture_output=True, text=True, check=False)
+    assert done.returncode == 1, done.stdout + done.stderr
 
 
 @traced
