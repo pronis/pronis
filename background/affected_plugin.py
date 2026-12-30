@@ -162,6 +162,8 @@ class Recorder:
                 # A loader also reads a file for whoever asks (`pkgutil.get_data`, `get_source`).
                 if frame.f_code.co_name in ("get_code", "_fill_cache", "_find_spec"):
                     return False
+            elif name.endswith("/importlib/metadata/__init__.py") and frame.f_code.co_name == "children":
+                return False  # Asking for a package's version lists every folder of `sys.path`.
             elif not STDLIB_READERS.search(name):
                 return "/_pytest/" not in name
             frame = frame.f_back

@@ -242,6 +242,18 @@ def test_a_new_file_picks_the_tests_that_list_its_folder_or_looked_for_it(repo):
 
 
 @traced
+def test_asking_for_a_package_version_lists_no_folder(tmp_path):
+    # `importlib.metadata` lists every folder of `sys.path`: a module that asks for its own version would tie
+    # every test that imports it to each new file there.
+    root = tmp_path / "r"
+    write(root, {"jobs/conftest.py": "from importlib.metadata import version\n\nPYTEST = version('pytest')\n",
+                 "jobs/test_a.py": "import os\n\n\ndef test_asks():\n    pass\n\n\ndef test_lists():\n    assert os.listdir('jobs')\n"})
+    affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    write(root, {"jobs/new.txt": ""})
+    assert picked(root) == {"test_lists"}
+
+
+@traced
 def test_a_new_conftest_or_pytest_setting_picks_every_test(repo):
     write(repo, {"pytest.ini": "[pytest]\n"})
     assert picked(repo) >= IN_LIB | IN_WIDE
