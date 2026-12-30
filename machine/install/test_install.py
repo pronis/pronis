@@ -85,7 +85,13 @@ def box(tmp_path: Path) -> dict:
     calls = tmp_path / "calls.log"
     stub(bin_dir, "uv", f'echo "uv $*" >> {calls}\n'
                         '[ "${1:-}" = "--version" ] && echo "uv 0.0.0-stub"\nexit 0')
-    stub(bin_dir, "systemctl", f'echo "systemctl $*" >> {calls}\nexit 0')
+    # install.sh ends in the real doctor, whose model probe reaches the live box's port: refused and
+    # logged where the model is off (917 in a day, 2026-12-30), loading it where it is on. So the fake
+    # box turns its model off, once its units are in: any earlier and setup no longer sees a fresh box.
+    model_off = home / ".config/systemd/user/pronis-llama-server.service.d/off.conf"
+    stub(bin_dir, "systemctl", f'echo "systemctl $*" >> {calls}\n'
+                               f'case "$*" in *daemon-reload*) mkdir -p {model_off.parent} && : > {model_off} ;;\n'
+                               '*is-active*) exit "${FAKE_UNIT_ACTIVE:-0}" ;; esac\nexit 0')
     # The terminal switch (plan F5) is scheduled as a transient unit: never one on the real user manager.
     stub(bin_dir, "systemd-run", f'echo "systemd-run $*" >> {calls}\nexit 0')
     # install.sh refuses a box without cargo (step 3 builds the engine's Rust
@@ -652,7 +658,7 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # A new box also gets a single target dependency, never an unconditional Wants on upgrades.
     assert sorted(p.name for p in units.iterdir()) == sorted(
         [p.name for p in UNITS.iterdir() if not p.name.startswith(".")]
-        + ["tmux-spawn-.scope.d", "pronis.target.wants"]
+        + ["tmux-spawn-.scope.d", "pronis.target.wants", "pronis-llama-server.service.d"]
     )
     assert (units / "pronis.target.wants/pronis-observe.timer").resolve() == UNITS / "pronis-observe.timer"
 
@@ -683,6 +689,9 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     tokens_row = [p for p in doctor["parts"] if p["name"] == "local tokens"]
     assert tokens_row, [p["name"] for p in doctor["parts"]]
     assert tokens_row[0]["output"].startswith(f"{tokens_dir}: {len(PRINCIPALS)} principals")
+    # The real doctor ran under the fake home: it must not ask the live box's model port.
+    model_row = [p for p in doctor["parts"] if p["name"] == "model endpoint"]
+    assert model_row and model_row[0]["off"], model_row
 
     second = install(box)
     assert second.returncode == 0, second.stdout + second.stderr
@@ -1646,8 +1655,7 @@ def test_a_write_before_the_folder_move_on_a_hai_only_box_ends_up_under_pronis(b
     """The box still has only `hai`: the keys written before the move land there, the move carries them, and no
     second real folder is made (migrate_pronis refuses a pair)."""
     make_checkouts(box)
-    stub(Path(box["env"]["PATH"].split(":")[0]), "systemctl",  # no unit is running, so the move may stop none
-         f'echo "systemctl $*" >> {box["calls"]}\ncase "$*" in *is-active*) exit 3 ;; esac\nexit 0')
+    box["env"]["FAKE_UNIT_ACTIVE"] = "3"  # no unit is running, so the move may stop none
     old = box["home"] / ".config" / "hai"
     old.mkdir(parents=True)
     (old / "mine").write_text("keep\n", encoding="utf-8")
