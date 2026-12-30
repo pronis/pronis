@@ -68,27 +68,27 @@ Neither missed any of the 369 broken tests. Whole files cost most in the edits b
 
 ### The same check on the finished code
 
-`proof/judge.py` undoes the commits in real worktrees and asks the code that ships, with a map its own recorder made on 2026-12-30: of 59 commits 58 still undo, they broke 369 tests, and none was missed. With nothing changed, 23 of 4,147 tests run, because they have no record: they were skipped or failed when they were recorded. None of the 369 was chosen only for that reason.
+`proof/judge.py` undoes the commits in real worktrees and asks the code that ships, with a map its own recorder made on 2026-12-30: of 59 commits 58 still undo, they broke 369 tests, and none was missed. With nothing changed, 23 of 4,149 tests run, because they have no record: they were skipped or failed when they were recorded. None of the 369 was chosen only for that reason.
 
 | Selected per commit | |
 |---|---|
-| Median | 189 tests, 42 of 1,192 test-seconds |
-| 75th percentile | 159 test-seconds |
+| Median | 190 tests, 42 of 1,192 test-seconds |
+| 75th percentile | 170 test-seconds |
 | 90th percentile | 906 test-seconds |
-| Mean | 232 test-seconds |
+| Mean | 219 test-seconds |
 | The first 10 seconds hold a test that breaks | 51 of the 55 commits that broke a test |
 
-An earlier count the same day gave a median of 15 and a mean of 146. It left out the tests without a record, and at that moment 40 tests had none, among them slow ones that many commits reach. The figures here have nearly every test recorded and agree with the whole-file row above.
+An earlier count the same day gave a median of 15 and a mean of 146 test-seconds. It left out the tests without a record, 40 at that moment. Those were not shown to explain the whole difference, so use the figures here, where nearly every test is recorded.
 
-They also assume an otherwise unchanged checkout, and three things outdate many records at once, measured on this map:
+The figures in the first table assume an otherwise unchanged checkout, and three things outdate many records at once, measured on this map:
 
 | What happened | Tests selected | Their time when recorded |
 |---|---|---|
 | Nothing | 23 | 23 s |
-| A new file in the root folder | 595 | 3,856 s |
-| A new file in `background/` | 1,819 | 3,499 s |
+| A new file in the root folder | 595 | 3,008 s |
+| A new file in `background/` | 203 | 1,505 s |
 
-(A recording makes a test slower, and several ran side by side, so these seconds compare only with each other.) The root is listed by some 970 tests. `background/` is listed when `job_files.py` loads, which looks there for `jobs_*.json*`, and nearly every test of that folder loads it; the map keeps the whole list of names, not the pattern asked for. A commit in a linked sidecar outdates about 120 more, the slow install tests, which read that repository's last commit. All of these run too much, never too little. Keeping the pattern instead of the list would remove most of the second and third row (suggested by Claude, not built).
+(A recording makes a test slower, and several ran side by side, so these seconds compare only with each other.) Of the 595, 572 list the root while they run. A new file in `background/` first selected 1,819: `background/conftest.py` loads `openjarvis`, which asks for its own version, and `importlib.metadata` lists every folder of `sys.path` to answer. The recorder now leaves that listing out in pytest's own process; in a Python that a test starts it still counts. The map keeps a folder's whole list of names, not the pattern a test asked for. A commit in a linked sidecar outdates about 120 tests (counted on the map before this one), the slow install tests, which read that repository's last commit. All of these run too much, never too little.
 
 One commit in ten still selects most of the suite: it touches a file nearly everything imports. The last row is what a lane's agent sees right after an edit: a pass there is a good sign, not a proof.
 
