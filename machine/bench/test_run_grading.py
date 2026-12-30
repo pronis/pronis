@@ -36,7 +36,8 @@ def test_the_gate_sees_no_token_and_cannot_write_the_real_home(tmp_path, home):
     assert not (tmp_path / "outside").exists()
 
 
-def test_the_gate_can_start_the_python_of_a_repo_linked_into_the_copy(tmp_path, home):
+@pytest.mark.parametrize("mounted", [False, True], ids=["reference", "after-an-agent"])
+def test_the_gate_can_start_the_python_of_a_repo_linked_into_the_copy(tmp_path, home, mounted):
     real = home / "uv/python/bin/python3"
     real.parent.mkdir(parents=True)
     real.write_text("#!/bin/sh\necho engine-python-ran\n")
@@ -47,8 +48,11 @@ def test_the_gate_can_start_the_python_of_a_repo_linked_into_the_copy(tmp_path, 
     subprocess.run(["git", "init", "-q", str(repo / "engine")], check=True)
     (repo / "engine/.venv/bin").mkdir(parents=True)
     (repo / "engine/.venv/bin/python").symlink_to(real)
+    copy = _copy(repo, start, tmp_path)
+    if mounted:  # The agent's sandbox mounts the engine there, and its empty mount point stays behind.
+        (copy / "engine").mkdir()
     out: list[str] = []
-    assert bench_run.score(_copy(repo, start, tmp_path), golden, repo, gate_output=out)[0] is True, out
+    assert bench_run.score(copy, golden, repo, gate_output=out)[0] is True, out
 
 
 def test_the_golden_tests_see_no_token(tmp_path, home):

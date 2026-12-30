@@ -399,6 +399,8 @@ def _link_ignored(source: Path, repo_copy: Path) -> None:
         if _NOT_LINKED & set(Path(rel).parts):
             continue
         link = repo_copy / rel
+        if link.is_dir() and not link.is_symlink() and not any(link.iterdir()):
+            link.rmdir()  # The mount point the agent's sandbox left where the repo was mounted.
         if link.parent.is_dir() and not link.exists() and not link.is_symlink():
             link.symlink_to(source.resolve() / rel)
             linked.append(rel)
