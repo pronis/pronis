@@ -429,6 +429,18 @@ def test_still():
 
 
 @traced
+@pytest.mark.skipif(not run_tests.find_spec("xdist"), reason="pytest-xdist is not installed")
+def test_workers_that_died_are_no_pass(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"test_a.py": "def test_a():\n    pass\n", "test_b.py": "def test_b():\n    pass\n", "ruff.toml": "exclude = ['*']\n"})
+    (root / "circle").symlink_to("circle")
+    affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    write(root, {"test_a.py": "import os\n\nos.kill(os.getpid(), 11)\n"})
+    done = command(root, PYTEST_ADDOPTS="-n 2")
+    assert done.returncode == 5 and "node down" in done.stdout, done.stdout
+
+
+@traced
 def test_a_folder_moved_behind_a_link_while_its_test_ran_is_not_recorded(tmp_path):
     root, out = tmp_path / "r", tmp_path / "out"
     write(out, {"p/v1/f": "good", "new/v1/f": "bad"})

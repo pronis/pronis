@@ -200,7 +200,8 @@ def main(argv: list[str]) -> int:
                      "--tb=short", "-rfE", *argv]
             proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
         code = proc.returncode
-        if code == 5 and plan:
+        # pytest-xdist also ends with 5 when all its workers died.
+        if code == 5 and plan and "node down: " not in proc.stdout:
             # Nothing failed: what the chosen files held is gone or skipped, and that is said.
             code = 0
             if plan["unknown"]:

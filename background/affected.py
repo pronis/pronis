@@ -110,7 +110,7 @@ class Tree:
         ignore = Path(self.root, ".gitignore")
         self.ignored = set(ignore.read_text(errors="replace").splitlines()) if ignore.is_file() else set()
         # A worktree links the repositories it does not hold (`engine`) to the main checkout's.
-        self.links = {os.path.realpath(e.path): e.name for e in os.scandir(self.root) if e.is_symlink() and e.is_dir()}
+        self.links = {os.path.realpath(e.path): e.name for e in os.scandir(self.root) if e.is_symlink() and os.path.isdir(e.path)}
 
     def relative(self, path: str) -> str | None:
         """`path` as this repository names it, or None when it is no input."""

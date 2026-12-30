@@ -244,7 +244,7 @@ Running tests never updates the map, since watching a test makes it about twice 
 - **test files or pytest's own options**: exactly those, nothing left out.
 - **`--limit <seconds>`**: stop at that much test time and say how many tests were not reached. With no map it runs none, and says so. A test file with no record runs whole, however long it takes.
 
-When the chosen files turn out to hold no test (removed, renamed, or the whole file skipped), the command names them ("no test was found in ...") and passes, because nothing failed. When other tests ran beside them, only those are reported.
+When the chosen files turn out to hold no test (removed, renamed, or the whole file skipped), the command names them ("no test was found in ...") and passes, because nothing failed. When other tests ran beside them, or a time limit left some out, only those are reported.
 
 A lane agent on an `omp` tier gets the same command as `python3 /opt/pronis-tests.py`, with a read-only copy of the map. After each edit it makes, up to `[roles] tests_after_edit_s` seconds of the tests that edit can affect run by themselves (10 by default, 20 at most, 0 for never), and their result is added to the edit's own, so a break shows at the edit that made it. In the sandbox only what was written since the run's worktree was ready counts as a change. A test whose record no longer held before that runs when its file uses or names something the agent wrote; the others are counted as not known, never as unaffected. An agent working on Pronis itself also gets the engine mounted read-only, because Pronis's tests run with the engine's Python.
 
