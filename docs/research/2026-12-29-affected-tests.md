@@ -68,19 +68,31 @@ Neither missed any of the 369 broken tests. Whole files cost most in the edits b
 
 ### The same check on the finished code
 
-`proof/judge.py` undoes the commits in real worktrees and asks the code that ships, with a map its own recorder made on 2026-12-30: of 59 commits 58 still undo, they broke 369 tests, and none was missed. With nothing changed, 40 of 4,133 tests run, 37 of them because they have no record (they fail or are skipped where they were recorded); 56 of the 369 were chosen only for that reason, so they say nothing about the records.
+`proof/judge.py` undoes the commits in real worktrees and asks the code that ships, with a map its own recorder made on 2026-12-30: of 59 commits 58 still undo, they broke 369 tests, and none was missed. With nothing changed, 23 of 4,147 tests run, because they have no record: they were skipped or failed when they were recorded. None of the 369 was chosen only for that reason.
 
-| Beyond the tests that always run | |
+| Selected per commit | |
 |---|---|
-| Median per commit | 44 tests, 15 of 1,192 test-seconds |
-| 75th percentile | 95 test-seconds |
-| 90th percentile | 797 test-seconds |
-| Mean | 146 test-seconds |
-| The first 10 seconds hold a test that breaks | 37 of the 55 commits that broke a test |
+| Median | 189 tests, 42 of 1,192 test-seconds |
+| 75th percentile | 159 test-seconds |
+| 90th percentile | 906 test-seconds |
+| Mean | 232 test-seconds |
+| The first 10 seconds hold a test that breaks | 51 of the 55 commits that broke a test |
 
-These are lower than the whole-file row in the table above, which came from a map made by the function version's recorder with 209 tests unrecorded; the difference was not traced, so only the comparison inside each table holds. One commit in ten still selects most of the suite: it touches a file nearly everything imports. The last row is what a lane's agent sees right after an edit: a pass there is a good sign, not a proof.
+An earlier count the same day gave a median of 15 and a mean of 146. It left out the tests without a record, and at that moment 40 tests had none, among them slow ones that many commits reach. The figures here have nearly every test recorded and agree with the whole-file row above.
 
-Recording all of it takes about 11 minutes with nine workers. It took 21 with four workers and a log reader that did not yet skip lines it had already read; how much of the difference each made was not measured.
+They also assume an otherwise unchanged checkout, and three things outdate many records at once, measured on this map:
+
+| What happened | Tests selected | Their time when recorded |
+|---|---|---|
+| Nothing | 23 | 23 s |
+| A new file in the root folder | 595 | 3,856 s |
+| A new file in `background/` | 1,819 | 3,499 s |
+
+(A recording makes a test slower, and several ran side by side, so these seconds compare only with each other.) The root is listed by some 970 tests. `background/` is listed when `job_files.py` loads, which looks there for `jobs_*.json*`, and nearly every test of that folder loads it; the map keeps the whole list of names, not the pattern asked for. A commit in a linked sidecar outdates about 120 more, the slow install tests, which read that repository's last commit. All of these run too much, never too little. Keeping the pattern instead of the list would remove most of the second and third row (suggested by Claude, not built).
+
+One commit in ten still selects most of the suite: it touches a file nearly everything imports. The last row is what a lane's agent sees right after an edit: a pass there is a good sign, not a proof.
+
+Recording all of it takes about 11 minutes with nine workers, and took 23 with six on a computer short of memory. It took 21 with four workers and a log reader that did not yet skip lines it had already read; how much of the difference each made was not measured.
 
 Past commits only show breaks somebody made. Five reviews by agents that built edits to fool it found some forty it missed, among them a module only a `conftest.py` imports and a folder listed by a child process. Each now has a test in `background/test_affected.py`, went away with the functions, or is named as a limit in `docs/coding-lane.md`.
 
