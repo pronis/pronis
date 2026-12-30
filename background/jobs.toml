@@ -299,11 +299,12 @@ count = "PRONIS_CLEAN_TMP_DAYS"
 count_words = { before = "keeps", after = "days of temporary files", default = "7", help = "temporary files untouched this many days are deleted; empty is its default, 7" }
 
 # What each test uses, so that `background/run_tests.py` runs only what a change can affect
-# (`affected.py`). Last in the pass and ten minutes at a time: the first map takes several runs,
-# after that only what changed is recorded. No model and no tokens.
+# (`affected.py`). Off until a developer switches it on: it runs the real tests unattended, and most
+# boxes never run them. Last in the pass and ten minutes at a time: the first map takes several
+# runs, after that only what changed is recorded. No model and no tokens.
 [jobs.test-map]
-description = "Runs Pronis's own tests once each while you are away and notes what each one uses, so that whoever changes the code, a person or an agent, then runs only the tests the change can affect. Does nothing on a computer where nobody runs those tests. Costs no tokens."
-enabled = true
+description = "For whoever changes Pronis's own code. Runs Pronis's tests once each while you are away and notes what each one uses, so that after an edit only the tests it can affect run. The first time takes about 20 minutes of work, ten at a time. Costs no tokens."
+enabled = false
 repo = "~/.local/share/pronis/root"
 entrypoint = "background/affected.py"
 args = ["job", "--budget", "600", "--workers", "2"]

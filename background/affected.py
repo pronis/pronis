@@ -6,7 +6,7 @@ the box is idle. By hand, in a repository:
     python affected.py record [test file ...]   record the tests that have no valid record
     python affected.py select                   name the tests that would run, and why
     python affected.py misses <file>            of the failed tests named in a file, those the selection would have left out
-    python affected.py job                      what the job does: record this clone, if its tests are ever run here
+    python affected.py job                      what the job does: record this clone
 
 A test is recorded by running it once under `strace` with `affected_plugin.py` loaded. Its record is
 a list of inputs, each with the value it had: a file's hash, whether a path existed, the names in a
@@ -30,11 +30,10 @@ from __future__ import annotations
 
 import argparse
 import array
-import ast
-import builtins
 import concurrent.futures
 import contextlib
 import fcntl
+import fnmatch
 import functools
 import hashlib
 import json
@@ -50,17 +49,11 @@ from collections.abc import Iterable
 from pathlib import Path
 
 #: Raised when a record's meaning changes; a map of another version is not read.
-VERSION = "2"
+VERSION = "3"
 MARK = "/TESTMARK/"
 #: Never an input: caches, git's own files, and installed packages, which `environment()` stands for.
 IGNORED = {"__pycache__", ".git", ".venv", "node_modules", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".codegraph"}
 TEST_FILE = re.compile(r"^(test_.*|.*_test)\.py$")
-FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
-#: Code that reads other code without running it: a test that runs such code depends on whole files.
-READS_CODE = {"__doc__", "__dict__", "__annotations__", "__code__", "__defaults__", "__kwdefaults__", "getdoc", "getsource", "getsourcelines", "getmembers",
-              "getfullargspec", "signature", "get_type_hints", "create_autospec", "iscoroutinefunction",
-              "isgeneratorfunction", "isasyncgenfunction"}
-READS_NAMES = {"globals", "vars", "dir"}
 #: Records kept for one test, so that switching branches does not lose them.
 VARIANTS = 3
 #: A test recorded this long ago is recorded again: what lies outside the repository moved since.
@@ -74,158 +67,16 @@ SKIPPED = "it was skipped when it was last recorded"
 
 SCHEMA = """
 create table if not exists meta(key text primary key, value text);
-create table if not exists parts(sha text primary key, data text);
-create table if not exists input(id integer primary key, kind text, path text, name text, value text,
-    unique(kind, path, name, value));
+create table if not exists input(id integer primary key, kind text, path text, value text,
+    unique(kind, path, value));
 create table if not exists run(id integer primary key, test text, seconds real, at real, inputs blob, names text);
 create index if not exists run_test on run(test);
 create table if not exists tried(test text primary key, at real, why text);
 """
 
 
-# --- what a Python file is made of -------------------------------------------------------------
-
-def _dump(node: object) -> str:
-    """A syntax tree as text, the same under every Python version: `ast.dump` is not."""
-    if isinstance(node, ast.AST):
-        fields = ((name, getattr(node, name, None)) for name in node._fields if name not in ("kind", "type_comment"))
-        return f"{type(node).__name__}({','.join(f'{n}={_dump(v)}' for n, v in fields if v is not None and v != [])})"
-    if isinstance(node, list):
-        return f"[{','.join(map(_dump, node))}]"
-    return repr(node)
-
-
 def _sha(text: str | bytes) -> str:
     return hashlib.sha256(text.encode("utf-8", "surrogatepass") if isinstance(text, str) else text).hexdigest()[:20]
-
-
-def _undocumented(body: list[ast.stmt]) -> list[ast.stmt]:
-    first = body[0] if body else None
-    doc = isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str)
-    return body[1:] if doc else body
-
-
-def _is_mark(decorator: ast.expr) -> bool:
-    """`@pytest.mark.x`, which only labels the test it stands on."""
-    node = decorator.func if isinstance(decorator, ast.Call) else decorator
-    return _dump(node).count("Name(id='pytest'") == 1 and isinstance(node, ast.Attribute) and "attr='mark'" in _dump(node)
-
-
-def _written(node: ast.AST) -> set[int]:
-    """What stands before the brackets of each `x[...] = y`: `globals()` there writes a name and reads nothing."""
-    return {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)}
-
-
-def _reads_code(node: ast.AST) -> bool:
-    written = _written(node)
-    return any(isinstance(n, ast.Attribute) and n.attr in READS_CODE
-               or isinstance(n, ast.Call) and id(n) not in written and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES | READS_CODE
-               or isinstance(n, ast.keyword) and n.arg == "autospec"
-               or isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("__") and n.value in READS_CODE
-               or isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(node))
-
-
-def parts(source: bytes) -> dict:
-    """A Python file split into what a test can depend on separately.
-
-    `fn` holds a hash per function (a nested one belongs to its outer one), `plain` the top-level
-    functions nothing runs at import, `top` everything else: constants, imports, classes,
-    decorators, signatures of methods. A docstring counts only where the file reads its own. `reads`
-    names the functions that look at other code without running it, "" for the module itself. `order` is
-    the plain functions in place, "=" for each other statement and "=name" for one with a default an import evaluates.
-    """
-    try:
-        tree = ast.parse(source)
-        return _parts(tree, keep_docs=b"__doc__" in source)
-    except (SyntaxError, ValueError, RecursionError):
-        return {"top": f"unparsed {_sha(source)}", "fn": {}, "plain": [], "bound": [], "classes": [], "reads": [], "order": []}
-
-
-def _parts(tree: ast.Module, *, keep_docs: bool) -> dict:
-    functions: dict[str, str] = {}
-    plain: set[str] = set()
-    classes: set[str] = set()
-    at_import: list[str] = []
-    early_ones: set[str] = set()
-    reads: set[str] = set()
-    decorated = {n.name for n in tree.body if isinstance(n, FUNCTION) and not all(map(_is_mark, n.decorator_list))}
-    written = _written(tree)
-    # A module that makes names as it runs can hold any name, so no function added to it is new for sure.
-    makes_names = any(isinstance(n, ast.Call) and id(n) in written and isinstance(n.func, ast.Name) and n.func.id in READS_NAMES
-                      or isinstance(n, FUNCTION) and n.name == "__getattr__" for n in ast.walk(tree))
-    lazy_annotations = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
-                           and any(a.name == "annotations" for a in n.names) for n in tree.body)
-
-    def bare(body: list[ast.stmt]) -> list[ast.stmt]:
-        return body if keep_docs else _undocumented(body)
-
-    def walk(node: ast.AST, prefix: str) -> None:
-        for child in list(ast.iter_child_nodes(node)):
-            if isinstance(child, FUNCTION):
-                name = prefix + child.name
-                if _reads_code(child):
-                    reads.add(name)
-                simple = node is tree and child.name not in decorated
-                if simple:
-                    plain.add(name)
-                    child.body = bare(child.body)
-                    functions[name] = functions.get(name, "") + _dump(child)
-                    # Evaluated when the module is imported, so it can break every importer.
-                    args = child.args
-                    early = [d for d in (*args.defaults, *args.kw_defaults) if d and not isinstance(d, ast.Constant)]
-                    if not lazy_annotations:
-                        every = (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg)
-                        early += [a.annotation for a in every if a and a.annotation]
-                        early += [child.returns] if child.returns else []
-                    if early:
-                        early_ones.add(name)
-                        at_import.append(name + "".join(map(_dump, early)))
-                else:
-                    # A decorator or a class can read the docstring and the signature: both stay in `top`.
-                    functions[name] = functions.get(name, "") + _dump(_undocumented(child.body))
-                    documented = child.body[:1] if len(_undocumented(child.body)) < len(child.body) else []
-                    child.body = documented if keep_docs or child.decorator_list else []
-            elif isinstance(child, ast.ClassDef):
-                classes.add(prefix + child.name)
-                child.body = bare(child.body)
-                walk(child, f"{prefix}{child.name}.")
-            else:
-                walk(child, prefix)
-
-    walk(tree, "")
-    # Where the plain functions stand between the statements an import runs: moving one below its use breaks the module.
-    order: list[str] = []
-    between: list[str] = []
-    for statement in [*bare(tree.body), None]:
-        name = statement.name if isinstance(statement, FUNCTION) and statement.name in plain else None
-        if name is None or name in early_ones:
-            order += [*sorted(between), f"={name}" if name else "="]
-            between = []
-        else:
-            between.append(name)
-    tree.body = [n for n in bare(tree.body) if not (isinstance(n, FUNCTION) and n.name in plain)]
-    bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-    bound |= {(a.asname or a.name).split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
-              for a in n.names}
-    bound |= {n.name for n in ast.walk(tree) if isinstance(n, (*FUNCTION, ast.ClassDef))} | ({"*"} if makes_names else set())
-    if _reads_code(tree):
-        reads.add("")
-    return {"reads": sorted(reads), "order": order, "top": _sha(_dump(tree) + "\n".join(at_import)), "fn": {k: _sha(v) for k, v in functions.items()},
-            "plain": sorted(plain), "bound": sorted(bound), "classes": sorted(classes)}
-
-
-def _same_top(then: dict, now: dict, path: str) -> bool:
-    """Whether importing the file gives the same module, new plain functions aside."""
-    added = set(now["plain"]) - set(then["plain"])
-    file = os.path.basename(path)
-    if any(name.startswith(("pytest_", "__")) for name in added):
-        return False
-    if added and (file == "__init__.py" or "*" in then["bound"]):
-        return False  # It can hide a module of the package that has the same name, or a name made while running.
-    if (file == "conftest.py" or TEST_FILE.match(file)) and not all(name.startswith("test") for name in added):
-        return False  # Pytest calls some functions by their name alone, as `setup_function`.
-    return (then["top"] == now["top"] and then["order"] == [name for name in now["order"] if name not in added]
-            and not any(name in then["bound"] or hasattr(builtins, name) for name in added))
 
 
 # --- the tree in front of us -------------------------------------------------------------------
@@ -241,10 +92,9 @@ def environment(python: str) -> str:
 class Tree:
     """The current value of every input, read once each."""
 
-    def __init__(self, root: Path, python: str, known: dict[str, dict] | None = None) -> None:
+    def __init__(self, root: Path, python: str) -> None:
         self.root = os.path.realpath(root)
         self.python = python
-        self.known = known if known is not None else {}
         self._values: dict[tuple[str, str], str] = {}
         ignore = Path(self.root, ".gitignore")
         self.ignored = set(ignore.read_text(errors="replace").splitlines()) if ignore.is_file() else set()
@@ -316,53 +166,61 @@ class Tree:
     def _env(self, _: str) -> str:
         return environment(self.python)
 
-    def parts(self, path: str) -> dict:
-        sha = self.value("file", path)
-        if sha not in self.known:
-            try:
-                self.known[sha] = parts(Path(self.root, path).read_bytes())
-            except OSError:
-                self.known[sha] = parts(b"(")
-        return self.known[sha]
-
-    def holds(self, kind: str, path: str, name: str, value: str) -> bool:
+    def holds(self, kind: str, path: str, value: str) -> bool:
         """Whether an input still has the value a record saw."""
-        if kind == "fn":
-            return self.parts(path)["fn"].get(name) == value
-        if kind == "top":
-            return self.value("file", path) == value or (value in self.known and _same_top(self.known[value], self.parts(path), path))
-        if kind in ("tracked", "head"):
-            # Without git (the coding lane's sandbox) nothing can be added or committed either.
-            return self.value(kind, path) in (value, "")
-        return self.value(kind, path) == value
+        now = self.value(kind, path)
+        # Without git (the coding lane's sandbox) nothing can be added or committed either.
+        return now == value or kind in ("tracked", "head") and now == ""
 
 
-def ask_for_map(path: Path) -> bool:
-    """Start an empty map, which tells the `test-map` job that this clone's tests are run here.
+#: Said to whoever runs the tests of the installed clone, or of a worktree of it, before they were recorded.
+OFFER = ("they are not recorded on this computer. Switch on the test-map job in the cockpit's Background panel, and after an"
+         " edit only the tests it can affect run")
 
-    Only for the clone the job records. A box where nobody runs them never pays for it.
+
+def offer_map(path: Path) -> str:
+    """What to say where the `test-map` job could record these tests and has not, else "". The first time it is a notice on the screen too.
+
+    The job is off until somebody switches it on: it runs the real tests unattended, and most boxes never run them.
     """
     installed = Path.home() / ".local/share/pronis/root"
     if os.environ.get("PRONIS_TEST_MAP") or not installed.is_dir() or map_path(installed.resolve()) != path:
-        return False
-    try:
-        Map(path, write=True).db.close()
-    except (OSError, sqlite3.Error):
-        return False
-    return True
+        return ""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from machine import notify;"
+            " notify.notice('test-map:offer', 'Faster tests after an edit', sys.argv[2], escalate_s=float('inf'))")
+    said = f"You ran Pronis's own tests: {OFFER}." + ("" if shutil.which("strace") else " It needs strace, which is not installed.")
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        subprocess.run([python_for(installed), "-c", code, str(installed), said], capture_output=True, check=False, timeout=20)
+    return OFFER
 
 
 def python_for(root: Path) -> str:
-    """The Python a repository's tests run with: its own environment, else this one. The engine's where the engine is inside it."""
-    return next((str(p) for p in (root / ".venv/bin/python", root / "engine/.venv/bin/python") if p.exists()), sys.executable)
+    """The Python a repository's tests run with: its own environment, else this one. The engine's where the engine is
+    inside it, or inside the checkout this is a worktree of."""
+    found = [root / ".venv/bin/python", root / "engine/.venv/bin/python"]
+    with contextlib.suppress(OSError):
+        where = (root / ".git").read_text()  # A worktree's is a file: "gitdir: <checkout>/.git/worktrees/<name>".
+        found.append(Path(where.removeprefix("gitdir: ").split("/.git/")[0], "engine/.venv/bin/python"))
+    return next((str(p) for p in found if p.exists()), sys.executable)
 
 
 def test_files(root: Path, nested: list[str] | None = None) -> list[str]:
-    """Every test file of this repository, never those of a repository inside it: `nested` gets those repositories."""
+    """Every test file of this repository, never those of another one inside it that it ignores: `nested` gets those.
+
+    One it does not ignore (a submodule) is part of it.
+    """
+    ignore = root / ".gitignore"
+    ignored = {line.strip().rstrip("/") for line in ignore.read_text(errors="replace").splitlines()} if ignore.is_file() else set()
+
+    def foreign(folder: str, name: str) -> bool:
+        path = "/" + os.path.relpath(os.path.join(folder, name), root)
+        return os.path.exists(os.path.join(folder, name, ".git")) and any(
+            fnmatch.fnmatchcase(path if "/" in line else name, line if line.startswith("/") or "/" not in line else f"/{line}") for line in ignored)
+
     found = []
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in IGNORED)
-        inside = [d for d in dirs if os.path.exists(os.path.join(folder, d, ".git"))]
+        inside = [d for d in dirs if foreign(folder, d)]
         if nested is not None:
             nested += [os.path.relpath(os.path.join(folder, d), root) for d in inside]
         dirs[:] = [d for d in dirs if d not in inside]
@@ -404,7 +262,6 @@ class Map:
             self.db = sqlite3.connect(f"{path.absolute().as_uri()}?{how}", uri=True, timeout=30)
             if self._version() != VERSION:
                 raise sqlite3.DatabaseError("the map was written by another version")
-        self.known = {sha: json.loads(data) for sha, data in self.db.execute("select sha, data from parts")}
 
     def _sound(self) -> bool:
         try:
@@ -420,11 +277,11 @@ class Map:
         row = self.db.execute("select value from meta where key='version'").fetchone()
         return row[0] if row else None
 
-    def add(self, test: str, seconds: float, inputs: Iterable[tuple[str, str, str, str]], names: list[str] | None) -> None:
+    def add(self, test: str, seconds: float, inputs: Iterable[tuple[str, str, str]], names: list[str] | None) -> None:
         ids = array.array("I")
         for row in sorted(inputs):
-            self.db.execute("insert or ignore into input(kind, path, name, value) values(?, ?, ?, ?)", row)
-            ids.append(self.db.execute("select id from input where kind=? and path=? and name=? and value=?", row).fetchone()[0])
+            self.db.execute("insert or ignore into input(kind, path, value) values(?, ?, ?)", row)
+            ids.append(self.db.execute("select id from input where kind=? and path=? and value=?", row).fetchone()[0])
         blob = ids.tobytes()
         self.db.execute("delete from run where test=? and inputs=?", (test, blob))
         self.db.execute("insert into run(test, seconds, at, inputs, names) values(?, ?, ?, ?, ?)",
@@ -433,19 +290,13 @@ class Map:
                         (test, test, VARIANTS))
         self.db.execute("delete from tried where test=?", (test,))
 
-    def save_parts(self, shas: Iterable[str]) -> None:
-        self.db.executemany("insert or ignore into parts values(?, ?)",
-                            [(s, json.dumps(self.known[s])) for s in shas if s in self.known])
-
     def prune(self) -> None:
         self.db.execute("delete from run where at < ?", (time.time() - RECORD_DAYS * 86400,))
         used: set[int] = set()
         for (blob,) in self.db.execute("select inputs from run"):
             used.update(array.array("I", blob))
-        rows = self.db.execute("select id, kind, value from input").fetchall()
-        self.db.executemany("delete from input where id=?", [(i,) for i, _, _ in rows if i not in used])
-        shas = {value for i, kind, value in rows if kind == "top" and i in used}
-        self.db.executemany("delete from parts where sha=?", [(s,) for s in self.known if s not in shas])
+        rows = self.db.execute("select id from input").fetchall()
+        self.db.executemany("delete from input where id=?", [row for row in rows if row[0] not in used])
         self.db.commit()
 
 
@@ -479,8 +330,8 @@ class Selection:
         self.unknown = 0
 
 
-_NEAR = {"fn": 0, "file": 1, "top": 2, "exists": 3, "list": 3, "tracked": 3, "head": 3, "env": 4}
-_WORDS = {"fn": "runs {path}:{name}", "file": "reads {path}", "top": "imports {path}", "exists": "looks for {path}",
+_NEAR = {"file": 1, "exists": 3, "list": 3, "tracked": 3, "head": 3, "env": 4}
+_WORDS = {"file": "uses {path}", "exists": "looks for {path}",
           "list": "lists {path}", "tracked": "asks git which files it tracks", "head": "reads the last commit", "env": "runs with other Python packages"}
 
 
@@ -519,7 +370,7 @@ def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) 
     sidecars, or the edits of an hour ago, make no test run. A test without a record that holds then runs
     when something its file is known to use, or names, was written since; else it is counted in `unknown`.
     """
-    inputs = {row[0]: row[1:] for row in map_.db.execute("select id, kind, path, name, value from input")}
+    inputs = {row[0]: row[1:] for row in map_.db.execute("select id, kind, path, value from input")}
     broken = {i: row for i, row in inputs.items() if not tree.holds(*row) and (since is None or not _never_here(tree, row[1]))}
     recent = {i for i, row in broken.items() if since is None
               or row[0] not in ("env", "tracked", "head") and _touched_since(tree, row[1], since)}
@@ -547,6 +398,12 @@ def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) 
         words = {name for w in map(Path, written) for name in (w.stem, w.name, w.parent.name if w.stem == "__init__" else w.name)}
         return bool(words) and bool(words & set(re.findall(r"[\w.-]+|\w+", Path(tree.root, file).read_text(errors="replace"))))
 
+    def distance(test: str, i: int) -> int:
+        """How far a change is from a test: nearest when it is the test's own file, or the file it is named after."""
+        kind, path, _ = broken[i]
+        own = Path(test.split("::")[0]).stem
+        return 0 if kind == "file" and Path(path).stem in (own, own.removeprefix("test_"), own.removesuffix("_test")) else _NEAR[kind]
+
     def verdict(test: str) -> tuple[int, float, str] | None:
         """None when a record holds, else how near the change is, the seconds it took, and why."""
         best = None
@@ -554,10 +411,11 @@ def select(map_: Map, tree: Tree, files: list[str], since: float | None = None) 
             hits = [i for i in ids if i in broken]
             if not hits:
                 return None
-            near = broken[min(hits, key=lambda i: (i not in recent, _NEAR[broken[i][0]]))]
+            first = min(hits, key=lambda i: (i not in recent, distance(test, i)))
+            near = broken[first]
             # With a time given, what is known to use the newest edit comes first.
             far = since is not None and not any(i in recent for i in hits)
-            best = best or (_NEAR[near[0]] + 10 * far, seconds, _WORDS[near[0]].format(path=near[1], name=near[2]))
+            best = best or (distance(test, first) + 10 * far, seconds, _WORDS[near[0]].format(path=near[1]))
         return best or (0 if since is None else 5, 1.0, f"has no record{f' ({tried[test]})' if test in tried else ''}")
 
     out = Selection()
@@ -594,7 +452,7 @@ _RESULT = re.compile(r"\) = (?:(?P<bad>-1) |\d+<(?P<real>[^>]*)>)")
 _ESCAPE = re.compile(r"\\([0-7]{1,3}|.)")
 _PYC = re.compile(r"__pycache__/([^/]+?)\.cpython-[^/]*\.pyc[^/]*$")
 #: Names a system lacks are left out by the `?`. The last row says where a relative path starts.
-_CALLS = ("openat,?open,execve,newfstatat,statx,?stat,?lstat,?access,?faccessat,faccessat2,?readlink,readlinkat,"
+_CALLS = ("openat,?openat2,?open,execve,newfstatat,statx,?stat,?lstat,?access,?faccessat,faccessat2,?readlink,readlinkat,"
           "chdir,clone,clone3,?fork,?vfork")
 _FORK = re.compile(r"^(\d+)\s+(?:<\.\.\. )?v?(?:fork|clone3?)\b")
 
@@ -646,7 +504,7 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
         both = {path, result["real"]} if result and result["real"] else {path}
         for source, target in binds.get(test, ()):
             both |= {source + p[len(target):] for p in list(both) if p == target or p.startswith(target.rstrip("/") + "/")}
-        opened = call in ("open", "openat", "execve")
+        opened = call in ("open", "openat", "openat2", "execve")
         for p in both:
             if opened and (data := _GIT_DATA.search(p)):
                 repo = "." if p.startswith(git_dirs) else tree.relative(p.split("/.git/")[0]) if "/.git/" in p else None
@@ -687,7 +545,7 @@ def plugin(root: Path, work: Path, plan: dict) -> dict[str, str]:
 
 
 def _record_group(root: Path, python: str, file: str, only: list[str], timeout: float, work: Path, git_dirs: tuple[str, ...],
-                  *, fast: bool = True) -> tuple[dict[str, dict], list[str], dict[str, set[tuple[str, str, str, str]] | str], Tree]:
+                  *, fast: bool = True) -> tuple[dict[str, dict], list[str], dict[str, set[tuple[str, str, str]] | str], Tree]:
     """Run `only` from one test file under the trace and return each test's inputs, or why it has none.
 
     `fast` traces through seccomp, under which a test that starts a sandbox of its own cannot.
@@ -724,55 +582,37 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     with trace.open(errors="surrogateescape") as lines:
         touched = read_trace(lines, after, git_dirs, report["binds"])
 
-    readers: set[str] = set()
-
-    def inputs(test: str) -> set[tuple[str, str, str, str]] | str:
+    def inputs(test: str) -> set[tuple[str, str, str]] | str:
         """The inputs `test` alone used, or which of them moved under it."""
         pairs = set(touched.get(test, ()))
         pairs |= {(kind, rel) for kind, path in report["paths"].get(test, ()) if (rel := after.relative(path))}
-        found = {("env", "", "", after.value("env", ""))}
-        for filename, name in report["ran"].get(test, ()):
-            rel = after.relative(os.path.realpath(os.path.join(after.root, filename)))
-            if rel is None:
-                continue
-            content = after.parts(rel)
-            found.add(("top", rel, "", after.value("file", rel)))
-            outer = name.split(".<locals>")[0]
-            if ("" if outer == "<module>" else outer) in content["reads"]:
-                readers.add(test)
-            if outer in content["fn"]:
-                found.add(("fn", rel, outer, content["fn"][outer]))
-            elif "<" not in outer and outer not in content["classes"]:
-                pairs.add(("file", rel))
-        for kind, rel in pairs:
-            found.add((kind, rel, "", after.value(kind, rel)))
-        for kind, rel, _, value in found:
+        found = {("env", "", after.value("env", ""))} | {(kind, rel, after.value(kind, rel)) for kind, rel in pairs}
+        for kind, rel, value in found:
             real = after.relative(os.path.realpath(os.path.join(after.root, rel)))  # The walk enters no link.
             if kind in ("list", "tracked", "head") and folders.get((kind, rel), folders.get((kind, real), "-")) != value:
                 return f"{rel} changed while it ran"
-            if kind in ("file", "top") and value not in ("-", "dir") and os.stat(os.path.join(after.root, rel)).st_ctime >= started:
+            if kind == "file" and value not in ("-", "dir") and os.stat(os.path.join(after.root, rel)).st_ctime >= started:
                 return f"{rel} changed while it ran"
         return found
 
     # Pytest looks at every file beside a test; only one it missed (a conftest.py) could change a result,
     # unless a hook of the repository ran then: it may have looked too.
-    if not any(name.startswith("pytest_") or filename.endswith("/conftest.py") and name != "<module>" for filename, name in report["ran"].get("*", ())):
+    if not report["hooked"]:
         touched["*"] = {(kind, rel) for kind, rel in touched["*"] if kind != "exists" or after.value(kind, rel) == "-"}
     shared, started_with = inputs(""), inputs("*")
     common = next((x for x in (shared, started_with) if isinstance(x, str)), "")
 
-    def whole(names: set[str], found: set) -> set:
-        """The same inputs, with every module as a whole file for code that reads code."""
-        return found | {("file", rel, "", value) for kind, rel, _, value in found if kind == "top"} if names & readers else found
-
-    results = {} if common else {"": whole({"", "*"}, shared | started_with)}
+    results = {} if common else {"": shared | started_with}
     for test, result in report["tests"].items():
         own = inputs(test)
-        if not result["passed"]:
+        if not result["passed"] and not result["failed"] and (named := report["uses"].get(test)) and not common and not isinstance(own, str):
+            # It cannot run under a trace, and its file names what it uses.
+            results[test] = own | results[""] | {("file", rel, after.value("file", rel)) for rel in named}
+        elif not result["passed"]:
             results[test] = FAILED if result["failed"] else SKIPPED
         else:
-            results[test] = common or (own if isinstance(own, str) else whole({test, "", "*"}, own | results[""]))
-    return report["tests"], report["names"], results, after
+            results[test] = common or (own if isinstance(own, str) else own | results[""])
+    return report["tests"], report["names"], results
 
 
 def _collect(root: Path, python: str, files: list[str], work: Path) -> dict[str, list[str]]:
@@ -802,7 +642,7 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
             return count
         map_ = Map(map_file, write=True)
         map_.prune()
-        chosen = select(map_, Tree(root, python, map_.known), files if files is not None else test_files(root))
+        chosen = select(map_, Tree(root, python), files if files is not None else test_files(root))
         recent = {t for t, at in map_.db.execute("select test, at from tried") if at > time.time() - RETRY_S and not retry}
         common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], cwd=root,
                                 capture_output=True, text=True, check=False).stdout.split("\n")
@@ -826,15 +666,14 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
                 work = Path(tmp, str(number))
                 work.mkdir()
                 try:
-                    ran, listed, found, tree = _record_group(root, python, file, only, timeout, work, git_dirs)
+                    ran, listed, found = _record_group(root, python, file, only, timeout, work, git_dirs)
                     if again := [t for t in only if found.get(t) in (FAILED, SKIPPED)]:
                         slow = work / "slow"
                         slow.mkdir()
                         more = _record_group(root, python, file, again, timeout, slow, git_dirs, fast=False)
                         ran |= more[0]
                         found |= {t: more[2][t] for t in again if t in more[2]}
-                        tree.known.update(more[3].known)
-                    return file, only, (ran, listed, found, tree)
+                    return file, only, (ran, listed, found)
                 except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
                     return file, only, e
                 finally:
@@ -850,13 +689,9 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
                         say(f"{file}: {len(only)} tests could not be recorded: {str(result)[-400:]}")
                         ran, found = {}, dict.fromkeys(only, str(result)[-400:])
                     else:
-                        ran, listed, found, tree = result
-                        map_.known.update(tree.known)
-                        map_.save_parts(value for rows in found.values() if isinstance(rows, set)
-                                        for kind, _, _, value in rows if kind == "top")
+                        ran, listed, found = result
                         if "" in found:
-                            # Any edit to the file can add a test, even one that leaves its module the same.
-                            map_.add(file, 0, found[""] | {("file", file, "", tree.value("file", file))}, listed)
+                            map_.add(file, 0, found[""], listed)
                     for test in only:
                         if isinstance(found.get(test), set):
                             map_.add(test, ran[test]["seconds"], found[test], None)
@@ -904,9 +739,6 @@ def main(argv: list[str]) -> int:
     if path is None:
         print("not a git repository, and PRONIS_TEST_MAP names no map")
         return 1
-    if args.action == "job" and not path.exists():
-        print("nothing to record: background/run_tests.py was never run in this clone")
-        return 0
     if args.action in ("record", "job"):
         if not shutil.which("strace"):
             print("strace is not installed, so every test runs every time: sudo pacman -S strace, or sudo apt install strace")
@@ -917,10 +749,14 @@ def main(argv: list[str]) -> int:
     if not path.exists():
         print("no map here")
         return 0
-    map_ = Map(path)
+    try:
+        map_ = Map(path)
+    except sqlite3.Error as e:
+        print(f"the map cannot be read: {e}")
+        return 0
     if args.action == "misses":
-        return _misses(map_, Tree(root, python, map_.known), Path(args.files[0]).read_text().splitlines(), path)
-    chosen = select(map_, Tree(root, python, map_.known), args.files or test_files(root))
+        return _misses(map_, Tree(root, python), Path(args.files[0]).read_text().splitlines(), path)
+    chosen = select(map_, Tree(root, python), args.files or test_files(root))
     for test, (_, seconds, why) in sorted(chosen.why.items(), key=lambda item: item[1]):
         print(f"{seconds:7.2f}s  {test}  {why}")
     print(f"{len(chosen.why)} tests to run, {chosen.fresh} left out")

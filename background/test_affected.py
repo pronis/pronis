@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 import affected
@@ -60,6 +61,7 @@ class Box:
 
     def shrink(self):
         return self.size - 1
+# end
 ''',
     "lazy.py": "import lib\n\nVALUE = lib.add(1, 1)\n\n\ndef value():\n    return VALUE\n",
     "tool/child.py": "import helper\n\nprint(helper.word())\n",
@@ -155,7 +157,8 @@ IN_WIDE = {"test_first", "test_second", "test_imports_late", "test_uses_what_is_
 #: Never recorded, so they run whatever changed.
 ALWAYS = {"test_fails", "test_skips"}
 
-# A process already under a trace cannot trace another, so the recorder's own recording skips these.
+# A process already under a trace cannot trace another, so the recorder's own recording skips these, and reads here what they use.
+USES_WHEN_NOT_TRACED = ("background/affected.py", "background/affected_plugin.py", "background/run_tests.py", "background/jobs.toml")
 traced = pytest.mark.skipif(
     not shutil.which("strace") or sys.version_info < (3, 12)
     or subprocess.run(["strace", "-o", "/dev/null", "true"], capture_output=True, check=False).returncode != 0,
@@ -189,7 +192,7 @@ def repo(recorded, tmp_path):
 
 def chosen(root: Path) -> affected.Selection:
     map_ = affected.Map(root.parent / "map.sqlite")
-    return affected.select(map_, affected.Tree(root, sys.executable, map_.known), affected.test_files(root))
+    return affected.select(map_, affected.Tree(root, sys.executable), affected.test_files(root))
 
 
 def picked(root: Path) -> set[str]:
@@ -212,27 +215,15 @@ def test_nothing_changed_runs_only_what_has_no_record(repo):
 
 @traced
 @pytest.mark.parametrize(("name", "old", "new", "expected"), [
-    ("lib.py", "return a + b", "return b + a", {"test_add", *IN_WIDE}),  # lazy.py calls it while imported
-    ("lib.py", "return x * 2", "return x + x", {"test_total"}),
-    ("lib.py", "return self.size + 1", "return 1 + self.size", {"test_grow"}),
-    ("lib.py", "return self.size - 1", "return -1 + self.size", set()),
-    ("lib.py", "return add(1)", "return add(2)", set()),
-    ("lib.py", '"""Add."""', '"""Sum."""', set()),
-    ("lib.py", "LIMIT = 3", "LIMIT = 4", IN_LIB | IN_WIDE),
-    ("lib.py", "def unused():\n    return add(1)\n", "", IN_LIB | IN_WIDE),
-    ("lib.py", "class Box:", "def fresh():\n    return 1\n\n\nclass Box:", set()),
-    ("lib.py", "class Box:", "def print(*a):\n    return 1\n\n\nclass Box:", IN_LIB | IN_WIDE),
-    ("lib.py", "class Box:", "# a comment\nclass Box:", set()),
-    ("lib.py", "class Box:", "def broken(:\n\nclass Box:", IN_LIB | IN_WIDE),
+    ("lib.py", "return a + b", "return b + a", IN_LIB | IN_WIDE),  # test_wide.py imports it through lazy.py
+    ("lib.py", "# end", "# the end", IN_LIB | IN_WIDE),
     ("data.json", "1", "2", {"test_settings"}),
     ("wide.json", "1", "2", IN_WIDE),
     ("part.sh", "hello", "bye", {"test_shell"}),
     ("tool/helper.py", "'hi'", "'ho'", {"test_child"}),
-    ("lazy.py", "return VALUE", "return VALUE + 0", {"test_imports_late"}),
-    ("lazy.py", "lib.add(1, 1)", "lib.add(1, 2)", IN_WIDE),
-    ("conftest.py", "return 10", "return 11", {"test_add"}),
-    ("test_lib.py", "assert lib.total([1, 2]) == 6", "assert lib.total([1, 3]) == 8", {"test_total"}),
-    ("test_lib.py", '"a b", ', '"a c", ', NAMES),
+    ("lazy.py", "return VALUE", "return VALUE + 0", IN_WIDE),
+    ("conftest.py", "return 10", "return 11", IN_LIB | IN_WIDE | {"test_fine"}),
+    ("test_lib.py", "assert lib.total([1, 2]) == 6", "assert lib.total([1, 3]) == 8", IN_LIB),
 ])
 def test_an_edit_picks_the_tests_that_use_it(repo, name, old, new, expected):
     edit(repo, name, old, new)
@@ -263,11 +254,11 @@ def test_a_deleted_file_picks_the_tests_that_read_it(repo):
 
 
 @traced
-def test_a_new_test_in_a_recorded_file_is_handed_to_pytest(repo):
+def test_an_edited_test_file_runs_whole(repo):
     with (repo / "test_wide.py").open("a") as f:
         f.write("\n\ndef test_new():\n    assert True\n")
     out = chosen(repo)
-    assert out.files["test_wide.py"] == {f"test_wide.py::{n}" for n in IN_WIDE}
+    assert out.files["test_wide.py"] == set(), "nothing of it is left out, so pytest finds the new test itself"
 
 
 @traced
@@ -303,6 +294,28 @@ def test_still():
 '''})
     count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
     assert count == {"recorded": 1, "unrecorded": 1, "left": 0}
+
+
+@traced
+def test_a_test_that_cannot_be_traced_runs_when_what_its_file_names_changes(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"a.txt": "a", "b.txt": "b", "test_a.py": """import os
+
+import pytest
+
+USES_WHEN_NOT_TRACED = ("a.txt",)
+
+
+@pytest.mark.skipif("AFFECTED_OUT" in os.environ or os.path.exists("traced"), reason="traced")
+def test_untraced():
+    pass
+""", "traced": ""})
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 1
+    assert picked(root) == set()
+    write(root, {"b.txt": "c"})
+    assert picked(root) == set()
+    write(root, {"a.txt": "c"})
+    assert picked(root) == {"test_untraced"}
 
 
 @traced
@@ -413,10 +426,12 @@ def test_the_command_runs_what_the_edit_broke_and_says_what_it_left_out(repo):
     edit(repo, "lib.py", "return x * 2", "return x * 3")
     done = command(repo)
     assert done.returncode == 1
-    assert "FAILED test_lib.py::test_total" in done.stdout and f"1 failed, {len(IN_LIB) - 1} deselected" in done.stdout
+    assert "FAILED test_lib.py::test_total" in done.stdout and f"1 failed, {left - 1} passed" in done.stdout
+    edit(repo, "data.json", "1", "22")
+    edit(repo, "lib.py", "return x * 3", "return x * 2")
+    done = command(repo)
+    assert f"1 failed, {len(IN_LIB) - 1} deselected" in done.stdout, done.stdout
     assert f"({left - 1} others use nothing that changed; --all runs them too)" in done.stdout
-    edit(repo, "lib.py", "return x * 3", "return sum((x, x))")  # another length: Python trusts a .pyc of the same second and size
-    assert command(repo).stdout.startswith("1 passed")
 
 
 @traced
@@ -425,7 +440,7 @@ def test_the_command_runs_a_test_written_since_the_recording(repo):
     with (repo / "test_wide.py").open("a") as f:
         f.write("\n\ndef test_new():\n    assert False\n")
     done = command(repo)
-    assert "FAILED test_wide.py::test_new" in done.stdout and "1 failed, 4 deselected" in done.stdout
+    assert "FAILED test_wide.py::test_new" in done.stdout and f"1 failed, {len(IN_WIDE)} passed" in done.stdout
     write(repo, {"sub/test_other.py": "def test_there():\n    assert False\n"})
     assert "FAILED sub/test_other.py::test_there" in command(repo).stdout
 
@@ -436,19 +451,6 @@ def test_everything_runs_when_asked_or_without_a_map(repo, args, env):
     done = command(repo, *args, **env)
     assert f"1 failed, {len(IN_LIB) + len(IN_WIDE) + 1} passed, 1 skipped" in done.stdout
     assert "use nothing that changed" not in done.stdout
-
-
-def test_a_function_added_and_called_changes_nothing_for_who_only_imports_the_file():
-    """The commonest edit there is, in a file that ends in `if __name__`, as most scripts do."""
-    then = affected.parts(b"def main():\n    parse()\n\n\ndef parse():\n    return 1\n\n\nif __name__ == '__main__':\n    main()\n")
-    now = affected.parts(b"def main():\n    parse()\n\n\ndef clean():\n    return 1\n\n\ndef parse():\n    return clean()\n\n\nif __name__ == '__main__':\n    main()\n")
-    assert affected._same_top(then, now, "m.py") and then["fn"]["main"] == now["fn"]["main"] and then["fn"]["parse"] != now["fn"]["parse"]
-
-
-def test_a_module_that_only_writes_its_globals_reads_no_code():
-    """The usual lazy `__getattr__` of a package: as a reader, it made every test that imports it depend on whole files."""
-    assert affected.parts(b"def __getattr__(name):\n    globals()[name] = 1\n")["reads"] == []
-    assert affected.parts(b"def run(name):\n    return globals()[name]()\n")["reads"] == ["run"]
 
 
 @traced
@@ -506,16 +508,18 @@ def test_a_map_on_a_read_only_mount_is_read(repo):
 def test_a_limit_runs_the_closest_tests_and_counts_the_rest(repo, monkeypatch):
     (repo / "test_bad.py").unlink()
     edit(repo, "lib.py", "return x * 2", "return x + x")
-    edit(repo, "wide.json", "1", "2")
+    others = len(IN_LIB) + len(IN_WIDE) - 1
     with sqlite3.connect(repo.parent / "map.sqlite") as db:
         db.execute("update run set seconds = 10")
     db.close()
     monkeypatch.chdir(repo)
     monkeypatch.setenv("PRONIS_TEST_MAP", str(repo.parent / "map.sqlite"))
     files, plan, said, _ = run_tests._choose(sys.executable, 10)
-    assert files == ["test_lib.py"] and plan["first"][0] == "test_lib.py::test_total", "a changed function is closer than a file read"
-    assert said.startswith("4 more can be affected and were not reached within 10 s")
-    assert run_tests._choose(sys.executable, 1)[0] == ["test_lib.py"], "the closest test runs however small the limit"
+    assert files == ["test_lib.py"] and plan["first"][0].startswith("test_lib.py::"), "the changed file's own tests come before test_wide.py's"
+    assert said.startswith(f"{others} more can be affected and were not reached within 10 s")
+    assert run_tests._choose(sys.executable, 1)[0] is None
+    said = command(repo, "--limit", "1").stdout
+    assert said.startswith(f"No test was run ({others + 1} more can be affected and were not reached within 1 s"), said
     done = command(repo, "--limit", "10")
     assert done.returncode == 0 and done.stdout.startswith("1 passed"), done.stdout
 
@@ -531,18 +535,18 @@ def test_after_a_time_only_what_was_written_since_counts(repo):
 
     def since() -> set[str]:
         map_ = affected.Map(path)
-        found = affected.select(map_, affected.Tree(repo, sys.executable, map_.known), affected.test_files(repo), before)
+        found = affected.select(map_, affected.Tree(repo, sys.executable), affected.test_files(repo), before)
         map_.db.close()
         assert set(found.files) >= {t.split("::")[0] for t in found.why}
         return {t.split("::", 1)[1] for t in found.why} | {f for f in found.files if not any(t.startswith(f) for t in found.why)}
 
     assert since() == set(), "nothing was written since"
-    edit(repo, "lib.py", "return x * 2", "return x + x")
-    # `wide.json` and `data.json` changed before: the records of these tests no longer say all they use.
-    stale = {"test_settings", *IN_WIDE}
-    assert since() == {"test_total", *stale}
+    edit(repo, "tool/helper.py", "'hi'", "'h' 'i'")
+    # `data.json` changed before: the record of this test no longer says all it uses, and its file uses the edit.
+    stale = {"test_settings"}
+    assert since() == {"test_child", *stale}
     write(repo, {"override.txt": "yes", "pages/two.md": "2\n", "test_new.py": "def test_new():\n    pass\n"})
-    assert since() == {"test_total", *stale, "test_override", "test_pages", "test_new.py"}
+    assert since() == {"test_child", *stale, "test_override", "test_pages", "test_new.py"}
     (repo / "test_new.py").write_text("def test_new():\n    assert False, 'seen'\n")
     done = command(repo, "--limit", "10", PRONIS_TESTS_SINCE=str(before))
     tree = affected.Tree(repo, sys.executable)
@@ -550,15 +554,15 @@ def test_after_a_time_only_what_was_written_since_counts(repo):
     assert affected._never_here(tree, "engine/a.py") and not affected._never_here(tree, "gone/a.txt")
     map_ = affected.Map(path)
     why = affected.select(map_, tree, affected.test_files(repo), before).why
-    assert min(why, key=lambda t: why[t][:2]) == "test_lib.py::test_total", "what is known to use the edit comes first"
+    assert min(why, key=lambda t: why[t][:2]) == "test_lib.py::test_child", "what is known to use the edit comes first"
     assert "test_new" in done.stdout and "--all" not in done.stdout, done.stdout
 
 
 @traced
 def test_the_gate_names_a_failure_the_selection_would_have_left_out(repo):
-    edit(repo, "lib.py", "return x * 2", "return x * 3")
+    edit(repo, "data.json", "1", "22")
     failed = repo.parent / "failed"
-    failed.write_text("test_lib.py::test_total\ntest_lib.py::test_grow\ntest_bad.py::test_fails\n")
+    failed.write_text("test_lib.py::test_settings\ntest_lib.py::test_grow\ntest_bad.py::test_fails\n")
     done = subprocess.run([sys.executable, affected.__file__, "misses", str(failed)], cwd=repo, capture_output=True, text=True,
                           check=True, env={**os.environ, "PRONIS_TEST_MAP": str(repo.parent / "map.sqlite")})
     assert done.stdout.startswith("NOTE: test_lib.py::test_grow failed although") and done.stdout.count("\n") == 1
@@ -581,28 +585,34 @@ def job(clone: Path) -> str:
 
 
 @traced
-def test_the_job_records_a_clone_only_once_its_tests_were_run_there(tmp_path):
+def test_a_developer_is_told_once_and_nothing_is_recorded_before_the_job_is_switched_on(tmp_path):
     here = Path(affected.__file__).parent
     clone = tmp_path / "clone"
     write(clone, {f"background/{n}.py": (here / f"{n}.py").read_text() for n in ("affected", "affected_plugin", "run_tests")})
-    write(clone, {"test_a.py": "import os\n\n\ndef test_env():\n    assert not [k for k in os.environ if k.startswith('PRONIS_')]\n"})
+    write(clone, {"test_a.py": "import os\n\n\ndef test_env():\n    assert not [k for k in os.environ if k.startswith('PRONIS_')]\n",
+                  # The real notice, sent to a file.
+                  "machine/__init__.py": "", "machine/notify.py": "def notice(key, title, body, *, escalate_s):\n    assert escalate_s == float('inf')\n"
+                  f"    open({str(tmp_path / 'sent')!r}, 'a').write(key + body)\n"})
     subprocess.run(["git", "init", "-q"], cwd=clone, check=True)
-    assert job(clone).startswith("nothing to record")
     env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")} | {"HOME": str(tmp_path)}
-    argv = [sys.executable, "background/run_tests.py"]
-    # Another clone than the one the job records: no promise, and no map that nobody would fill.
-    assert subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout.startswith("1 passed")
-    assert job(clone).startswith("nothing to record")
+
+    def ran() -> str:
+        return subprocess.run([sys.executable, "background/run_tests.py"], cwd=clone, capture_output=True, text=True, check=False, env=env).stdout
+
+    assert "record" not in ran() and not (tmp_path / "sent").exists(), "another clone than the installed one: nothing could record it"
     (tmp_path / ".local/share/pronis").mkdir(parents=True)
     (tmp_path / ".local/share/pronis/root").symlink_to(clone)
-    first = subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout
-    assert first.startswith("1 passed") and "the test-map job does it" in first, first
-    os.environ["PRONIS_RUNNER_JOB"] = "test-map"
-    try:
-        assert job(clone).startswith("1 recorded")
-    finally:
-        del os.environ["PRONIS_RUNNER_JOB"]
-    assert subprocess.run(argv, cwd=clone, capture_output=True, text=True, check=False, env=env).stdout.startswith("No recorded test uses")
+    said = ran()
+    assert said.startswith("1 passed") and "Switch on the test-map job" in said, said
+    assert (tmp_path / "sent").read_text().startswith("test-map:offer")
+    assert not (clone / ".git/pronis-gate").exists(), "running the tests arms nothing"
+    assert job(clone).startswith("1 recorded")
+    assert ran().startswith("No recorded test uses")
+
+
+def test_the_job_ships_switched_off():
+    jobs = tomllib.loads(Path(affected.__file__).with_name("jobs.toml").read_text())["jobs"]
+    assert jobs["test-map"]["enabled"] is False
 
 
 @traced
@@ -652,8 +662,23 @@ def test_a_map_of_another_version_or_a_damaged_one_is_refused(tmp_path):
 
 
 def test_the_files_of_a_repository_inside_are_not_this_ones(tmp_path):
-    write(tmp_path, {"test_a.py": "", "in/test_b.py": "", "other/.git/HEAD": "", "other/test_c.py": "", ".venv/test_d.py": ""})
-    assert affected.test_files(tmp_path) == ["test_a.py", "in/test_b.py"]
+    write(tmp_path, {"test_a.py": "", "in/test_b.py": "", "other/.git/HEAD": "", "other/test_c.py": "", ".venv/test_d.py": "",
+                     "sub/.git": "gitdir: x", "sub/test_e.py": "", "old-x/.git/HEAD": "", "old-x/test_f.py": "", ".gitignore": "/other/\n/old-*\n"})
+    assert affected.test_files(tmp_path, nested := []) == ["test_a.py", "in/test_b.py", "sub/test_e.py"], "a submodule is part of it"
+    assert nested == ["old-x", "other"]
+
+
+def test_a_worktree_without_the_engine_uses_the_checkouts(tmp_path):
+    write(tmp_path, {"main/engine/.venv/bin/python": "", "tree/.git": f"gitdir: {tmp_path}/main/.git/worktrees/tree\n"})
+    assert affected.python_for(tmp_path / "tree") == f"{tmp_path}/main/engine/.venv/bin/python"
+
+
+@traced
+def test_a_new_test_file_that_holds_no_test_is_no_pass(repo):
+    (repo / "test_bad.py").unlink()
+    write(repo, {"test_typo.py": "def tset_x():\n    assert False\n"})
+    done = command(repo)
+    assert done.returncode == 5 and "no tests ran" in done.stdout, done.stdout
 
 
 def test_a_path_through_a_linked_repository_keeps_its_name(tmp_path):
@@ -708,39 +733,12 @@ HOLES = {
                  "test_environ.py": "import os\n\n\ndef test_environ():\n    assert os.environ['HOLE_MODE'] == 'a'\n"}, "conftest.py", "'a'", "'b'"),
     "hook": ({"conftest.py": "import os\n", "test_hook.py": "def test_hook():\n    pass\n"},
              "conftest.py", "import os\n", "import os\n\n\ndef pytest_runtest_setup(item):\n    raise RuntimeError\n"),
-    "setup": ({"test_setup.py": "def test_setup():\n    pass\n"},
-              "test_setup.py", "def test_setup", "def setup_function(f):\n    raise RuntimeError\n\n\ndef test_setup"),
-    "moved": ({"mod_moved.py": "def g():\n    return k()\n\n\ndef k():\n    return 1\n\n\nX = g()\n", "test_moved.py": "import mod_moved\n\n\ndef test_moved():\n    assert mod_moved.X\n"},
-              "mod_moved.py", "def k():\n    return 1\n\n\nX = g()\n", "X = g()\n\n\ndef k():\n    return 1\n"),
-    "star": ({"base_star.py": "def h():\n    return 1\n", "mod_star.py": "from base_star import *\n\n\ndef go():\n    return h()\n",
-              "test_star.py": "import mod_star\n\n\ndef test_star():\n    assert mod_star.go() == 1\n"},
-             "mod_star.py", "\n\ndef go", "\n\ndef h():\n    return 2\n\n\ndef go"),
-    "listed": ({"mod_listed.py": "def cmd_a():\n    pass\n\n\ndef names():\n    return [n for n in globals() if n.startswith('cmd_')]\n",
-                "test_listed.py": "import mod_listed\n\n\ndef test_listed():\n    assert mod_listed.names() == ['cmd_a']\n"},
-               "mod_listed.py", "def names", "def cmd_b():\n    pass\n\n\ndef names"),
-    "doc": ({"cmds_doc.py": "def run():\n    \"\"\"Run.\"\"\"\n", "mod_doc.py": "import cmds_doc\n\n\ndef usage():\n    return [c.__doc__ for c in (cmds_doc.run,)]\n",
-             "test_doc.py": "import mod_doc\n\n\ndef test_doc():\n    assert mod_doc.usage() == ['Run.']\n"}, "cmds_doc.py", "Run.", "Walk."),
-    "signature": ({"mod_signature.py": "def f(a):\n    pass\n", "test_signature.py": "import inspect\n\nimport mod_signature\n\n\ndef test_signature():\n    assert 'a' in inspect.signature(mod_signature.f).parameters\n"},
-                  "mod_signature.py", "f(a)", "f(b)"),
-    "moduledoc": ({"mod_moduledoc.py": '"""One."""\n', "test_moduledoc.py": "import mod_moduledoc\n\n\ndef test_moduledoc():\n    assert mod_moduledoc.__doc__ == 'One.'\n"},
-                  "mod_moduledoc.py", "One.", "Two."),
     "optional": ({"mod_optional.py": "try:\n    import local_optional\nexcept ImportError:\n    local_optional = None\n",
                   "test_optional.py": "import mod_optional\n\n\ndef test_optional():\n    assert mod_optional.local_optional is None\n"}, "local_optional.py", None, "X = 1\n"),
     "findspec": ({"test_findspec.py": "from importlib.util import find_spec\n\n\ndef test_findspec():\n    assert find_spec('local_findspec') is None\n"},
                  "local_findspec.py", None, "X = 1\n"),
     "mode": ({"tool.sh": "true\n", "test_mode.py": "import os\nfrom pathlib import Path\n\n\ndef test_mode():\n    assert not os.access(Path(__file__).with_name('tool.sh'), os.X_OK)\n"},
              "tool.sh", None, "chmod"),
-    "annotation": ({"mod_annotation.py": "class C:\n    pass\n\n\ndef f(x: C):\n    pass\n", "test_annotation.py": "import mod_annotation\n\n\ndef test_annotation():\n    assert mod_annotation.C\n"},
-                   "mod_annotation.py", "class C:\n    pass\n\n\ndef f(x: C):\n    pass\n", "def f(x: C):\n    pass\n\n\nclass C:\n    pass\n"),
-    "default": ({"mod_default.py": "def g():\n    return 1\n\n\ndef f(x=g()):\n    pass\n", "test_default.py": "import mod_default\n\n\ndef test_default():\n    assert mod_default.f\n"},
-                "mod_default.py", "def g():\n    return 1\n\n\ndef f(x=g()):\n    pass\n", "def f(x=g()):\n    pass\n\n\ndef g():\n    return 1\n"),
-    "circle": ({"a_circle.py": "def f():\n    return 1\n\n\nimport b_circle\n", "b_circle.py": "from a_circle import f\n",
-                "test_circle.py": "import a_circle\n\n\ndef test_circle():\n    assert a_circle.b_circle\n"},
-               "a_circle.py", "def f():\n    return 1\n\n\nimport b_circle\n", "import b_circle\n\n\ndef f():\n    return 1\n"),
-    "autospec": ({"mod_autospec.py": "def f(a):\n    pass\n", "test_autospec.py": "from unittest import mock\n\nimport mod_autospec\n\n\ndef test_autospec():\n    with mock.patch('mod_autospec.f', autospec=True):\n        mod_autospec.f(1)\n"},
-                 "mod_autospec.py", "f(a)", "f(a, b)"),
-    "getattr": ({"mod_getattr.py": "def f():\n    \"\"\"One.\"\"\"\n", "test_getattr.py": "import mod_getattr\n\n\ndef test_getattr():\n    assert getattr(mod_getattr.f, '__doc__', '') == 'One.'\n"},
-                "mod_getattr.py", "One.", "Two."),
     "generated": ({"flag.txt": "", "conftest.py": "import os\nfrom pathlib import Path\n\n\ndef pytest_generate_tests(metafunc):\n    os.environ['HOLE_FLAG'] = str(Path(__file__).with_name('flag.txt').exists())\n",
                    "test_generated.py": "import os\n\n\ndef test_generated():\n    assert os.environ['HOLE_FLAG'] == 'True'\n"}, "flag.txt", None, "unlink"),
     "opened": ({"d/a.md": "", "test_opened.py": "import subprocess\nimport sys\nfrom pathlib import Path\n\n\ndef test_opened():\n    code = 'import os, sys; print(len(os.listdir(os.open(sys.argv[1], os.O_RDONLY))))'\n"
@@ -749,19 +747,13 @@ HOLES = {
     "link": ({"a.txt": "", "b.txt": "", "test_link.py": "import os\nfrom pathlib import Path\n\n\ndef test_link():\n    assert os.readlink(Path(__file__).with_name('ln')) == 'a.txt'\n"}, "ln", None, "link"),
     "loader": ({"mod_loader.py": "X = 1\n", "test_loader.py": "from importlib.util import find_spec\n\n\ndef test_loader():\n    assert find_spec('mod_loader').loader.get_source('mod_loader') == 'X = 1\\n'\n"},
                "mod_loader.py", "1", "2"),
-    "submodule": ({"pk_submodule/__init__.py": "", "pk_submodule/helper.py": "X = 1\n", "test_submodule.py": "from pk_submodule import helper\n\n\ndef test_submodule():\n    assert helper.X\n"},
-                  "pk_submodule/__init__.py", None, "def helper():\n    pass\n"),
-    "lazy": ({"mod_lazy.py": "for n in ('red', 'blue'):\n    globals()[n] = lambda: 'red'\n\n\ndef go():\n    return red()\n", "test_lazy.py": "import mod_lazy\n\n\ndef test_lazy():\n    assert mod_lazy.go() == 'red'\n"},
-             "mod_lazy.py", "def go", "def red():\n    return 'dark'\n\n\ndef go"),
-    "attribute": ({"mod_attribute.py": "def __getattr__(name):\n    return 1\n", "test_attribute.py": "import mod_attribute\n\n\ndef test_attribute():\n    assert mod_attribute.foo == 1\n"},
-                  "mod_attribute.py", "    return 1\n", "    return 1\n\n\ndef foo():\n    pass\n"),
     "badlink": ({"d/a.md": "", "test_badlink.py": "from pathlib import Path\n\n\ndef test_badlink():\n    assert len(list(Path(__file__).with_name('d').glob('*.md'))) == 1\n"}, "d/b.md", None, ""),
     "hooked": ({"flag.txt": "", "test_hooked.py": "import os\nfrom pathlib import Path\n\n\ndef pytest_generate_tests(metafunc):\n    os.environ['HOLE_HOOKED'] = str(Path(__file__).with_name('flag.txt').exists())\n\n\ndef test_hooked():\n    assert os.environ['HOLE_HOOKED'] == 'True'\n"},
                "flag.txt", None, "unlink"),
-    "decorated": ({"mod_decorated.py": "SEEN = []\n\n\ndef reg(name):\n    SEEN.append(name)\n    return lambda f: f\n\n\n@reg('a')\ndef _():\n    pass\n\n\ndef _():\n    pass\n",
-                   "test_decorated.py": "import mod_decorated\n\n\ndef test_decorated():\n    assert mod_decorated.SEEN == ['a']\n"}, "mod_decorated.py", "reg('a')", "reg('b')"),
-    "inside": ({"mod_inside.py": "if True:\n    class H:\n        x = 1\n\n\ndef go():\n    return H.x\n", "test_inside.py": "import mod_inside\n\n\ndef test_inside():\n    assert mod_inside.go() == 1\n"},
-               "mod_inside.py", "def go", "def H():\n    pass\n\n\ndef go"),
+    "probed": ({"mod_probed.py": "", "test_probed.py": "import mod_probed\n\n\ndef test_probed():\n    assert not hasattr(mod_probed, 'fast')\n"},
+               "mod_probed.py", None, "def fast():\n    pass\n"),
+    "package": ({"pk_package/__init__.py": "def (\n", "test_package.py": "import pytest\n\n\ndef test_package():\n    with pytest.raises(SyntaxError):\n        import pk_package  # noqa: F401\n"},
+                "pk_package/__init__.py", "def (\n", "X = 1\n"),
     "broken": ({"mod_broken.py": "def (\n", "test_broken.py": "import pytest\n\n\ndef test_broken():\n    with pytest.raises(SyntaxError):\n        import mod_broken  # noqa: F401\n"},
                "mod_broken.py", "def (\n", "X = 1\n"),
 }
@@ -816,18 +808,18 @@ def test_after_a_time_a_test_without_a_record_runs_when_its_file_uses_or_names_w
         time.sleep(0.05)
         since = time.time()
         edit(root, file, old, new) if old else write(root, {file: new})
-        chosen = affected.select(map_, affected.Tree(root, sys.executable, map_.known), affected.test_files(root), since)
+        chosen = affected.select(map_, affected.Tree(root, sys.executable), affected.test_files(root), since)
         return {t.split("::")[1] for t in chosen.why}, chosen.fresh, chosen.unknown
 
     assert after("far.py", "", "X = 1\n") == (set(), 1, 2), "counted, and never called unaffected"
-    assert after("m.py", "def g():\n    return 1", "def g():\n    return 3") == ({"test_failed_before"}, 1, 1)
-    assert after("n.py", "1", "3") == ({"test_k"}, 1, 1)
+    assert after("m.py", "def g():\n    return 1", "def g():\n    return 3") == ({"test_ok", "test_failed_before"}, 0, 1)
+    assert after("n.py", "1", "3") == ({"test_k"}, 0, 2)
     write(root, {"p/__init__.py": "", "test_p.py": "import p\n\n\ndef test_p():\n    assert p.__name__\n"})
-    assert "test_p.py" in affected.select(map_, affected.Tree(root, sys.executable, map_.known), ["test_p.py"], time.time() - 5).files
+    assert "test_p.py" in affected.select(map_, affected.Tree(root, sys.executable), ["test_p.py"], time.time() - 5).files
     time.sleep(0.05)
     since = time.time()
     write(root, {"p/__init__.py": "X = 1\n"})
-    assert "test_p.py" in affected.select(map_, affected.Tree(root, sys.executable, map_.known), ["test_p.py"], since).files, "a package is named by its folder"
+    assert "test_p.py" in affected.select(map_, affected.Tree(root, sys.executable), ["test_p.py"], since).files, "a package is named by its folder"
 
 
 @traced
@@ -842,6 +834,7 @@ def test_a_damaged_map_is_started_again_by_the_next_recording(tmp_path):
 def test_a_repository_without_a_map_runs_what_its_own_settings_say(tmp_path, args):
     root = tmp_path / "r"
     write(root, {"pyproject.toml": "[tool.pytest.ini_options]\ntestpaths = ['tests']\n", "tests/test_t.py": "def test_t():\n    pass\n",
+                 ".gitignore": "/sub/\ndeep/\n",
                  "examples/test_e.py": "def test_e():\n    assert False\n", "sub/.git/HEAD": "", "sub/test_s.py": "def test_s():\n    assert False\n",
                  "tests/deep/.git": "gitdir: x", "tests/deep/test_d.py": "def test_d():\n    assert False\n"})
     env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")} | {"PRONIS_TEST_MAP": str(tmp_path / "none")}

@@ -17,8 +17,10 @@ import pytest
 
 FILES = {
     "background/coder.py": "",  # What tells the lane that this repository is its own, whose tests run with the engine's Python.
-    "lib.py": "def add(a, b):\n    return a + b\n\n\ndef twice(x):\n    return x * 2\n",
-    "test_lib.py": "import lib\n\n\ndef test_add():\n    assert lib.add(1, 2) == 3\n\n\ndef test_twice():\n    assert lib.twice(2) == 4\n",
+    "lib.py": "def twice(x):\n    return x * 2\n",
+    "test_lib.py": "import lib\n\n\ndef test_twice():\n    assert lib.twice(2) == 4\n",
+    "other.py": "def add(a, b):\n    return a + b\n",
+    "test_other.py": "import other\n\n\ndef test_add():\n    assert other.add(1, 2) == 3\n",
     ".gitignore": "/engine/\n__pycache__/\n",
 }
 MAPPED = {"mapped": True, "after_edit_s": 10}

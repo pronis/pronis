@@ -39,7 +39,6 @@ import affected
 MAX_CHARS = 4000
 #: More recorded test time than this is worth starting several workers for.
 PARALLEL_S = 20
-ASKED = "; the test-map job does it when this computer is idle"
 #: The banner pytest opens its tracebacks with.
 SECTION = re.compile(r"^=+ (FAILURES|ERRORS) =+$")
 SUMMARY = re.compile(r"^=+ short test summary info =+$")
@@ -127,7 +126,7 @@ def _parallel(python: str) -> list[str]:
 
 def _everything() -> list[str]:
     """Pytest's arguments for every test: a bare pytest would also collect the repositories checked out inside this one."""
-    affected.test_files(Path(), nested := [])
+    affected.test_files(Path.cwd(), nested := [])
     return [f"--ignore={path}" for path in nested]
 
 
@@ -139,25 +138,27 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
     everything = _everything()
     path = affected.map_path(root)
     if path is None or not path.exists():
-        asked = path is not None and affected.ask_for_map(path)
-        return everything, {}, f"every test: they have not been recorded yet{ASKED}" if asked else "", set()
+        if path is None or not (offer := affected.offer_map(path)):
+            return everything, {}, "", set()
+        return everything + _parallel(python), {}, f"every test: {offer}", set()
     try:
         map_ = affected.Map(path)
         since = float(os.environ.get("PRONIS_TESTS_SINCE") or 0) or None
-        chosen = affected.select(map_, affected.Tree(root, python, map_.known), files, since)
+        chosen = affected.select(map_, affected.Tree(root, python), files, since)
         recorded = map_.db.execute("select 1 from run limit 1").fetchone()
         failed = {t for (t,) in map_.db.execute("select test from tried where why=?", (affected.FAILED,))}
     except sqlite3.Error as e:
         return everything, {}, f"every test: the map cannot be read, {e}", set()
     if not recorded or not (chosen.fresh or failed or limit):
-        return everything, {}, "every test: none has a record that holds", set()
+        return everything + _parallel(python), {}, "every test: none has a record that holds", set()
     order = sorted(chosen.why, key=lambda t: chosen.why[t][:2])
     late: set[str] = set()
     spent = 0.0
     for test in order:
-        spent += chosen.why[test][1]
-        if limit and spent > limit and test != order[0]:
+        if limit and spent + chosen.why[test][1] > limit:
             late.add(test)
+        else:
+            spent += chosen.why[test][1]
     skip = {t for tests in chosen.files.values() for t in tests} | late
     args = [f for f in chosen.files if any(t.startswith(f + "::") for t in chosen.why.keys() - late)
             or not any(t.startswith(f + "::") for t in chosen.why)]
@@ -168,9 +169,11 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
         said = said.removeprefix("; ")
     if not args:
         return None, {}, said, failed
-    if min(spent, limit or spent) > PARALLEL_S:
+    # A file with no test known to be left out has to hold one: a typo in its name would else read as a pass.
+    plan = {"skip": sorted(skip), "first": order, "may_be_empty": all(any(t.startswith(f + "::") for t in skip) for f in args)}
+    if spent > PARALLEL_S:
         args += _parallel(python)
-    return args, {"skip": sorted(skip), "first": order}, said, failed
+    return args, plan, said, failed
 
 
 def main(argv: list[str]) -> int:
@@ -184,7 +187,7 @@ def main(argv: list[str]) -> int:
     elif not argv and os.environ.get("PRONIS_AFFECTED_TESTS") != "0":
         argv, plan, said, failed = _choose(python, limit)
     if argv is None:
-        code, shown = 0, "No recorded test uses what changed"
+        code, shown = 0, "No test was run" if "not reached" in said else "No recorded test uses what changed"
     elif limit and not plan:
         code, shown, said = 0, "No tests were run: there is no map to choose them from", ""
     else:
@@ -196,7 +199,7 @@ def main(argv: list[str]) -> int:
                      "--tb=short", "-rfE", *argv]
             proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
         code = proc.returncode
-        if code == 5 and plan:
+        if code == 5 and plan.get("may_be_empty"):
             code = 0  # Every test of the files that changed still has a valid record.
         # stderr first: a plugin warning there must not become the last line, which is the summary.
         shown = summarize(proc.stderr + proc.stdout, code, max_chars=MAX_CHARS // 2 if limit else MAX_CHARS)

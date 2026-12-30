@@ -64,7 +64,7 @@ def pytest_sessionfinish(session):
 
 
 class Recorder:
-    """What each test ran, listed and read inside this process.
+    """What each test imported, listed and read inside this process.
 
     `""` is what belongs to no single test, `*` pytest itself looking for the tests.
     """
@@ -73,10 +73,11 @@ class Recorder:
 
     def __init__(self) -> None:
         self.test = "*"
-        self.ran: dict[str, set] = {}
+        self.hooked = False
         self.paths: dict[str, set] = {}
         self.binds: dict[str, list] = {}
         self.tests: dict[str, dict] = {}
+        self.uses: dict[str, list[str]] = {}
         self.importing: list[str] = []
         self.wanted: dict[str, dict[str, set[str]]] = {}
         self.ours: dict[str, bool] = {}
@@ -95,7 +96,6 @@ class Recorder:
         self.test = test
         with contextlib.suppress(OSError, ValueError):
             os.close(os.open("/TESTMARK/" + test, os.O_RDONLY))
-        sys.monitoring.restart_events()
 
     def is_ours(self, filename: str) -> bool:
         """Whether a source file can belong to the repository; `affected.py` decides the rest."""
@@ -117,9 +117,10 @@ class Recorder:
                 self.importing.append(self.test)
                 self.enter("")
                 sys.monitoring.set_local_events(self.TOOL, code, sys.monitoring.events.PY_RETURN)
-            self.ran.setdefault(self.test, set()).add((code.co_filename, code.co_qualname))
-            if code.co_name == "<module>":
+                self.paths.setdefault("", set()).add(("file", os.path.realpath(code.co_filename)))
                 return None
+            # A hook of the repository ran while pytest looked for the tests.
+            self.hooked |= self.test == "*" and (code.co_name.startswith("pytest_") or code.co_filename.endswith("/conftest.py"))
         return sys.monitoring.DISABLE
 
     def returned(self, code, _offset, _value):
@@ -127,11 +128,7 @@ class Recorder:
             self.enter(self.importing.pop())
 
     def audit(self, event, args):
-        if event == "os.fork":
-            # What the child runs is not seen here, so the test depends on all it could run.
-            loaded = [getattr(m, "__file__", None) for m in list(sys.modules.values())]
-            self.paths.setdefault(self.test, set()).update(("file", f) for f in loaded if isinstance(f, str) and self.is_ours(f))
-        elif event == "subprocess.Popen" and isinstance(args[1], (list, tuple)):
+        if event == "subprocess.Popen" and isinstance(args[1], (list, tuple)):
             argv = [os.fsdecode(a) if isinstance(a, (str, bytes, os.PathLike)) else "" for a in args[1]]
             for flag, source, target in zip(argv, argv[1:], argv[2:]):
                 if flag in ("--bind", "--ro-bind", "--bind-try", "--ro-bind-try", "--dev-bind") and source != target:
@@ -167,6 +164,7 @@ class Recorder:
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_protocol(self, item):
         self.importing.clear()
+        self.uses[item.nodeid] = list(getattr(item.module, "USES_WHEN_NOT_TRACED", ())) if hasattr(item, "module") else []
         self.enter(item.nodeid)
         yield
 
@@ -198,7 +196,8 @@ class Recorder:
                 places = [os.path.join(os.path.abspath(f), name.rpartition(".")[2]) for f in folders]
                 # One that is there and still did not load (a syntax error) counts by its content.
                 source = "exists" if module else "file"
-                self.paths.setdefault("" if module else test, set()).update(x for p in places for x in (("exists", p), (source, p + ".py")))
+                self.paths.setdefault("" if module else test, set()).update(x for p in places
+                    for x in (("exists", p), (source, p + ".py"), *((("file", p + "/__init__.py"),) if source == "file" else ())))
 
     def pytest_unconfigure(self):
         self.looked_for()
@@ -206,8 +205,8 @@ class Recorder:
         sys.monitoring.free_tool_id(self.TOOL)
         if os.getpid() == self.pid:
             with open(OUT, "w") as f:
-                json.dump({"tests": self.tests, "names": _names, "binds": self.binds,
-                           "ran": {k: sorted(v) for k, v in self.ran.items()},
+                json.dump({"tests": self.tests, "names": _names, "binds": self.binds, "uses": self.uses,
+                           "hooked": self.hooked,
                            "paths": {k: sorted(v) for k, v in self.paths.items()}}, f)
 
 
