@@ -327,23 +327,20 @@ def test_own_file():
 
 
 @traced
-def test_a_file_left_without_tests_fails_only_until_the_next_recording(tmp_path):
+@pytest.mark.parametrize("now, told", [
+    ("# moved\n", True), ("import pytest\npytest.skip('no', allow_module_level=True)\n", True),
+    ("def tset_a():\n    assert False\n", True),
+    ("import pytest\n\n\nclass TestA:\n    @pytest.mark.parametrize('n', 5)\n    def test_a(self, n):\n        pass\n", False)])
+def test_a_file_that_lost_its_tests_says_so_and_ends_as_a_run_of_everything_does(tmp_path, now, told):
     root, where = tmp_path / "r", {"PRONIS_TEST_MAP": str(tmp_path / "map.sqlite")}
-    write(root, {"test_a.py": "def test_a():\n    pass\n", "test_b.py": "def test_b():\n    pass\n", "test_c.py": "def test_c():\n    pass\n",
-                 "test_s.py": "import pytest\n\n\ndef test_s():\n    pytest.skip('no')\n"})
-
-    def record():
-        return affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
-
-    assert record() == {"recorded": 3, "unrecorded": 1, "left": 0}
-    # A file that cannot be read by Python may still hold its tests: they are not forgotten.
-    write(root, {"test_a.py": "# moved\n", "test_s.py": "# moved\n", "test_c.py": "def test_c(:\n"})
-    assert command(root, **where).returncode != 0
-    record()
-    write(root, {"test_c.py": "def test_c():\n    pass\n"})
-    assert picked(root) == set()
-    done = command(root, **where)
-    assert done.returncode == 0 and "no test was found in test_a.py, test_s.py" in done.stdout, done.stdout
+    write(root, {"test_a.py": "class TestA:\n    def test_a(self):\n        pass\n", "test_b.py": "def test_b():\n    pass\n",
+                 "ruff.toml": "exclude = ['*']\n"})
+    for _ in range(2):  # The same before and after the next recording.
+        affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+        write(root, {"test_a.py": now})
+        done, everything = command(root, **where), command(root, "--all", **where)
+        assert (done.returncode == 0) == (everything.returncode == 0) == told, done.stdout + everything.stdout
+        assert ("no test was found in test_a.py" in done.stdout) == told, done.stdout
 
 
 @traced
@@ -455,15 +452,13 @@ def test_names_that_are_not_plain_english(tmp_path):
 
 
 @traced
-def test_tests_that_disappeared_are_no_pass(tmp_path):
+def test_a_repository_that_lost_all_its_tests_is_no_pass(tmp_path):
     root = tmp_path / "r"
-    write(root, {"sub/conftest.py": "", "sub/test_a.py": "def test_a():\n    pass\n", "test_b.py": "def test_b():\n    pass\n"})
-    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 2
-    write(root, {"sub/conftest.py": "def pytest_collection_modifyitems(items):\n    items[:] = [i for i in items if i.name != 'test_a']\n"})
-    done = command(root, PRONIS_TEST_MAP=str(tmp_path / "map.sqlite"))
-    assert done.returncode == 5 and "no test was found in sub/test_a.py" in done.stdout, done.stdout
-    write(root, {"sub/conftest.py": "", "sub/test_a.py": "def tset_a():\n    assert False\n"})
-    done = command(root, PRONIS_TEST_MAP=str(tmp_path / "map.sqlite"))
+    write(root, {"sub/test_a.py": "def test_a():\n    pass\n"})
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 1
+    write(root, {"sub/test_a.py": "def tset_a():\n    assert False\n"})
+    assert command(root).returncode == 5
+    done = command(root, "--limit", "30")
     assert done.returncode == 5 and "no test was found in sub/test_a.py" in done.stdout, done.stdout
 
 

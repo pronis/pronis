@@ -303,11 +303,6 @@ class Map:
                         (test, test, VARIANTS))
         self.db.execute("delete from tried where test=?", (test,))
 
-    def forget(self, file: str) -> None:
-        """Drop every record of a test file that holds no test any more."""
-        for table in ("run", "tried"):
-            self.db.execute(f"delete from {table} where test=? or substr(test, 1, ?)=?", (file, len(file) + 2, file + "::"))
-
     def prune(self) -> None:
         self.db.execute("delete from run where at < ?", (time.time() - RECORD_DAYS * 86400,))
         used: set[int] = set()
@@ -675,18 +670,16 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     return report["tests"], report["names"], results
 
 
-def _collect(root: Path, python: str, files: list[str], work: Path) -> tuple[dict[str, list[str]], list[str]]:
-    """The tests in each of `files`, as pytest names them, and the files that were read and hold none."""
+def _collect(root: Path, python: str, files: list[str], work: Path) -> dict[str, list[str]]:
+    """The tests in each of `files`, as pytest names them."""
     names: dict[str, list[str]] = defaultdict(list)
     out = work / "names.json"
     env = _recording_env(root, work, {}) | {"AFFECTED_NAMES": str(out)}
     subprocess.run([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin",
                     "--continue-on-collection-errors", "--maxfail=0", *files], cwd=root, env=env, capture_output=True, check=False)
-    found = json.loads(out.read_text()) if out.exists() else {"names": [], "read": []}
-    for name in found["names"]:
+    for name in json.loads(out.read_text()) if out.exists() else []:
         names[name.split("::")[0]].append(name)
-    # Only a file pytest says it read holds none: one it skipped, failed on or never reached may still hold its tests.
-    return names, [f for f in files if f not in names and f in found["read"]]
+    return names
 
 
 def record(root: Path, python: str, map_file: Path, files: list[str] | None = None, *, workers: int = 2,
@@ -717,10 +710,7 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
         try:
             # The map cannot hold a name that is not UTF-8, so such a file always runs.
             asked = [f for f in chosen.files if f.isascii() or f.encode("utf-8", "replace").decode() == f]
-            names, empty = _collect(root, python, asked, Path(tmp)) if asked else ({}, [])
-            for file in empty:
-                map_.forget(file)
-            map_.db.commit()
+            names = _collect(root, python, asked, Path(tmp)) if asked else {}
             groups = []
             for file, fresh in chosen.files.items():
                 todo = [n for n in names.get(file, []) if n not in fresh and n not in recent]

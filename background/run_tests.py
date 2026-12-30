@@ -169,7 +169,7 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
         said = said.removeprefix("; ")
     if not args:
         return None, {}, said, failed
-    plan = {"skip": sorted(skip), "first": order, "known": bool(chosen.why.keys() - late), "unknown": [f for f in args if not any(t.startswith(f + "::") for t in skip)]}
+    plan = {"skip": sorted(skip), "first": order, "gone": bool(chosen.why.keys() - late) and not (chosen.fresh or chosen.unknown), "unknown": [f for f in args if not any(t.startswith(f + "::") for t in skip)]}
     if spent > PARALLEL_S:
         args += _parallel(python)
     return args, plan, said, failed
@@ -201,8 +201,8 @@ def main(argv: list[str]) -> int:
             proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
         code = proc.returncode
         if code == 5 and plan:
-            # No pass when tests that were there are gone. Else each still has a valid record, or its file never held one.
-            code = 5 if plan["known"] else 0
+            # What running every test would say: a pass while others hold, and no pass when all there were are gone.
+            code = 5 if plan["gone"] else 0
             if plan["unknown"]:
                 said = f"no test was found in {', '.join(plan['unknown'])}; {said}"
         # stderr first: a plugin warning there must not become the last line, which is the summary.

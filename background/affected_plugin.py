@@ -6,7 +6,7 @@ Loaded with `-p affected_plugin`, told what to do by its environment:
   the order to run them in. A test the plan does not know runs.
 - `AFFECTED_OUT`: record. Every module loaded and every search for one is seen through `sys.monitoring`
   (Python 3.12), and an open of `/TESTMARK/<test>`, a path that never exists, tells the trace which test is running.
-- `AFFECTED_NAMES`: write the names of all collected tests there, and the files read to their end.
+- `AFFECTED_NAMES`: write the names of all collected tests there.
 - `AFFECTED_FAILED`: write the names of the tests that failed there, one a line.
 """
 
@@ -33,15 +33,11 @@ for _key in ("AFFECTED_PLAN", "AFFECTED_OUT", "AFFECTED_NAMES"):
 STDLIB_READERS = re.compile(r"/(os|glob|fnmatch)\.py$|/pathlib(\.py|/\w+\.py)$|^<frozen os>$")
 
 _names: list[str] = []
-_read: list[str] = []
-_all_seen = False
 _failed: dict[str, None] = {}
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    global _all_seen
-    _all_seen = True
     _names.extend(item.nodeid for item in items)
     if not PLAN:
         return
@@ -51,11 +47,6 @@ def pytest_collection_modifyitems(config, items):
     keep.sort(key=lambda item: order.get(item.nodeid, -1))
     config.hook.pytest_deselected(items=[i for i in items if i not in set(keep)])
     items[:] = keep
-
-
-def pytest_collectreport(report):
-    if report.passed:
-        _read.append(report.nodeid)
 
 
 def pytest_runtest_logreport(report):
@@ -69,7 +60,7 @@ def pytest_sessionfinish(session):
         Path(FAILED).write_text("".join(f"{name}\n" for name in _failed))
     if NAMES:
         with open(NAMES, "w") as f:
-            json.dump({"names": _names, "read": _read if _all_seen else []}, f)
+            json.dump(_names, f)
 
 
 class Recorder:
