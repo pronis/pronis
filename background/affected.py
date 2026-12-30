@@ -46,6 +46,7 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
@@ -54,7 +55,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 #: Raised when a record's meaning changes; a map of another version is not read.
-VERSION = "3"
+VERSION = "4"
 MARK = "/TESTMARK/"
 #: Never an input: caches, git's own files, and installed packages, which `environment()` stands for.
 IGNORED = {"__pycache__", ".git", ".venv", "node_modules", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".codegraph"}
@@ -82,6 +83,11 @@ create table if not exists tried(test text primary key, at real, why text);
 
 def _sha(text: str | bytes) -> str:
     return hashlib.sha256(text.encode("utf-8", "surrogatepass") if isinstance(text, str) else text).hexdigest()[:20]
+
+
+def _own_env() -> dict[str, str]:
+    """This environment without git's variables: a git hook's name its own repository, not the one asked about."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
 # --- the tree in front of us -------------------------------------------------------------------
@@ -161,9 +167,8 @@ class Tree:
     @staticmethod
     def _git(path: str, *args: str) -> str:
         """What git answers in the repository at `path`, "" when it cannot."""
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         try:
-            proc = subprocess.run(["git", "-C", path, *args], env=env, capture_output=True, check=False)
+            proc = subprocess.run(["git", "-C", path, *args], env=_own_env(), capture_output=True, check=False)
         except OSError:
             return ""
         return _sha(proc.stdout) if proc.returncode == 0 else ""
@@ -243,7 +248,7 @@ def map_path(root: Path) -> Path | None:
     if given := os.environ.get("PRONIS_TEST_MAP"):
         return Path(given)
     proc = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root,
-                          env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, capture_output=True, text=True, check=False)
+                          env=_own_env(), capture_output=True, text=True, check=False)
     return Path(proc.stdout.strip()) / "pronis-gate" / "tests.sqlite" if proc.returncode == 0 else None
 
 
@@ -297,6 +302,11 @@ class Map:
         self.db.execute("delete from run where test=? and id not in (select id from run where test=? order by id desc limit ?)",
                         (test, test, VARIANTS))
         self.db.execute("delete from tried where test=?", (test,))
+
+    def forget(self, file: str) -> None:
+        """Drop every record of a test file that holds no test any more."""
+        for table in ("run", "tried"):
+            self.db.execute(f"delete from {table} where test=? or substr(test, 1, ?)=?", (file, len(file) + 2, file + "::"))
 
     def prune(self) -> None:
         self.db.execute("delete from run where at < ?", (time.time() - RECORD_DAYS * 86400,))
@@ -584,7 +594,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     out, trace = work / "out.json", work / "trace"
     # What this box or the job set for itself (a root to act on, a display) must not steer a test.
     env = {k: v for k, v in plugin(root, work, {"only": only}).items()
-           if not k.startswith("PRONIS_") and k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {"AFFECTED_OUT": str(out)}
+           if not k.startswith(("PRONIS_", "GIT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {"AFFECTED_OUT": str(out)}
     # Killed with this process, and strace takes the tests along: a stopped recording leaves nothing running.
     argv = ["setpriv", "--pdeathsig", "KILL", "strace", "-f", *(["--seccomp-bpf"] if fast else []), "-qq", "-y", "-s", "4096", "-e", "signal=none", "-e", f"trace={_CALLS}",
             "-o", str(trace), python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin", file]
@@ -603,6 +613,20 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     with trace.open(errors="surrogateescape") as lines:
         touched = read_trace(lines, after, git_dirs, report["binds"])
 
+    @functools.cache
+    def altered(path: str) -> bool:
+        """Whether the file at `path`, or a link on the way to it, was written, replaced or given another mode since the start."""
+        for _ in range(40):  # As many links in a row as Linux follows.
+            for part in (path, *map(str, Path(path).parents)):
+                with contextlib.suppress(OSError):
+                    info = os.lstat(part)
+                    if info.st_ctime >= started and (stat.S_ISLNK(info.st_mode) or part == path and not stat.S_ISDIR(info.st_mode)):
+                        return True
+            if not os.path.islink(path):
+                return False
+            path = os.path.join(os.path.dirname(path), os.readlink(path))
+        return False
+
     def inputs(test: str) -> set[tuple[str, str, str]] | str:
         """The inputs `test` alone used, or which of them moved under it."""
         pairs = set(touched.get(test, ()))
@@ -620,7 +644,7 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
             itself = after.relative(os.path.join(os.path.realpath(folder), name))  # A link, where `real` is what it leads to.
             if kind in ("file", "exists") and any(p and os.path.lexists(os.path.join(after.root, p)) != (p in there) for p in (itself, real)):
                 return f"{rel} came or went while it ran"
-            if kind == "file" and value not in ("-", "dir") and os.stat(os.path.join(after.root, rel)).st_ctime >= started:
+            if altered(os.path.join(after.root, rel)):
                 return f"{rel} changed while it ran"
         return found
 
@@ -645,16 +669,19 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     return report["tests"], report["names"], results
 
 
-def _collect(root: Path, python: str, files: list[str], work: Path) -> dict[str, list[str]]:
-    """The tests in each of `files`, as pytest names them."""
+def _collect(root: Path, python: str, files: list[str], work: Path) -> tuple[dict[str, list[str]], list[str]]:
+    """The tests in each of `files`, as pytest names them, and the files that were read and hold none."""
     names: dict[str, list[str]] = defaultdict(list)
     out = work / "names.json"
     env = {**plugin(root, work, {}), "AFFECTED_NAMES": str(out)}
-    subprocess.run([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin",
+    proc = subprocess.run([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "affected_plugin",
                     "--continue-on-collection-errors", *files], cwd=root, env=env, capture_output=True, check=False)
-    for name in json.loads(out.read_text()) if out.exists() else []:
+    found = json.loads(out.read_text()) if out.exists() else {"names": [], "broken": files}
+    for name in found["names"]:
         names[name.split("::")[0]].append(name)
-    return names
+    # 0, 1 and 5: every file was looked at. Any other code is a pytest that stopped before the end.
+    empty = [f for f in files if f not in names and f not in found["broken"]] if proc.returncode in (0, 1, 5) else []
+    return names, empty
 
 
 def record(root: Path, python: str, map_file: Path, files: list[str] | None = None, *, workers: int = 2,
@@ -674,7 +701,7 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
         map_.prune()
         chosen = select(map_, Tree(root, python), files if files is not None else test_files(root))
         recent = {t for t, at in map_.db.execute("select test, at from tried") if at > time.time() - RETRY_S and not retry}
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], cwd=root,
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], cwd=root, env=_own_env(),
                                 capture_output=True, text=True, check=False).stdout.split("\n")
         git_dirs = tuple(f"{d}/" for d in common if d)
         end = time.time() + budget if budget else None
@@ -682,7 +709,12 @@ def record(root: Path, python: str, map_file: Path, files: list[str] | None = No
         shutil.rmtree(tmp := f"{map_file}.work", ignore_errors=True)
         os.mkdir(tmp)
         try:
-            names = _collect(root, python, list(chosen.files), Path(tmp)) if chosen.files else {}
+            # The map cannot hold a name that is not UTF-8, so such a file always runs.
+            asked = [f for f in chosen.files if f.isascii() or f.encode("utf-8", "replace").decode() == f]
+            names, empty = _collect(root, python, asked, Path(tmp)) if asked else ({}, [])
+            for file in empty:
+                map_.forget(file)
+            map_.db.commit()
             groups = []
             for file, fresh in chosen.files.items():
                 todo = [n for n in names.get(file, []) if n not in fresh and n not in recent]

@@ -76,11 +76,11 @@ Neither missed any of the 369 broken tests. Whole files cost most in the edits b
 | 75th percentile | 95 test-seconds |
 | 90th percentile | 797 test-seconds |
 | Mean | 146 test-seconds |
-| The first 10 seconds hold a test that breaks | 37 of 55 commits |
+| The first 10 seconds hold a test that breaks | 37 of the 55 commits that broke a test |
 
 These are lower than the whole-file row in the table above, which came from a map made by the function version's recorder with 209 tests unrecorded; the difference was not traced, so only the comparison inside each table holds. One commit in ten still selects most of the suite: it touches a file nearly everything imports. The last row is what a lane's agent sees right after an edit: a pass there is a good sign, not a proof.
 
-Recording all of it takes about 11 minutes with nine workers. It took 21 with four until the log reader was made to skip lines it had already read.
+Recording all of it takes about 11 minutes with nine workers. It took 21 with four workers and a log reader that did not yet skip lines it had already read; how much of the difference each made was not measured.
 
 Past commits only show breaks somebody made. Five reviews by agents that built edits to fool it found some forty it missed, among them a module only a `conftest.py` imports and a folder listed by a child process. Each now has a test in `background/test_affected.py`, went away with the functions, or is named as a limit in `docs/coding-lane.md`.
 

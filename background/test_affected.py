@@ -327,6 +327,77 @@ def test_own_file():
 
 
 @traced
+def test_a_file_left_without_tests_fails_only_until_the_next_recording(tmp_path):
+    root, where = tmp_path / "r", {"PRONIS_TEST_MAP": str(tmp_path / "map.sqlite")}
+    write(root, {"test_a.py": "def test_a():\n    pass\n", "test_b.py": "def test_b():\n    pass\n", "test_c.py": "def test_c():\n    pass\n",
+                 "test_s.py": "import pytest\n\n\ndef test_s():\n    pytest.skip('no')\n"})
+
+    def record():
+        return affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+
+    assert record() == {"recorded": 3, "unrecorded": 1, "left": 0}
+    # A file that cannot be read by Python may still hold its tests: they are not forgotten.
+    write(root, {"test_a.py": "# moved\n", "test_s.py": "# moved\n", "test_c.py": "def test_c(:\n"})
+    assert command(root, **where).returncode != 0
+    record()
+    write(root, {"test_c.py": "def test_c():\n    pass\n"})
+    assert picked(root) == set()
+    done = command(root, **where)
+    assert done.returncode == 0 and "no test was found in test_a.py, test_s.py" in done.stdout, done.stdout
+
+
+@traced
+def test_a_mode_or_a_link_changed_while_its_test_ran_is_not_recorded(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"run.sh": "", "d/one/a.txt": "1", "d/two/a.txt": "2", "test_a.py": '''import os
+
+
+def point(link, to):
+    os.unlink(link)
+    os.symlink(to, link)
+
+
+def test_mode():
+    assert not os.access("run.sh", os.X_OK)
+    os.chmod("run.sh", 0o755)
+
+
+def test_link():
+    assert open("d/ln.txt").read() == "1"
+    point("d/ln.txt", "two/a.txt")
+
+
+def test_folder_link():
+    assert open("d/ln/a.txt").read() == "1"
+    point("d/ln", "two")
+
+
+def test_link_to_a_link():
+    assert open("d/far.txt").read() == "1"
+    point("d/near.txt", "two/a.txt")
+
+
+def test_still():
+    assert open("d/one/a.txt").read() == "1"
+'''})
+    for link, to in {"ln.txt": "one/a.txt", "ln": "one", "far.txt": "near.txt", "near.txt": "one/a.txt"}.items():
+        (root / "d" / link).symlink_to(to)
+    count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    assert count == {"recorded": 1, "unrecorded": 4, "left": 0}
+    assert picked(root) == {"test_mode", "test_link", "test_folder_link", "test_link_to_a_link"}
+
+
+@traced
+def test_a_test_file_whose_name_is_not_utf8_stops_no_recording(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"test_a.py": "def test_a():\n    pass\n", "d/a.txt": ""})  # Pytest looks at whatever is beside a test.
+    with open(os.fsencode(root) + b"/d/test_\xff.py", "w") as f:
+        f.write("def test_b():\n    pass\n")
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail) == {"recorded": 1, "unrecorded": 0, "left": 0}
+    assert os.fsdecode(b"d/test_\xff.py") in chosen(root).files
+
+
+@traced
 def test_names_that_are_not_plain_english(tmp_path):
     root = tmp_path / "é"
     write(root, {"a.txt": "a", "test_a.py": "import subprocess\n\n\ndef test_child():\n    assert subprocess.check_output(['cat', 'a.txt']) == b'a'\n\n\n"
@@ -404,7 +475,7 @@ def test_a_recording_stopped_by_its_budget_goes_on_later(tmp_path):
 
 
 @traced
-def test_a_test_that_reads_git_runs_when_what_it_read_changes(tmp_path):
+def test_a_test_that_reads_git_runs_when_what_it_read_changes(tmp_path, monkeypatch):
     root = tmp_path / "r"
     ask = "import subprocess\n\n\ndef git(*args):\n    subprocess.run(['git', *args], check=True)\n"
     write(root, {"a.txt": "a\n", "test_a.py": ask + """
@@ -432,8 +503,11 @@ def test_origin():
     git("init", "-q")
     git("add", "a.txt", "test_a.py")
     git("commit", "-qm", "one")
+    # A git hook's own variables name another repository.
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere"))
     count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
     assert count == {"recorded": 4, "unrecorded": 0, "left": 0}
+    monkeypatch.delenv("GIT_DIR")
     assert picked(root) == set()
     edit(root, "a.txt", "a", "bb")
     assert picked(root) == {"test_status"}
