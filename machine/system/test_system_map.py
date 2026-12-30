@@ -273,6 +273,18 @@ def test_html_outside_a_docs_dir_is_not_a_doc(tmp_path):
     assert [p.name for p in sm.doc_paths(tmp_path)] == ["ok.html"]
 
 
+def test_a_worktree_root_walks_each_linked_sidecar_once_under_its_own_name(tmp_path):
+    # A worktree links each sidecar to its live checkout, and copies an old-name alias as a relative link.
+    live, wt = tmp_path / "live", tmp_path / "wt"
+    (live / "voice" / "docs").mkdir(parents=True)
+    (live / "voice" / "docs" / "ARCH.md").write_text("# a")
+    wt.mkdir()
+    (wt / "README.md").write_text("# r")
+    (wt / "voice").symlink_to(live / "voice")
+    (wt / "old-voice").symlink_to("voice")
+    assert sorted(p.relative_to(wt).as_posix() for p in sm.doc_paths(wt)) == ["README.md", "voice/docs/ARCH.md"]
+
+
 def test_real_html_docs_include_the_handbook_and_no_app_shell():
     rels = {p.relative_to(sm.GITHUB).as_posix() for p in sm.doc_paths() if p.suffix == ".html"}
     assert rels, "no html doc found"

@@ -36,27 +36,27 @@ background/jobs.local.toml.lock
 # Syncthing folder, one zip — but each keeps its own `.git` and its own history.
 # Ignored here so they never count as content of this repo: it tracks the
 # composition, not the components.
-/engine/
+/engine
 # Every sidecar and every installed addon (money, prospects, ...).
 /hai-*/
 # The same checkouts under their GitHub names (D.180), and their old names, now links that `/hai-*/` does not match.
 /hai-*
 /EvolveJarvis
-/engine/
-/context/
-/hands/
-/memoryfield/
-/money/
-/prospects/
-/research/
-/redteam/
-/senses/
-/senses-sources/
-/surface/
-/texting/
-/voice/
+# No trailing slash: in a worktree (machine/scripts/worktree.py) each is a symlink, which `/dir/` never matches.
+/context
+/hands
+/memoryfield
+/money
+/prospects
+/research
+/redteam
+/senses
+/senses-sources
+/surface
+/texting
+/voice
 # Parts named without the prefix (CLAUDE.md, Git), one line each; test_addons.py checks every catalogue dir is here.
-/photos/
+/photos
 
 # Local secrets — never committed (OpenRouter key lives here)
 local.env
