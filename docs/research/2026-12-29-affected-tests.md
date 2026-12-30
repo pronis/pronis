@@ -68,11 +68,23 @@ Neither missed any of the 369 broken tests. Whole files cost most in the edits b
 
 ### The same check on the finished code
 
-@@RES@@
+`proof/judge.py` undoes the commits in real worktrees and asks the code that ships, with a map its own recorder made on 2026-12-30: of 59 commits 58 still undo, they broke 369 tests, and none was missed. With nothing changed, 40 of 4,133 tests run, 37 of them because they have no record (they fail or are skipped where they were recorded); 56 of the 369 were chosen only for that reason, so they say nothing about the records.
 
-Past commits only show breaks somebody made. Four reviews by agents that built edits to fool it found more than thirty it missed, among them a module only a `conftest.py` imports and a folder listed by a child process. Each now has a test in `background/test_affected.py`, went away with the functions, or is named as a limit in `docs/coding-lane.md`.
+| Beyond the tests that always run | |
+|---|---|
+| Median per commit | 44 tests, 15 of 1,192 test-seconds |
+| 75th percentile | 95 test-seconds |
+| 90th percentile | 797 test-seconds |
+| Mean | 146 test-seconds |
+| The first 10 seconds hold a test that breaks | 37 of 55 commits |
 
-`proof/seeded.py` breaks code at random and then runs everything the selection leaves out. @@SEED@@ A round counts only what the selection leaves out, so it says nothing about how much it runs too many.
+These are lower than the whole-file row in the table above, which came from a map made by the function version's recorder with 209 tests unrecorded; the difference was not traced, so only the comparison inside each table holds. One commit in ten still selects most of the suite: it touches a file nearly everything imports. The last row is what a lane's agent sees right after an edit: a pass there is a good sign, not a proof.
+
+Recording all of it takes about 11 minutes with nine workers. It took 21 with four until the log reader was made to skip lines it had already read.
+
+Past commits only show breaks somebody made. Five reviews by agents that built edits to fool it found some forty it missed, among them a module only a `conftest.py` imports and a folder listed by a child process. Each now has a test in `background/test_affected.py`, went away with the functions, or is named as a limit in `docs/coding-lane.md`.
+
+`proof/seeded.py` breaks code at random and then runs everything the selection leaves out. Six rounds on 2026-12-30 broke 1 to 15 places each and ran 8,867 left-out tests, those recorded at up to 5 seconds. One failed once, and passed six times out of six on the same break: it allowed a program 1.5 seconds to start on a busy computer. The version that followed functions had 27,000 such runs without a failure. A round counts only what the selection leaves out, so it says nothing about how much it runs too many.
 
 A map from other days leaves out less, and what it leaves out still holds. With the first version's map on the code of one day before, 1,013 tests were left out, and of six days before, 536; all of them pass there (`proof/left_out.py`; not repeated with whole files, which leave out fewer). The map was newer than the code here, where in use it is older; the comparison is the same both ways.
 

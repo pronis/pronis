@@ -5,7 +5,9 @@ This breaks code at random: `modules` makes files raise when they are imported, 
 when they are called, `data` empties files that are not Python. A left-out test that fails, and passes once the tree
 is put back, used something its record does not hold.
 
-    cd <clean worktree the map was recorded in>; python seeded.py <map> modules|functions|data <how many> <seed> [workers]
+    cd <clean worktree the map was recorded in>; python seeded.py <map> modules|functions|data <how many> <seed> [workers [seconds]]
+
+Tests recorded at more than `seconds` are not run (none are left aside by default): the installer's take most of a round.
 """
 import ast, random, subprocess, sys
 from pathlib import Path
@@ -15,6 +17,7 @@ import affected
 
 map_file, mode, count, seed = Path(sys.argv[1]).resolve(), sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 workers = sys.argv[5] if len(sys.argv) > 5 else "6"
+longest = float(sys.argv[6]) if len(sys.argv) > 6 else float("inf")
 root = Path.cwd()
 
 
@@ -57,7 +60,7 @@ def run(names):
 
 try:
     out = affected.select(map_, affected.Tree(root, python), tests)
-    known = {t for t, in map_.db.execute("select distinct test from run") if "::" in t}
+    known = {t for t, in map_.db.execute("select distinct test from run where seconds <= ?", (longest,)) if "::" in t}
     left_out = sorted(t for t in known if t not in out.why and t.split("::")[0] in tests)
     assert left_out, "everything was chosen: break less"
     failed, last = run(left_out)

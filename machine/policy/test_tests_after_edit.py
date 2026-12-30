@@ -71,10 +71,13 @@ def test_the_same_failures_are_not_repeated(tmp_path: Path) -> None:
 
 def test_a_test_that_hangs_is_stopped_with_what_it_started(tmp_path: Path) -> None:
     pid = tmp_path / "pid"
-    given = options(tmp_path, f"import subprocess\np = subprocess.Popen(['sleep', '60'])\nopen({str(pid)!r}, 'w').write(str(p.pid))\np.wait()",
-                    killMs=1500)
-    said = play(tmp_path, [event()], options=given)["answers"][0]["content"][-1]["text"]
-    assert "did not finish within 1.5 s" in said
+    for kill_ms in (1500, 10_000):  # A loaded computer can take longer than the first to start Python.
+        given = options(tmp_path, f"import subprocess\np = subprocess.Popen(['sleep', '60'])\nopen({str(pid)!r}, 'w').write(str(p.pid))\np.wait()",
+                        killMs=kill_ms)
+        said = play(tmp_path, [event()], options=given)["answers"][0]["content"][-1]["text"]
+        assert f"did not finish within {kill_ms / 1000:g} s" in said
+        if pid.exists():
+            break
     state = Path(f"/proc/{pid.read_text()}/stat")
     assert not state.exists() or state.read_text().rsplit(")", 1)[1].split()[0] == "Z"
 
