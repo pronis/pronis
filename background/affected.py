@@ -188,7 +188,7 @@ def offer_map(path: Path) -> str:
         return ""
     code = ("import sys; sys.path.insert(0, sys.argv[1]); from machine import notify;"
             " notify.notice('test-map:offer', 'Faster tests after an edit', sys.argv[2], escalate_s=float('inf'))")
-    said = f"You ran Pronis's own tests: {OFFER}." + ("" if shutil.which("strace") else " It needs strace, which is not installed.")
+    said = f"You ran the tests of this repository: {OFFER}." + ("" if shutil.which("strace") else " It needs strace, which is not installed.")
     with contextlib.suppress(OSError, subprocess.TimeoutExpired):
         subprocess.run([python_for(installed), "-c", code, str(installed), said], capture_output=True, check=False, timeout=20)
     return OFFER
