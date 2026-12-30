@@ -4,8 +4,8 @@ Loaded with `-p affected_plugin`, told what to do by its environment:
 
 - `AFFECTED_PLAN`: a JSON file. `only` names the tests to keep, `skip` those to leave out, `first`
   the order to run them in. A test the plan does not know runs.
-- `AFFECTED_OUT`: record. Every function executed goes through `sys.monitoring` (Python 3.12), and an
-  open of `/TESTMARK/<test>`, a path that never exists, tells the trace which test is running.
+- `AFFECTED_OUT`: record. Every module loaded and every search for one is seen through `sys.monitoring`
+  (Python 3.12), and an open of `/TESTMARK/<test>`, a path that never exists, tells the trace which test is running.
 - `AFFECTED_NAMES`: write the names of all collected tests there.
 - `AFFECTED_FAILED`: write the names of the tests that failed there, one a line.
 """
@@ -85,10 +85,13 @@ class Recorder:
         events = sys.monitoring.events
         sys.monitoring.use_tool_id(self.TOOL, "affected")
         sys.monitoring.register_callback(self.TOOL, events.PY_START, self.started)
-        sys.monitoring.register_callback(self.TOOL, events.PY_RESUME, self.started)
         sys.monitoring.register_callback(self.TOOL, events.PY_RETURN, self.returned)
-        sys.monitoring.set_events(self.TOOL, events.PY_START | events.PY_RESUME)
+        sys.monitoring.set_events(self.TOOL, events.PY_START)
         sys.addaudithook(self.audit)
+        # A plugin of the repository that pytest's own settings name is loaded before this one.
+        loaded = [f for m in list(sys.modules.values()) if isinstance(f := getattr(m, "__file__", None), str) and self.is_ours(f)]
+        self.paths[""] = {("file", os.path.realpath(f)) for f in loaded}
+        self.hooked = bool(loaded)
         self.enter("*")
 
     def enter(self, test: str) -> None:
@@ -109,7 +112,7 @@ class Recorder:
             # A module looked for: one that is missing now, or found further down the path, could be there later.
             asked = sys._getframe(1).f_locals
             places = self.wanted.setdefault(self.test, {}).setdefault(asked["name"], set())
-            places.update(p for p in asked["path"] or sys.path if isinstance(p, str))
+            places.update(os.path.abspath(p) for p in asked["path"] or sys.path if isinstance(p, str))
             return None
         if self.is_ours(code.co_filename):
             if code.co_name == "<module>":
@@ -164,7 +167,8 @@ class Recorder:
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_protocol(self, item):
         self.importing.clear()
-        self.uses[item.nodeid] = list(getattr(item.module, "USES_WHEN_NOT_TRACED", ())) if hasattr(item, "module") else []
+        named = getattr(getattr(item, "module", None), "USES_WHEN_NOT_TRACED", ())
+        self.uses[item.nodeid] = list(named) if isinstance(named, (list, tuple)) else []
         self.enter(item.nodeid)
         yield
 
@@ -180,24 +184,27 @@ class Recorder:
         self.enter(test)
 
     def pytest_runtest_logreport(self, report):
-        entry = self.tests.setdefault(report.nodeid, {"passed": True, "failed": False, "seconds": 0.0})
+        entry = self.tests.setdefault(report.nodeid, {"passed": True, "failed": False, "traced": False, "seconds": 0.0})
         entry["seconds"] += report.duration
         entry["passed"] &= report.passed
         entry["failed"] |= report.failed
+        # `USES_WHEN_NOT_TRACED` counts only for a test skipped because of the trace, and whose reason says so.
+        entry["traced"] |= report.skipped and isinstance(report.longrepr, tuple) and "trace" in report.longrepr[2]
 
     def looked_for(self) -> None:
         """Every place a module of the repository, or one that is nowhere, was looked for."""
         for test, names in self.wanted.items():
             for name, folders in names.items():
                 module = sys.modules.get(name)
-                file = getattr(module, "__file__", None)
+                # A folder without `__init__.py` is a package too, and a module of its name beside it would win.
+                file = getattr(module, "__file__", None) or next(iter(getattr(module, "__path__", ())), None)
                 if module is not None and not (isinstance(file, str) and self.is_ours(file)):
                     continue
-                places = [os.path.join(os.path.abspath(f), name.rpartition(".")[2]) for f in folders]
+                places = [os.path.join(f, name.rpartition(".")[2]) for f in folders]
                 # One that is there and still did not load (a syntax error) counts by its content.
                 source = "exists" if module else "file"
                 self.paths.setdefault("" if module else test, set()).update(x for p in places
-                    for x in (("exists", p), (source, p + ".py"), *((("file", p + "/__init__.py"),) if source == "file" else ())))
+                    for x in (("exists", p), (source, p + ".py"), (source, p + "/__init__.py")))
 
     def pytest_unconfigure(self):
         self.looked_for()

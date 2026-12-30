@@ -4,7 +4,7 @@ The question: can the tests that an edit can affect be found automatically and r
 
 ## Answer
 
-Yes for speed, with a recorded map of what each test really touches. No ready-made tool covers this repository, because most of its test files read files that are not Python or start other programs, and the tools follow Python imports or Python coverage only. In a check against 59 past commits, the selection held every test that really failed (370 of 370, "Does it select the right tests?" below). The full gate still stays before a merge, because that check leaves some cases out.
+Yes for speed, with a recorded map of what each test really touches. No ready-made tool covers this repository, because most of its test files read files that are not Python or start other programs, and the tools follow Python imports or Python coverage only. In a check against past commits undone one at a time, the selection held every test that really failed ("Does it select the right tests?" below). The full gate still stays before a merge, because that check leaves some cases out. Following whole files does nearly as well as following single functions, with less code to trust ("Functions or whole files").
 
 ## Measurements
 
@@ -55,15 +55,26 @@ What this check does not show:
 - Three commits account for 240 of the 370 failing tests, so the count of commits says more than the count of tests.
 - A commit whose tests did not cover its change shows nothing here.
 
+### Functions or whole files
+
+The first finished version followed the functions a test executed. A second look on 2026-12-30 found that it mostly did not: a module holding a word such as `__doc__` or `getsource` was tracked as a whole, because its code may read other code, and `affected.py` held those words itself, in the set it searched for. `coder.py` imports it, so 2,052 tests were tied to whole files by accident. With that removed, both rules were scored on one map, on the 58 commits that still undo:
+
+| Test-seconds beyond the always-run | Median | 75th percentile | 90th percentile | Mean |
+|---|---|---|---|---|
+| Single functions | 30 | 53 | 776 | 134 |
+| Whole files | 35 | 159 | 894 | 226 |
+
+Neither missed any of the 369 broken tests. Whole files cost most in the edits between the small and the large, and remove every way for code that reads code to escape, so the version that ships follows whole files.
+
 ### The same check on the finished code
 
-`proof/judge_built.py` undoes the same 59 commits in a real worktree and asks the code that ships, with a map its own recorder made: 370 of 370 failing tests chosen, none missed (2 of them only because they always run). The median is 109 tests and 31 of 1,192 test-seconds, the 90th percentile 236 test-seconds, and choosing takes about 1 s. Tests with no valid record come on top, on every run: 170 here, most of them because a repository linked into the worktree had a new commit.
+@@RES@@
 
-Past commits only show breaks somebody made. Three reviews by agents that built edits to fool it found more than thirty it missed, among them a module only a `conftest.py` imports, a function moved below its use, and a folder listed by a child process. Each now has a test in `background/test_affected.py` or is named as a limit in `docs/coding-lane.md`. Closing them is why the selection is wider than the 57 tests and 14 seconds of the first version.
+Past commits only show breaks somebody made. Four reviews by agents that built edits to fool it found more than thirty it missed, among them a module only a `conftest.py` imports and a folder listed by a child process. Each now has a test in `background/test_affected.py`, went away with the functions, or is named as a limit in `docs/coding-lane.md`.
 
-`proof/seeded.py` then broke code at random (before the third review's fixes, which only make more tests run): in eight rounds, functions that raise, modules that fail to import and emptied data files, 8 functions, 2 modules or 15 files at a time. The 27,000 runs of tests that were left out all passed. A round counts only what the selection leaves out, so it says nothing about how much it runs too many.
+`proof/seeded.py` breaks code at random and then runs everything the selection leaves out. @@SEED@@ A round counts only what the selection leaves out, so it says nothing about how much it runs too many.
 
-A map from other days leaves out less, and what it leaves out still holds. With the first version's map on the code of one day before, 1,013 tests were left out, and of six days before, 536; all of them pass there (`proof/left_out.py`). The map was newer than the code here, where in use it is older; the comparison is the same both ways.
+A map from other days leaves out less, and what it leaves out still holds. With the first version's map on the code of one day before, 1,013 tests were left out, and of six days before, 536; all of them pass there (`proof/left_out.py`; not repeated with whole files, which leave out fewer). The map was newer than the code here, where in use it is older; the comparison is the same both ways.
 
 ## Existing tools
 
@@ -79,7 +90,7 @@ Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave 
 
 ## Design (suggested by Claude, built since)
 
-1. **Record.** A background job runs the suite and stores, per test, the files it opened (child processes included), the functions it executed and its duration. Tests that run later refresh their own entry.
+1. **Record.** A background job runs the suite and stores, per test, the files it opened (child processes included), the functions it executed and its duration. (Built with whole files instead of functions, and off until switched on.) Tests that run later refresh their own entry.
 2. **Select.** `background/run_tests.py`, which the lane's agent already calls, runs with no arguments (built as the default, not as an option): it compares the working tree with the recorded map and runs the affected tests, the quickest and closest first, within a time limit that is a setting. A test with no entry always runs; a changed `conftest.py` or lock file runs everything. It says how many affected tests it did not reach.
 3. **Feed back.** A hook runs it after an edit, in the lane and in Claude Code, and shows the model failures only. (Built for the lane; Claude Code gets the command in `CLAUDE.md` instead, because a hook runs outside the tab's sandbox.)
 4. **Keep the gate.** The full suite still runs before a merge, and each failure the selection had left out is logged as a miss.
@@ -90,4 +101,4 @@ It is done when the 73 tests above are recorded and judged too, when a map some 
 
 The map is today's, so old commits are approximated. One test file fails under `strace` (`machine/policy/test_tab_sandbox.py`) and one failed once (`machine/boot/test_box_arrival.py`), so their entries may be incomplete. A test that lists a folder, or checks that a file is absent, depends on something the map does not record. Only the root suite was measured, not the sidecars or the engine.
 
-The scripts are in `data/2026-12-29-affected-tests/`: the first measurements at its top, the check against past commits in `proof/`.
+The first measurements came from throwaway scripts that are gone (the last commit holding them is `a2845834`). What can serve again is in `data/2026-12-29-affected-tests/proof/`: `plan.py` and `truth.py` find past commits that undo and the tests each really breaks, `judge.py` scores the selection against them, `seeded.py` breaks code at random, `left_out.py` lists what an older checkout would leave out.

@@ -297,6 +297,51 @@ def test_still():
 
 
 @traced
+def test_a_file_that_comes_or_goes_while_its_test_runs_is_not_recorded(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"d/gone.txt": "1", "d/a.txt": "", "test_a.py": '''from pathlib import Path
+
+
+def test_goes():
+    assert Path("d/gone.txt").read_text()
+    Path("d/gone.txt").unlink()
+
+
+def test_comes():
+    assert not Path("d/new.txt").exists()
+    Path("d/new.txt").write_text("")
+
+
+def test_own_file():
+    Path("d/own.txt").write_text("")
+    Path("d/own.txt").unlink()
+'''})
+    count = affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)
+    assert count == {"recorded": 1, "unrecorded": 2, "left": 0}
+
+
+@traced
+def test_a_plugin_pytests_settings_name_is_an_input(tmp_path):
+    root = tmp_path / "r"
+    write(root, {"pytest.ini": "[pytest]\naddopts = -p myplug\n", "test_a.py": "def test_a(n):\n    assert n == 1\n",
+                 "myplug.py": "import pytest\n\n\n@pytest.fixture\ndef n():\n    return 1\n"})
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 1
+    assert picked(root) == set()
+    edit(root, "myplug.py", "return 1", "return 2")
+    assert picked(root) == {"test_a"}
+
+
+@traced
+@pytest.mark.parametrize(("named", "reason"), [('("a.txt")', "traced"), ('("folder",)', "traced"), ('("typo.txt",)', "traced"),
+                                               ('("a.txt",)', "a program is missing")])
+def test_a_mistake_in_what_a_test_names_leaves_it_running(tmp_path, named, reason):
+    root = tmp_path / "r"
+    write(root, {"a.txt": "a", "folder/b.txt": "", "test_a.py": "import pytest\n\nUSES_WHEN_NOT_TRACED = " + named
+                 + f"\n\n\n@pytest.mark.skipif(True, reason={reason!r})\ndef test_untraced():\n    pass\n"})
+    assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 0
+
+
+@traced
 def test_a_test_that_cannot_be_traced_runs_when_what_its_file_names_changes(tmp_path):
     root = tmp_path / "r"
     write(root, {"a.txt": "a", "b.txt": "b", "test_a.py": """import os
@@ -603,9 +648,10 @@ def test_a_developer_is_told_once_and_nothing_is_recorded_before_the_job_is_swit
     (tmp_path / ".local/share/pronis").mkdir(parents=True)
     (tmp_path / ".local/share/pronis/root").symlink_to(clone)
     said = ran()
-    assert said.startswith("1 passed") and "Switch on the test-map job" in said, said
+    assert said.startswith("1 passed") and "the test-map job" in said, said
     assert (tmp_path / "sent").read_text().startswith("test-map:offer")
-    assert not (clone / ".git/pronis-gate").exists(), "running the tests arms nothing"
+    assert "the test-map job" in ran() and (tmp_path / "sent").read_text().count("test-map:offer") == 1
+    assert not (clone / ".git/pronis-gate/tests.sqlite").exists(), "running the tests records nothing"
     assert job(clone).startswith("1 recorded")
     assert ran().startswith("No recorded test uses")
 
@@ -674,11 +720,11 @@ def test_a_worktree_without_the_engine_uses_the_checkouts(tmp_path):
 
 
 @traced
-def test_a_new_test_file_that_holds_no_test_is_no_pass(repo):
+def test_a_test_file_that_holds_no_test_is_named(repo):
     (repo / "test_bad.py").unlink()
     write(repo, {"test_typo.py": "def tset_x():\n    assert False\n"})
     done = command(repo)
-    assert done.returncode == 5 and "no tests ran" in done.stdout, done.stdout
+    assert "no tests ran" in done.stdout and "no test was found in test_typo.py" in done.stdout, done.stdout
 
 
 def test_a_path_through_a_linked_repository_keeps_its_name(tmp_path):
@@ -752,6 +798,10 @@ HOLES = {
                "flag.txt", None, "unlink"),
     "probed": ({"mod_probed.py": "", "test_probed.py": "import mod_probed\n\n\ndef test_probed():\n    assert not hasattr(mod_probed, 'fast')\n"},
                "mod_probed.py", None, "def fast():\n    pass\n"),
+    "namespace": ({"ns_pkg/m.py": "", "test_namespace.py": "def test_namespace():\n    import ns_pkg.m  # noqa: F401\n"}, "ns_pkg.py", None, ""),
+    "relative": ({"sub/lib/a.txt": "", "test_relative.py": "from pathlib import Path\n\nimport pytest\n\n\ndef test_relative(monkeypatch):\n    monkeypatch.chdir(Path(__file__).with_name('sub'))\n    monkeypatch.syspath_prepend('lib')\n    with pytest.raises(ImportError):\n        import opt_relative  # noqa: F401\n"},
+                 "sub/lib/opt_relative.py", None, ""),
+    "dangling": ({"test_dangling.py": "from pathlib import Path\n\n\ndef test_dangling():\n    assert Path(__file__).with_name('ln').is_symlink()\n"}, "ln", None, "unlink"),
     "package": ({"pk_package/__init__.py": "def (\n", "test_package.py": "import pytest\n\n\ndef test_package():\n    with pytest.raises(SyntaxError):\n        import pk_package  # noqa: F401\n"},
                 "pk_package/__init__.py", "def (\n", "X = 1\n"),
     "broken": ({"mod_broken.py": "def (\n", "test_broken.py": "import pytest\n\n\ndef test_broken():\n    with pytest.raises(SyntaxError):\n        import mod_broken  # noqa: F401\n"},
@@ -765,6 +815,7 @@ def holes(tmp_path_factory):
     for folder, (files, *_) in HOLES.items():
         write(root, {f"{folder}/{name}": text for name, text in files.items()})
     (root / "link/ln").symlink_to("a.txt")
+    (root / "dangling/ln").symlink_to("nowhere")
     (root / "badlink/d/loop").symlink_to("loop")
     count = affected.record(root, sys.executable, root.parent / "map.sqlite", workers=6, say=pytest.fail)
     assert count == {"recorded": len(HOLES), "unrecorded": 0, "left": 0}

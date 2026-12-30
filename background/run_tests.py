@@ -169,8 +169,7 @@ def _choose(python: str, limit: float | None) -> tuple[list[str] | None, dict, s
         said = said.removeprefix("; ")
     if not args:
         return None, {}, said, failed
-    # A file with no test known to be left out has to hold one: a typo in its name would else read as a pass.
-    plan = {"skip": sorted(skip), "first": order, "may_be_empty": all(any(t.startswith(f + "::") for t in skip) for f in args)}
+    plan = {"skip": sorted(skip), "first": order, "unknown": [f for f in args if not any(t.startswith(f + "::") for t in skip)]}
     if spent > PARALLEL_S:
         args += _parallel(python)
     return args, plan, said, failed
@@ -189,7 +188,8 @@ def main(argv: list[str]) -> int:
     if argv is None:
         code, shown = 0, "No test was run" if "not reached" in said else "No recorded test uses what changed"
     elif limit and not plan:
-        code, shown, said = 0, "No tests were run: there is no map to choose them from", ""
+        why = said.removeprefix("every test: ") or "there is no map to choose them from"
+        code, shown, said = 0, f"No tests were run: {why}", ""
     else:
         with tempfile.TemporaryDirectory(prefix="affected-") as work:
             # `src/` goes on the path there: a repo with no install of its own still imports its package.
@@ -199,8 +199,10 @@ def main(argv: list[str]) -> int:
                      "--tb=short", "-rfE", *argv]
             proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
         code = proc.returncode
-        if code == 5 and plan.get("may_be_empty"):
-            code = 0  # Every test of the files that changed still has a valid record.
+        if code == 5 and plan:
+            code = 0  # Every test of the files that changed still has a valid record, or a file holds none: a typo is named.
+            if plan["unknown"]:
+                said = f"no test was found in {', '.join(plan['unknown'])}; {said}"
         # stderr first: a plugin warning there must not become the last line, which is the summary.
         shown = summarize(proc.stderr + proc.stdout, code, max_chars=MAX_CHARS // 2 if limit else MAX_CHARS)
         if before := sorted(t for t in failed if f"FAILED {t}" in proc.stdout or f"ERROR {t}" in proc.stdout):

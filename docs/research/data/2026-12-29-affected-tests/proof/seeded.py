@@ -11,7 +11,7 @@ import ast, random, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "background"))
-import affected  # noqa: E402
+import affected
 
 map_file, mode, count, seed = Path(sys.argv[1]).resolve(), sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 workers = sys.argv[5] if len(sys.argv) > 5 else "6"

@@ -19,7 +19,8 @@ sandbox without git all work.
 What a record cannot see: anything outside the repository (the home folder, a system program, a
 service) except the installed Python packages; an environment variable; git's settings, tags, commit messages and
 the name of the branch; a file's size and dates, where a test asks for those and never opens it; a new module that
-shadows an installed one; where a link to a folder points; a file of the repository reached through a link made
+shadows an installed one; where a link to a folder points; a file opened or
+looked for relative to an open folder's number (`dir_fd`, `fchdir`) in pytest's own process; a file of the repository reached through a link made
 outside it, when it is only looked for or linked again; what a sandbox started by a shell script reads under
 another name; and a value an earlier test of the same file left in memory. Test files are
 `test_*.py` and `*_test.py`, whatever pytest's settings say. The repository's full gate still runs everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
@@ -130,7 +131,7 @@ class Tree:
             return "-"
 
     def _exists(self, path: str) -> str:
-        return "dir" if os.path.isdir(path) else "file" + self._kind(path) if os.path.exists(path) else "-"
+        return "dir" if os.path.isdir(path) else "file" + self._kind(path) if os.path.exists(path) else "link" if os.path.islink(path) else "-"
 
     @staticmethod
     def _kind(path: str) -> str:
@@ -176,8 +177,8 @@ class Tree:
 
 
 #: Said to whoever runs the tests of the installed clone, or of a worktree of it, before they were recorded.
-OFFER = ("they are not recorded on this computer. Switch on the test-map job in the cockpit's Background panel, and after an"
-         " edit only the tests it can affect run")
+OFFER = ("they are not recorded on this computer. Once the test-map job in the cockpit's Background panel is switched on and"
+         " has run, an edit runs only the tests it can affect")
 
 
 def offer_map(path: Path) -> str:
@@ -190,10 +191,13 @@ def offer_map(path: Path) -> str:
         return ""
     code = ("import sys; sys.path.insert(0, sys.argv[1]); from machine import notify;"
             " notify.notice('test-map:offer', 'Faster tests after an edit', sys.argv[2], escalate_s=float('inf'))")
-    said = f"You ran the tests of this repository: {OFFER}." + ("" if shutil.which("strace") else " It needs strace, which is not installed.")
+    offer = OFFER + ("" if shutil.which("strace") else ". It needs strace, which is not installed")
     with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-        subprocess.run([python_for(installed), "-c", code, str(installed), said], capture_output=True, check=False, timeout=20)
-    return OFFER
+        path.parent.mkdir(exist_ok=True)
+        open(path.with_name("tests-offered"), "x").close()  # Once, also where no notice can be shown.
+        subprocess.run([python_for(installed), "-c", code, str(installed), f"You ran the tests of this repository: {offer}."],
+                       capture_output=True, check=False, timeout=5)
+    return offer
 
 
 def python_for(root: Path) -> str:
@@ -564,11 +568,12 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     `fast` traces through seccomp, under which a test that starts a sandbox of its own cannot.
     """
     before = Tree(root, python)
-    folders = {}
+    folders, there = {}, {"."}
     for top in (before.root, *before.links):
-        for folder, dirs, _ in os.walk(top):
+        for folder, dirs, files in os.walk(top):
             dirs[:] = [d for d in dirs if d not in IGNORED]
             if rel := before.relative(folder):
+                there.update(os.path.normpath(f"{rel}/{name}") for name in (*dirs, *files))
                 folders["list", rel] = before.value("list", rel)
                 if os.path.exists(os.path.join(folder, ".git")):
                     folders |= {(kind, rel): before.value(kind, rel) for kind in ("tracked", "head")}
@@ -604,6 +609,8 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
             real = after.relative(os.path.realpath(os.path.join(after.root, rel)))  # The walk enters no link.
             if kind in ("list", "tracked", "head") and folders.get((kind, rel), folders.get((kind, real), "-")) != value:
                 return f"{rel} changed while it ran"
+            if kind in ("file", "exists") and real and os.path.lexists(os.path.join(after.root, real)) != (real in there):
+                return f"{rel} came or went while it ran"
             if kind == "file" and value not in ("-", "dir") and os.stat(os.path.join(after.root, rel)).st_ctime >= started:
                 return f"{rel} changed while it ran"
         return found
@@ -618,8 +625,9 @@ def _record_group(root: Path, python: str, file: str, only: list[str], timeout: 
     results = {} if common else {"": shared | started_with}
     for test, result in report["tests"].items():
         own = inputs(test)
-        if not result["passed"] and not result["failed"] and (named := report["uses"].get(test)) and not common and not isinstance(own, str):
-            # It cannot run under a trace, and its file names what it uses.
+        if not result["passed"] and not result["failed"] and (named := report["uses"].get(test)) and not common and not isinstance(own, str) \
+                and result["traced"] and all(isinstance(rel, str) and (root / rel).is_file() for rel in named):
+            # It cannot run under a trace and says so, and its file names what it uses. A name that is no file is a mistake.
             results[test] = own | results[""] | {("file", rel, after.value("file", rel)) for rel in named}
         elif not result["passed"]:
             results[test] = FAILED if result["failed"] else SKIPPED

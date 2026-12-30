@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "background"))
-import affected  # noqa: E402
+import affected
 
 LIMIT_S = 10
 
