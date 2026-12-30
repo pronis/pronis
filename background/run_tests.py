@@ -181,9 +181,9 @@ def main(argv: list[str]) -> int:
         limit, argv = float(argv[1]), []
     python = affected.python_for(Path())
     plan, said, failed = {}, "", set()
-    if argv == ["--all"]:
+    if argv == ["--all"] or not argv and os.environ.get("PRONIS_AFFECTED_TESTS") == "0":
         argv = _everything()
-    elif not argv and os.environ.get("PRONIS_AFFECTED_TESTS") != "0":
+    elif not argv:
         argv, plan, said, failed = _choose(python, limit)
     if argv is None:
         code, shown = 0, "No test was run" if "not reached" in said else "No recorded test uses what changed"

@@ -50,7 +50,7 @@ Composition root of Pronis: this repo, the sidecars inside it (one git repo each
 - A plugin module is proven only by importing it with EvolveJarvis's interpreter and the serving unit's PYTHONPATH; `load_plugins` logs an ImportError and carries on, so the tool silently never registers.
 - A fake in `tests/support/` is its author's guess until the real binary has answered once.
 - A check over a parsed table or list asserts it is non-empty before asserting anything about it.
-- After an edit run `python3 background/run_tests.py`: with no arguments where the `test-map` job is switched on (it runs the tests the change can affect and says how many it left out), else with the touched test files, since without a map it runs them all (`docs/coding-lane.md`, "Running the tests a change can affect"); the gate before a commit still runs them all.
+- After an edit run `python3 background/run_tests.py`: with no arguments where there is a map of the tests (the `test-map` job, or `affected.py record`; it runs the tests the change can affect and says how many it left out), else with the touched test files, since without a map it runs them all (`docs/coding-lane.md`, "Running the tests a change can affect"); the gate before a commit still runs them all.
 - Test file basenames are unique repo-wide: pytest collects from the root.
 - A live chat you send to the engine authenticates as `tokens/evals`, never `surface`: only `surface` (the cockpit) writes long-term memory. A live check of a cockpit path calls the deployed function in-process as `evals`, never through the cockpit socket, which saves the owner's pick and mode.
 - A loopback test through the door forges only `test-harness@hai.invalid`, and a subagent brief names it and forbids every real guest login.

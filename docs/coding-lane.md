@@ -237,11 +237,11 @@ The map records each test once, by watching it run. It notes the content of ever
 
 Running tests never updates the map, since watching a test makes it about twice as slow. The `test-map` job does it while the computer is idle, once you switch it on in the Background panel ([the map of the tests](background.md#the-map-of-the-tests)). Between two recordings a changed file keeps its tests selected until they are recorded again. A new file does the same to every test that lists its folder: in `background/` that is about 200 of Pronis's own 4,100 tests, in the root folder about 600 ([measured](research/2026-12-29-affected-tests.md)).
 
-To make or refresh the map without waiting for the job, run `engine/.venv/bin/python background/affected.py record` in the live checkout: about 20 minutes the first time, then only what changed. `engine/.venv/bin/python background/affected.py select` runs nothing; it lists the tests that would run now, each with the reason, such as `lists background` or `has no record`. All worktrees of a clone share one map, `pronis-gate/tests.sqlite` in its git folder; deleting that file is safe, and every test runs again until there is a new one.
+To make or refresh the map without waiting for the job, run `engine/.venv/bin/python background/affected.py record --workers 4` in Pronis's checkout or a worktree made by `worktree.py`: 20 to 30 minutes the first time, then only what changed. `engine/.venv/bin/python background/affected.py select` runs nothing; it lists the recorded tests that would run now, each with the reason, such as `lists background`. A new test is not in the list, and runs. All worktrees of a clone share one map, `pronis-gate/tests.sqlite` in its git folder; deleting that file is safe, and every test runs again until there is a new one.
 
 `python3 background/run_tests.py`, in a checkout or any of its worktrees, takes:
 
-- **no arguments**: the tests your changes can affect, the closest to the change first (the changed file's own test file, then the quickest), and how many were left out. With no map, as in every repository but Pronis's own, all the tests its pytest settings name.
+- **no arguments**: the tests your changes can affect, the closest to the change first (the changed file's own test file, then the quickest), and how many were left out. With no map, as in every repository nobody recorded, all the tests its pytest settings name.
 - **`--all`**, or `PRONIS_AFFECTED_TESTS=0` in the environment: every test.
 - **test files or pytest's own options**: exactly those, nothing left out.
 - **`--limit <seconds>`**: stop at that much test time and say how many tests were not reached. With no map it runs none, and says so. A test file with no record runs whole, however long it takes.

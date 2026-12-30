@@ -1070,16 +1070,16 @@ def test_a_damaged_map_is_started_again_by_the_next_recording(tmp_path):
     assert affected.record(root, sys.executable, tmp_path / "map.sqlite", say=pytest.fail)["recorded"] == 1
 
 
-@pytest.mark.parametrize("args", [[], ["--all"]])
-def test_a_repository_without_a_map_runs_what_its_own_settings_say(tmp_path, args):
+@pytest.mark.parametrize(("args", "off"), [([], {}), (["--all"], {}), ([], {"PRONIS_AFFECTED_TESTS": "0"})])
+def test_a_repository_without_a_map_runs_what_its_own_settings_say(tmp_path, args, off):
     root = tmp_path / "r"
     write(root, {"pyproject.toml": "[tool.pytest.ini_options]\ntestpaths = ['tests']\n", "tests/test_t.py": "def test_t():\n    pass\n",
                  ".gitignore": "/sub/\ndeep/\n",
                  "examples/test_e.py": "def test_e():\n    assert False\n", "sub/.git/HEAD": "", "sub/test_s.py": "def test_s():\n    assert False\n",
                  "tests/deep/.git": "gitdir: x", "tests/deep/test_d.py": "def test_d():\n    assert False\n"})
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")} | {"PRONIS_TEST_MAP": str(tmp_path / "none")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PRONIS_")} | {"PRONIS_TEST_MAP": str(tmp_path / "none")} | off
     done = subprocess.run([sys.executable, run_tests.__file__, *args], cwd=root, env=env, capture_output=True, text=True, check=False)
     assert done.returncode == 0 and done.stdout.startswith("1 passed") and "record" not in done.stdout, done.stdout
-    if not args:
+    if not args and not off:
         done = subprocess.run([sys.executable, run_tests.__file__, "--limit", "5"], cwd=root, env=env, capture_output=True, text=True, check=False)
         assert done.stdout == "No tests were run: there is no map to choose them from\n"
