@@ -1,6 +1,6 @@
 """Break many things at once, then run every test the selection leaves out: none of them may fail.
 
-`judge_built.py` asks whether the tests past commits broke are chosen, so it only sees breaks somebody made.
+`judge.py` asks whether the tests past commits broke are chosen, so it only sees breaks somebody made.
 This breaks code at random: `modules` makes files raise when they are imported, `functions` makes functions raise
 when they are called, `data` empties files that are not Python. A left-out test that fails, and passes once the tree
 is put back, used something its record does not hold.
@@ -26,7 +26,7 @@ assert not git("status", "--porcelain", "--untracked-files=no"), "the worktree h
 python = affected.python_for(root)
 tests = affected.test_files(root)
 map_ = affected.Map(map_file)
-used = {p for p, in map_.db.execute("select distinct path from input where kind in ('top', 'fn', 'file')")}
+used = {p for p, in map_.db.execute("select distinct path from input where kind = 'file'")}
 files = [f for f in git("ls-files").splitlines() if f in used and f not in tests and not f.endswith("conftest.py")
          and Path(f).is_file() and not Path(f).is_symlink() and f.endswith(".py") == (mode != "data")]
 pick = random.Random(seed)
@@ -34,7 +34,7 @@ if mode == "functions":
     places = []
     for f in files:
         for node in ast.walk(ast.parse(Path(f).read_text())):
-            if isinstance(node, affected.FUNCTION) and node.body[0].lineno > node.lineno:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.body[0].lineno > node.lineno:
                 places.append((f, node.name, node.body[0].lineno, node.body[0].col_offset))
     chosen = pick.sample(places, count)
     for f, _, line, indent in sorted(chosen, key=lambda p: -p[2]):
@@ -56,7 +56,7 @@ def run(names):
 
 
 try:
-    out = affected.select(map_, affected.Tree(root, python, map_.known), tests)
+    out = affected.select(map_, affected.Tree(root, python), tests)
     known = {t for t, in map_.db.execute("select distinct test from run") if "::" in t}
     left_out = sorted(t for t in known if t not in out.why and t.split("::")[0] in tests)
     assert left_out, "everything was chosen: break less"

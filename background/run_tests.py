@@ -1,8 +1,8 @@
 """Run the tests a change can affect and print only what a coding agent needs from them.
 
 With no arguments it runs the tests whose recorded inputs changed, the closest to the change first
-(`affected.py`; the `test-map` job records them), and says how many it left out. It runs every test
-when there is no map yet, with `--all`, or with `PRONIS_AFFECTED_TESTS=0` in the environment.
+(`affected.py`; the `test-map` job records them once somebody switches it on), and says how many it left
+out. It runs every test when there is no map, with `--all`, or with `PRONIS_AFFECTED_TESTS=0` in the environment.
 `--limit SECONDS` is for right after an edit: it stops at that much recorded test time, says how many
 tests it did not reach, prints less and leaves ruff out. `PRONIS_TESTS_SINCE`, a time in seconds, counts
 only what was written after it as a change: the coding lane sets it. Any other argument goes to pytest unchanged and nothing is left out: test files, `-k`, `-x`.

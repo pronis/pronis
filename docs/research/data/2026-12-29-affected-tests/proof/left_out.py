@@ -4,7 +4,7 @@
     python -m pytest @<list>
 """
 import sys,json;sys.path.insert(0,sys.argv[1]+"/background");import affected;from pathlib import Path
-r=Path.cwd();m=affected.Map(Path(sys.argv[2]));t=affected.Tree(r,affected.python_for(r),m.known)
+r=Path.cwd();m=affected.Map(Path(sys.argv[2]));t=affected.Tree(r,affected.python_for(r))
 fs=affected.test_files(r);o=affected.select(m,t,fs)
 fresh=[]
 names={x for x,in m.db.execute("select distinct test from run") if "::" in x}

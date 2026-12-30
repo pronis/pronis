@@ -6,20 +6,22 @@ the box is idle. By hand, in a repository:
     python affected.py record [test file ...]   record the tests that have no valid record
     python affected.py select                   name the tests that would run, and why
     python affected.py misses <file>            of the failed tests named in a file, those the selection would have left out
-    python affected.py job                      what the job does: record this clone
+    python affected.py job                      what the job does: record this clone (off until switched on)
 
 A test is recorded by running it once under `strace` with `affected_plugin.py` loaded. Its record is
 a list of inputs, each with the value it had: a file's hash, whether a path existed, the names in a
-folder, the hash of a function it executed, the code of a module outside its plain functions, the
-files git tracks, the files of the last commit. The test runs again as soon as one input has another value, or
+folder, the files git tracks, the files of the last commit. A Python module counts as its whole file, for
+every test of the file that imports it: following single functions ran a little less and missed the code that
+reads other code. The test runs again as soon as one input has another value, or
 when it has no record. Nothing here asks git what changed, so uncommitted edits, branches and a
 sandbox without git all work.
 
 What a record cannot see: anything outside the repository (the home folder, a system program, a
-service) except the installed Python packages; git's settings, tags, commit messages and the name of the
-branch; a file's size and dates, where a test asks for those and never opens it; a new module that shadows
-an installed one; whether another module has a function it lacked before (`hasattr`); where a link to a folder points; what a sandbox started by a shell script reads under another name; a docstring only a library
-reads; the line a piece of code stands on; and a value an earlier test of the same file left in memory. Test files are
+service) except the installed Python packages; an environment variable; git's settings, tags, commit messages and
+the name of the branch; a file's size and dates, where a test asks for those and never opens it; a new module that
+shadows an installed one; where a link to a folder points; a file of the repository reached through a link made
+outside it, when it is only looked for or linked again; what a sandbox started by a shell script reads under
+another name; and a value an earlier test of the same file left in memory. Test files are
 `test_*.py` and `*_test.py`, whatever pytest's settings say. The repository's full gate still runs everything. Design and measurements: `docs/plans/2026-12-29-affected-tests.md`.
 
 Standard library only, and any Python from 3.11: the coding lane's sandbox runs the selection with
@@ -478,7 +480,14 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
     """
     seen: dict[str, set[tuple[str, str]]] = defaultdict(set)
     main, test, cwd, parent = None, "*", {}, None
+    # Most of a trace is the same call again (an import's search, a git command's): read once per test, a third of a
+    # gigabyte takes seconds instead of minutes. The value is the folder the line says its process is in, if any.
+    again: dict[tuple[bool, str], str | None] = {}
     for line in lines:
+        number, _, said = line.partition(" ")
+        if (known := again.get((number == main, said), "")) != "":
+            cwd[number] = known or cwd.get(number) or cwd.get(parent, tree.root)
+            continue
         if fork := _FORK.match(line):
             parent = fork[1]
         m = _CALL.match(line)
@@ -490,9 +499,13 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
         cwd.setdefault(pid, cwd.get(parent, tree.root))
         if path.startswith(MARK):
             test = path[len(MARK):]
+            again.clear()
             continue
-        if m["at"] and "(AT_FDCWD<" in line:
-            cwd[pid] = m["at"]
+        here = m["at"] if m["at"] and "(AT_FDCWD<" in line else None
+        if here:
+            cwd[pid] = here
+        if call != "chdir" and (m["at"] or path.startswith("/")):
+            again[pid == main, said] = here
         # A sandbox (bwrap) reads what it mounts under /oldroot, then shows it under another name.
         path = path.removeprefix("/oldroot")
         path = os.path.normpath(os.path.join(m["at"] or cwd[pid], path))
