@@ -58,6 +58,29 @@ def test_a_different_call_between_two_repeats_starts_the_count_again() -> None:
         assert mon.observe("read", {"path": path}, ok=True) is None
 
 
+def test_two_calls_made_in_turn_stop_the_agent_at_the_fifth_pair() -> None:
+    # A local agent wrote one line back and forth between two versions about 80 times each, so no
+    # call ever repeated in a row and the worktree changed every time (2026-12-31).
+    mon = RunMonitor(MonitorLimits())
+    for path in ("a", "b") * 4 + ("a",):
+        assert mon.observe("edit", {"path": path}, ok=True) is None
+    fired = mon.observe("edit", {"path": "b"}, ok=True)
+    assert fired == Trigger("repeated_call", 'two calls in turn, 5 times each: edit {"path": "a"} and edit {"path": "b"}')
+
+
+@pytest.mark.parametrize("limits", [MonitorLimits(repeated_pairs=0), MonitorLimits(repeated_calls=0)])
+def test_two_calls_in_turn_are_not_counted_when_the_rule_or_repeats_are_off(limits: MonitorLimits) -> None:
+    mon = RunMonitor(limits)
+    for path in ("a", "b") * 9:
+        assert mon.observe("read", {"path": path}, ok=True) is None
+
+
+def test_a_third_call_between_two_starts_the_pairs_again() -> None:
+    mon = RunMonitor(MonitorLimits())
+    for path in (("a", "b") * 4 + ("c",)) * 3:
+        assert mon.observe("read", {"path": path}, ok=True) is None
+
+
 def test_a_different_argument_is_not_a_repeat() -> None:
     mon = RunMonitor(MonitorLimits())
     assert mon.observe("read", {"path": "a"}, ok=True) is None
@@ -170,7 +193,7 @@ def test_the_worktree_state_runs_nothing_the_agents_checkout_configures(tmp_path
 
 def test_the_shipped_catalogue_carries_its_monitor_settings() -> None:
     limits = coder.load_catalogue().monitor
-    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_calls=3, calls_without_change=150)
+    assert limits == MonitorLimits(consecutive_failures=5, step_budget=150, repeated_calls=3, repeated_pairs=5, calls_without_change=150)
 
 
 def test_a_negative_count_of_calls_without_a_change_is_refused() -> None:
@@ -178,9 +201,10 @@ def test_a_negative_count_of_calls_without_a_change_is_refused() -> None:
         run_monitor.parse_limits({"calls_without_change": -1})
 
 
-def test_one_identical_call_in_a_row_is_refused_as_a_setting() -> None:
-    with pytest.raises(ValueError, match="repeated_calls"):
-        run_monitor.parse_limits({"repeated_calls": 1})
+@pytest.mark.parametrize("setting", ["repeated_calls", "repeated_pairs"])
+def test_one_identical_call_or_pair_is_refused_as_a_setting(setting: str) -> None:
+    with pytest.raises(ValueError, match=setting):
+        run_monitor.parse_limits({setting: 1})
 
 
 def test_a_catalogue_without_a_monitor_table_gets_the_defaults(tmp_path: Path) -> None:

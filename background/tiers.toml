@@ -134,6 +134,10 @@ step_budget = 150
 # At 2, lane run 14's agent was stopped for running one grep twice after its context compacted,
 # and 68 minutes of good work were reset (2026-12-05); a stuck agent repeats a third time.
 repeated_calls = 3
+# the same two calls made in turn (A, B, A, B, ...) this many times stop the agent (0: never, as when
+# repeated_calls is 0). In 229 past sessions, all but two repeated a pair at most 3 times; those two did
+# it 9 and 48 times and were still at it when they ended (2026-12-31).
+repeated_pairs = 5
 # this many tool calls in a row that change no file in an editing agent's checkout stop it (0: never).
 # Lane run 32's agent made 901 reads and greps in 7 h 41 min, each in a different form, and wrote
 # nothing; the longest honest stretch in 120 past sessions was about 110 calls (2026-12-13).

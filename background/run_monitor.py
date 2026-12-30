@@ -1,8 +1,8 @@
 """Counted triggers that stop a running agent (docs/coding-lane.md §4).
 
 Ported from research's `RunMonitor`, with the same rule: the monitor counts what an
-agent did, it never judges whether the work is good. Four counts, each a setting in
-`tiers.toml [monitor]`: consecutive tool failures, identical calls made in a row, calls in
+agent did, it never judges whether the work is good. Five counts, each a setting in
+`tiers.toml [monitor]`: consecutive tool failures, identical calls made in a row, two calls made in turn, calls in
 a row that changed no file in the agent's checkout, and a step budget. A count that trips stops the agent and hands the lane a `Trigger`.
 
 The module also holds what feeds the monitor live: the two event shapes (omp's session
@@ -49,6 +49,8 @@ class MonitorLimits:
     step_budget: int = 150
     #: this many calls in a row of the same tool with the same arguments stop the agent; 0 never
     repeated_calls: int = 3
+    #: the same two calls made in turn this many times stop the agent; 0 never, as when `repeated_calls` is 0
+    repeated_pairs: int = 5
     #: this many tool calls in a row that change no file in the checkout stop an editing agent; 0 never
     calls_without_change: int = 150
     #: an omp planner's own step budget: past it, what it read is written into a plan
@@ -64,6 +66,8 @@ class RunMonitor:
         self._steps = 0
         self._last: tuple[str, str] | None = None
         self._repeats = 0
+        self._before_last: tuple[str, str] | None = None
+        self._in_turn = 0
         self._state = changed() if self._changed else None
         self._unchanged = 0
 
@@ -72,7 +76,8 @@ class RunMonitor:
         self._steps += 1
         call = (tool, json.dumps(arguments, sort_keys=True))
         self._repeats = self._repeats + 1 if call == self._last else 1
-        self._last = call
+        self._in_turn = self._in_turn + 1 if call == self._before_last and call != self._last else 0
+        self._before_last, self._last = self._last, call
         self._failures = 0 if ok else self._failures + 1
         if self._changed is not None:
             state = self._changed()
@@ -84,6 +89,10 @@ class RunMonitor:
             return Trigger("consecutive_failures", f"{self._failures} on {tool}")
         if self.limits.repeated_calls and self._repeats >= self.limits.repeated_calls:
             return Trigger("repeated_call", f"{tool} {call[1]}")
+        pairs = self.limits.repeated_pairs if self.limits.repeated_calls else 0
+        if pairs and self._in_turn >= 2 * (pairs - 1):
+            other = " ".join(self._before_last or ())
+            return Trigger("repeated_call", f"two calls in turn, {pairs} times each: {other} and {tool} {call[1]}")
         if self._unchanged and self._unchanged >= self.limits.calls_without_change:
             return Trigger("no_change", f"{self._unchanged} tool calls in a row changed no file")
         return None
@@ -320,6 +329,7 @@ def parse_limits(raw: dict) -> MonitorLimits:
         consecutive_failures=int(raw.get("consecutive_failures", default.consecutive_failures)),
         step_budget=int(raw.get("step_budget", default.step_budget)),
         repeated_calls=int(raw.get("repeated_calls", default.repeated_calls)),
+        repeated_pairs=int(raw.get("repeated_pairs", default.repeated_pairs)),
         calls_without_change=int(raw.get("calls_without_change", default.calls_without_change)),
         planner_step_budget=int(raw.get("planner_step_budget", default.planner_step_budget)),
     )
@@ -327,6 +337,8 @@ def parse_limits(raw: dict) -> MonitorLimits:
         raise ValueError("[monitor] consecutive_failures, step_budget and planner_step_budget are 1 or more")
     if limits.repeated_calls == 1 or limits.repeated_calls < 0:
         raise ValueError("[monitor] repeated_calls is 2 or more, or 0 for never: at 1 every call would stop the agent")
+    if limits.repeated_pairs == 1 or limits.repeated_pairs < 0:
+        raise ValueError("[monitor] repeated_pairs is 2 or more, or 0 for never: at 1 any two calls would stop the agent")
     if limits.calls_without_change < 0:
         raise ValueError("[monitor] calls_without_change is 1 or more, or 0 for never")
     return limits

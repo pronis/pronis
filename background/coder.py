@@ -2570,6 +2570,8 @@ def agent_budget(tier: Tier, limits: MonitorLimits | None, max_time_s: int) -> s
                  " what a failure says before running anything again.")
     if limits is not None and limits.repeated_calls:
         said += f" Making the same tool call {limits.repeated_calls} times in a row also stops you."
+        if limits.repeated_pairs:
+            said += f" So does making the same two calls in turn {limits.repeated_pairs} times."
     if limits is not None and limits.calls_without_change:
         said += (f" So do {limits.calls_without_change} tool calls in a row that change no file in the"
                  " repository: once you know what to change, write it, then check it.")
