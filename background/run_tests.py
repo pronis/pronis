@@ -58,7 +58,9 @@ def summarize(output: str, code: int, *, max_chars: int = MAX_CHARS) -> str:
         # A usage error or nothing collected: no traceback section, so its last lines say why.
         return "\n".join(lines[-20:])[-max_chars:]
     at = next((i for i, line in enumerate(lines) if SUMMARY.match(line)), len(lines) - 1)
-    tracebacks, summary = "\n".join(lines[start:at]), "\n".join(lines[at:])
+    # Failures before import errors, as the cut takes the end: a file may not import here for want of a repository.
+    failures = next((i for i in range(start, at) if "FAILURES" in lines[i] and SECTION.match(lines[i])), start)
+    tracebacks, summary = "\n".join(lines[failures:at] + lines[start:failures]), "\n".join(lines[at:])
     room = max_chars - len(summary)
     if len(tracebacks) > room:
         cut = len(tracebacks) - max(room, 0)
@@ -197,7 +199,7 @@ def main(argv: list[str]) -> int:
             # shortcut: src layout only (every sidecar's); a flat package imports from cwd anyway.
             env = affected.plugin(Path(), Path(work), plan)
             argv_ = [python, "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", "-p", "affected_plugin",
-                     "--tb=short", "-rfE", *argv]
+                     "--tb=short", "-rfE", *(["--continue-on-collection-errors"] if plan else []), *argv]
             proc = subprocess.run(argv_, capture_output=True, text=True, check=False, env=env)
         code = proc.returncode
         # pytest-xdist also ends with 5 when all its workers died.

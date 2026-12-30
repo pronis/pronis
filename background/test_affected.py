@@ -767,6 +767,16 @@ def test_a_limit_runs_the_closest_tests_and_counts_the_rest(repo, monkeypatch):
 
 
 @traced
+@pytest.mark.parametrize("args", [(), ("--limit", "30")])
+def test_a_file_that_cannot_be_imported_does_not_stop_the_others(repo, args):
+    write(repo, {f"test_away_{i}.py": "import a_repository_not_here\n" + "#" * 60 + "\n" for i in range(9)})
+    edit(repo, "lib.py", "return a + b", "return a - b")
+    out = command(repo, *args).stdout
+    assert "test_lib.py::test_add" in out and " passed" in out and "9 errors" in out, out
+    assert "in test_add" in out.split("ERROR collecting")[0], "a failure is shown before the import errors"
+
+
+@traced
 def test_after_a_time_only_what_was_written_since_counts(repo):
     edit(repo, "data.json", "1", "22")
     edit(repo, "wide.json", "1", "22")
