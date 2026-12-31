@@ -3669,6 +3669,36 @@ def test_a_sidecar_or_addon_is_pronis_wherever_it_is_checked_out(tmp_path: Path,
     assert not coder.is_pronis(empty)
 
 
+def test_a_run_reads_each_neighbours_history_once(tmp_path: Path, monkeypatch) -> None:
+    # Seconds a call on a box with every sidecar, and a run asks at each step.
+    home = tmp_path / "composition"
+    home.mkdir()
+    sidecar = repo(home)
+    (home / "old-name").symlink_to(sidecar)  # a renamed box keeps the old folder name as a link
+    monkeypatch.setattr(coder, "REPO", home)
+    monkeypatch.setattr(coder, "ENGINEERING", home / "machine" / "alignment" / "ENGINEERING.md")
+    (tmp_path / "other").mkdir()
+    other = repo(tmp_path / "other")
+    coder.git(other, "commit", "-q", "--amend", "-m", "another project's first commit")
+    asked, real = [], coder.git
+    monkeypatch.setattr(coder, "git", lambda at, *args, **kw: asked.append(at) or real(at, *args, **kw))
+    assert not coder.is_pronis(other) and not coder.is_pronis(other)
+    assert asked.count(other) == 2 and len(asked) == 3 and sidecar.resolve() in asked
+
+
+def test_a_neighbour_still_being_cloned_is_asked_again(tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "composition"
+    (home / "sidecar").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(home / "sidecar")], check=True)
+    monkeypatch.setattr(coder, "REPO", home)
+    monkeypatch.setattr(coder, "ENGINEERING", home / "machine" / "alignment" / "ENGINEERING.md")
+    (tmp_path / "run").mkdir()
+    worktree = repo(tmp_path / "run")
+    assert not coder.is_pronis(worktree)
+    subprocess.run(["git", "-C", str(home / "sidecar"), "fetch", "-q", str(worktree), "HEAD:refs/heads/fetched"], check=True)
+    assert coder.is_pronis(worktree)
+
+
 def test_a_broken_repository_beside_the_sidecars_stops_no_run(tmp_path: Path, monkeypatch) -> None:
     home = tmp_path / "composition"
     (home / "a-broken").mkdir(parents=True)

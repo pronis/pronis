@@ -911,6 +911,18 @@ def test_engine_run_takes_the_gateway_units_environment_then_addons_env(tmp_path
     assert doctor.gateway_env(tmp_path / "no-units", addons) == {"PYTHONPATH": "/addon:/core", "OTHER": "q"}
 
 
+def test_engine_rows_name_the_program_that_was_asked(tmp_path, monkeypatch):
+    part = engine_part(tmp_path)
+    asked = tmp_path / "another"
+    monkeypatch.setenv("PRONIS_DOCTOR_ENGINE", str(asked))
+    (row,) = doctor.engine_rows(part, token=None)
+    assert row["status"] == doctor.ABSENT and row["probe"] == str(asked)
+    asked.write_text("#!/bin/sh\n")
+    calls = fake_run(monkeypatch, stdout=sample_stdout())
+    rows = doctor.engine_rows(part, token=None)
+    assert calls[0][0][0] == str(asked) and rows and {r["probe"] for r in rows} == {str(asked)}
+
+
 def test_engine_binary_missing_is_absent(tmp_path):
     part = doctor.Part("engine doctor", "engine", str(tmp_path / "nope"), args=("doctor", "--json"))
     (row,) = doctor.engine_rows(part, token=None)
