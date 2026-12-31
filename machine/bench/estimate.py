@@ -63,6 +63,8 @@ ESTIMATOR = re.compile(rf"^(?:local|{_BOX})$")
 UNIT_PREFIX = "pronis-model-estimate-"
 #: One research run is the critic, three sources and the presenter; then one verdict call.
 CALLS_PER_MODEL, VERDICT_CALLS = 5, 1
+#: research's critic always runs on the cloud's `reason`, whoever judges: a judge at home goes without it.
+CRITIC_CALLS, CRITIC_PURPOSE = 1, "reason"
 #: A call's prompt is about this long; the reservation also bounds what context's caps allow.
 PROMPT_TOKENS, DEFAULT_OUT_TOKENS = 6000, 2000
 #: Rough, measured nowhere yet.
@@ -156,15 +158,19 @@ def route(purpose: str) -> cloud.CloudRoute:
 def cost(model: str, ids: list[str]) -> dict:
     check_args(model, ids)
     searched = [i for i in ids if not catalogued(i) and kept_research(i) is None]
-    calls = len(searched) * CALLS_PER_MODEL + VERDICT_CALLS
     is_cloud = model in PURPOSES
+    critics = len(searched) * CRITIC_CALLS if is_cloud else 0
+    judged = len(searched) * (CALLS_PER_MODEL - CRITIC_CALLS) + VERDICT_CALLS
     reserve = None
     if is_cloud:
-        r = route(model)
-        # A ceiling: context's caps bound it too, and its ledger records the real cost.
-        per_call = (PROMPT_TOKENS * r.usd_per_mtok_in + (r.max_tokens or DEFAULT_OUT_TOKENS) * r.usd_per_mtok_out) / 1e6
-        reserve = math.ceil(round(calls * per_call * 100, 6)) / 100
-    return {"model": model, "cloud": is_cloud, "models": len(ids), "calls": calls, "reserve_usd": reserve,
+        # What the calls reserve at most; context's caps are the real limit, and its ledger records the cost.
+        def per_call(purpose: str) -> float:
+            r = route(purpose)
+            return (PROMPT_TOKENS * r.usd_per_mtok_in + (r.max_tokens or DEFAULT_OUT_TOKENS) * r.usd_per_mtok_out) / 1e6
+
+        usd = judged * per_call(model) + critics * per_call(CRITIC_PURPOSE)
+        reserve = math.ceil(round(usd * 100, 6)) / 100
+    return {"model": model, "cloud": is_cloud, "models": len(ids), "calls": judged + critics, "reserve_usd": reserve,
             "minutes": max(1, len(searched)) * (MINUTES_CLOUD if is_cloud else MINUTES_LOCAL)}
 
 
@@ -410,7 +416,8 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
     else:
         env["PRONIS_RESEARCH_MODEL"] = model
     timeout = RESEARCH_TIMEOUT_S["cloud" if model in PURPOSES else "local"]
-    argv = [research_cli(), "ask", "--no-save", "--where", "web", "--max-sources", "3", "--", question]
+    argv = [research_cli(), "ask", "--no-save", "--where", "web", "--max-sources", "3",
+            *([] if model in PURPOSES else ["--no-critic"]), "--", question]
     try:
         done = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=timeout, check=False)
         data = json.loads(done.stdout)

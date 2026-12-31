@@ -9,7 +9,7 @@ This page explains what it does, what it will not do, and what the agent gets to
 The agent works through seven steps, in this order, and stops after each one for you to answer.
 
 1. **It asks you first.** How you use this computer and what you want from it: work, photos, a server, a laptop that travels. Nothing is looked at before you have said.
-2. **It looks, read-only.** It lists your storage, your applications, what synchronises, the services that run and the jobs scheduled on a timer. It measures and reads names; it moves, renames and deletes nothing.
+2. **It looks, read-only.** It lists your storage, your applications, what synchronises, the services that run and the jobs scheduled on a timer. It measures and reads names; it moves, renames and deletes nothing. It also offers to have your AI models judged: which suits which work on this computer, and which adds nothing. You start that yourself with **Judge my models** in the Local model panel (on the Setup page), which shows an estimate of the cost before it runs ([how it works](../models.md#ask-a-model-what-fits)), and the result joins the findings in step 4.
 3. **It checks what already protects your files.** Which backups exist, what they cover, when they last ran, and whether a restore has ever been tried.
 4. **It tells you what it found and what it would suggest**, including that nothing may need changing. If your setup works, the right outcome is to leave it alone.
 5. **It makes a recovery point before any change that could disrupt something.** A copy of the files the change touches, or of the few folders that matter most, made before the first change, only once you say yes, and checked once.
@@ -34,6 +34,8 @@ Where that goes depends on the model your agent uses, not on the agent's name, b
 
 - **A model run by a provider in the cloud** receives what the agent reads, as part of the conversation. Everything above, names included, leaves the computer.
 - **A model running on your own hardware** keeps everything on your machines.
+
+Judging your models is separate from the agent's own model. The judge is a cloud model (DeepSeek) unless you pick another beside the button. A cloud judge needs an OpenRouter key, and OpenRouter and the model's provider receive this computer's memory, processor count, graphics and free disk, the path of your models folder (it can contain your account name), your model boxes' names and what they report about themselves, and your models with their sizes, their kinds of work and measured results, even when your agent runs locally. Pick this computer's model, or one on your own box, to keep all of that on your machines; the names of models Pronis does not know yet are still searched on the web. Or skip it.
 
 What you can do about it: pick an agent that uses a model on your own hardware for this conversation; tell the agent at the start which folders it must not look at ("never look in `~/Private`"), and it leaves them out, measuring nothing in them; or stop at step 1 and do the survey yourself with the list below. All of these combine.
 
