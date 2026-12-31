@@ -14,7 +14,7 @@ First, the run looks at what this setup already has. It searches the memoryfield
 
 After that look, a run is two separate processes that share only files, so each starts with an empty context and focuses on one thing.
 
-1. **The skill run.** The run searches the web. A reasoning model ranks the results by how primary they are (the project's own documentation before a blog post) and the best few are read and written up as a cited research page. The run then drafts a skill from the sources that page quoted. The skill is staged, never installed: it waits as a pending proposal until you approve it in the evening review, which writes it to the agents' library, `~/.agents/skills/<name>`. It never goes into your own Claude Code skills. The coding lane holds it to the drafted threshold: three passing runs before it is trusted like a skill you wrote.
+1. **The skill run.** The run searches the web. DeepSeek V4.1 Flash ranks the results by how primary they are (the project's own documentation before a blog post) and the best few are read and written up as a cited research page. The run then drafts a skill from the sources that page quoted. The skill is staged, never installed: it waits as a pending proposal until you approve it in the evening review, which writes it to the agents' library, `~/.agents/skills/<name>`. It never goes into your own Claude Code skills. The coding lane holds it to the drafted threshold: three passing runs before it is trusted like a skill you wrote.
 2. **The repository run.** The run asks a reasoning model to phrase up to three GitHub search queries from the need, one per facet. (A prose need searched word-for-word matches almost nothing, and a compound need like "pentest and OSINT" ANDed into one query matches neither.) It searches GitHub for each query, unions the results, drops archived, forked, unlicensed, stale and little-used repositories in plain code, and asks a reasoning model to rank what is left for fit. The best few are cloned into a sandbox, installed with the network on, and tested with their own test suite with the network cut. The details are in [The coding lane](coding-lane.md), under "The repository run".
 3. **What next.** If a repository passed its tests, the result names it to adopt. If none did, the result is a goal for the coding lane to build it, with the lowest model tier its `[selection]` rules allow for new code. The lane chooses the tier from its own record of which models passed which kind of work.
 
@@ -79,7 +79,7 @@ The drafted mark travels with the skill, so a receiving box's coding lane holds 
 
 **What a run does.** The similarity score is set with `PRONIS_LEARN_EXISTS_SCORE`. On 2026-11-11, needs a skill already covered scored 0.74 to 0.91 on this setup's memoryfield, and needs nothing covered scored 0.59 to 0.70.
 
-**The skill run.** The search is `pronis-research ask --critic`, and the drafting is `pronis-research skill-draft --from-page`. A `.hai-drafted` file in the skill's folder makes the coding lane hold it to the drafted threshold.
+**The skill run.** The search is `pronis-research ask --critic`, with `PRONIS_RESEARCH_CRITIC_ESCALATE=cheap` so that a cloud model ranks the results, and the drafting is `pronis-research skill-draft --from-page`. A `.hai-drafted` file in the skill's folder makes the coding lane hold it to the drafted threshold.
 
 **The repository run.** It is `background/scout.py`.
 
