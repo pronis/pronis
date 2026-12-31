@@ -39,6 +39,8 @@ def git(where, *args):
 
 def main(worktree, seed, out):
     worktree, last, out = Path(worktree).resolve(), Path(seed), Path(out)
+    if not last.is_file():
+        raise SystemExit(f"no map at {last}")
     (out / "maps").mkdir(parents=True, exist_ok=True)
     source = Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
     kept = []
