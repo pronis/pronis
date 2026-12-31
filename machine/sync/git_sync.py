@@ -64,6 +64,7 @@ import sys
 import time
 import tomllib
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -1993,6 +1994,159 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     return f"{name}: {merged}pushed {pages} page change(s) alone; {held}"
 
 
+#: The person's own repositories, kept level beside this one: `folder` holds them, `skip` names the ones to leave
+#: alone. In the shared folder, so one file sets every box that shares it; absent, as on a new box, nothing is synced.
+PROJECTS_FILE = "projects.toml"
+#: Fetches at once: each is a second of waiting on the network, one after the other half a minute.
+PROJECT_FETCHES = 8
+#: The states a person has to settle, each notified once while it stands. `busy` past the grace is a lock left behind.
+PROJECT_NOTICES = {"unpushed", "diverged", "edits", "stopped", "busy"}
+
+
+#: A repository's own hooks are the person's, for when they are at the keyboard.
+NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
+
+
+def project_repos(root: Path = ROOT) -> list[Path]:
+    """The repositories directly in the folder `projects.toml` names, without this composition, a link, a
+    worktree (its `.git` is a file) or a skipped name. Raises ValueError on a file or folder that cannot be read."""
+    try:
+        said = tomllib.loads(box_paths.shared(root, PROJECTS_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    folder, skip = said.get("folder"), said.get("skip", [])
+    if not isinstance(folder, str) or not folder or not isinstance(skip, list):
+        raise ValueError('needs folder = "<path>" and, optionally, skip = ["<name>"]')
+    try:
+        code = Path(folder).expanduser()
+    except RuntimeError as exc:  # "~name" of nobody on this box
+        raise ValueError(f"{folder}: {exc}") from exc
+    if not code.is_dir():
+        raise ValueError(f"{folder} is not a folder on this computer")
+    return sorted(p for p in code.glob("*")
+                  if (p / ".git").is_dir() and not p.is_symlink() and p.name not in skip
+                  and p.resolve() != root.resolve())
+
+
+def project_sync(repo: Path, dry_run: bool = False) -> dict:
+    """Fast-forward the branch `repo` is on, or say why not: `{state, branch, head, count, text}`.
+
+    Narrower than `sync`: never a push (one can deploy), a merge, a reset or a build file put back."""
+    try:
+        return _project_sync(repo, dry_run)
+    except (GitError, subprocess.TimeoutExpired, OSError, ValueError) as exc:  # one repository never ends the pass
+        return {"state": "stopped", "text": f"could not be updated ({exc})"}
+
+
+def _project_sync(repo: Path, dry_run: bool) -> dict:
+    if Path(git(repo, "rev-parse", "--absolute-git-dir")).resolve() != (repo / ".git").resolve():
+        raise GitError("git cannot read it")  # and took a repository around it instead
+    head = git(repo, "rev-parse", "--short", "--verify", "--quiet", "HEAD", check=False)
+    branch = git(repo, "symbolic-ref", "--quiet", "HEAD", check=False).removeprefix("refs/heads/")
+
+    def said(state: str, text: str, count: int = 0) -> dict:
+        return {"state": state, "branch": branch, "head": head, "count": count, "text": text}
+
+    remote = remote_of(repo)
+    if remote is None:
+        return said("local", "has no origin, exists only here")
+    if not head:
+        return said("empty", "has no commit yet")
+    if not branch:
+        return said("detached", "is on no branch, left alone")
+    try:
+        git(repo, *NO_HOOKS, "fetch", "--quiet", remote)
+    except (GitError, subprocess.TimeoutExpired) as exc:
+        return said("fetch-failed", f"fetch failed ({exc})")
+    upstream = f"refs/remotes/{remote}/{branch}"
+    # Only here: on no branch of any remote, so a commit pushed under another name is not called unpushed.
+    own = int(git(repo, "rev-list", "--count", "HEAD", "--not", "--remotes"))
+    if not git(repo, "rev-parse", "--verify", "--quiet", upstream, check=False):
+        if own:
+            return said("unpushed", f"{own} commit(s) only here, on {branch}, which {remote} does not have", own)
+        return said("no-upstream", f"is on {branch}, which {remote} does not have")
+    ahead, behind = (int(n) for n in git(repo, "rev-list", "--left-right", "--count", f"HEAD...{upstream}").split())
+    if ahead and not own:
+        return said("elsewhere", f"left alone: {ahead} commit(s) of {branch} are on the server under another branch")
+    if ahead and behind:
+        return said("diverged", f"{own} commit(s) only here and {behind} only on {remote}/{branch}: merge or rebase it", own)
+    if ahead:
+        return said("unpushed", f"{own} commit(s) only here, on {branch}: push them", own)
+    if not behind:
+        return said("level", f"level at {head}")
+    if reason := busy(repo):
+        return said("busy", f"{behind} behind but {reason}", behind)
+    # A submodule left at its old commit by the last update is nobody's edit, and git keeps it as it is.
+    if edits := sorted(changed(repo, "--ignore-submodules", "HEAD") & changed(repo, "HEAD", upstream)):
+        return said("edits", f"{behind} behind, held by uncommitted edits to {', '.join(edits)}"
+                             f"{last_edited(repo, edits)}", behind)
+    if dry_run:
+        return said("behind", f"would fast-forward {behind} commit(s)", behind)
+    # git's defaults would replace a local file that .gitignore names (a `.env`) with an incoming one of the
+    # same path and unstage work through merge.autostash.
+    git(repo, *NO_HOOKS, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash",
+        "--quiet", upstream)
+    head = git(repo, "rev-parse", "--short", "HEAD")
+    return said("level", f"fast-forwarded {behind} commit(s) to {head}")
+
+
+def sync_projects(root: Path = ROOT, dry_run: bool = False) -> list[str]:
+    """`project_sync` over the person's repositories; one line each.
+
+    What each stands at goes in `projects/<host>.json` in the shared folder, one writer per file, so another box
+    can say which commits are still only here. Rewritten only when something moved: Syncthing carries each write."""
+    path = box_paths.shared(root, "projects", f"{socket.gethostname()}.json")
+    try:
+        found = project_repos(root)
+        lines = []
+    except (OSError, ValueError) as exc:
+        found, lines = [], [f"{PROJECTS_FILE}: {exc}; your own repositories are not synced"]
+    if not found:
+        if not dry_run:
+            with contextlib.suppress(OSError):  # the other boxes must not go on reading old counts
+                path.unlink()
+            # Not for a typo or an unmounted drive: what was said stays said.
+            if not lines and path.parent.is_dir():
+                notify.clear_resolved(set(), prefix="projects:")
+        return lines
+    with ThreadPoolExecutor(max_workers=PROJECT_FETCHES) as pool:
+        states = dict(zip((r.name for r in found), pool.map(lambda r: project_sync(r, dry_run), found), strict=True))
+    lines = [f"project {name}: {s['text']}" for name, s in states.items()]
+    if dry_run:
+        return lines
+    keep = {name: {k: s.get(k) for k in ("state", "branch", "head", "count")} for name, s in states.items()}
+    text = json.dumps({"repos": keep}, indent=1) + "\n"
+    try:
+        if not path.is_file() or path.read_text(encoding="utf-8") != text:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f".{path.name}.tmp")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(path)
+    except OSError as exc:
+        lines.append(f"projects: what they stand at was not written ({exc})")
+    # No commit in a key: with one, a repository committed to every day would restart its grace each time and
+    # never be said. Nothing repeats a key either, so one left diverged for a year is said once.
+    active, failed = set(), {}
+    for name, s in states.items():
+        key = f"projects:{name}:{s['state']}"
+        if s["state"] == "fetch-failed":  # not looked at, so what stood before still stands
+            active |= {key} | {f"projects:{name}:{state}" for state in PROJECT_NOTICES}
+            if notify.notice(key, name, s["text"], grace_s=GRACE_S, escalate_s=float("inf"), send=lambda *a, **k: None):
+                failed[name] = key
+        elif s["state"] in PROJECT_NOTICES:
+            active.add(key)
+            notify.notice(key, f"{name}: not level with the server", s["text"], grace_s=GRACE_S, escalate_s=float("inf"))
+    if failed:
+        # Counted one by one, said together: a server that is down fails every repository on it.
+        try:
+            notify.send("Some of your repositories could not be fetched", ", ".join(failed), key="projects:fetch-failed")
+        except Exception as exc:  # noqa: BLE001 - as in notify.notice: never ends the pass, and said again later
+            active -= set(failed.values())
+            lines.append(f"projects: the notice was not sent ({exc})")
+    notify.clear_resolved(active, prefix="projects:")
+    return lines
+
+
 def server_answers(repo: Path, timeout: float = 5.0) -> bool:
     """Whether the host behind `repo`'s remote accepts a connection right now.
 
@@ -2116,6 +2270,9 @@ def main(argv: list[str] | None = None) -> int:
             print(report, flush=True)
 
     if args.dry_run:
+        if synced:
+            for report in sync_projects(args.root, dry_run=True):
+                print(report, flush=True)
         return 0
     # Keys reported this tick — anything reported before and not reported
     # again this time has resolved, so it is pruned below rather than left to
@@ -2161,6 +2318,10 @@ def main(argv: list[str] | None = None) -> int:
             with contextlib.suppress(OSError):
                 os.utime(SETUP_HEAD.expanduser())
         print("pronis update: done", flush=True)  # the line the person waits for in the Update tab
+    elif synced:
+        # Last, so a slow server among a person's own repositories does not hold up this pass's restarts.
+        for report in sync_projects(args.root):
+            print(report, flush=True)
     return 0
 
 

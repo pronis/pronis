@@ -142,6 +142,8 @@ The page never asks the model: the `work-summary` background job writes the summ
 
 With two computers, each keeps its summaries in a file of its own in the shared `.hai-shared/work` folder, which Syncthing carries to the other. The page shows the repositories both computers summarised, and a computer that sees the same commits the other already summarised takes that summary instead of asking its model again. The day's overview, the few sentences above the list, covers the whole day: a computer writes it from its own summaries and those the other shared, so it is written even when this computer committed to a single repository and the other to another. It also goes into the journal note's "The day" line, so a computer whose shared folder holds no overview (Syncthing not set up, or the folder not yet arrived) takes the one the note carries.
 
+A repository only the other computer worked in has a line too, with its summary and no arrow, since there are no commits here to open. Small grey words after a repository's name say when its work is not all here: "not on this computer" means it was never cloned here, "2 commits only on desk, not pushed" means those commits exist on the computer named desk and reach no other until you push them there, and "no commit here that day" means this one saw none of yours in it. The count comes from the sync of your own repositories, which is off until you switch it on ([Your own repositories](../machine/sync/README.md#your-own-repositories)).
+
 After the size of the change, a repository's line shows what the coding agents cost that day while working in it, each kind of cost drawn differently, and only the kinds that happened.
 
 - **paid**, in bold, is money that left an account: an omp session on a metered API.

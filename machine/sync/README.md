@@ -13,6 +13,8 @@ Syncthing used to carry the `.git` directories between the boxes. That is what m
 
 Before that, it clones each repository in `CLONED` that has no directory beside the composition root yet, from the same server as pronis. Today that is `memoryfield` (GitHub's `pronis/memoryfield`; another git server is asked for the same name): the shared learned pages (DECISIONS D.52) and the owner's Claude Code skills as a plugin marketplace (D.56). A box set up before the repository existed gains it on the next tick rather than by hand. It clones only into a path that does not exist, and a server without the repository is a quiet report line rather than a notice. `RUNS`, `EXTRAS` and `ENVIRONMENTS` name each checkout by its plain folder (`engine`, `context`, `surface`, `voice`, ...), a link resolving to the same repository. `repos()` lists a checkout once even when a symlink names it a second time. A unit file with an `Alias=` line in `[Install]` is also linked under that name, by `boot/install.sh` and by the sync when it enables a new unit.
 
+After those, it keeps your own repositories level too, when you ask for it ([Your own repositories](#your-own-repositories)).
+
 It never resolves a conflict, rebases, stashes, or forces a push, and it resets only in the case of step 3, where the server already holds every local change. A conflict is the only case that needs a person: an incoming commit that touches a file edited here, or a divergence whose merge would not apply cleanly. A tracked file that `.gitignore` names is build output committed by mistake (a build rewrites it), so its edit is not a conflict: HEAD's copy goes back and the pull goes through. The repository is left exactly as it was and a critical notice goes out at once. A clean merge of a divergence sends one low-urgency notice, so you know your boxes had diverged. Conditions that usually clear by themselves (the server asleep, a rejected push, a failed fetch, an index another process holds) are notified only if they last more than an hour, then every few hours while they persist (DECISIONS D.86).
 
 The root goes first, and the sidecars run against its code. When the root is still behind its remote after its own step (an edit of yours in the way, a diverged history, a local commit held back for a pull request), the pass says `<root>: cannot take its waiting commits (<why>); the sidecars are not pulled this pass, so none runs ahead of it` and leaves the other checkouts alone, except the memoryfield, whose pages are a separate sync. A root with nothing to pull, one whose edits do not touch what comes in, or one waiting for Update changes nothing here. The line is not a second notice: the root's own conflict or held-back notice already says it.
@@ -128,3 +130,18 @@ On a box running `pronis.target`, `git_sync.py` does the copy itself whenever th
 Both boxes must hold the same copy. A box still running the old ignore list keeps offering `.git` to a box that now refuses it, which shows up as a folder that never reaches "Up to Date".
 
 A file that is tracked by git _and_ carried by Syncthing gets deleted twice over: git removing it on one box (a checkout, an untrack) records a deletion that Syncthing then replays on the other. `SOUL.md` was lost that way on 2026-09-18 and restored from `29810e8^`. Nothing in the ignore list above is tracked by git, which is what keeps the two from fighting; keep it that way when adding to it.
+
+## Your own repositories
+
+Off until you write `.pronis-shared/projects.toml` in the pronis checkout. Syncthing carries that folder, so one file sets every computer that shares it:
+
+```toml
+folder = "~/Documents/GitHub"   # every git repository directly in it
+skip = ["some-repo"]            # optional: names to leave alone
+```
+
+At the end of each pass (not of an Update you press) every repository there is fetched from `origin`, and the branch it is on is fast-forwarded. Nothing else is done to it: no push (a push can deploy a site), merge, rebase, reset, hook or restart, and no other branch moves. A local file in the way of an incoming one stays, even one `.gitignore` names, and the update waits. It runs whether or not "Update automatically" is ticked, which is about Pronis's own code. A symlink, a worktree and Pronis itself are left out, and a repository you never cloned is not cloned.
+
+One notice goes out when a repository has needed you for more than an hour, and again only when what it needs changes or after it has been level: commits of its current branch that exist only here, commits on both sides, a local file or an uncommitted edit in the way, or a git lock that keeps an update waiting. Repositories that cannot be fetched share one notice. Commits on a branch you are not on, on a detached HEAD, or in a repository with no `origin` are not looked for. Each pass prints a line per repository (`journalctl --user -u pronis-git-sync`), and `git_sync.py --dry-run` says what it would take.
+
+What each computer holds is written to `.pronis-shared/projects/<computer>.json` (branch, commit, how many commits are only there), as of that computer's last pass, which is how the Morning page says that work is still on the other computer. To stop, delete `projects.toml`; each computer then removes its own file, as it does while `projects.toml` cannot be read or its folder is not there.
