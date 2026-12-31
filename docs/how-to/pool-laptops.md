@@ -8,12 +8,12 @@ Pooling adds memory, not speed. The model is split by layers: each laptop holds 
 
 So pool only for a model that fits on no single laptop. The typical case: Pronis works well from a dense model around 27B parameters, which needs about 16 GB at 4-bit. Two laptops with 8 GB of GPU memory each can hold it between them entirely in VRAM.
 
-Check the alternative first: a mixture-of-experts model with few active parameters (Qwen3.6-35B-A3B uses about 3B per token) runs usably from ordinary RAM on one machine, with no link at all.
+Check the alternative first: a mixture-of-experts model with few active parameters (Qwen3.6-35B-A3B uses about 3B per token) runs usably from ordinary RAM on one machine, with no link at all. With an NVIDIA card, [A model bigger than your graphics card](../models.md#a-model-bigger-than-your-graphics-card) makes that faster.
 
 ## What you need
 
 - Two or more laptops on a direct cable or a wired switch (USB-C Ethernet adapters work), all on your own tailnet under one Tailscale login.
-- The same llama.cpp release on every laptop, so the worker and the model server speak the same protocol version. `model-backend.sh` installs it under `~/Documents/GitHub/llama.cpp/build-vulkan/bin/`, with `ggml-rpc-server` beside `llama-server`.
+- The same llama.cpp release on every laptop, so the worker and the model server speak the same protocol version. When one laptop updates (`machine/install/model-backend.sh --update`), update every other one before pooling again. `model-backend.sh` installs it under `~/Documents/GitHub/llama.cpp/build-vulkan/bin/`, with `ggml-rpc-server` beside `llama-server`.
 - The GGUF file on the head laptop only, the one that serves the model. The workers receive their layers over the link and keep a copy in `~/.cache/llama.cpp/rpc`, so a restart does not resend them.
 
 ## Keep the worker private

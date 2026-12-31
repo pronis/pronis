@@ -286,3 +286,130 @@ def test_an_arm64_box_gets_the_arm64_asset_with_its_pinned_hash(box: dict) -> No
     assert result.returncode == 0, result.stderr
     assert "bin-ubuntu-arm64.tar.gz" in result.stdout, result.stdout
     assert "x64" not in result.stdout
+
+
+def old_build(box: dict, number: int, *, cuda: bool = False) -> Path:
+    """An installed llama-server that prints its version the way build 10867 does."""
+    folder = box["home"] / "somewhere"
+    folder.mkdir(exist_ok=True)
+    stub(folder, "llama-server", f'echo "llama-server version: 0.4.0-dev (build {number}, commit f3f1a8f27)"')
+    if cuda:
+        (folder / "libggml-cuda.so").touch()
+    return folder
+
+
+def release(box: dict, version: str = "version: 1.2.0-dev (build 13852, commit 9bee00577)", code: int = 0) -> None:
+    """A tar that unpacks a llama-server printing `version`, as build 13852 does."""
+    stub(box["tmp"] / "bin", "tar", f'''echo "tar $*" >> {box["calls"]}
+dest=""; next=0
+for a in "$@"; do [ "$next" = 1 ] && dest="$a" && next=0; [ "$a" = "-C" ] && next=1; done
+printf '#!/bin/sh\\necho "{version}"\\nexit {code}\\n' > "$dest/llama-server"; chmod 755 "$dest/llama-server"''')
+
+
+def nvidia(box: dict, driver: str | None) -> None:
+    path = box["tmp"] / "nvidia-version"
+    if driver:
+        path.write_text(driver + "\n", encoding="utf-8")
+    box["env"]["PRONIS_NVIDIA_VERSION_FILE"] = str(path)
+    stub(box["tmp"] / "bin", "uname", "echo x86_64")
+
+
+def test_an_older_build_is_replaced_and_kept_beside(box: dict) -> None:
+    folder = old_build(box, 10867)
+    release(box)
+    result = run(box)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "build 13852" in (folder / "llama-server").read_text()
+    assert "build 10867" in (folder.parent / "somewhere.previous" / "llama-server").read_text()
+    assert "somewhere.previous" in result.stdout
+    assert not (folder.parent / "somewhere.new").exists()
+
+    box["calls"].write_text("", encoding="utf-8")
+    again = run(box)
+    assert again.returncode == 0, again.stderr
+    assert "unchanged" in again.stdout
+    assert " -o " not in box["calls"].read_text()
+
+
+@pytest.mark.parametrize("number", [13852, 14000])
+def test_the_pinned_or_a_newer_build_is_left_alone(box: dict, number: int) -> None:
+    folder = old_build(box, number)
+    result = run(box)
+    assert result.returncode == 0, result.stderr
+    assert f"build {number}" in (folder / "llama-server").read_text()
+    assert run(box, "--outdated").stdout == ""
+
+
+def test_update_moves_the_program_and_fetches_no_model(box: dict) -> None:
+    folder = old_build(box, 10867)
+    release(box)
+    result = run(box, "--update")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "build 13852" in (folder / "llama-server").read_text()
+    assert "try-restart" in result.stdout
+    calls = box["calls"].read_text()
+    assert "llama-b13852" in calls and ".gguf" not in calls
+
+
+def test_a_dry_run_over_an_older_build_changes_nothing(box: dict) -> None:
+    folder = old_build(box, 10867)
+    result = run(box, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "would update build 10867" in result.stdout
+    assert "build 10867" in (folder / "llama-server").read_text()
+    assert not (folder.parent / "somewhere.previous").exists()
+
+
+def test_a_new_build_that_does_not_run_leaves_the_old_one(box: dict) -> None:
+    folder = old_build(box, 10867)
+    release(box, "GLIBC_2.38 not found", code=1)
+    result = run(box)
+    assert result.returncode != 0
+    assert "nothing was replaced" in result.stderr and "GLIBC_2.38" in result.stderr
+    assert "build 10867" in (folder / "llama-server").read_text()
+    assert not (folder.parent / "somewhere.new").exists()
+
+
+def test_a_tampered_update_leaves_the_old_one(box: dict) -> None:
+    folder = old_build(box, 10867)
+    box["env"]["PRONIS_LLAMA_SHA256"] = "cd" * 32
+    result = run(box)
+    assert result.returncode != 0
+    assert "build 10867" in (folder / "llama-server").read_text()
+
+
+def test_outdated_says_one_line_and_downloads_nothing(box: dict) -> None:
+    assert run(box, "--outdated").stdout == ""  # no llama-server at all
+    old_build(box, 10867)
+    result = run(box, "--outdated")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "llama.cpp here is build 10867, the installer now has b13852\n"
+    assert not box["calls"].exists()
+
+
+def test_cuda_takes_both_archives_and_a_later_run_keeps_it(box: dict) -> None:
+    nvidia(box, "580.178.04")
+    old_build(box, 13852)
+    result = run(box, "--cuda", "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "/llama-b13852-bin-ubuntu-cuda-13.5-x64.tar.gz" in result.stdout
+    assert "/cudart-llama-b13852-bin-ubuntu-cuda-13.5-x64.tar.gz" in result.stdout
+
+    old_build(box, 10867, cuda=True)
+    later = run(box, "--dry-run")
+    assert "cuda-13.5" in later.stdout and "vulkan" not in later.stdout
+
+
+@pytest.mark.parametrize(("driver", "says"), [(None, "no NVIDIA driver"), ("570.86.10", "needs 580")])
+def test_cuda_without_a_fitting_driver_is_refused(box: dict, driver: str | None, says: str) -> None:
+    nvidia(box, driver)
+    result = run(box, "--cuda")
+    assert result.returncode != 0
+    assert says in result.stderr
+    assert not box["calls"].exists()
+
+
+def test_an_unknown_option_is_refused(box: dict) -> None:
+    result = run(box, "--dryrun")
+    assert result.returncode == 2
+    assert not box["calls"].exists()

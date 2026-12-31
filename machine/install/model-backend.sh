@@ -3,7 +3,10 @@
 # the box. No sudo, everything under $HOME.
 #
 #   machine/install/model-backend.sh --dry-run   # print sizes, download nothing
-#   machine/install/model-backend.sh             # do it
+#   machine/install/model-backend.sh             # do it; also updates an older llama.cpp
+#   machine/install/model-backend.sh --update    # only llama.cpp, no model is fetched
+#   machine/install/model-backend.sh --cuda      # NVIDIA's own build instead of Vulkan
+#   machine/install/model-backend.sh --outdated  # one line when the box is behind the pin
 #
 # pronis-llama-server.service starts only if a llama-server binary exists and only
 # serves the GGUF its LLAMA_MODEL names, and NOTHING in this repo put either
@@ -34,7 +37,9 @@
 # PRONIS_MODEL_SHA256 / PRONIS_EMBED_MODEL_SHA256 / PRONIS_LLAMA_SHA256, or the file is
 # installed with a warning that it is unverified.
 #
-# Idempotent: an existing binary and a full-size model are left alone.
+# Idempotent: a binary at the pinned build (or newer) and a full-size model are left
+# alone. An older binary is replaced once the new one has run, and kept beside it in
+# `<folder>.previous`; a box that never re-runs this keeps the build it has.
 set -eu
 unset DISPLAY WAYLAND_DISPLAY
 
@@ -51,36 +56,38 @@ EMBED_UNIT="$ROOT/machine/boot/units/pronis-llama-embed.service"
 # per-microarch ggml backends (alderlake, zen4, …) that it dispatches between at
 # runtime, so the gap to a -DGGML_NATIVE=ON build is small.
 #
-# Vulkan rather than the plain x64 asset, and not CUDA: upstream ships no Linux
-# CUDA build at all (CUDA assets are Windows-only), and a source build needs
-# nvcc, which needs an admin. The Vulkan asset is a superset of the CPU one —
-# it carries the same per-microarch CPU backends, `llama-server` itself does not
-# link libvulkan, and ggml loads its backends at runtime — so it offloads where
-# there is a Vulkan device and runs on the CPU where there is not. Measured
-# 2026-09-08 on an RTX 4050: the same 24,235-token prompt evaluates at 1069
-# tokens/second against the CPU build's 38.
+# Vulkan rather than the plain x64 asset: it carries the same per-microarch CPU
+# backends, `llama-server` itself does not link libvulkan, and ggml loads its
+# backends at runtime — so it offloads where there is a Vulkan device and runs on
+# the CPU where there is not. Measured 2026-09-08 on an RTX 4050: the same
+# 24,235-token prompt evaluates at 1069 tokens/second against the CPU build's 38.
+#
+# CUDA is a choice (`--cuda`), not the default: upstream ships Linux builds of it now,
+# but with NVIDIA's libraries they are 640 MB against 32. It is there for a model larger
+# than the card, whose expert cache is unfinished on Vulkan (docs/models.md, "A model
+# bigger than your graphics card"). A box that took it keeps it: a later run reads which build is there.
 #
 # PRONIS_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
 # where the 33 MB matters more than the GPU; PRONIS_LLAMA_BUILD moves builds.
-BUILD="${PRONIS_LLAMA_BUILD:-b10853}"
+BUILD="${PRONIS_LLAMA_BUILD:-b13852}"
 # An arm64 guest (Linux in a VM on an Apple-silicon Mac) cannot run the x64 asset.
 # The plain arm64 build is the CPU one, and a VM has no GPU to offload to anyway.
 case "$(uname -m)" in
   aarch64|arm64) DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-arm64.tar.gz" ;;
   *) DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-vulkan-x64.tar.gz" ;;
 esac
-ASSET="${PRONIS_LLAMA_ASSET:-$DEFAULT_ASSET}"
-ASSET_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$ASSET"
-# sha256 of the three b10853 assets, measured 2026-10-22. Any other build or asset
-# has no known hash here and needs PRONIS_LLAMA_SHA256.
-LLAMA_SHA256="${PRONIS_LLAMA_SHA256:-}"
-if [ -z "$LLAMA_SHA256" ]; then
-  case "$BUILD/$ASSET" in
-    b10853/llama-b10853-bin-ubuntu-vulkan-x64.tar.gz) LLAMA_SHA256=f3a66c8e676f4aa2f5a7c9383590f6937ba00df3948b7496f7a64bf1ae9f70a6 ;;
-    b10853/llama-b10853-bin-ubuntu-x64.tar.gz) LLAMA_SHA256=e995f96f3b82732e831ffbb540161cc2e45e0a7ee33db9340925563b37ecb3b6 ;;
-    b10853/llama-b10853-bin-ubuntu-arm64.tar.gz) LLAMA_SHA256=130ca602ab4a12a31f9594e3ecc5637199ddaeb279f11c89908d1a40ad7014ba ;;
+RELEASE_URL="https://github.com/ggml-org/llama.cpp/releases/download/$BUILD"
+# sha256 of the b13852 assets, measured 2026-12-31. Any other build or asset has no
+# known hash here and needs PRONIS_LLAMA_SHA256.
+known_sha() {
+  case "$1" in
+    llama-b13852-bin-ubuntu-vulkan-x64.tar.gz) echo 708be63c07f224d916753ed9fbb2e8fb47f7959a82ad422c50290dbafcabd54f ;;
+    llama-b13852-bin-ubuntu-x64.tar.gz) echo 62927c0cfcea705df8f2186c2ccf180957b825a90ab811f158c3c24f7a341894 ;;
+    llama-b13852-bin-ubuntu-arm64.tar.gz) echo f0344b5a8ec9b535a36576c7db65089663dda9d3597eb8682133e88bb91e26ee ;;
+    llama-b13852-bin-ubuntu-cuda-13.5-x64.tar.gz) echo 37bc35ea88a535aa2cc9cfb797ea3bbd11d51d95a102c005c825d623cbdfb982 ;;
+    cudart-llama-b13852-bin-ubuntu-cuda-13.5-x64.tar.gz) echo 114cb6db2fd3b2aedbc2114e0a83556915cf66e5ff12684d559976f364a0b3a7 ;;
   esac
-fi
+}
 # The GGUF defaults are pinned to a commit, not `main`, so the bytes the hash
 # below was measured on (2026-10-22) are the bytes a later install gets.
 MODEL_URL="${PRONIS_MODEL_URL:-https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/8e81be55c5aa3d63bb82b6ceec62d50805d9e1bb/NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf}"
@@ -98,9 +105,17 @@ if [ -z "$EMBED_MODEL_SHA256" ] && [ -z "${PRONIS_EMBED_MODEL_URL:-}" ]; then
   EMBED_MODEL_SHA256=3e24342164b3d94991ba9692fdc0dd08e3fd7362e0aacc396a9a5c54a544c3b7
 fi
 
-DRY=0
-[ "${1:-}" = "--dry-run" ] && DRY=1
-[ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] && { sed -n '2,8p' "$0" | cut -c3-; exit 0; }
+DRY=0 CUDA=0 OUTDATED=0 UPDATE=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY=1 ;;
+    --cuda) CUDA=1 ;;
+    --outdated) OUTDATED=1 ;;
+    --update) UPDATE=1 ;;
+    -h|--help) sed -n '2,11p' "$0" | cut -c3-; exit 0 ;;
+    *) echo "pronis-model-backend: unknown option $arg (see --help)" >&2; exit 2 ;;
+  esac
+done
 
 step() { echo; echo "== $*"; }
 note() { echo "   $*"; }
@@ -122,6 +137,42 @@ if [ -f "$EMBED_UNIT" ]; then
   EMBED_MODEL="$(unit_path "$EMBED_UNIT" 'Environment=LLAMA_EMBED_MODEL')"
   [ -n "$EMBED_MODEL" ] || fail "$EMBED_UNIT has no Environment=LLAMA_EMBED_MODEL naming the GGUF"
 fi
+
+BIN_DIR="$(dirname "$BIN")"
+# "… (build 13852, commit …)" in every release we have pinned; empty when it is not there.
+build_of() { printf '%s\n' "$1" | sed -n 's/.*(build \([0-9][0-9]*\),.*/\1/p' | head -1; }
+# Is build number $1 older than the pin? A number missing on either side is never "older".
+older() {
+  pin="${BUILD#b}"
+  case "$1$pin" in *[!0-9]*) return 1 ;; esac
+  [ -n "$1" ] && [ -n "$pin" ] && [ "$1" -lt "$pin" ]
+}
+
+if [ "$OUTDATED" = 1 ]; then
+  [ -x "$BIN" ] || exit 0
+  have="$(build_of "$("$BIN" --version 2>&1 || true)")"
+  if older "$have"; then echo "llama.cpp here is build $have, the installer now has $BUILD"; fi
+  exit 0
+fi
+
+[ -e "$BIN_DIR/libggml-cuda.so" ] && CUDA=1
+if [ "$CUDA" = 1 ] && [ -z "${PRONIS_LLAMA_ASSET:-}" ]; then
+  [ "$(uname -m)" = x86_64 ] || fail "--cuda: only an x86_64 computer has a pinned CUDA build"
+  # CUDA 13 needs driver 580 or later. Read from the loaded module: nvidia-smi would
+  # wake a sleeping card.
+  driver="$(cat "${PRONIS_NVIDIA_VERSION_FILE:-/sys/module/nvidia/version}" 2>/dev/null || true)"
+  case "${driver%%.*}" in
+    ''|*[!0-9]*) fail "--cuda: no NVIDIA driver is loaded on this computer" ;;
+  esac
+  [ "${driver%%.*}" -ge 580 ] || fail "--cuda: the NVIDIA driver is $driver, this build needs 580 or later"
+  DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-cuda-13.5-x64.tar.gz"
+  RUNTIME_ASSET="cudart-$DEFAULT_ASSET"
+  KIND="CUDA build, for an NVIDIA card"
+else
+  RUNTIME_ASSET=""
+  KIND="Vulkan build — GPU where there is one"
+fi
+ASSET="${PRONIS_LLAMA_ASSET:-$DEFAULT_ASSET}"
 
 # The size the server advertises, so a partial download is caught and the cost
 # is printable before anything is spent. HuggingFace answers the real length in
@@ -159,35 +210,85 @@ echo "pronis-model-backend: model  -> $MODEL"
 [ "$DRY" = 1 ] && echo "pronis-model-backend: DRY RUN — nothing below is downloaded"
 
 # --------------------------------------------------------------------------
-step "1/3  llama-server ($BUILD, prebuilt Vulkan build — GPU where there is one)"
-if [ -x "$BIN" ]; then
-  if version="$("$BIN" --version 2>&1)"; then
+step "1/3  llama-server ($BUILD, prebuilt $KIND)"
+# One release archive: $1 its name, $2 its expected sha256, $3 the folder it lands in.
+fetch_archive() {
+  note "downloading $1 ($(mb "$(remote_size "$RELEASE_URL/$1")"))"
+  curl -fL --retry 3 -o "$tmp/$1" "$RELEASE_URL/$1" || fail "download failed: $RELEASE_URL/$1"
+  verify_sha "$tmp/$1" "$2"
+  # Each archive is one flat directory; --strip-components=1 lands its contents where
+  # the unit looks. The .so files must stay beside the binary — its RUNPATH is $ORIGIN.
+  tar xzf "$tmp/$1" -C "$3" --strip-components=1 \
+    || fail "extract failed — is $1 still one flat directory?"
+}
+
+why=""
+if [ ! -x "$BIN" ]; then
+  why="install"
+elif version="$("$BIN" --version 2>&1)"; then
+  have="$(build_of "$version")"
+  if older "$have"; then
+    why="update build $have"
+  elif [ -n "$RUNTIME_ASSET" ] && [ ! -e "$BIN_DIR/libggml-cuda.so" ]; then
+    why="replace the Vulkan build"
+  else
     note "$BIN exists — unchanged ($(printf '%s\n' "$version" | head -1))"
-  else
-    fail "$BIN exists but --version failed: $version"
   fi
-elif [ "$DRY" = 1 ]; then
-  note "would download $ASSET_URL  ($(mb "$(remote_size "$ASSET_URL")"))"
-  note "would extract into $(dirname "$BIN")"
 else
-  size="$(remote_size "$ASSET_URL")"
-  note "downloading $ASSET ($(mb "$size"))"
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
-  curl -fL --retry 3 -o "$tmp/$ASSET" "$ASSET_URL" || fail "download failed: $ASSET_URL"
-  verify_sha "$tmp/$ASSET" "$LLAMA_SHA256"
-  mkdir -p "$(dirname "$BIN")"
-  # The release tarball is one flat <build>/ directory; --strip-components=1
-  # lands its contents where the unit looks. The .so files must stay beside the
-  # binary — its RUNPATH is $ORIGIN.
-  tar xzf "$tmp/$ASSET" -C "$(dirname "$BIN")" --strip-components=1 \
-    || fail "extract failed — is $ASSET still one flat directory?"
-  [ -x "$BIN" ] || fail "extracted, but $BIN is not there: the asset layout changed"
-  if version="$("$BIN" --version 2>&1)"; then
-    note "installed $(printf '%s\n' "$version" | head -1)"
+  fail "$BIN exists but --version failed: $version"
+fi
+
+if [ -n "$why" ] && [ "$DRY" = 1 ]; then
+  for archive in "$ASSET" $RUNTIME_ASSET; do
+    note "would download $RELEASE_URL/$archive  ($(mb "$(remote_size "$RELEASE_URL/$archive")"))"
+  done
+  if [ "$why" = install ]; then
+    note "would extract into $BIN_DIR"
   else
-    fail "extracted $BIN but --version failed: $version"
+    note "would $why with $BUILD in $BIN_DIR, keeping the old one in $BIN_DIR.previous"
   fi
+elif [ -n "$why" ]; then
+  tmp="$(mktemp -d)"
+  # Unpacked beside the folder it replaces, so the swap is a rename on one disk and a
+  # download or a build that does not run here leaves the working one untouched.
+  new="$BIN_DIR.new"
+  trap 'rm -rf "$tmp" "$new"' EXIT
+  rm -rf "$new"
+  mkdir -p "$new"
+  fetch_archive "$ASSET" "${PRONIS_LLAMA_SHA256:-$(known_sha "$ASSET")}" "$new"
+  if [ -n "$RUNTIME_ASSET" ]; then
+    fetch_archive "$RUNTIME_ASSET" "$(known_sha "$RUNTIME_ASSET")" "$new"
+  fi
+  [ -x "$new/$(basename "$BIN")" ] || fail "extracted, but $(basename "$BIN") is not there: the asset layout changed"
+  if version="$("$new/$(basename "$BIN")" --version 2>&1)"; then
+    if [ -d "$BIN_DIR" ]; then
+      rm -rf "$BIN_DIR.previous"
+      mv "$BIN_DIR" "$BIN_DIR.previous"
+    fi
+    mv "$new" "$BIN_DIR"
+    note "installed $(printf '%s\n' "$version" | head -1)"
+    if [ "$why" != install ]; then
+      note "the old build is in $BIN_DIR.previous: to go back, delete $BIN_DIR and give the old folder that name"
+    fi
+  else
+    fail "the downloaded llama-server does not run on this computer, nothing was replaced: $version"
+  fi
+fi
+
+# A box whose models are its own choice (another GGUF, a model box, none) updates the
+# program without being handed the default model again.
+if [ "$UPDATE" = 1 ]; then
+  echo
+  if [ "$DRY" = 1 ]; then
+    echo "pronis-model-backend: dry run complete — nothing was downloaded"
+  else
+    echo "pronis-model-backend: done, no model was touched"
+    if [ -n "$why" ]; then
+      echo "  a running model server keeps the old build until it restarts:"
+      echo "  systemctl --user try-restart pronis-llama-server.service pronis-llama-embed.service"
+    fi
+  fi
+  exit 0
 fi
 
 # --------------------------------------------------------------------------
