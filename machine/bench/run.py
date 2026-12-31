@@ -96,7 +96,8 @@ def _interpreter_roots(exe: str) -> list[Path]:
         # not be mounted, so the directory holding it and its target is.
         hop = Path(os.path.normpath(path.parent / os.readlink(path)))
         roots += [a.parent for a in hop.parents if a.is_symlink()]
-    return [r for r in dict.fromkeys(roots) if not r.is_relative_to("/usr")]
+    # A link to `/bin/python3` leads to `/`, as `/bin` is itself a link: the system's own, mounted already.
+    return [r for r in dict.fromkeys(roots) if not r.is_relative_to("/usr") and r != Path("/")]
 
 
 def _uv() -> Path | None:
@@ -399,6 +400,8 @@ def _link_ignored(source: Path, repo_copy: Path) -> None:
         if _NOT_LINKED & set(Path(rel).parts):
             continue
         link = repo_copy / rel
+        if not link.parent.resolve().is_relative_to(repo_copy.resolve()):
+            continue  # The candidate made a folder a link out of the copy: nothing is changed there.
         if link.is_dir() and not link.is_symlink() and not any(link.iterdir()):
             link.rmdir()  # The mount point the agent's sandbox left where the repo was mounted.
         if link.parent.is_dir() and not link.exists() and not link.is_symlink():

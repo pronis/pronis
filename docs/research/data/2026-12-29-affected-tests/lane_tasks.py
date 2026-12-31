@@ -11,7 +11,6 @@ message and its change to the tests, the form in which the local model passed mo
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -20,6 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 ROOT = HERE.parents[4]
 sys.path[:0] = [str(ROOT / "machine/bench"), str(ROOT / "background")]
+from affected import copy_map
 from reconstruct import reconstruct_commit
 
 COMMITS = ("08e6be52", "6f487a9e", "f4a154c8", "ca424c7f", "9a138e87", "1f40c328", "57c1fb54", "a8c0d2d7")
@@ -59,7 +59,7 @@ def main(worktree, seed, out):
         if not done.exists():
             began, making = time.time(), done.with_suffix(".making")
             if not making.exists():  # What a stopped run recorded is kept.
-                shutil.copy(last, making)
+                copy_map(last, making)
             git(worktree, "checkout", "-q", "--detach", record["start_sha"])
             run = subprocess.run([str(source / "engine/.venv/bin/python"), str(ROOT / "background/affected.py"), "record", "--workers",
                                   os.environ.get("WORKERS", "3")], cwd=worktree, env={**os.environ, "PRONIS_TEST_MAP": str(making)},

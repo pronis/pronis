@@ -257,6 +257,7 @@ def test_a_bad_skill_after_is_refused_at_load(tmp_path, monkeypatch, body, messa
 
 
 def test_with_test_maps_the_agent_gets_its_tasks_map_and_the_tests_after_each_edit(tmp_path, monkeypatch):
+    monkeypatch.delenv("PRONIS_TEST_MAP", raising=False)
     repo = _repo(tmp_path / "cell" / "repo")
     start = coder.git(repo, "rev-parse", "HEAD").strip()
     maps = tmp_path / "maps"
@@ -270,7 +271,6 @@ def test_with_test_maps_the_agent_gets_its_tasks_map_and_the_tests_after_each_ed
     monkeypatch.setattr(coder, "run_tier", lambda tier, prompt, *, cwd, **k: got.append(
         (prompt, k.get("tests_after_edit_s", 0), coder.affected.recorded_map(cwd) is not None))
         or coder.StepResult(prompt, True, "s", None, "", 0, cost_usd=0.0))
-    monkeypatch.delenv("PRONIS_TEST_MAP", raising=False)
     harness_candidate(off).run(repo, "the goal")
     harness_candidate(on).run(repo, "the goal")
     (plain, no_seconds, no_map), (told, seconds, mapped) = got
@@ -285,11 +285,20 @@ def test_with_test_maps_the_agent_gets_its_tasks_map_and_the_tests_after_each_ed
 @pytest.mark.parametrize("body, message", [
     ('agent = "tiiny"\ntest_maps = "none"\n', "no <start commit>.sqlite"),
     ('agent = "tiiny"\ncontext = false\ntest_maps = "none"\n', "needs `context = true`"),
+    ('agent = "haiku"\ntest_maps = "none"\n', "needs an omp tier"),
+    ('agent = "tiiny"\ntest_by = "haiku"\ntest_maps = "none"\n', "no `test_by`"),
     ('test_maps = "none"\n', "without `agent`"),
 ])
-def test_bad_test_maps_are_refused_at_load(tmp_path, body, message):
+def test_bad_test_maps_are_refused_at_load(tmp_path, monkeypatch, body, message):
+    monkeypatch.delenv("PRONIS_TEST_MAP", raising=False)
     with pytest.raises(PlanError, match=message):
         load_plan(_plan(tmp_path, "[variants.v]\n" + body))
+
+
+def test_test_maps_are_refused_while_one_map_is_forced_on_every_variant(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRONIS_TEST_MAP", str(tmp_path / "one.sqlite"))
+    with pytest.raises(PlanError, match="unset PRONIS_TEST_MAP"):
+        load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ntest_maps = "maps"\n'))
 
 
 @pytest.mark.parametrize("body, message", [

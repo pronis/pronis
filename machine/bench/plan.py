@@ -254,6 +254,10 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
         if test_maps is not None:
             if not isinstance(test_maps, str) or not context:
                 raise PlanError(f"variant {name!r}: `test_maps` is a folder's path, and needs `context = true`, which tells the agent")
+            if test_by or _coder().load_catalogue().tier(agent).runner != "omp":
+                raise PlanError(f"variant {name!r}: `test_maps` needs an omp tier, the only one shown tests after an edit, and no `test_by`")
+            if os.environ.get("PRONIS_TEST_MAP"):
+                raise PlanError(f"variant {name!r}: unset PRONIS_TEST_MAP, which would give every variant that one map")
             test_maps = _resolve(base, test_maps)
             if not any(test_maps.glob("*.sqlite")):
                 raise PlanError(f"variant {name!r}: no <start commit>.sqlite in `test_maps` {test_maps}")
