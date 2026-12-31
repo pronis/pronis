@@ -112,6 +112,21 @@ A map from other days leaves out less, and what it leaves out still holds. With 
 
 Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave Qwen3-Coder 30B a map from code to tests: on 100 SWE-bench Verified instances, the share of passing tests it broke fell from 6.08% to 1.82%, while the share of issues solved went from 31% to 29%. Telling the model to work test-first without the map made breakage worse (9.94%). In this repository's own bench a failing test written by a cloud model raised the local model's passes on real fixes from 3 to 7 of 11 (`2026-11-local-coding-bench.md`). No controlled study of running affected tests after every edit was found.
 
+### Measured here: no difference seen, and the bench could hardly have shown one
+
+On 2026-12-30 and 31, `Qwen/Qwen4-35B-A3B` on the Tiiny attempted seven past fixes of this repository, with and without the tests that run after an edit. Both variants had the grading tests in their prompt and were told to run tests before stopping: the affected ones with the feature, the touched test files without it. Two attempts per task and variant were planned; the run reached its 14-hour limit after 21 of 28.
+
+| | Passed | Ended with no file changed | Mean time |
+|---|---|---|---|
+| Tests run after each edit | 2 of 10 | 7 of 10 | 33 min |
+| Without | 2 of 11 | 8 of 11 | 37 min |
+
+- **The model rarely got as far as an edit.** In 15 of 21 attempts it changed nothing. In 14 of those the run monitor stopped it while it was still reading and searching, for 150 calls without a change or for repeating a call; in the other it ended by itself with unfinished code in its reply. A result that arrives after an edit cannot help there. Each variant won two tasks, none of them the same, which is what chance would give.
+- **Where it did edit, the results arrived but were mostly noise.** Three attempts with the feature changed files and got 16 results: two ran out of time and 14 showed failures. Of the 172 failures in those, about 98 are tests that also fail in this sandbox with the correct fix in place. The tests the task was about were among them in all three attempts, two of which passed.
+- **Limits.** One model, seven tasks from one repository, no more than two attempts each. 293 to 360 of about 4,100 tests fail in the grading sandbox even on the reference fix, so a break only they catch goes unseen, equally for both.
+
+Two things would have to change before measuring again (suggested by Claude): the results leave out tests that failed before the first edit, and the attempts start from a point where the model does edit, for example with the files to change named in the task.
+
 ## Design (suggested by Claude, built since)
 
 1. **Record.** A background job runs the suite and stores, per test, the files it opened (child processes included), the functions it executed and its duration. (Built with whole files instead of functions, and off until switched on.) Tests that run later refresh their own entry.
@@ -119,7 +134,7 @@ Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave 
 3. **Feed back.** A hook runs it after an edit, in the lane and in Claude Code, and shows the model failures only. (Built for the lane; Claude Code gets the command in `CLAUDE.md` instead, because a hook runs outside the tab's sandbox.)
 4. **Keep the gate.** The full suite still runs before a merge, and each failure the selection had left out is logged as a miss.
 
-It is done when the 73 tests above are recorded and judged too, when a map some days old still shows no miss, and when the lane's bench has been run with and without the hook on the local model.
+It is done when the 73 tests above are recorded and judged too, when a map some days old still shows no miss, and when the lane's bench has shown whether the hook helps the local model (run once, without an answer: see above).
 
 ## Limits of these numbers
 
