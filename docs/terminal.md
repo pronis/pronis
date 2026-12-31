@@ -88,21 +88,23 @@ A tab's label shows what the program inside says it is doing (Claude Code writes
 
 The marker is a small dot before the label, and it comes from the agent's own hooks. An **install** tab has the same dot without hooks: violet for as long as setup runs, even through a download that prints nothing, amber while it asks for your OpenRouter key, then green, or red if it failed. A tab with no state has no dot.
 
-A **shell** tab has the same dot, read from the system instead of hooks, so nothing is added to your shell's configuration:
-
-- **Violet** while a command runs, however long it prints nothing.
-- **Amber with a glow** while the command waits for you to type a line (`Continue? [y/N]`) or a password (`sudo`, `ssh`).
-- **Green** once the command has ended and the prompt is back, whether it succeeded or not. It dims when you have looked at it, like an agent's.
-- **Pale green with a ring** at the prompt while a command you left in the background with `&` still runs, from two seconds after it started.
-- **No dot** in a shell nothing was run in yet, and while a full-screen program (an editor, a pager, `ssh`, a Python prompt) has drawn nothing for eight seconds: whether it works or waits cannot be seen from outside. The same goes for a command under `sudo` once the password is given, so a question it asks then does not glow.
-
-An agent started by hand inside a shell shows its own dot if it carries the cockpit's hooks. A shell's dot does not hold **Auto shut down** by itself; a command holds it while it prints, as before.
-
 - **Violet** is working. A turn that ends while a background subagent is still running stays violet; the tab turns done when the last subagent stops. A conversation being compacted is violet too, even after its turn ended; when the compaction ends, the tab goes back to the dot it had, so a finish you already looked at stays dim.
 - **Amber with a glow** is waiting for you, even while a background subagent of that agent keeps working. It is the only dot that glows, because it is the only state that wants you. It turns violet again within a second or two of your answer, given in the terminal or on the approval card, however long the approved command then runs; if you cancel the question with Escape, it turns green.
 - **Green** is done. Once you have looked at the tab, the green dims, so the bright green dots left on the row are the finished agents you have not yet read. The cockpit remembers which finish you saw in the browser, so a reload does not light every tab again.
 - **Pale green with a ring** is done, but a command the agent started is still running in the background, such as a test suite. It never dims; once the command ends, the dot turns into the plain green of a finished tab.
 - **Red** is a launcher whose program ended with an error or was killed, such as openjarvis giving up on the engine or a failed install. Its output stays in the tab; read its last lines for why. It stays red after you have looked at it.
+
+A **shell** tab has the same dot, read from the system instead of hooks, so nothing is added to your shell's configuration:
+
+- **Violet** while a command runs, however long it prints nothing.
+- **Amber with a glow** while the command waits for you to type a line (`Continue? [y/N]`) or a password (`sudo`, `ssh`). A question from a program that has a network connection open, such as `ssh` asking about a new host, stays violet.
+- **Green** once the command has ended and the prompt is back, whether it succeeded or not. It dims when you have looked at it, like an agent's.
+- **Pale green with a ring** at the prompt while a command you left in the background with `&` still runs, from two seconds after it started.
+- **No dot** in a shell nothing was run in yet, and while a full-screen program (an editor, a pager, `ssh`, a Python prompt) has drawn nothing for eight seconds: whether it works or waits cannot be seen from outside. The same goes for a command under `sudo` once the password is given, so a question it asks then does not glow.
+
+What the shell does itself, without starting a program (`x=$(...)`, a loop, `read`), looks like the prompt, so it shows no violet. A program that switches off what you type and then works, as few do, glows amber.
+
+An agent started by hand inside a shell shows its own dot if it carries the cockpit's hooks. A shell's dot does not hold **Auto shut down** by itself; a command holds it while it prints, as before.
 
 The tab you are on is drawn in the accent colour with a teal tint. A label longer than 28 characters is cut short; hovering the tab shows the whole of it as the tab's name, its title, the task, its state ("failed" for a red dot), and "command running" when a background command is still going, separated by dashes.
 
