@@ -35,8 +35,9 @@ def test_a_module_loaded_during_a_test_is_redirected(package, name, tmp_path, mo
         assert tmp_path in getattr(module, path).parents, path
     match name:
         case "coder":
-            assert module.SKILL_ROOTS == () and module.builtin_plugins(module.CLAUDE) == ()
-            assert module.context_call.__code__.co_filename.endswith("conftest.py")
+            assert module.SKILL_ROOTS == ()
+            # Not called: with the redirect lost, that would start the owner's `claude` or reach the live context.
+            assert all(f.__code__.co_filename.endswith("conftest.py") for f in (module.builtin_plugins, module.context_call))
         case "runner":
             # Not called: with the redirect lost, that would notify the owner.
             assert all(f.__code__.co_filename.endswith("conftest.py") for f in (module.NOTIFY, module.UNIT_RESULT))
