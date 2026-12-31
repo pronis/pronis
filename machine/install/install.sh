@@ -1325,6 +1325,14 @@ if [ ! -x "$HOME/Documents/GitHub/llama.cpp/build-vulkan/bin/llama-server" ]; th
   echo "  no local model on this box (optional) — chat needs one model somewhere:"
   echo "  a friend's shared model or a cloud tier (docs/sharing.md, docs/talk-and-models.md),"
   echo "  or one here, a few GB:  $ROOT/machine/install/model-backend.sh --dry-run  (sizes it), then without --dry-run"
+else
+  # An update is a download, so it is named here and never run from here.
+  LLAMA_OLD="$(sh "$ROOT/machine/install/model-backend.sh" --outdated 2>/dev/null || true)"
+  if [ -n "$LLAMA_OLD" ]; then
+    echo
+    echo "  $LLAMA_OLD; the old one is kept when you update:"
+    echo "    $ROOT/machine/install/model-backend.sh --update   (add --dry-run to see the size first)"
+  fi
 fi
 # Over SSH (a VM, a box with no screen) the cockpit opens in the browser of the
 # machine the person sits at, through a tunnel; xdg-open here would reach nobody.

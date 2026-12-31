@@ -99,13 +99,13 @@ machine/install/model-backend.sh --dry-run
 ```
 
 ```
-== 1/3  llama-server (b10853, prebuilt Vulkan build — GPU where there is one)
-   would download llama-b10853-bin-ubuntu-vulkan-x64.tar.gz  (32.7 MB)
+== 1/3  llama-server (b13852, prebuilt Vulkan build — GPU where there is one)
+   would download …llama-b13852-bin-ubuntu-vulkan-x64.tar.gz  (31.6 MB)
 == 2/3  chat model (NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf)
    would download …NVIDIA-Nemotron-3-Nano-4B-UD-Q4_K_XL.gguf  (2988.0 MB)
 == 3/3  embedding model (nomic-embed-text-v1.5.Q8_0.gguf)
    would download …nomic-embed-text-v1.5.Q8_0.gguf  (139.4 MB)
-hai-model-backend: dry run complete — nothing was downloaded
+pronis-model-backend: dry run complete — nothing was downloaded
 ```
 
 Then spend it. The download is about 3 GB: a llama.cpp server binary, the default chat model and the small embedding model the memory search uses:

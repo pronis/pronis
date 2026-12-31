@@ -80,7 +80,7 @@ def launch(tmp_path: Path, sysfs: Path, device: str | None = None) -> dict:
     fake.write_text(
         "#!/bin/sh\n"
         f'{{ echo "SELECT=${{VK_LOADER_DRIVERS_SELECT-unset}}"; echo "DISABLE=${{VK_LOADER_DRIVERS_DISABLE-unset}}"; '
-        f'echo "ARGS=$*"; }} > {seen}\n'
+        f'echo "CUDA=${{CUDA_VISIBLE_DEVICES-unset}}"; echo "ARGS=$*"; }} > {seen}\n'
     )
     fake.chmod(0o755)
     env = {
@@ -146,6 +146,12 @@ def test_the_preference_cpu_is_honoured_on_any_hardware(tmp_path):
 def test_the_preference_discrete_picks_the_card_auto_would_avoid(tmp_path):
     got = launch(tmp_path, gpus(tmp_path, (INTEL, 1), (NVIDIA, 0)), "discrete")
     assert got["SELECT"] == "*nvidia*" and "-ngl 99" in got["ARGS"]
+
+
+def test_a_cuda_build_sees_the_nvidia_card_only_when_it_was_picked(tmp_path):
+    hybrid = gpus(tmp_path, (INTEL, 1), (NVIDIA, 0))
+    seen = {want: launch(tmp_path, hybrid, want)["CUDA"] for want in ("auto", "integrated", "discrete", "cpu")}
+    assert seen == {"auto": "", "integrated": "", "discrete": "unset", "cpu": ""}
 
 
 def test_the_preference_integrated_on_a_box_with_none_falls_back_to_what_exists(tmp_path):
