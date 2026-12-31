@@ -322,7 +322,7 @@ def test_an_older_build_is_replaced_and_kept_beside(box: dict) -> None:
     assert "build 13852" in (folder / "llama-server").read_text()
     assert "build 10867" in (folder.parent / "somewhere.previous" / "llama-server").read_text()
     assert "somewhere.previous" in result.stdout
-    assert not (folder.parent / "somewhere.new").exists()
+    assert not list(folder.parent.glob("somewhere.new*"))
 
     box["calls"].write_text("", encoding="utf-8")
     again = run(box)
@@ -367,7 +367,7 @@ def test_a_new_build_that_does_not_run_leaves_the_old_one(box: dict) -> None:
     assert result.returncode != 0
     assert "nothing was replaced" in result.stderr and "GLIBC_2.38" in result.stderr
     assert "build 10867" in (folder / "llama-server").read_text()
-    assert not (folder.parent / "somewhere.new").exists()
+    assert not list(folder.parent.glob("somewhere.new*"))
 
 
 def test_a_tampered_update_leaves_the_old_one(box: dict) -> None:
@@ -398,6 +398,102 @@ def test_cuda_takes_both_archives_and_a_later_run_keeps_it(box: dict) -> None:
     old_build(box, 10867, cuda=True)
     later = run(box, "--dry-run")
     assert "cuda-13.5" in later.stdout and "vulkan" not in later.stdout
+
+
+def cuda_release(box: dict, devices: str) -> None:
+    """A tar that unpacks either CUDA archive: the program, or NVIDIA's libraries beside it."""
+    stub(box["tmp"] / "bin", "tar", f'''echo "tar $*" >> {box["calls"]}
+dest=""; next=0
+for a in "$@"; do [ "$next" = 1 ] && dest="$a" && next=0; [ "$a" = "-C" ] && next=1; done
+case "$*" in
+  *cudart-*) : > "$dest/libcudart.so.13" ;;
+  *) : > "$dest/libggml-cuda.so"
+     printf '#!/bin/sh\\ncase "$1" in --list-devices) echo "{devices}";; *) echo "version: 1.2.0-dev (build 13852, commit 9bee00577)";; esac\\n' > "$dest/llama-server"
+     chmod 755 "$dest/llama-server" ;;
+esac''')
+    stub(box["tmp"] / "bin", "getconf", 'echo "glibc 2.39"')
+    box["env"]["PRONIS_LLAMA_RUNTIME_SHA256"] = zeros_sha(ASSET_BYTES)
+
+
+def test_cuda_installs_both_archives_in_one_folder(box: dict) -> None:
+    nvidia(box, "580.178.04")
+    folder = old_build(box, 13852)
+    cuda_release(box, "  CUDA0: some card (8192 MiB)")
+    result = run(box, "--cuda", "--update")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (folder / "libggml-cuda.so").exists() and (folder / "libcudart.so.13").exists()
+    # The card is switched off later: a run that needs no download does not mind.
+    nvidia(box, None)
+    (box["tmp"] / "nvidia-version").unlink()
+    again = run(box, "--update")
+    assert again.returncode == 0, again.stderr
+    assert "unchanged" in again.stdout
+
+
+def test_cuda_that_finds_no_card_replaces_nothing(box: dict) -> None:
+    nvidia(box, "580.178.04")
+    folder = old_build(box, 13852)
+    cuda_release(box, "Available devices:")
+    result = run(box, "--cuda", "--update")
+    assert result.returncode != 0
+    assert "finds no NVIDIA card" in result.stderr
+    assert not (folder / "libggml-cuda.so").exists()
+
+
+def test_the_cuda_libraries_are_checked_against_their_own_hash(box: dict) -> None:
+    nvidia(box, "580.178.04")
+    folder = old_build(box, 13852)
+    cuda_release(box, "  CUDA0: some card")
+    del box["env"]["PRONIS_LLAMA_RUNTIME_SHA256"]  # the pinned one, which zeros never match
+    result = run(box, "--cuda", "--update")
+    assert result.returncode != 0
+    assert "sha256 mismatch" in result.stderr and "cudart-" in result.stderr
+    assert not (folder / "libggml-cuda.so").exists()
+
+
+def test_cuda_on_an_older_system_is_refused_before_the_download(box: dict) -> None:
+    nvidia(box, "580.178.04")
+    stub(box["tmp"] / "bin", "getconf", 'echo "glibc 2.35"')
+    result = run(box, "--cuda")
+    assert result.returncode != 0
+    assert "glibc 2.35" in result.stderr
+    assert not box["calls"].exists()
+
+
+def test_cuda_beside_a_named_asset_is_refused(box: dict) -> None:
+    box["env"]["PRONIS_LLAMA_ASSET"] = "llama-b13852-bin-ubuntu-x64.tar.gz"
+    result = run(box, "--cuda")
+    assert result.returncode != 0
+    assert not box["calls"].exists()
+
+
+def test_a_box_on_the_plain_build_stays_on_it(box: dict) -> None:
+    nvidia(box, None)  # x86_64
+    folder = old_build(box, 10867)
+    (folder / "libggml-cpu-x64.so").touch()
+    out = run(box, "--update", "--dry-run").stdout
+    assert "llama-b13852-bin-ubuntu-x64.tar.gz" in out
+
+
+def test_a_folder_without_a_server_never_replaces_the_kept_build(box: dict) -> None:
+    folder = old_build(box, 10867)
+    folder.rename(folder.parent / "somewhere.previous")
+    folder.mkdir()
+    (folder / "junk").touch()
+    release(box)
+    result = run(box, "--update")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "build 13852" in (folder / "llama-server").read_text()
+    assert "build 10867" in (folder.parent / "somewhere.previous" / "llama-server").read_text()
+
+
+def test_a_run_stopped_halfway_leaves_the_old_build_and_no_litter(box: dict) -> None:
+    folder = old_build(box, 10867)
+    stub(box["tmp"] / "bin", "tar", "kill -TERM $PPID")
+    result = run(box, "--update")
+    assert result.returncode != 0
+    assert "build 10867" in (folder / "llama-server").read_text()
+    assert [p.name for p in folder.parent.glob("somewhere*")] == ["somewhere"]
 
 
 @pytest.mark.parametrize(("driver", "says"), [(None, "no NVIDIA driver"), ("570.86.10", "needs 580")])

@@ -67,7 +67,7 @@ EMBED_UNIT="$ROOT/machine/boot/units/pronis-llama-embed.service"
 # than the card, whose expert cache is unfinished on Vulkan (docs/models.md, "A model
 # bigger than your graphics card"). A box that took it keeps it: a later run reads which build is there.
 #
-# PRONIS_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
+# A box on the plain build stays on it too. PRONIS_LLAMA_ASSET takes the plain `llama-$BUILD-bin-ubuntu-x64.tar.gz` for a box
 # where the 33 MB matters more than the GPU; PRONIS_LLAMA_BUILD moves builds.
 BUILD="${PRONIS_LLAMA_BUILD:-b13852}"
 # An arm64 guest (Linux in a VM on an Apple-silicon Mac) cannot run the x64 asset.
@@ -155,8 +155,25 @@ if [ "$OUTDATED" = 1 ]; then
   exit 0
 fi
 
+[ "$CUDA" = 0 ] || [ -z "${PRONIS_LLAMA_ASSET:-}" ] || fail "--cuda and PRONIS_LLAMA_ASSET both name a build: give one"
+ASKED_CUDA="$CUDA"
 [ -e "$BIN_DIR/libggml-cuda.so" ] && CUDA=1
-if [ "$CUDA" = 1 ] && [ -z "${PRONIS_LLAMA_ASSET:-}" ]; then
+RUNTIME_ASSET=""
+KIND="Vulkan build — GPU where there is one"
+if [ -n "${PRONIS_LLAMA_ASSET:-}" ]; then
+  KIND="$PRONIS_LLAMA_ASSET"
+elif [ "$CUDA" = 1 ]; then
+  DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-cuda-13.5-x64.tar.gz"
+  RUNTIME_ASSET="cudart-$DEFAULT_ASSET"
+  KIND="CUDA build, for an NVIDIA card"
+elif [ "$(uname -m)" = x86_64 ] && [ -e "$BIN_DIR/libggml-cpu-x64.so" ] && [ ! -e "$BIN_DIR/libggml-vulkan.so" ]; then
+  # This box took the plain build: an update keeps that choice.
+  DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-x64.tar.gz"
+  KIND="processor-only build, as the one here"
+fi
+# Before a CUDA download, never for a box that needs none: a card that is switched off
+# or a driver waiting for a reboot must not stop the rest of this script.
+cuda_fits() {
   [ "$(uname -m)" = x86_64 ] || fail "--cuda: only an x86_64 computer has a pinned CUDA build"
   # CUDA 13 needs driver 580 or later. Read from the loaded module: nvidia-smi would
   # wake a sleeping card.
@@ -165,13 +182,12 @@ if [ "$CUDA" = 1 ] && [ -z "${PRONIS_LLAMA_ASSET:-}" ]; then
     ''|*[!0-9]*) fail "--cuda: no NVIDIA driver is loaded on this computer" ;;
   esac
   [ "${driver%%.*}" -ge 580 ] || fail "--cuda: the NVIDIA driver is $driver, this build needs 580 or later"
-  DEFAULT_ASSET="llama-$BUILD-bin-ubuntu-cuda-13.5-x64.tar.gz"
-  RUNTIME_ASSET="cudart-$DEFAULT_ASSET"
-  KIND="CUDA build, for an NVIDIA card"
-else
-  RUNTIME_ASSET=""
-  KIND="Vulkan build — GPU where there is one"
-fi
+  # Upstream links it against glibc 2.38; the Vulkan build needs 2.34.
+  glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null | sed 's/.* //')"
+  oldest="$(printf '%s\n' "$glibc" 2.38 | sort -V | head -1)"
+  [ -z "$glibc" ] || [ "$oldest" = 2.38 ] \
+    || fail "--cuda: this system has glibc $glibc, this build needs 2.38 or later (Ubuntu 24.04, Debian 13)"
+}
 ASSET="${PRONIS_LLAMA_ASSET:-$DEFAULT_ASSET}"
 
 # The size the server advertises, so a partial download is caught and the cost
@@ -219,7 +235,7 @@ fetch_archive() {
   # Each archive is one flat directory; --strip-components=1 lands its contents where
   # the unit looks. The .so files must stay beside the binary — its RUNPATH is $ORIGIN.
   tar xzf "$tmp/$1" -C "$3" --strip-components=1 \
-    || fail "extract failed — is $1 still one flat directory?"
+    || fail "extract failed — is the disk full, or is $1 no longer one flat directory?"
 }
 
 why=""
@@ -230,7 +246,7 @@ elif version="$("$BIN" --version 2>&1)"; then
   if older "$have"; then
     why="update build $have"
   elif [ -n "$RUNTIME_ASSET" ] && [ ! -e "$BIN_DIR/libggml-cuda.so" ]; then
-    why="replace the Vulkan build"
+    why="replace build $have (not CUDA)"
   else
     note "$BIN exists — unchanged ($(printf '%s\n' "$version" | head -1))"
   fi
@@ -238,6 +254,7 @@ else
   fail "$BIN exists but --version failed: $version"
 fi
 
+[ -z "$why" ] || [ -z "$RUNTIME_ASSET" ] || cuda_fits
 if [ -n "$why" ] && [ "$DRY" = 1 ]; then
   for archive in "$ASSET" $RUNTIME_ASSET; do
     note "would download $RELEASE_URL/$archive  ($(mb "$(remote_size "$RELEASE_URL/$archive")"))"
@@ -251,21 +268,33 @@ elif [ -n "$why" ]; then
   tmp="$(mktemp -d)"
   # Unpacked beside the folder it replaces, so the swap is a rename on one disk and a
   # download or a build that does not run here leaves the working one untouched.
-  new="$BIN_DIR.new"
+  # Its own name per run, so two runs at once never unpack into each other.
+  mkdir -p "$(dirname "$BIN_DIR")"
+  new="$(mktemp -d "$BIN_DIR.new.XXXXXX")"
+  chmod 755 "$new"
   trap 'rm -rf "$tmp" "$new"' EXIT
-  rm -rf "$new"
-  mkdir -p "$new"
+  trap 'exit 1' HUP INT TERM  # dash skips the EXIT trap on a signal
   fetch_archive "$ASSET" "${PRONIS_LLAMA_SHA256:-$(known_sha "$ASSET")}" "$new"
   if [ -n "$RUNTIME_ASSET" ]; then
-    fetch_archive "$RUNTIME_ASSET" "$(known_sha "$RUNTIME_ASSET")" "$new"
+    fetch_archive "$RUNTIME_ASSET" "${PRONIS_LLAMA_RUNTIME_SHA256:-$(known_sha "$RUNTIME_ASSET")}" "$new"
   fi
   [ -x "$new/$(basename "$BIN")" ] || fail "extracted, but $(basename "$BIN") is not there: the asset layout changed"
   if version="$("$new/$(basename "$BIN")" --version 2>&1)"; then
-    if [ -d "$BIN_DIR" ]; then
-      rm -rf "$BIN_DIR.previous"
-      mv "$BIN_DIR" "$BIN_DIR.previous"
+    # --version runs without the card; a build that cannot reach it would serve from
+    # the processor and say nothing.
+    if [ "$ASKED_CUDA" = 1 ] && ! "$new/$(basename "$BIN")" --list-devices 2>&1 | grep -q 'CUDA[0-9]'; then
+      fail "the CUDA build finds no NVIDIA card here, nothing was replaced (--list-devices names none)"
     fi
-    mv "$new" "$BIN_DIR"
+    if [ "$why" = install ] && [ -d "$BIN_DIR" ]; then
+      # A folder without a llama-server is not an old build: never over a good .previous.
+      cp -a "$new/." "$BIN_DIR/"
+    else
+      if [ -d "$BIN_DIR" ]; then
+        rm -rf "$BIN_DIR.previous"
+        mv "$BIN_DIR" "$BIN_DIR.previous"
+      fi
+      mv "$new" "$BIN_DIR"
+    fi
     note "installed $(printf '%s\n' "$version" | head -1)"
     if [ "$why" != install ]; then
       note "the old build is in $BIN_DIR.previous: to go back, delete $BIN_DIR and give the old folder that name"
@@ -285,7 +314,7 @@ if [ "$UPDATE" = 1 ]; then
     echo "pronis-model-backend: done, no model was touched"
     if [ -n "$why" ]; then
       echo "  a running model server keeps the old build until it restarts:"
-      echo "  systemctl --user try-restart pronis-llama-server.service pronis-llama-embed.service"
+      echo "  systemctl --user try-restart pronis-llama-server.service pronis-llama-embed.service pronis-rpc-worker.service"
     fi
   fi
   exit 0

@@ -257,19 +257,19 @@ Each model below was researched once and written down here, so you can choose wh
 
 ## A model bigger than your graphics card
 
-Some models are a "mixture of experts": of all their parameters, only a few work on each word. llama.cpp can keep such a model in ordinary memory and hold on the graphics card only the parts in use, so a 35B model runs on a computer with an 8 GB card. This is off unless you set it up, and Pronis has not tried it yet: every speed below is somebody else's.
+Some models are a "mixture of experts": of all their parameters, only a few work on each word. llama.cpp can keep such a model in ordinary memory and hold on the graphics card only the parts in use, so a 35B model can run on a computer with an 8 GB card. This is off unless you set it up, and Pronis has not tried it yet: every speed below is somebody else's.
 
 ### What it takes
 
-- An NVIDIA card with 8 GB of its own memory, and NVIDIA's driver 580 or later. llama.cpp does not finish this for other cards yet.
+- An NVIDIA card with 8 GB of its own memory, NVIDIA's driver 580 or later, and Ubuntu 24.04, Debian 13 or a system as recent. llama.cpp does not finish this for other cards yet.
 - 32 GB of RAM should be enough: about 14 GB goes to the model, and it cannot be swapped out while it runs. The published test had 64 GB. Swap helps by giving the other programs somewhere to go. If the computer swaps all the time, the model is too big for it, everything slows down, and the constant writing wears the SSD.
-- 38 GB of free disk, on an SSD. Besides the model (15.5 GB), Qwen4-35B-A3B has a table of 21.8 GB that stays on the disk and is read for every token. Reading does not wear an SSD, but a slow disk slows the answers.
+- 40 GB of free disk, on an SSD. Besides the model (15.5 GB), Qwen4-35B-A3B has a table of 21.8 GB that stays on the disk and is read for every token. Reading does not wear an SSD, but a slow disk slows the answers.
 
-[LowVRAMLab](https://lowvramlab.com/notes/qwen4-35b-a3b-8gb-vram-guide) measured 65 tokens per second on prose and 93 on code, on an RTX 3070 with 8 GB and 64 GB of RAM.
+[LowVRAMLab](https://lowvramlab.com/notes/llama-cpp-moe-cache-fit-8gb-vram) measured 65 tokens per second on prose and 93 on code, on an RTX 3070 with 8 GB and 64 GB of RAM.
 
 ### Setting it up
 
-1. Take the CUDA build of llama.cpp, a 640 MB download that replaces the default one:
+1. Take the CUDA build of llama.cpp, a 640 MB download that replaces the default one. On a laptop with a second graphics chip, memory search then runs on the processor:
 
    ```sh
    machine/install/model-backend.sh --cuda --update
@@ -278,15 +278,21 @@ Some models are a "mixture of experts": of all their parameters, only a few work
 2. Download the model and the smaller of its two tables, 37.3 GB together:
 
    ```sh
-   cd ~/Documents/models
-   repo=https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main
+   mkdir -p ~/Documents/models && cd ~/Documents/models
+   repo=https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5b8788d17dd22efd7ba0b78c05ac2d02ce35a121
    curl -fL -C - --create-dirs -o Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf $repo/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
    curl -fL -C - --create-dirs -o ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf $repo/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf
+   sha256sum -c <<'END'
+   6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033  Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
+   537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e  ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf
+   END
    ```
+
+   Both lines at the end must say `OK`; if one does not, delete that file and download it again.
 
    The table goes in a folder of its own because every GGUF directly in `~/Documents/models` is offered as a model. Its authors recommend the full table (`Qwen4-35B-A3B-ngram-BF16.gguf`, 41 GB) and have not measured the small one.
 
-3. Write `~/.config/systemd/user/pronis-llama-server.service.d/zz-big-model.conf`:
+3. Run `mkdir -p ~/.config/systemd/user/pronis-llama-server.service.d`, then write `zz-big-model.conf` in that folder. If the folder holds an `off.conf`, this computer's own model is switched off: remove that file first.
 
    ```ini
    [Service]
@@ -297,11 +303,11 @@ Some models are a "mixture of experts": of all their parameters, only a few work
    Environment=LLAMA_ARG_SPEC_TYPE=draft-mtp
    ```
 
-4. Load it, then ask something in Talk with this computer's model picked:
+4. Stop the model that is loaded, then ask something in Talk with this computer's model picked. The question loads the big one, and the first answer waits for 15 GB to be read; if that takes more than three minutes, the disk is too slow and the server starts over:
 
    ```sh
    systemctl --user daemon-reload
-   systemctl --user restart pronis-llama-server.service
+   systemctl --user stop pronis-llama-proxy.service pronis-llama-server.service
    journalctl --user -u pronis-llama-server -f
    ```
 
@@ -309,7 +315,12 @@ The journal prints the reading and writing speed after each answer (`eval time`,
 
 ### Going back
 
-Delete `zz-big-model.conf`, then run `systemctl --user daemon-reload` and `systemctl --user restart pronis-llama-server.service`. The CUDA build can stay: it runs the other models too. To return to the default build, move `~/Documents/GitHub/llama.cpp/build-vulkan/bin` away and run `machine/install/model-backend.sh --update`.
+Delete `zz-big-model.conf`, then run the first two commands of step 4 again. The CUDA build can stay: it runs the other models too. To return to the default build:
+
+```sh
+rm -r ~/Documents/GitHub/llama.cpp/build-vulkan/bin
+machine/install/model-backend.sh --update
+```
 
 ## Technical details
 

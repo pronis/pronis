@@ -13,7 +13,7 @@ Check the alternative first: a mixture-of-experts model with few active paramete
 ## What you need
 
 - Two or more laptops on a direct cable or a wired switch (USB-C Ethernet adapters work), all on your own tailnet under one Tailscale login.
-- The same llama.cpp release on every laptop, so the worker and the model server speak the same protocol version. When one laptop updates (`machine/install/model-backend.sh --update`), update every other one before pooling again. `model-backend.sh` installs it under `~/Documents/GitHub/llama.cpp/build-vulkan/bin/`, with `ggml-rpc-server` beside `llama-server`.
+- The same llama.cpp release on every laptop, so the worker and the model server speak the same protocol version. When one laptop updates (`machine/install/model-backend.sh --update`), update every other one too, then restart `pronis-rpc-worker.service` on the workers. `model-backend.sh` installs it under `~/Documents/GitHub/llama.cpp/build-vulkan/bin/`, with `ggml-rpc-server` beside `llama-server`.
 - The GGUF file on the head laptop only, the one that serves the model. The workers receive their layers over the link and keep a copy in `~/.cache/llama.cpp/rpc`, so a restart does not resend them.
 
 ## Keep the worker private
