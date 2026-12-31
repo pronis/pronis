@@ -598,7 +598,8 @@ class GitSyncTool(BaseTool):
                 " call `system_status`, which answers without changing anything. Takes no"
                 " arguments; it can take a minute. Its answer"
                 " is one line per repository and per restarted part; `level at` means nothing to"
-                " pull or push."
+                " pull or push. A line starting `project` is one of the owner's own repositories: those"
+                " are only fast-forwarded, never pushed."
             ),
             parameters={"type": "object", "properties": {}},
             category="system",
