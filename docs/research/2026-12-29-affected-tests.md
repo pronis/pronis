@@ -112,7 +112,9 @@ A map from other days leaves out less, and what it leaves out still holds. With 
 
 Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave Qwen3-Coder 30B a map from code to tests: on 100 SWE-bench Verified instances, the share of passing tests it broke fell from 6.08% to 1.82%, while the share of issues solved went from 31% to 29%. Telling the model to work test-first without the map made breakage worse (9.94%). In this repository's own bench a failing test written by a cloud model raised the local model's passes on real fixes from 3 to 7 of 11 (`2026-11-local-coding-bench.md`). No controlled study of running affected tests after every edit was found.
 
-### Measured here: no difference seen, and the bench could hardly have shown one
+### Measured here: whether it solves more tasks, which is not what it is for
+
+The feature is there for speed: the full suite is too slow to run after every edit, and the tests a change can affect usually are not (the sizes are under "The same check on the finished code" above). This comparison asked something else, whether the local model also finishes more tasks with it. It saw no difference and could hardly have shown one. It did not measure speed: the times below are whole attempts, most of them spent reading, so they say nothing about how long the tests took.
 
 On 2026-12-30 and 31, `Qwen/Qwen4-35B-A3B` on the Tiiny attempted seven past fixes of this repository, with and without the tests that run after an edit. Both variants had the grading tests in their prompt and were told to run tests before stopping: the affected ones with the feature, the touched test files without it. Two attempts per task and variant were planned; the run reached its 14-hour limit after 21 of 28.
 
