@@ -2994,6 +2994,21 @@ def test_a_notice_about_fetches_that_was_not_sent_is_sent_later(projects, monkey
     assert [body for _, body in sent] == ["app"]
 
 
+@pytest.mark.parametrize("ref", ["refs/pull/7/head", "refs/heads/topic"])
+def test_commits_the_server_holds_elsewhere_are_not_only_here(projects, ref):
+    root, pair, sent = projects
+    clone = pair[1]
+    run(clone, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+    commit(clone, "mine\n", "mine")
+    run(clone, "push", "--quiet", "origin", f"HEAD:{ref}")
+    push_from_other(pair, "squashed.txt", "mine\n", "mine, squashed")
+    git_sync.sync_projects(root)
+    assert standing(root)["app"]["state"] == "elsewhere" and not sent
+    commit(clone, "more\n", "more")
+    git_sync.sync_projects(root)
+    assert standing(root)["app"] | {"head": ""} == {"state": "diverged", "branch": "main", "head": "", "count": 1}
+
+
 def test_a_typo_in_the_projects_file_says_nothing_twice(projects):
     root, pair, sent = projects
     said = (root / ".pronis-shared" / "projects.toml").read_text()

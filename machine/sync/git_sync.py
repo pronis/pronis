@@ -2060,14 +2060,23 @@ def _project_sync(repo: Path, dry_run: bool) -> dict:
         return said("fetch-failed", f"fetch failed ({exc})")
     upstream = f"refs/remotes/{remote}/{branch}"
     # Only here: on no branch of any remote, so a commit pushed under another name is not called unpushed.
-    own = int(git(repo, "rev-list", "--count", "HEAD", "--not", "--remotes"))
+    mine = git(repo, "rev-list", "HEAD", "--not", "--remotes").split()
+    if mine:
+        # The server may hold them all the same: on a branch this clone does not fetch, or as the head of a pull
+        # request, which GitHub keeps when it was squash-merged, its branch deleted or pushed to a fork.
+        try:
+            heads = set(git(repo, "ls-remote", remote, "refs/heads/*", "refs/pull/*/head").split())
+        except (GitError, subprocess.TimeoutExpired) as exc:
+            return said("fetch-failed", f"fetch failed ({exc})")
+        mine = git(repo, "rev-list", "HEAD", "--not", "--remotes", *heads.intersection(mine)).split()
+    own = len(mine)
     if not git(repo, "rev-parse", "--verify", "--quiet", upstream, check=False):
         if own:
             return said("unpushed", f"{own} commit(s) only here, on {branch}, which {remote} does not have", own)
         return said("no-upstream", f"is on {branch}, which {remote} does not have")
     ahead, behind = (int(n) for n in git(repo, "rev-list", "--left-right", "--count", f"HEAD...{upstream}").split())
     if ahead and not own:
-        return said("elsewhere", f"left alone: {ahead} commit(s) of {branch} are on the server under another branch")
+        return said("elsewhere", f"left alone: {ahead} commit(s) of {branch} are on the server under another branch or pull request")
     if ahead and behind:
         return said("diverged", f"{own} commit(s) only here and {behind} only on {remote}/{branch}: merge or rebase it", own)
     if ahead:
