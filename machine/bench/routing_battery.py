@@ -706,8 +706,9 @@ def _raise_terminated(*_) -> None:
     raise Terminated("SIGTERM")
 
 
-def run(arms: list[str], cases: dict, out: Path, *, only: str | None, max_usd: float = MAX_USD) -> int:
-    """Each arm in turn; a box is waited for, declared busy per arm and put back by the clearance
+def run(arms: list[str], cases: dict, out: Path, *, only: str | None, max_usd: float = MAX_USD,
+        runner=None) -> int:
+    """Each arm in turn, by `runner` (`run_arm`, or another battery's with its signature); a box is waited for, declared busy per arm and put back by the clearance
     bench's helpers. An arm that fails or cannot run is recorded in `status.json` and the run goes on;
     SIGTERM unwinds through the `finally` that puts the box back. Rows already in `results.jsonl`
     without an error are not asked again."""
@@ -730,9 +731,9 @@ def run(arms: list[str], cases: dict, out: Path, *, only: str | None, max_usd: f
         try:
             if arm.startswith("gguf/"):
                 with gguf_server(arm) as chat:
-                    note = run_arm(arm, cases, results, chat=chat, only=only, done=done)
+                    note = (runner or run_arm)(arm, cases, results, chat=chat, only=only, done=done)
             else:
-                note = run_arm(arm, cases, results, only=only, done=done, max_usd=max_usd, spent=spent[arm])
+                note = (runner or run_arm)(arm, cases, results, only=only, done=done, max_usd=max_usd, spent=spent[arm])
         except ArmSkipped as exc:
             status["arms"][arm] = {"state": "skipped", "why": str(exc)}
         except (Exception, SystemExit) as exc:  # noqa: BLE001 - one arm's failure must not end the run
