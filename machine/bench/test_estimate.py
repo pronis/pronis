@@ -83,8 +83,16 @@ def test_cost_cloud_reserves_calls_times_a_ceiling_per_call():
     assert est.cost("cheap", IDS)["reserve_usd"] < out["reserve_usd"]
 
 
+def test_cost_prices_the_research_critic_at_its_own_model():
+    def per(purpose):
+        r = est.route(purpose)
+        return (6000 * r.usd_per_mtok_in + (r.max_tokens or 2000) * r.usd_per_mtok_out) / 1e6
+    # Two models searched: each run's critic is on `reason` whoever judges.
+    assert est.cost("cheap", IDS)["reserve_usd"] == pytest.approx(9 * per("cheap") + 2 * per("reason"), abs=0.0101)
+
+
 def test_cost_local_has_no_price_and_more_minutes():
-    assert est.cost("local", IDS) == {"model": "local", "cloud": False, "models": 2, "calls": 11,
+    assert est.cost("local", IDS) == {"model": "local", "cloud": False, "models": 2, "calls": 9,
                                       "reserve_usd": None, "minutes": 12}
 
 
@@ -209,6 +217,13 @@ def test_the_research_env_follows_the_estimator(isolated, monkeypatch):
     out = subprocess.run([est.research_cli()], capture_output=True, text=True,
                          env={**os.environ, "PRONIS_RESEARCH_ESCALATE": "cheap"}, check=False).stdout
     assert json.loads(out)["esc"] == "cheap"
+
+
+@pytest.mark.parametrize("judge,critic", [("cheap", True), ("reason", True), ("local", False), (BOX, False)])
+def test_only_a_cloud_judge_lets_the_research_use_its_cloud_critic(isolated, monkeypatch, judge, critic):
+    fake_research(isolated, monkeypatch, 'print(json.dumps({"digest": " ".join(sys.argv[1:]), "claims": []}))')
+    found = est.research_one(judge, LOCAL, 4.0)
+    assert found["ok"] and ("--no-critic" not in found["digest"]) == critic
 
 
 def test_local_estimator_is_named_to_context_and_does_not_escalate(isolated, monkeypatch):
@@ -353,7 +368,7 @@ def test_a_failed_search_is_not_kept(isolated, monkeypatch):
 
 
 def test_cost_counts_searches_only_for_models_neither_catalogued_nor_kept(isolated):
-    assert est.cost("local", [KNOWN, BOX])["calls"] == est.CALLS_PER_MODEL + est.VERDICT_CALLS
+    assert est.cost("local", [KNOWN, BOX])["calls"] == est.CALLS_PER_MODEL - est.CRITIC_CALLS + est.VERDICT_CALLS
     kept = isolated / "research-kept"
     kept.mkdir()
     (kept / "Qwen3.6-35B-A3B.json").write_text(json.dumps({"ok": True, "digest": "d", "claims": []}))

@@ -17,7 +17,7 @@ The cockpit's library shows these groups on its How-to tab, in the order a newco
 
 ## Keep it running
 
-- [**Get to know this computer**](get-to-know-this-computer.md) — what the first-steps notice starts with your agent: it asks how you use the computer, looks without changing anything, checks the backups you already have, tells you what it found (nothing may need changing), makes a recovery point before any change, applies only what you approve, and offers a lasting backup last; what the agent sees of your files and how to limit it. The agent follows [its own procedure page](get-to-know-this-computer.agent.md).
+- [**Get to know this computer**](get-to-know-this-computer.md) — what the first-steps notice starts with your agent: it asks how you use the computer, looks without changing anything, offers to have your AI models judged for this computer, checks the backups you already have, tells you what it found (nothing may need changing), makes a recovery point before any change, applies only what you approve, and offers a lasting backup last; what the agent sees of your files and how to limit it. The agent follows [its own procedure page](get-to-know-this-computer.agent.md).
 - [**Find out what is broken**](find-out-what-is-broken.md) — `pronis status` and `doctor`, what `impaired` means that `absent` does not, the four failures worth recognising by their exact text, and how to prove a completion really crossed the proxy.
 - [**Back up, restore, export, delete**](back-up-and-restore.md) — restic to a second machine, a verify step that is more than "the command exited 0", a restore drill, and an export/delete story per store rather than one blanket "back up `~`".
 
