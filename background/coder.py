@@ -2990,6 +2990,12 @@ def engineering(section: str) -> str:
     return f"## {section}\n" + body.split("\n## ", 1)[0].strip()
 
 
+@functools.cache
+def _first_commits(repo: Path) -> frozenset[str]:
+    """Kept for the process: git walks the whole history to answer, and a run asks of every neighbour at each step."""
+    return frozenset(git(repo, "rev-list", "--max-parents=0", "--all").split())
+
+
 def is_pronis(cwd: Path) -> bool:
     """Whether `cwd` is a checkout of this repository, of a sidecar, or of an addon.
 
@@ -3001,8 +3007,7 @@ def is_pronis(cwd: Path) -> bool:
     firsts = set(git(cwd, "rev-list", "--max-parents=0", "--all").split())
     for child in REPO.iterdir() if firsts else ():
         try:
-            if (child / ".git").exists() and firsts & set(
-                    git(child, "rev-list", "--max-parents=0", "--all").split()):
+            if (child / ".git").exists() and firsts & _first_commits(child):
                 return True
         except (CoderError, OSError):  # a broken neighbour must not stop this run
             continue

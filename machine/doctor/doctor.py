@@ -515,7 +515,8 @@ def engine_rows(part: Part, *, token: str | None = None) -> list[dict]:
     rows (binary absent, timeout, a crash, output that is not a list of rows) is one `engine doctor` row
     saying exactly what happened. The token travels only in the child's environment, as the gateway unit
     gives it to the served engine; it is on no command line and in no row."""
-    binary = Path(part.target).expanduser()
+    # The install tests name a stand-in: the engine's own takes seconds, and they run setup some ninety times.
+    binary = Path(pronis_env("PRONIS_DOCTOR_ENGINE") or part.target).expanduser()
 
     def one(status: str, output: str) -> list[dict]:
         return [{"name": part.name, "status": status, "wired": True, "off": False,

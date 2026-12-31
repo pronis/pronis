@@ -48,13 +48,12 @@ NAME="$(head -n 1 "$ROOT/NAME")"  # the system's display name, one file for ever
 # The server the checkout itself came from, so a box built from one server takes the rest from it too.
 GIT_BASE="${PRONIS_GIT_BASE:-$(python3 "$ROOT/machine/install/companions.py" git-base)}"
 GIT_BASE="${GIT_BASE:-https://github.com/pronis}"
-# The repository `$1` is called on $GIT_BASE: companions.py repo_name.
-repo_name() { python3 "$ROOT/machine/install/companions.py" repo-name "$1" "$GIT_BASE"; }
-repo_branch() { python3 "$ROOT/machine/install/companions.py" repo-branch "$1" "$GIT_BASE"; }
+# Column $2 of local name `$1` in $NAMES (step 2); a name not in it is its own.
+named() { printf '%s\n' "$NAMES" | awk -v name="$1" -v col="$2" '$1 == name { print $col; found = 1 } END { if (!found) print name }'; }
 # The checkout directory of local name `$1` as it is on disk now: its public name once rename_folders has moved
 # it (step 2 below), the old one before, so a path is never written to a directory that is not there yet.
 checkout() {
-  _pub="$(python3 "$ROOT/machine/install/companions.py" public-name "$1")"
+  _pub="$(named "$1" 2)"
   if [ -d "$REPOS/$_pub" ] && [ ! -L "$REPOS/$_pub" ]; then echo "$REPOS/$_pub"; else echo "$REPOS/$1"; fi
 }
 SYNC_REMOTE=origin
@@ -422,8 +421,11 @@ fi
 # Each checkout takes its GitHub name, a link left at the old one (D.180), in the run the setup card starts after
 # naming the folders; the daily sync never renames anything. Before the loop below, which asks for the plain names.
 run "python3 $ROOT/machine/install/rename_folders.py $REPOS"
+# "<directory> <public name> <repository on $GIT_BASE> <its branch there>" a line, asked once: a python a lookup was a third of a run.
+# shellcheck disable=SC2086
+NAMES="$(python3 "$ROOT/machine/install/companions.py" names "$GIT_BASE" $REPO_LIST memoryfield:main)"
 for entry in $REPO_LIST; do
-  name="${entry%%:*}"; branch="$(repo_branch "${entry#*:}")"; dir="$REPOS/$name"; remote_name="$(repo_name "$name")"
+  name="${entry%%:*}"; branch="$(named "$name" 4)"; dir="$REPOS/$name"; remote_name="$(named "$name" 3)"
   if [ ! -d "$dir/.git" ]; then
     if [ "$(python3 "$ROOT/machine/install/companions.py" is-private "$name")" = 1 ]; then
       # A private repository needs a GitHub login: refused, the box goes on without it.
@@ -501,7 +503,7 @@ exec 9>&- 7>&-  # the lock goes with the descriptor; the timer may sync again
 # so a clone refused for want of a login is a note, not a failure;
 # pages stay local until it is cloned.
 if [ ! -d "$(checkout memoryfield)/.git" ]; then
-  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(repo_name memoryfield).git $(checkout memoryfield) 2>/dev/null || { echo '   no memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
+  run "GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet --origin $SYNC_REMOTE $GIT_BASE/$(named memoryfield 3).git $(checkout memoryfield) 2>/dev/null || { echo '   no memoryfield at $GIT_BASE (or no GitHub login) — learned pages stay on this box'; python3 $ROOT/machine/install/companions.py login-help | sed 's/^/     /'; true; }"
 fi
 # The owner reads the memoryfield in Obsidian: a vault of symlinks in
 # ~/Documents/memoryfield and a "Memoryfield" app-menu entry (D.58).

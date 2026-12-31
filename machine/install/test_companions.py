@@ -261,6 +261,18 @@ def test_the_public_organisation_names_repos_without_the_prefix():
     assert companions.repo_branch("evolve", "https://forge.example/org") == "evolve"
 
 
+def test_setup_asks_once_for_every_name_it_looks_up(capsys):
+    assert companions.main(["names", "https://github.com/pronis", "EvolveJarvis:evolve", "context:main"]) == 0
+    assert capsys.readouterr().out == "EvolveJarvis engine engine main\ncontext context context main\n"
+    assert companions.main(["names", "https://forge.example/org", "EvolveJarvis:evolve"]) == 0
+    assert capsys.readouterr().out == "EvolveJarvis engine EvolveJarvis evolve\n"
+    # A name install.sh looks up but never asked for would come back as itself, wrong for a renamed one.
+    text = (Path(companions.__file__).parent / "install.sh").read_text(encoding="utf-8")
+    listed = {e.split(":")[0] for e in re.search(r'^REPO_LIST="([^"]+)"', text, re.M)[1].split()} | {"memoryfield"}
+    looked_up = set(re.findall(r"\$\((?:checkout|named) (\w+)", text))
+    assert looked_up and looked_up <= listed, looked_up - listed
+
+
 AI_ROWS = {"claude", "omp", "openjarvis", "openjarvis-upstream", "anneal", "gliner-pii-large", "gliner-pii-base", "gliner-pii"}
 
 

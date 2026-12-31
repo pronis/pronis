@@ -140,10 +140,13 @@ exit 0""")
     # Any other curl (the companions' release lookups) reaches the real one, as before the stub.
     real_curl = shutil.which("curl") or "/usr/bin/curl"
     stub(bin_dir, "curl", f'case "$*" in\n*/healthz*) echo "curl $*" >> {calls}; exit "${{FAKE_CURL_EXIT:-0}}";; esac\nexec {real_curl} "$@"')
+    # The doctor's own engine check, answered from a recorded run; test_real_run_... asks the real engine.
+    stub(bin_dir, "jarvis-doctor", f"cat {ROOT}/machine/doctor/jarvis_doctor_sample.json")
     env = dict(os.environ)
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", PRONIS_REPOS=str(tmp_path / "repos"),
         PRONIS_DOCTOR_JSON=str(tmp_path / "doctor-last.json"),
+        PRONIS_DOCTOR_ENGINE=str(bin_dir / "jarvis-doctor"),
         # The dial write is the one step that targets the checkout rather than
         # the home; without this it lands on the developer's own dream.toml.
         PRONIS_DREAM_TOML=str(dream_toml),
@@ -615,7 +618,9 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     box: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     make_checkouts(box)
+    stand_in = box["env"].pop("PRONIS_DOCTOR_ENGINE")
     first = install(box)
+    box["env"]["PRONIS_DOCTOR_ENGINE"] = stand_in
     assert first.returncode == 0, first.stdout + first.stderr
     assert (box["home"] / ".local/state/pronis/jobs/move-asked").exists(), "the runner is asked to move the job files"
 
@@ -692,6 +697,9 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # The real doctor ran under the fake home: it must not ask the live box's model port.
     model_row = [p for p in doctor["parts"] if p["name"] == "model endpoint"]
     assert model_row and model_row[0]["off"], model_row
+    # The engine's own doctor answered, at the path the installer made: a run that failed is one row by this name.
+    engine = [p for p in doctor["parts"] if p["name"].startswith("engine")]
+    assert len(engine) > 1 and "engine doctor" not in {p["name"] for p in engine}, engine
 
     second = install(box)
     assert second.returncode == 0, second.stdout + second.stderr
