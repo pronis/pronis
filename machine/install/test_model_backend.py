@@ -6,6 +6,7 @@ shape as test_install.py, so no test ever reaches the network or writes 656 MB.
 
 from __future__ import annotations
 
+import fcntl
 import functools
 import hashlib
 import os
@@ -485,6 +486,24 @@ def test_a_folder_without_a_server_never_replaces_the_kept_build(box: dict) -> N
     assert result.returncode == 0, result.stdout + result.stderr
     assert "build 13852" in (folder / "llama-server").read_text()
     assert "build 10867" in (folder.parent / "somewhere.previous" / "llama-server").read_text()
+    assert len(list(folder.parent.glob("somewhere.aside.*/somewhere/junk"))) == 1
+
+
+def test_a_second_run_at_the_same_time_is_refused(box: dict) -> None:
+    folder = old_build(box, 10867)
+    (folder.parent / "somewhere.new").mkdir()  # the first run is unpacking here
+    release(box)
+    held = os.open(folder.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        result = run(box, "--update")
+    finally:
+        os.close(held)
+    assert result.returncode != 0
+    assert "another run" in result.stderr
+    assert (folder.parent / "somewhere.new").is_dir()
+    assert run(box, "--update").returncode == 0  # and what a dead run left is cleared
+    assert not (folder.parent / "somewhere.new").exists()
 
 
 def test_a_run_stopped_halfway_leaves_the_old_build_and_no_litter(box: dict) -> None:

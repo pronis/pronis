@@ -268,12 +268,16 @@ elif [ -n "$why" ]; then
   tmp="$(mktemp -d)"
   # Unpacked beside the folder it replaces, so the swap is a rename on one disk and a
   # download or a build that does not run here leaves the working one untouched.
-  # Its own name per run, so two runs at once never unpack into each other.
+  new="$BIN_DIR.new"
   mkdir -p "$(dirname "$BIN_DIR")"
-  new="$(mktemp -d "$BIN_DIR.new.XXXXXX")"
-  chmod 755 "$new"
+  # One run at a time: a second would unpack into the first's folder, or push the real
+  # old build out of .previous. The lock ends with this process, however it ends.
+  exec 9<"$(dirname "$BIN_DIR")"
+  flock -n 9 || { rm -rf "$tmp"; fail "another run is installing llama.cpp here: wait for it, then run this again"; }
   trap 'rm -rf "$tmp" "$new"' EXIT
   trap 'exit 1' HUP INT TERM  # dash skips the EXIT trap on a signal
+  rm -rf "$new"  # left by a run the power cut ended
+  mkdir "$new"
   fetch_archive "$ASSET" "${PRONIS_LLAMA_SHA256:-$(known_sha "$ASSET")}" "$new"
   if [ -n "$RUNTIME_ASSET" ]; then
     fetch_archive "$RUNTIME_ASSET" "${PRONIS_LLAMA_RUNTIME_SHA256:-$(known_sha "$RUNTIME_ASSET")}" "$new"
@@ -287,14 +291,14 @@ elif [ -n "$why" ]; then
     fi
     if [ "$why" = install ] && [ -d "$BIN_DIR" ]; then
       # A folder without a llama-server is not an old build: never over a good .previous.
-      cp -a "$new/." "$BIN_DIR/"
-    else
-      if [ -d "$BIN_DIR" ]; then
-        rm -rf "$BIN_DIR.previous"
-        mv "$BIN_DIR" "$BIN_DIR.previous"
-      fi
-      mv "$new" "$BIN_DIR"
+      aside="$(mktemp -d "$BIN_DIR.aside.XXXXXX")"
+      mv "$BIN_DIR" "$aside/"
+      note "the folder there held no llama-server: moved to $aside"
+    elif [ -d "$BIN_DIR" ]; then
+      rm -rf "$BIN_DIR.previous"
+      mv "$BIN_DIR" "$BIN_DIR.previous"
     fi
+    mv "$new" "$BIN_DIR"
     note "installed $(printf '%s\n' "$version" | head -1)"
     if [ "$why" != install ]; then
       note "the old build is in $BIN_DIR.previous: to go back, delete $BIN_DIR and give the old folder that name"

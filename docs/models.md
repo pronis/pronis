@@ -315,11 +315,12 @@ The journal prints the reading and writing speed after each answer (`eval time`,
 
 ### Going back
 
-Delete `zz-big-model.conf`, then run the first two commands of step 4 again. The CUDA build can stay: it runs the other models too. To return to the default build:
+Delete `zz-big-model.conf`, then run the first two commands of step 4 again. The CUDA build can stay: it runs the other models too. To return to the default build, run this in the Pronis folder. It keeps the CUDA build as `bin.cuda`, which you can delete once the other one runs:
 
 ```sh
-rm -r ~/Documents/GitHub/llama.cpp/build-vulkan/bin
-machine/install/model-backend.sh --update
+ls machine/install/model-backend.sh &&
+  mv ~/Documents/GitHub/llama.cpp/build-vulkan/bin ~/Documents/GitHub/llama.cpp/build-vulkan/bin.cuda &&
+  machine/install/model-backend.sh --update
 ```
 
 ## Technical details
