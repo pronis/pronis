@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from openjarvis.core.pronis import env as pronis_env, home as pronis_home
 import shutil
 import subprocess
@@ -95,11 +96,12 @@ def look_first(need: str) -> dict:
     return {"available": True, "found": [h for h in scored if h["score"] >= bar], "best": scored[:3]}
 
 
-def _json_run(argv: list[str], timeout: int) -> dict:
+def _json_run(argv: list[str], timeout: int, extra_env: dict[str, str] | None = None) -> dict:
     """One child, one JSON object on its stdout. A child that dies or prints
     something else is reported, never guessed at."""
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False,
+                              env={**os.environ, **(extra_env or {})})
     except subprocess.TimeoutExpired:
         return {"error": f"{Path(argv[0]).name} timed out after {timeout}s"}
     lines = [line for line in done.stdout.splitlines() if line.strip().startswith("{")]
@@ -152,6 +154,8 @@ def skill_run(need: str, run_id: str, max_sources: int, run_dir: Path) -> dict:
         [cli, "ask", f"{need}: primary documentation and how it is done well",
          "--critic", "--max-sources", str(max_sources)],
         SKILL_TIMEOUT_S,
+        # research ranks on the run's own model unless told; nobody picked one here (D.83).
+        {"PRONIS_RESEARCH_CRITIC_ESCALATE": "reason"},
     )
     if "error" in asked:
         return {"stage": "research", **asked}

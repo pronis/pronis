@@ -83,12 +83,11 @@ def test_cost_cloud_reserves_calls_times_a_ceiling_per_call():
     assert est.cost("cheap", IDS)["reserve_usd"] < out["reserve_usd"]
 
 
-def test_cost_prices_the_research_critic_at_its_own_model():
+def test_cost_prices_every_call_at_the_judge_that_was_picked():
     def per(purpose):
         r = est.route(purpose)
         return (6000 * r.usd_per_mtok_in + (r.max_tokens or 2000) * r.usd_per_mtok_out) / 1e6
-    # Two models searched: each run's critic is on `reason`, whichever cloud model judges.
-    assert est.cost("cheap", IDS)["reserve_usd"] == pytest.approx(9 * per("cheap") + 2 * per("reason"), abs=0.0101)
+    assert est.cost("cheap", IDS)["reserve_usd"] == pytest.approx(11 * per("cheap"), abs=0.0101)
 
 
 def test_cost_local_has_no_price_and_more_minutes():
@@ -220,7 +219,7 @@ def test_the_research_env_follows_the_estimator(isolated, monkeypatch):
 
 
 @pytest.mark.parametrize("judge,critic", [("cheap", True), ("reason", True), ("local", False), (BOX, False)])
-def test_only_a_cloud_judge_lets_the_research_use_its_cloud_critic(isolated, monkeypatch, judge, critic):
+def test_only_a_cloud_judge_has_the_research_rank_its_results(isolated, monkeypatch, judge, critic):
     fake_research(isolated, monkeypatch, 'print(json.dumps({"digest": " ".join(sys.argv[1:]), "claims": []}))')
     found = est.research_one(judge, LOCAL, 4.0)
     assert found["ok"] and ("--no-critic" not in found["digest"]) == critic

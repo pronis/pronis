@@ -26,8 +26,9 @@ def fake_research(tmp_path: Path, monkeypatch, *, ask: dict, staged_name: str = 
     script = tmp_path / "research"
     script.write_text(
         "#!/usr/bin/env python3\n"
-        "import json, sys, pathlib\n"
+        "import json, os, sys, pathlib\n"
         f"open({str(log)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        f"open({str(log) + '.env'!r}, 'a').write(os.environ.get('PRONIS_RESEARCH_CRITIC_ESCALATE', '-') + '\\n')\n"
         "if sys.argv[1] == 'ask':\n"
         f"    print(json.dumps({ask!r}))\n"
         "else:\n"
@@ -48,6 +49,7 @@ def test_the_skill_run_researches_drafts_from_that_page_and_stages_it_as_pending
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(calls) == 2
     assert calls[0][0] == "ask" and "--critic" in calls[0]
+    assert Path(f"{log}.env").read_text().split()[0] == "reason", "the ranking stays on the reasoning model"
     assert calls[1][0] == "skill-draft"
     draft = dict(zip(calls[1][1::2], calls[1][2::2]))
     assert draft["--from-page"] == "html-to-markdown" and draft["--task"] == "convert HTML to Markdown"
