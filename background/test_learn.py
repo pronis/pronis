@@ -49,7 +49,7 @@ def test_the_skill_run_researches_drafts_from_that_page_and_stages_it_as_pending
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(calls) == 2
     assert calls[0][0] == "ask" and "--critic" in calls[0]
-    assert Path(f"{log}.env").read_text().split()[0] == "reason", "the ranking stays on the reasoning model"
+    assert Path(f"{log}.env").read_text().split()[0] == "cheap", "the ranking is not left to the local model"
     assert calls[1][0] == "skill-draft"
     draft = dict(zip(calls[1][1::2], calls[1][2::2]))
     assert draft["--from-page"] == "html-to-markdown" and draft["--task"] == "convert HTML to Markdown"

@@ -154,8 +154,8 @@ def skill_run(need: str, run_id: str, max_sources: int, run_dir: Path) -> dict:
         [cli, "ask", f"{need}: primary documentation and how it is done well",
          "--critic", "--max-sources", str(max_sources)],
         SKILL_TIMEOUT_S,
-        # research ranks on the run's own model unless told; nobody picked one here (D.83).
-        {"PRONIS_RESEARCH_CRITIC_ESCALATE": "reason"},
+        # research ranks on the run's own model unless told; nobody picked one here (D.207).
+        {"PRONIS_RESEARCH_CRITIC_ESCALATE": "cheap"},
     )
     if "error" in asked:
         return {"stage": "research", **asked}

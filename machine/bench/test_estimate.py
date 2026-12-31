@@ -218,6 +218,12 @@ def test_the_research_env_follows_the_estimator(isolated, monkeypatch):
     assert json.loads(out)["esc"] == "cheap"
 
 
+def test_a_ranking_model_set_on_the_box_never_reaches_a_judge(isolated, monkeypatch):
+    fake_research(isolated, monkeypatch, 'print(json.dumps({"digest": str(os.environ.get("PRONIS_RESEARCH_CRITIC_ESCALATE")), "claims": []}))')
+    monkeypatch.setenv("PRONIS_RESEARCH_CRITIC_ESCALATE", "reason")
+    assert est.research_one("cheap", LOCAL, 4.0)["digest"] == "None"
+
+
 @pytest.mark.parametrize("judge,critic", [("cheap", True), ("reason", True), ("local", False), (BOX, False)])
 def test_only_a_cloud_judge_has_the_research_rank_its_results(isolated, monkeypatch, judge, critic):
     fake_research(isolated, monkeypatch, 'print(json.dumps({"digest": " ".join(sys.argv[1:]), "claims": []}))')

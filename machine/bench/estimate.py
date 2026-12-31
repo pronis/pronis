@@ -407,7 +407,7 @@ def research_one(model: str, model_id: str, params_b: float | None) -> dict:
     size = f" ({params_b:g}B)" if params_b else ""
     question = (f"What is the language model {name}{size} built for, how does it score on benchmarks, "
                 "and what are its weaknesses?")
-    env = {k: v for k, v in os.environ.items() if k not in ("PRONIS_RESEARCH_MODEL", "PRONIS_RESEARCH_ESCALATE")}
+    env = {k: v for k, v in os.environ.items() if k not in ("PRONIS_RESEARCH_MODEL", "PRONIS_RESEARCH_ESCALATE", "PRONIS_RESEARCH_CRITIC_ESCALATE")}
     if model in PURPOSES:
         env["PRONIS_RESEARCH_ESCALATE"] = model
     else:
