@@ -87,7 +87,7 @@ def test_cost_prices_the_research_critic_at_its_own_model():
     def per(purpose):
         r = est.route(purpose)
         return (6000 * r.usd_per_mtok_in + (r.max_tokens or 2000) * r.usd_per_mtok_out) / 1e6
-    # Two models searched: each run's critic is on `reason` whoever judges.
+    # Two models searched: each run's critic is on `reason`, whichever cloud model judges.
     assert est.cost("cheap", IDS)["reserve_usd"] == pytest.approx(9 * per("cheap") + 2 * per("reason"), abs=0.0101)
 
 
