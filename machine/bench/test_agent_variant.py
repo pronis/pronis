@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import pytest
@@ -253,6 +254,51 @@ def test_a_bad_skill_after_is_refused_at_load(tmp_path, monkeypatch, body, messa
     monkeypatch.setattr(coder, "skill_catalogue", lambda: {"tdd": None})
     with pytest.raises(PlanError, match=message):
         load_plan(_plan(tmp_path, "[variants.v]\n" + body))
+
+
+def test_with_test_maps_the_agent_gets_its_tasks_map_and_the_tests_after_each_edit(tmp_path, monkeypatch):
+    monkeypatch.delenv("PRONIS_TEST_MAP", raising=False)
+    repo = _repo(tmp_path / "cell" / "repo")
+    start = coder.git(repo, "rev-parse", "HEAD").strip()
+    maps = tmp_path / "maps"
+    maps.mkdir()
+    with contextlib.closing(coder.affected.Map(maps / f"{start}.sqlite", write=True).db) as db:
+        db.execute("insert into run (test, seconds, at, inputs) values ('tests/test_src.py::test_one', 0.1, 0, x'')")
+        db.commit()
+    on, off = load_plan(_plan(tmp_path, '[variants.on]\nagent = "tiiny"\ntest_maps = "maps"\n[variants.off]\nagent = "tiiny"\n')).variants
+    got: list = []
+    monkeypatch.setattr(coder, "prepare_repo", lambda cwd, **k: "")
+    monkeypatch.setattr(coder, "run_tier", lambda tier, prompt, *, cwd, **k: got.append(
+        (prompt, k.get("tests_after_edit_s", 0), coder.affected.recorded_map(cwd) is not None))
+        or coder.StepResult(prompt, True, "s", None, "", 0, cost_usd=0.0))
+    harness_candidate(off).run(repo, "the goal")
+    harness_candidate(on).run(repo, "the goal")
+    (plain, no_seconds, no_map), (told, seconds, mapped) = got
+    assert (no_seconds, no_map) == (0, False) and "After each edit you make" not in plain
+    assert seconds > 0 and mapped and "After each edit you make" in told
+    assert coder.git(repo, "status", "--porcelain") == "", "the map is no part of the agent's change"
+    (maps / f"{start}.sqlite").rename(maps / "another.sqlite")
+    with pytest.raises(FileNotFoundError):
+        harness_candidate(on).run(repo, "the goal")
+
+
+@pytest.mark.parametrize("body, message", [
+    ('agent = "tiiny"\ntest_maps = "none"\n', "no <start commit>.sqlite"),
+    ('agent = "tiiny"\ncontext = false\ntest_maps = "none"\n', "needs `context = true`"),
+    ('agent = "haiku"\ntest_maps = "none"\n', "needs an omp tier"),
+    ('agent = "tiiny"\ntest_by = "haiku"\ntest_maps = "none"\n', "no `test_by`"),
+    ('test_maps = "none"\n', "without `agent`"),
+])
+def test_bad_test_maps_are_refused_at_load(tmp_path, monkeypatch, body, message):
+    monkeypatch.delenv("PRONIS_TEST_MAP", raising=False)
+    with pytest.raises(PlanError, match=message):
+        load_plan(_plan(tmp_path, "[variants.v]\n" + body))
+
+
+def test_test_maps_are_refused_while_one_map_is_forced_on_every_variant(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRONIS_TEST_MAP", str(tmp_path / "one.sqlite"))
+    with pytest.raises(PlanError, match="unset PRONIS_TEST_MAP"):
+        load_plan(_plan(tmp_path, '[variants.v]\nagent = "tiiny"\ntest_maps = "maps"\n'))
 
 
 @pytest.mark.parametrize("body, message", [

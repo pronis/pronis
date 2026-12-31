@@ -114,6 +114,9 @@ class Variant:
     skill: str = ""
     #: With `skill` and `context`: the skill follows the sandbox text instead of preceding it (run W).
     skill_after: bool = False
+    #: With `agent` (omp) and `context`: a folder of test maps (`background/affected.py`), one `<start commit>.sqlite` a
+    #: task. The agent then runs only the tests its change can affect, and sees them after each edit as in the lane.
+    test_maps: Path | None = None
     #: The variant the per-task flips compare this one with; None means the first variant.
     baseline: str | None = None
 
@@ -198,13 +201,13 @@ def _cli_harnesses() -> dict:
 
 
 def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
-    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "test_by", "context", "mounts", "skill", "skill_after", "baseline"}
+    unknown = set(table) - {*HARNESS_KEYS, "lane", "agent", "harness", "test_by", "context", "mounts", "skill", "skill_after", "test_maps", "baseline"}
     if unknown:
         raise PlanError(f"variant {name!r} names unknown key(s): {sorted(unknown)}")
     baseline = table.get("baseline")
     if baseline is not None and (not isinstance(baseline, str) or baseline == name):
         raise PlanError(f"variant {name!r}: `baseline` must name another variant")
-    for key in ("harness", "test_by", "context", "mounts", "skill", "skill_after"):
+    for key in ("harness", "test_by", "context", "mounts", "skill", "skill_after", "test_maps"):
         if key in table and "agent" not in table:
             raise PlanError(f"variant {name!r} sets `{key}` without `agent`, the tier it runs")
     if "agent" in table:
@@ -247,8 +250,19 @@ def _variant(name: str, table: Mapping[str, object], base: Path) -> Variant:
         skill_after = table.get("skill_after", False)
         if not isinstance(skill_after, bool) or (skill_after and not (skill and context)):
             raise PlanError(f"variant {name!r}: `skill_after` is true or false, and needs `skill` and `context = true`")
+        test_maps = table.get("test_maps")
+        if test_maps is not None:
+            if not isinstance(test_maps, str) or not context:
+                raise PlanError(f"variant {name!r}: `test_maps` is a folder's path, and needs `context = true`, which tells the agent")
+            if test_by or _coder().load_catalogue().tier(agent).runner != "omp":
+                raise PlanError(f"variant {name!r}: `test_maps` needs an omp tier, the only one shown tests after an edit, and no `test_by`")
+            if os.environ.get("PRONIS_TEST_MAP"):
+                raise PlanError(f"variant {name!r}: unset PRONIS_TEST_MAP, which would give every variant that one map")
+            test_maps = _resolve(base, test_maps)
+            if not any(test_maps.glob("*.sqlite")):
+                raise PlanError(f"variant {name!r}: no <start commit>.sqlite in `test_maps` {test_maps}")
         return Variant(name=name, agent=agent, harness=harness, test_by=test_by, context=context,
-                       mounts=tuple(mounts), skill=skill, skill_after=skill_after, baseline=baseline)
+                       mounts=tuple(mounts), skill=skill, skill_after=skill_after, test_maps=test_maps, baseline=baseline)
     if "lane" in table:
         clash = sorted(set(table) & set(HARNESS_KEYS))
         if clash:
@@ -331,6 +345,7 @@ def load_plan(path: Path) -> Plan:
                 mounts=first.mounts,
                 skill=first.skill,
                 skill_after=first.skill_after,
+                test_maps=first.test_maps,
                 twin_of=first.name,
             )
         )
@@ -489,7 +504,7 @@ def harness_candidate(variant: Variant) -> Candidate:
     if variant.agent:
         return AgentCandidate(variant.agent, label=variant.name, test_by=variant.test_by, context=variant.context,
                               mounts=variant.mounts, skill=variant.skill,
-                              skill_after=variant.skill_after)
+                              skill_after=variant.skill_after, test_maps=variant.test_maps)
     return HarnessCandidate(variant.as_harness_variant())
 
 

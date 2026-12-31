@@ -112,6 +112,23 @@ A map from other days leaves out less, and what it leaves out still holds. With 
 
 Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave Qwen3-Coder 30B a map from code to tests: on 100 SWE-bench Verified instances, the share of passing tests it broke fell from 6.08% to 1.82%, while the share of issues solved went from 31% to 29%. Telling the model to work test-first without the map made breakage worse (9.94%). In this repository's own bench a failing test written by a cloud model raised the local model's passes on real fixes from 3 to 7 of 11 (`2026-11-local-coding-bench.md`). No controlled study of running affected tests after every edit was found.
 
+### Measured here: whether it solves more tasks, which is not what it is for
+
+The feature is there for speed: the full suite is too slow to run after every edit, and the tests a change can affect usually are not (the sizes are under "The same check on the finished code" above). This comparison asked something else, whether the local model also finishes more tasks with it. It saw no difference and could hardly have shown one. It did not measure speed: the times below are whole attempts, reading and thinking included, so they say nothing about how long the tests took.
+
+On 2026-12-30 and 31, `Qwen/Qwen4-35B-A3B` on the Tiiny attempted seven past fixes of this repository (an eighth was dropped: its tests already passed before the fix), with and without the tests that run after an edit. Both variants had the grading tests in their prompt and were told to run tests before stopping: the affected ones with the feature, the touched test files without it. Two attempts per task and variant were planned; the run reached its 14-hour limit after 21 of 28. One earlier attempt, with the feature, is left out: it was made before the grading was repaired and its grading stopped because the engine was missing there. It was made again, and passed; both edited files.
+
+| | Passed | Ended with no file changed | Mean time |
+|---|---|---|---|
+| Tests run after each edit | 2 of 10 | 7 of 10 | 33 min |
+| Without | 2 of 11 | 8 of 11 | 37 min |
+
+- **The model rarely got as far as an edit.** In 15 of 21 attempts it changed nothing. In 14 of those the run monitor stopped it while it was still reading and searching, for 150 calls without a change or for repeating a call; in the other it ended by itself with unfinished code in its reply. A result that arrives after an edit cannot help there. Each variant won two tasks, none of them the same, which fits chance.
+- **Where it did edit, the results arrived but were mostly noise.** Three of the counted attempts with the feature changed files and got 16 results: two ran out of time and 14 showed failures. Of the 172 failures in those (counted from the attempts' session logs, which the bench does not keep), about 98 are tests that also fail in this sandbox with the correct fix in place. The tests the task was about were among them in all three attempts, two of which passed.
+- **Limits.** One model, seven tasks from one repository, no more than two counted attempts each. 293 to 360 of more than 4,000 tests fail in the grading sandbox even on the reference fix, so a break only they catch goes unseen, equally for both.
+
+Two things would have to change before measuring again (suggested by Claude): the results leave out tests that failed before the first edit, and the attempts start from a point where the model does edit, for example with the files to change named in the task.
+
 ## Design (suggested by Claude, built since)
 
 1. **Record.** A background job runs the suite and stores, per test, the files it opened (child processes included), the functions it executed and its duration. (Built with whole files instead of functions, and off until switched on.) Tests that run later refresh their own entry.
@@ -119,10 +136,10 @@ Partly supported, not settled. [TDAD](https://arxiv.org/html/2603.17973v2) gave 
 3. **Feed back.** A hook runs it after an edit, in the lane and in Claude Code, and shows the model failures only. (Built for the lane; Claude Code gets the command in `CLAUDE.md` instead, because a hook runs outside the tab's sandbox.)
 4. **Keep the gate.** The full suite still runs before a merge, and each failure the selection had left out is logged as a miss.
 
-It is done when the 73 tests above are recorded and judged too, when a map some days old still shows no miss, and when the lane's bench has been run with and without the hook on the local model.
+It is done when the 73 tests above are recorded and judged too, when a map some days old still shows no miss, and when the lane's bench has shown whether the hook helps the local model (run once, without an answer: see above).
 
 ## Limits of these numbers
 
 The map is today's, so old commits are approximated. One test file fails under `strace` (`machine/policy/test_tab_sandbox.py`) and one failed once (`machine/boot/test_box_arrival.py`), so their entries may be incomplete. A test that lists a folder, or checks that a file is absent, depends on something the map does not record. Only the root suite was measured, not the sidecars or the engine.
 
-The first measurements came from throwaway scripts that are gone (the last commit holding them is `a2845834`). What can serve again is in `data/2026-12-29-affected-tests/proof/`: `plan.py` and `truth.py` find past commits that undo and the tests each really breaks, `judge.py` scores the selection against them, `seeded.py` breaks code at random, `left_out.py` lists what an older checkout would leave out.
+The first measurements came from throwaway scripts that are gone (the last commit holding them is `a2845834`). What can serve again is in `data/2026-12-29-affected-tests/proof/`: `plan.py` and `truth.py` find past commits that undo and the tests each really breaks, `judge.py` scores the selection against them, `seeded.py` breaks code at random, `left_out.py` lists what an older checkout would leave out. `lane_tasks.py`, beside that folder, makes the tasks and maps of the comparison on the local model.

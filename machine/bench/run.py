@@ -96,7 +96,8 @@ def _interpreter_roots(exe: str) -> list[Path]:
         # not be mounted, so the directory holding it and its target is.
         hop = Path(os.path.normpath(path.parent / os.readlink(path)))
         roots += [a.parent for a in hop.parents if a.is_symlink()]
-    return [r for r in dict.fromkeys(roots) if not r.is_relative_to("/usr")]
+    # A link to `/bin/python3` leads to `/`, as `/bin` is itself a link: the system's own, mounted already.
+    return [r for r in dict.fromkeys(roots) if not r.is_relative_to("/usr") and r != Path("/")]
 
 
 def _uv() -> Path | None:
@@ -125,7 +126,10 @@ def _check(
     timeout = timeout or CHECK_TIMEOUT
     # Normalised, as only the venv's own tree is mounted: a `..` in it would not resolve.
     argv = [os.path.normpath(argv[0]) if os.path.isabs(argv[0]) else argv[0], *argv[1:]]
-    binds = [copy.parent, *_link_targets(copy), *(r for a in argv[:1] for r in _interpreter_roots(a))]
+    linked = _link_targets(copy)
+    # pronis's gate runs on its linked engine's venv, so that venv's interpreter is mounted too.
+    programs = [*argv[:1], *(str(t / ".venv/bin/python") for t in linked if (t / ".venv/bin/python").exists())]
+    binds = [copy.parent, *linked, *(r for p in programs for r in _interpreter_roots(p))]
     ro = [(b, str(b)) for b in dict.fromkeys(b for b in binds if copy not in b.parents)]
     uv = _uv()
     if uv:
@@ -396,6 +400,10 @@ def _link_ignored(source: Path, repo_copy: Path) -> None:
         if _NOT_LINKED & set(Path(rel).parts):
             continue
         link = repo_copy / rel
+        if not link.parent.resolve().is_relative_to(repo_copy.resolve()):
+            continue  # The candidate made a folder a link out of the copy: nothing is changed there.
+        if link.is_dir() and not link.is_symlink() and not any(link.iterdir()):
+            link.rmdir()  # The mount point the agent's sandbox left where the repo was mounted.
         if link.parent.is_dir() and not link.exists() and not link.is_symlink():
             link.symlink_to(source.resolve() / rel)
             linked.append(rel)

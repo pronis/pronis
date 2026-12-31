@@ -36,6 +36,45 @@ def test_the_gate_sees_no_token_and_cannot_write_the_real_home(tmp_path, home):
     assert not (tmp_path / "outside").exists()
 
 
+@pytest.mark.parametrize("mounted", [False, True], ids=["reference", "after-an-agent"])
+def test_the_gate_can_start_the_python_of_a_repo_linked_into_the_copy(tmp_path, home, mounted):
+    real = home / "uv/python/bin/python3"
+    real.parent.mkdir(parents=True)
+    real.write_text("#!/bin/sh\necho engine-python-ran\n")
+    real.chmod(0o755)
+    gate = "#!/bin/sh\nexec engine/.venv/bin/python\n"
+    repo, start, golden = _mini_repo(tmp_path, gate=gate, golden_tests=False)
+    (repo / ".git/info/exclude").write_text("engine\n")
+    subprocess.run(["git", "init", "-q", str(repo / "engine")], check=True)
+    (repo / "engine/.venv/bin").mkdir(parents=True)
+    (repo / "engine/.venv/bin/python").symlink_to(real)
+    copy = _copy(repo, start, tmp_path)
+    if mounted:  # The agent's sandbox mounts the engine there, and its empty mount point stays behind.
+        (copy / "engine").mkdir()
+    out: list[str] = []
+    assert bench_run.score(copy, golden, repo, gate_output=out)[0] is True, out
+
+
+def test_grading_changes_nothing_through_a_folder_the_candidate_turned_into_a_link(tmp_path):
+    repo, start, _ = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
+    (repo / ".git/info/exclude").write_text("/a/b/\n")
+    (repo / "a/b").mkdir(parents=True)
+    (repo / "a/b/state").write_text("x")
+    (repo / "a/kept").write_text("x")
+    copy = _copy(repo, start, tmp_path)
+    outside = tmp_path / "outside"
+    (outside / "b").mkdir(parents=True)
+    (copy / "a").symlink_to(outside)
+    bench_run._link_ignored(repo, copy)
+    assert (outside / "b").is_dir() and not (outside / "b").is_symlink()
+
+
+def test_a_venv_on_the_systems_python_does_not_mount_the_whole_disk(tmp_path):
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/python").symlink_to("/bin/python3")
+    assert bench_run._interpreter_roots(str(tmp_path / "bin/python")) == [tmp_path]
+
+
 def test_the_golden_tests_see_no_token(tmp_path, home):
     repo, start, golden = _mini_repo(tmp_path, gate="#!/bin/sh\nexit 0\n")
     copy = _copy(repo, start, tmp_path)
