@@ -787,6 +787,8 @@ def main(argv: list[str]) -> int:
         elif argv == ["git-base"]:
             print(git_base())
             return 0
+        # repo-name, public-name and repo-branch: only an install.sh from before `names` asks for these, one already
+        # running when a pull replaces this file.
         elif argv[:1] == ["repo-name"] and len(argv) == 3:
             print(repo_name(argv[1], argv[2]))
             return 0
