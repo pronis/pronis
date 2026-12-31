@@ -7,16 +7,19 @@ on that module, and an edit there runs them all.
 
 from __future__ import annotations
 
+import contextlib
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from importlib.machinery import PathFinder
 from types import ModuleType
 
-import pytest
 
+@contextlib.contextmanager
+def patch_on_load(patches: Mapping[str, Callable[[ModuleType], None]]) -> Iterator[None]:
+    """Call `patches[name]` on each module already loaded, and on one imported before this ends, as it loads.
 
-def patch_on_load(monkeypatch: pytest.MonkeyPatch, patches: Mapping[str, Callable[[ModuleType], None]]) -> None:
-    """Call `patches[name]` on each module already loaded, and on one this test loads later, as it loads."""
+    A module loaded without an import (`spec_from_file_location`, `runpy`) is not seen.
+    """
 
     class Finder:
         @staticmethod
@@ -35,4 +38,10 @@ def patch_on_load(monkeypatch: pytest.MonkeyPatch, patches: Mapping[str, Callabl
     for name, patch in patches.items():
         if module := sys.modules.get(name):
             patch(module)
-    monkeypatch.setattr(sys, "meta_path", [Finder, *sys.meta_path])
+    # The same list, not a new one: a finder a package adds during the test has to outlive it.
+    finders = sys.meta_path
+    finders.insert(0, Finder)
+    try:
+        yield
+    finally:
+        finders.remove(Finder)

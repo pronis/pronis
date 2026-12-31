@@ -76,8 +76,6 @@ def redirect(module, tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def runs_elsewhere(tmp_path, monkeypatch):
-    patch_on_load(monkeypatch, dict.fromkeys(REDIRECTED, lambda module: redirect(module, tmp_path, monkeypatch)))
-
     monkeypatch.setenv("PRONIS_PROPOSALS_DIR", str(tmp_path / "proposals"))
     # proposals.approve reseeds the memoryfield through pronis-memory after an approved skill.
     monkeypatch.setenv("PRONIS_MEMORY_CLI", str(tmp_path / "no-pronis-memory"))
@@ -89,3 +87,5 @@ def runs_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setenv("PRONIS_VAULTS_FILE", str(tmp_path / "no-vaults.toml"))
     monkeypatch.setenv("PRONIS_OBSIDIAN_JSON", str(tmp_path / "no-obsidian.json"))
     monkeypatch.delenv("PRONIS_JOB_MODEL", raising=False)
+    with patch_on_load(dict.fromkeys(REDIRECTED, lambda module: redirect(module, tmp_path, monkeypatch))):
+        yield

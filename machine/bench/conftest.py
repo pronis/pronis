@@ -21,7 +21,8 @@ def _no_restart_check(monkeypatch):
 def _no_memory_call(monkeypatch):
     """No test searches this box's real memory: the search brings the live index level first, which
     from a worktree took minutes of embedding and removed the box's own pages from it."""
-    patch_on_load(monkeypatch, {"coder": lambda coder: monkeypatch.setattr(coder, "_memory_run", lambda args, timeout: [])})
+    with patch_on_load({"coder": lambda coder: monkeypatch.setattr(coder, "_memory_run", lambda args, timeout: [])}):
+        yield
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
