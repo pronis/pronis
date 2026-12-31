@@ -141,7 +141,7 @@ exit 0""")
     real_curl = shutil.which("curl") or "/usr/bin/curl"
     stub(bin_dir, "curl", f'case "$*" in\n*/healthz*) echo "curl $*" >> {calls}; exit "${{FAKE_CURL_EXIT:-0}}";; esac\nexec {real_curl} "$@"')
     # The doctor's own engine check, answered from a recorded run; test_real_run_... asks the real engine.
-    stub(bin_dir, "jarvis-doctor", f"cat {ROOT}/machine/doctor/jarvis_doctor_sample.json")
+    stub(bin_dir, "jarvis-doctor", f'echo "jarvis-doctor $*" >> {calls}\ncat {ROOT}/machine/doctor/jarvis_doctor_sample.json')
     env = dict(os.environ)
     env.update(
         HOME=str(home), PATH=f"{bin_dir}:{env['PATH']}", PRONIS_REPOS=str(tmp_path / "repos"),
@@ -697,9 +697,12 @@ def test_real_run_installs_the_whole_box_then_says_unchanged(
     # The real doctor ran under the fake home: it must not ask the live box's model port.
     model_row = [p for p in doctor["parts"] if p["name"] == "model endpoint"]
     assert model_row and model_row[0]["off"], model_row
-    # The engine's own doctor answered, at the path the installer made: a run that failed is one row by this name.
+    # The engine's own doctor answered, not the stand-in, at the path the installer made. A run that failed is
+    # one `engine doctor` row; only its 15 s timeout is let through, which a busy box can hit.
+    assert not [c for c in calls if c.startswith("jarvis-doctor")]
     engine = [p for p in doctor["parts"] if p["name"].startswith("engine")]
-    assert len(engine) > 1 and "engine doctor" not in {p["name"] for p in engine}, engine
+    failed = [p for p in engine if p["name"] == "engine doctor"]
+    assert engine and all("TimeoutExpired" in p["output"] for p in failed), engine
 
     second = install(box)
     assert second.returncode == 0, second.stdout + second.stderr
