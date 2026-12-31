@@ -787,6 +787,8 @@ def main(argv: list[str]) -> int:
         elif argv == ["git-base"]:
             print(git_base())
             return 0
+        # repo-name, public-name and repo-branch: only an install.sh from before `names` asks for these, one already
+        # running when a pull replaces this file.
         elif argv[:1] == ["repo-name"] and len(argv) == 3:
             print(repo_name(argv[1], argv[2]))
             return 0
@@ -796,6 +798,10 @@ def main(argv: list[str]) -> int:
         elif argv[:1] == ["public-name"] and len(argv) == 2:
             print(public_name(argv[1]))
             return 0
+        elif argv[:1] == ["names"] and len(argv) > 2:
+            for name, branch in (entry.split(":") for entry in argv[2:]):
+                print(name, public_name(name), repo_name(name, argv[1]), repo_branch(branch, argv[1]))
+            return 0
         elif argv[:1] == ["is-private"] and len(argv) == 2:
             print("1" if is_private(argv[1]) else "0")
             return 0
@@ -803,7 +809,7 @@ def main(argv: list[str]) -> int:
             print(repo_branch(argv[1], argv[2]))
             return 0
         elif argv and argv != ["read"]:
-            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | login-help | is-private NAME | repo-name NAME BASE | repo-branch BRANCH BASE]", file=sys.stderr)
+            print("usage: companions.py [read | choose LIST | add LIST | plan [--update] | outdated | git-base | login-help | is-private NAME | repo-name NAME BASE | repo-branch BRANCH BASE | names BASE NAME:BRANCH...]", file=sys.stderr)
             return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)

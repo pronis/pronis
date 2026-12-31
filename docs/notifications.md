@@ -240,6 +240,8 @@ Marking notifications as seen and clicking them are allowed only from the cockpi
 
 The cockpit only receives notifications while it holds the desktop's notification service. On KDE Plasma it takes it over at start; if another notification program holds it, the desktop shows its own popups and the cockpit sees nothing.
 
+While the orb is hidden (the bar at its top right) or closed (the cross), no popup appears from any application, since its window draws them all; they still reach the Activity panel. A question waiting for your answer brings a hidden orb back, not a closed one. The summon key (`SUPER + F10`) brings back either; `pronis up` in a terminal starts a closed one.
+
 ## Technical details
 
 **Where a notification appears.** The code lives in `surface`: `src/surface/dbus_daemon.py` receives the notifications, `translate.py` rates them, `cockpit/app.js` and `avatar/link.js` show them, and `window/window.py` draws the popup cards.

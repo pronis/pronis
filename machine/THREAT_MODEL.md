@@ -147,7 +147,7 @@ What stays open, by design or for want of a tool:
 - **Interactive agents in the cockpit's terminals** (omp, Claude Code) run as the owner, with his home directory and the network. The owner supervises them and the gate asks at the `interactive` bar; only unattended runs are confined.
 - **ActivityWatch's API has no authentication** (upstream's design). It refuses a foreign `Host`, so a web page cannot rebind to it, but any local process reads the full activity history.
 - **The repository scout's install phase** (D.83) and the bench candidates have the internet, since package installs and the vendors' APIs need it. Since 2026-10-23 they get it through pasta's namespace with host loopback off, so ActivityWatch and the other loopback services are out of reach. Two things remain: the egress allowlist is not enforced (no proxy filters by host), and a service bound to every interface answers on the box's other addresses (measured: the Tailscale address reached `:3000` and `:22000`).
-- **The llama.cpp build is b10853** (2026-08-31), behind loopback and the key. Moving it is a deliberate `PRONIS_LLAMA_BUILD` bump with its hash added to `model-backend.sh`.
+- **The llama.cpp build is b13852** (pinned 2026-12-31), behind loopback and the key. Moving it is a deliberate change of the build and its hashes in `model-backend.sh`. A box set up earlier keeps its older build until its owner runs `model-backend.sh --update`, which the end of `install.sh` names.
 
 ## The command classifier and the coding agent, measured 2026-09-11
 

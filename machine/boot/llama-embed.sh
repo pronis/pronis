@@ -51,11 +51,14 @@ esac
 if [ "$want" = cpu ] || [ "$total" -eq 0 ]; then
   # --device none alone still enumerates Vulkan, which opens the NVIDIA card; no
   # driver loaded is what keeps it closed.
-  export VK_LOADER_DRIVERS_DISABLE='*'
+  export VK_LOADER_DRIVERS_DISABLE='*' CUDA_VISIBLE_DEVICES=''
   set -- --device none -ngl 0
   echo "llama-embed: device=cpu" >&2
 else
   [ -z "$pick" ] || export VK_LOADER_DRIVERS_SELECT="$pick"
+  # A CUDA llama.cpp (model-backend.sh --cuda) reads no Vulkan setting: hide the card from
+  # it too when another GPU was picked. It then embeds on the processor.
+  case "$pick" in ''|*nvidia*) ;; *) export CUDA_VISIBLE_DEVICES='' ;; esac
   set -- -ngl 99
   echo "llama-embed: device=$want vulkan=${pick:-all}" >&2
 fi

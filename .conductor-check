@@ -57,9 +57,10 @@ set +e
 # shellcheck disable=SC2086
 failed=$(mktemp -d)
 cp background/affected_plugin.py "$failed/"
+# worksteal: the default hands tests out in blocks, and one worker ran the installs one by one with the rest idle.
 # shellcheck disable=SC2086
 AFFECTED_FAILED="$failed/names" PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$failed" \
-  "$PY" -m pytest -q -p no:cacheprovider -p affected_plugin -n auto $dirs $ignore
+  "$PY" -m pytest -q -p no:cacheprovider -p affected_plugin -n auto --dist worksteal $dirs $ignore
 rc=$?
 # The whole suite is also the check on run_tests.py's selection: a failure it would have left out is named.
 [ ! -s "$failed/names" ] || "$PY" background/affected.py misses "$failed/names"

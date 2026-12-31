@@ -74,7 +74,7 @@ Messages starts with the window, even if you never open it, so that opening it i
 
 ## What changed on 2026-12-31
 
-- **The window stayed flat overnight.** Restarted at 19:17 with the lighter Messages, 165 readings, one every 5 minutes until 09:03 the next morning, had a median of 1.20 GB, from 1.17 to 1.40. Reopening the cockpit took it to between 1.35 and 1.4 GB. A full day of use is not measured yet.
+- **The window did not climb over 18 hours.** Restarted at 19:17 with the lighter Messages, it had a median of 1.20 GB over 165 readings until 09:03 the next morning, from 1.17 to 1.40, then 1.23 to 1.49 GB until it was restarted at 13:14. Messages had not been opened in that run. With the cockpit and Messages both opened, 18 minutes after the restart, it read 1.83 to 1.88 GB, against 1.77 to 2.07 GB the evening before: Messages held about 440 MB plus 243 MB of graphics, so the saving measured on a private copy does not show on the laptop's own window yet.
 - **What the cockpit's graphics memory is.** Mesa's own buffer log (`INTEL_DEBUG=buf`) on a private copy at 2880 by 1800, which held 338 MB where the laptop's own window held 343, names nearly all of it:
   - The finished frames. WebKit gives each output buffer (20.6 MB) its own depth buffer (22.7 MB) and stencil buffer (5.1 MB), about 48 MB together, and keeps two to four of them. The size follows the screen. No setting changes it.
   - The page's tiles, 100 to 170 MB, most of them in 2 MB blocks that the driver frees only when every tile in the block is gone.

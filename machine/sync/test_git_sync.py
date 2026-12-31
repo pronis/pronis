@@ -2841,8 +2841,11 @@ def test_an_unreadable_projects_file_is_said(projects):
     for text in ("folder = [", "folder = 3", 'folder = "~"\nskip = "x"', 'folder = "~nobody-here/x"',
                  'folder = "/no/such/folder"'):
         (root / ".pronis-shared" / "projects.toml").write_text(text)
+        (root / ".pronis-shared" / "projects").mkdir(exist_ok=True)
+        (root / ".pronis-shared" / "projects" / f"{git_sync.socket.gethostname()}.json").write_text("{}")
         (line,) = git_sync.sync_projects(root)
         assert "your own repositories are not synced" in line
+        assert not list((root / ".pronis-shared" / "projects").iterdir()), "old counts taken back"
 
 
 def test_a_project_takes_what_the_other_box_pushed_even_with_updates_off(projects, settings):
@@ -2954,6 +2957,8 @@ def test_a_server_that_is_down_is_one_notice_and_forgets_nothing(projects):
     pair[0].rename(code.parent / "away")
     git_sync.sync_projects(root)
     assert len(sent) == 2 and "app, two" in sent[1][1]
+    git_sync.sync_projects(root)
+    assert len(sent) == 2
     (code.parent / "away").rename(pair[0])
     git_sync.sync_projects(root)
     assert len(sent) == 2, "the commit was said before the server went down"
@@ -2966,6 +2971,15 @@ def test_switching_it_off_takes_back_what_the_other_box_reads(projects):
     (root / ".pronis-shared" / "projects.toml").unlink()
     git_sync.sync_projects(root)
     assert not list((root / ".pronis-shared" / "projects").iterdir())
+
+
+def test_a_broken_project_never_moves_the_repository_around_it(projects):
+    root, pair, _ = projects
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    (pair[1] / "bad" / ".git").mkdir(parents=True)
+    (root / ".pronis-shared" / "projects.toml").write_text(f'folder = "{pair[1]}"\n')
+    git_sync.sync_projects(root)
+    assert standing(root)["bad"]["state"] == "stopped" and not (pair[1] / "theirs.txt").exists()
 
 
 def test_a_project_git_cannot_read_stops_alone(projects):

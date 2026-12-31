@@ -2003,6 +2003,10 @@ PROJECT_FETCHES = 8
 PROJECT_NOTICES = {"unpushed", "diverged", "edits", "stopped", "busy"}
 
 
+#: A repository's own hooks are the person's, for when they are at the keyboard.
+NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
+
+
 def project_repos(root: Path = ROOT) -> list[Path]:
     """The repositories directly in the folder `projects.toml` names, without this composition, a link, a
     worktree (its `.git` is a file) or a skipped name. Raises ValueError on a file or folder that cannot be read."""
@@ -2035,7 +2039,8 @@ def project_sync(repo: Path, dry_run: bool = False) -> dict:
 
 
 def _project_sync(repo: Path, dry_run: bool) -> dict:
-    git(repo, "rev-parse", "--git-dir")  # raises on a repository git cannot read
+    if Path(git(repo, "rev-parse", "--absolute-git-dir")).resolve() != (repo / ".git").resolve():
+        raise GitError("git cannot read it")  # and took a repository around it instead
     head = git(repo, "rev-parse", "--short", "--verify", "--quiet", "HEAD", check=False)
     branch = git(repo, "symbolic-ref", "--quiet", "HEAD", check=False).removeprefix("refs/heads/")
 
@@ -2050,7 +2055,7 @@ def _project_sync(repo: Path, dry_run: bool) -> dict:
     if not branch:
         return said("detached", "is on no branch, left alone")
     try:
-        git(repo, "fetch", "--quiet", remote)
+        git(repo, *NO_HOOKS, "fetch", "--quiet", remote)
     except (GitError, subprocess.TimeoutExpired) as exc:
         return said("fetch-failed", f"fetch failed ({exc})")
     upstream = f"refs/remotes/{remote}/{branch}"
@@ -2078,8 +2083,8 @@ def _project_sync(repo: Path, dry_run: bool) -> dict:
     if dry_run:
         return said("behind", f"would fast-forward {behind} commit(s)", behind)
     # git's defaults would replace a local file that .gitignore names (a `.env`) with an incoming one of the
-    # same path, unstage work through merge.autostash, and run the repository's post-merge hook unattended.
-    git(repo, "-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash",
+    # same path and unstage work through merge.autostash.
+    git(repo, *NO_HOOKS, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash",
         "--quiet", upstream)
     head = git(repo, "rev-parse", "--short", "HEAD")
     return said("level", f"fast-forwarded {behind} commit(s) to {head}")
@@ -2093,13 +2098,15 @@ def sync_projects(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     path = box_paths.shared(root, "projects", f"{socket.gethostname()}.json")
     try:
         found = project_repos(root)
+        lines = []
     except (OSError, ValueError) as exc:
-        return [f"{PROJECTS_FILE}: {exc}; your own repositories are not synced"]
+        found, lines = [], [f"{PROJECTS_FILE}: {exc}; your own repositories are not synced"]
     if not found:
-        if path.is_file() and not dry_run:  # switched off: the other boxes must not go on reading old counts
-            path.unlink()
+        if path.is_file() and not dry_run:  # the other boxes must not go on reading old counts
+            with contextlib.suppress(OSError):
+                path.unlink()
             notify.clear_resolved(set(), prefix="projects:")
-        return []
+        return lines
     with ThreadPoolExecutor(max_workers=PROJECT_FETCHES) as pool:
         states = dict(zip((r.name for r in found), pool.map(lambda r: project_sync(r, dry_run), found), strict=True))
     lines = [f"project {name}: {s['text']}" for name, s in states.items()]
@@ -2126,8 +2133,10 @@ def sync_projects(root: Path = ROOT, dry_run: bool = False) -> list[str]:
             active.add(key)
             notify.notice(key, f"{name}: not level with the server", s["text"], grace_s=GRACE_S, escalate_s=float("inf"))
     if failed := [name for name, s in states.items() if s["state"] == "fetch-failed"]:
-        active.add("projects:fetch-failed")  # one for all: a server that is down fails every repository on it
-        notify.notice("projects:fetch-failed", "Some of your repositories could not be fetched", ", ".join(failed),
+        # One for all: a server that is down fails every repository on it. Named, so one more failing is news.
+        key = f"projects:fetch-failed:{','.join(failed)}"
+        active.add(key)
+        notify.notice(key, "Some of your repositories could not be fetched", ", ".join(failed),
                       grace_s=GRACE_S, escalate_s=float("inf"))
     notify.clear_resolved(active, prefix="projects:")
     return lines
@@ -2305,7 +2314,7 @@ def main(argv: list[str] | None = None) -> int:
                 os.utime(SETUP_HEAD.expanduser())
         print("pronis update: done", flush=True)  # the line the person waits for in the Update tab
     elif synced:
-        # Last, so a slow server among a person's own repositories holds up neither this pass's restarts nor an Update.
+        # Last, so a slow server among a person's own repositories does not hold up this pass's restarts.
         for report in sync_projects(args.root):
             print(report, flush=True)
     return 0

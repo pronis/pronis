@@ -182,7 +182,7 @@ Measured end to end, not predicted. One `omp --profile hai` turn through the pro
 
 **A throughput problem replaced it, and the same day it went too.** On CPU that turn cost ten and a half minutes: 634 s of prompt evaluation at 38.2 tokens per second, then generation at 3.47. the owner's answer was that `RULES.md`'s rule forbids _depending_ on the GPU, not using it — which is right, and was a misreading on my part.
 
-There is no Linux CUDA build to install: upstream ships CUDA assets for Windows only, and a source build needs `nvcc`, which needs an administrator. The prebuilt **Vulkan** asset of the same pinned build is the path, and it does not create a dependency — it carries the same per-microarch CPU backends, `llama-server` does not link `libvulkan` (only `libggml-vulkan.so` does, and ggml loads backends at runtime), so the one binary offloads where there is a Vulkan device and serves from the CPU where there is not. Verified both ways on this box: 3469 MiB of VRAM in use when it runs normally, and `--device none` still answering `{"status":"ok"}`.
+_Superseded by D.221: upstream now has one._ There is no Linux CUDA build to install: upstream ships CUDA assets for Windows only, and a source build needs `nvcc`, which needs an administrator. The prebuilt **Vulkan** asset of the same pinned build is the path, and it does not create a dependency — it carries the same per-microarch CPU backends, `llama-server` does not link `libvulkan` (only `libggml-vulkan.so` does, and ggml loads backends at runtime), so the one binary offloads where there is a Vulkan device and serves from the CPU where there is not. Verified both ways on this box: 3469 MiB of VRAM in use when it runs normally, and `--device none` still answering `{"status":"ok"}`.
 
 The same prompt, 24,235 tokens, `truncated = 0`, on the same model:
 
@@ -3450,9 +3450,23 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Who:** the owner, 2026-12-29 (asked, then "go for it"), and 2026-12-30 (whole files, off by default, a one-time notice: "agreed with the changes"); design and build by Claude.
 
-## D.221 — The sync keeps a person's own repositories level too, by fast-forward only, once they name the folder
+## D.221 — A newer llama.cpp, updated on request, and CUDA only for who asks
 
-**Decision.** `git_sync` also fetches and fast-forwards every repository in the folder named by `.pronis-shared/projects.toml`. Without that file, as on every box today, nothing changes. It never pushes, merges or resets one of them. Commits of the current branch that exist on one computer only are notified there once, until the repository is level again, and written to `.pronis-shared/projects/<host>.json`, from which the Morning page names it on the other.
+**Date:** 2026-12-31 · **Files:** `machine/install/model-backend.sh`, `machine/install/install.sh`, `docs/models.md`
+
+**Decision.** The pinned llama.cpp moves from b10853 to b13852. `model-backend.sh` now replaces an older build, after the new one has started once, and keeps the old one beside it; `install.sh` names the update and never runs it. `--cuda` installs upstream's CUDA build instead of Vulkan. Running a mixture-of-experts model larger than the graphics card is a documented set-up, off everywhere.
+
+**Why.** The new build holds a large model's experts in RAM and the ones in use on the card, which puts a 35B model within reach of an 8 GB laptop. Until now no box ever moved to a newer pin: the script stopped at any binary that ran. Upstream's cache of experts works on CUDA and is unfinished on Vulkan. The CUDA build is twenty times the download and serves one brand of card, so it is not the default; the README's old reason, that no Linux CUDA build existed, no longer holds.
+
+**Rejected.** Strata, the engine LowVRAMLab measured as faster (122 against 93 tokens per second on code, 113 against 65 on prose): a second engine means a second set of loading, metering, sleeping and key handling to keep working, for one kind of model on one kind of card. Worth weighing again if llama.cpp stays that far behind on a box of ours. Making this model a default or a ranking entry: nothing about it is measured here yet.
+
+**Known limits.** No CUDA run was made: the box this was built on has no NVIDIA card. The new build's embeddings match the old one's (cosine 0.9994 or higher on three texts), so stored memory vectors stay valid. With the default chat model on a processor, both builds gave the same short answer, tool call and JSON reply, and both slept and woke.
+
+**Who:** the owner, 2026-12-31 ("let's get the newer llama.cpp then! update the installer too"); design and build by Claude.
+
+## D.222 — The sync keeps a person's own repositories level too, by fast-forward only, once they name the folder
+
+**Decision.** `git_sync` also fetches and fast-forwards every repository in the folder named by `.pronis-shared/projects.toml`. Without that file, as on every box today, nothing changes. It never pushes, merges or resets one of them. Commits of the current branch that exist on one computer only are notified there once, again only when what it needs changes or after it was level, and written to `.pronis-shared/projects/<host>.json`, from which the Morning page names them on the other.
 
 **Why.** The page summed up work in repositories whose commits the owner could not find on the computer he read it on: the summaries cross by Syncthing, the commits only by a push there and a pull here (owner, 2026-12-30).
 
