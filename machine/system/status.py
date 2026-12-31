@@ -335,7 +335,8 @@ def _shutdown(tabs: list[dict]) -> list[str]:
     if not state["armed"]:
         if not state.get("at"):
             return ["No shutdown is armed now and no daily shutdown time is set."]
-        busy = [t for t in tabs if t.get("state") in ("working", "waiting")]
+        # A shell's quiet command shows as working on its tab but holds no shutdown.
+        busy = [t for t in tabs if t.get("state") in ("working", "waiting") and not t.get("plain")]
         if busy:
             would = (f"agent tabs working or waiting now would hold it: "
                      f"{' and '.join(_holder(t) for t in busy[:MAX_ITEMS])}")

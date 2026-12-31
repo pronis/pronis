@@ -389,7 +389,13 @@ def test_the_summary_names_what_holds_an_armed_shutdown(box, monkeypatch):
             " working or waiting now would hold it: Claude Code (hai-claude-2, waiting for the owner)"
             " and omp (hai-omp-1, working); someone using the desktop or work left running would"
             " hold it too.") in status.summary()
-    now_box(box, monkeypatch, asleep, tabs=[TABS[2]], shutdown={"armed": False, "at": "20:00"})
+    # A shell's dot says working while a command runs, which holds no shutdown by itself.
+    shell = {"name": "shell-1", "key": "shell", "title": "shell", "task": "", "state": "working",
+             "plain": True}
+    now_box(box, monkeypatch, asleep, tabs=[TABS[2], shell], shutdown={"armed": False, "at": "20:00"})
     assert "If it came now, no agent tab is working or waiting now, so none would hold it;" in status.summary()
+    # An agent started by hand in a shell tab does hold it.
+    now_box(box, monkeypatch, asleep, tabs=[{**shell, "plain": False}], shutdown={"armed": False, "at": "20:00"})
+    assert "would hold it: shell (shell-1, working)" in status.summary()
     now_box(box, monkeypatch, asleep, shutdown={"armed": False, "at": None})
     assert "No shutdown is armed now and no daily shutdown time is set." in status.summary()
