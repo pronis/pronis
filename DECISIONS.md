@@ -3386,6 +3386,8 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Why.** A new Pronis install is not necessarily a new computer: Pronis first adapts to the person's computer before offering to adapt the computer to Pronis (review of the first draft, accepted by the owner, 2026-12-28). The first draft tidied first and backed up last, and said Pronis carried "close to none" risk once that was done, which assumed an empty, disposable machine and promised more than a checked backup can.
 
+**The models are part of it (2026-12-31).** During the inventory the agent offers **Judge my models**, and the verdict joins the findings. The person presses the button and the agent only reads the result: the button already shows the cost and takes a second press, and the cockpit's service hands the run its web search settings, which a terminal does not have. The agent says first what a cloud judge's provider receives, since that leaves the computer even when the agent itself is local.
+
 **Documentation kinds.** This change is the first example of three: a user page, an agent procedure (`*.agent.md` beside it, not in the library) and a contributor design (the plan and this entry).
 
 **Rejected.** The first draft's order (tidy, then back up) and its risk claim. One notice per topic: several lines at once read as nagging. A popup: the line is not urgent. Backup on by default: restic needs a sudo install on every box and the addon is experimental. Saving the inventory automatically: the person decides what is written about their computer and where.

@@ -7,6 +7,7 @@ Owner decisions:
 - The agent first learns how the computer is used and what the person wants, then takes a read-only inventory (storage, applications, synchronisation, services, scheduled jobs), then assesses the backups and recovery that already exist.
 - It presents findings and recommendations, and "nothing needs changing" is a possible one.
 - A recovery point is made before any change that could disrupt something, and it is not the long-term backup. Each change is approved on its own and verified. Only then does it set up or improve the long-term backup and maintenance.
+- The first look includes the models (2026-12-31): the agent offers **Judge my models** during the inventory, the person presses the button, and the verdict joins the findings.
 - Backup & Recovery stays off by default (experimental, restic needs a sudo install `install.sh` only prints). It comes up at the end, as one option.
 - No claim that Pronis carries "close to none" risk. The page says what the model sees (file and folder names, installed apps, service names, possibly contents), especially with a cloud agent, and what the person can do: a local agent, or excluding folders.
 - With consent the agent can save what it found as a plain Markdown file the person approves, saying where it suggests putting it. Never automatic.

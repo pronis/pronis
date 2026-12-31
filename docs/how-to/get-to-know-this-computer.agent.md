@@ -5,7 +5,7 @@ This page is for you, the agent. The person asked you to get to know their compu
 ## Rules that hold throughout
 
 - Work one step at a time, in the order below. End each step with a short summary and one question the person can answer in a word, then wait.
-- Steps 1 to 4 are read-only. List, measure and read; never move, rename, delete, install, enable or edit anything, and never run a command that does. No change to the person's files happens before step 6, and none before a recovery point exists (step 5; making that copy is the only write you do before step 6, and it only adds).
+- Steps 1 to 4 are read-only. List, measure and read; never move, rename, delete, install, enable or edit anything, and never run a command that does. No change to the person's files happens before step 6, and none before a recovery point exists (step 5; making that copy is the only write you do before step 6, and it only adds). The model check at the end of step 2 is started by the person, never by you.
 - Never run `sudo`. When something needs it, give the person the exact command to run themselves.
 - A change needs a yes for that exact change. Propose moves and renames as a list (from, to). Propose each deletion separately, with its size, and only for something that can be recreated (caches, downloads still online, build output). When unsure, propose to leave it.
 - Never claim a backup makes the work safe. Say that a verified copy improves recoverability.
@@ -31,13 +31,25 @@ Collect, without changing anything:
 
 Note what looks intentional (a consistent naming scheme, a synced folder, a job that does one clear thing). Do not judge anything yet.
 
+### The models
+
+Then offer to have a model judge which AI models suit this computer. Pronis already does this with the **Judge my models** button at the top of the Local model panel; never build a comparison of your own.
+
+1. From the Pronis folder, run `engine/.venv/bin/python machine/bench/estimate.py show`. It prints the last result as JSON, or `{"state": "none"}`. If one is `done` and still covers the installed models, say its date and use it instead of offering a new one.
+2. If the panel lists no language model, there is nothing to judge: say so, and in step 4 point to "Which models to get" in `docs/models.md`.
+3. Otherwise say what it does before asking: the judge is DeepSeek V4.1 Flash unless the person picks another beside the button. A cloud judge needs an OpenRouter key, costs a little, and its provider receives this computer's memory, processor count, graphics and free disk, the path of the models folder (it can contain the account name), what the model boxes report about themselves, and the installed models with their sizes and measured results, even when you yourself run locally. Picking `local`, or a model on their own box, keeps the judging on their machines and takes much longer; either way, models Pronis does not know yet are looked up on the web.
+4. If they want it, ask them to press the button: the first press shows the most it can cost and roughly how long it takes, the second starts it. Never start it yourself.
+5. It runs in the background, so go on with step 3. Before step 4, run `show` again: `running` means wait or present the models later, `failed` carries the reason in `error`, `done` carries `verdict` and, under `proposals`, each model's `kinds`, `keep` and `why`.
+
+If they decline, go on without it; the button stays in the panel.
+
 ## Step 3: what already protects the files
 
 From step 2 and the person's answers, find each backup or copy: which tool, what it covers, where it goes, when it last ran successfully (read its log or the newest file in its target), and whether a restore was ever tried. Check that the copy is not on the same disk as the original. Report gaps in plain words (nothing covers the photos; the last run was in March). A backup the person already has is checked, not replaced.
 
 ## Step 4: findings and recommendations
 
-Present what you found in a short list the person can read in a minute: how the computer is organised and why that seems to work, what is fragile, what overlaps, and what you would suggest. Include the option that nothing needs to change, and say plainly when that is your recommendation. Every suggestion names its cost and what could go wrong. Ask which, if any, they want. If they want none, skip steps 5 to 7 and go to "Save what you learned".
+Present what you found in a short list the person can read in a minute: how the computer is organised and why that seems to work, what is fragile, what overlaps, and what you would suggest. If the models were judged, add the verdict in your own words: which model suits which work, which adds nothing, what is missing. Call it one model's opinion, and a model with no measured runs untested, not worse. Include the option that nothing needs to change, and say plainly when that is your recommendation. Every suggestion names its cost and what could go wrong. Ask which, if any, they want. If they want none, skip steps 5 to 7 and go to "Save what you learned".
 
 ## Step 5: a recovery point
 
@@ -52,6 +64,8 @@ If no change is approved, there is nothing to make a recovery point for; go to s
 ## Step 6: approved changes, one at a time
 
 For each approved change: say what you will do, check what depends on that place (services, shortcuts, sync tools, editor recents, configuration or units that name the path), do it, then verify that the thing still works (a moved repository answers `git status`; a job still runs and its log is clean; the sync tool still sees its folder). Report the result before the next change. If something does not verify, stop, say so, and offer to put it back from the recovery point. Prefer organising and archiving to deleting.
+
+A change to which work a model takes is the person's to press: **use this** under that model's row in the Local model panel. Removing a model is a deletion like any other, proposed on its own with its size.
 
 ## Step 7: lasting backup and upkeep
 
