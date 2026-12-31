@@ -2816,7 +2816,8 @@ def projects(tmp_path: Path, monkeypatch):
     state = tmp_path / "notices.json"
     monkeypatch.setattr(git_sync, "GRACE_S", 0.0)
     monkeypatch.setattr(git_sync.notify, "notice", lambda key, title, body, **kw: real(
-        key, title, body, **kw, state_file=state, send=lambda t, b, u, key="": sent.append((t, b))))
+        key, title, body, **{"send": lambda t, b, u, key="": sent.append((t, b)), **kw}, state_file=state))
+    monkeypatch.setattr(git_sync.notify, "send", lambda t, b, u="normal", key="": sent.append((t, b)))
     clear = git_sync.notify.clear_resolved
     monkeypatch.setattr(git_sync.notify, "clear_resolved",
                         lambda keys, *, prefix: clear(keys, prefix=prefix, state_file=state))
@@ -2962,6 +2963,47 @@ def test_a_server_that_is_down_is_one_notice_and_forgets_nothing(projects):
     (code.parent / "away").rename(pair[0])
     git_sync.sync_projects(root)
     assert len(sent) == 2, "the commit was said before the server went down"
+
+
+def test_a_repository_that_always_fails_is_said_once_whatever_others_do(projects, monkeypatch):
+    root, pair, sent = projects
+    code, away = pair[1].parent, pair[1].parent.parent / "away"
+    run(code.parent, "clone", "--quiet", "--bare", str(pair[0]), str(code.parent / "flaky.git"))
+    run(code, "clone", "--quiet", str(code.parent / "flaky.git"), str(code / "two"))
+    pair[0].rename(code.parent / "gone")
+    monkeypatch.setattr(git_sync, "GRACE_S", 3600.0)
+    clock = [1_000_000.0]
+    monkeypatch.setattr(git_sync.notify.time, "time", lambda: clock[0])
+    for _ in range(3):  # a pass a day, as the timer is shipped; the other fails every second one
+        (code.parent / "flaky.git").rename(away)
+        git_sync.sync_projects(root)
+        clock[0] += 86400
+        away.rename(code.parent / "flaky.git")
+        git_sync.sync_projects(root)
+        clock[0] += 86400
+    assert [body for _, body in sent] == ["app"]
+
+
+def test_a_notice_about_fetches_that_was_not_sent_is_sent_later(projects, monkeypatch):
+    root, pair, sent = projects
+    pair[0].rename(pair[1].parent.parent / "gone")
+    with monkeypatch.context() as m:
+        m.setattr(git_sync.notify, "send", lambda *a, **k: 1 / 0)
+        assert "was not sent" in git_sync.sync_projects(root)[-1]
+    git_sync.sync_projects(root)
+    assert [body for _, body in sent] == ["app"]
+
+
+def test_a_typo_in_the_projects_file_says_nothing_twice(projects):
+    root, pair, sent = projects
+    said = (root / ".pronis-shared" / "projects.toml").read_text()
+    commit(pair[1], "mine\n", "mine")
+    git_sync.sync_projects(root)
+    (root / ".pronis-shared" / "projects.toml").write_text("folder = [")
+    git_sync.sync_projects(root)
+    (root / ".pronis-shared" / "projects.toml").write_text(said)
+    git_sync.sync_projects(root)
+    assert len(sent) == 1
 
 
 def test_switching_it_off_takes_back_what_the_other_box_reads(projects):

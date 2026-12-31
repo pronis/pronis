@@ -3466,7 +3466,7 @@ An addon that is off by default needs no such care: it is on only when the store
 
 ## D.222 — The sync keeps a person's own repositories level too, by fast-forward only, once they name the folder
 
-**Decision.** `git_sync` also fetches and fast-forwards every repository in the folder named by `.pronis-shared/projects.toml`. Without that file, as on every box today, nothing changes. It never pushes, merges or resets one of them. Commits of the current branch that exist on one computer only are notified there once, again only when what it needs changes or after it was level, and written to `.pronis-shared/projects/<host>.json`, from which the Morning page names them on the other.
+**Decision.** `git_sync` also fetches and fast-forwards every repository in the folder named by `.pronis-shared/projects.toml`. Without that file, as on a new box, nothing changes. It never pushes, merges or resets one of them. Commits of the current branch that exist on one computer only are notified there once, again only when what it needs changes or after it was level, and written to `.pronis-shared/projects/<host>.json`, from which the Morning page names them on the other.
 
 **Why.** The page summed up work in repositories whose commits the owner could not find on the computer he read it on: the summaries cross by Syncthing, the commits only by a push there and a pull here (owner, 2026-12-30).
 

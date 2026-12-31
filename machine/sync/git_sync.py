@@ -2102,10 +2102,12 @@ def sync_projects(root: Path = ROOT, dry_run: bool = False) -> list[str]:
     except (OSError, ValueError) as exc:
         found, lines = [], [f"{PROJECTS_FILE}: {exc}; your own repositories are not synced"]
     if not found:
-        if path.is_file() and not dry_run:  # the other boxes must not go on reading old counts
-            with contextlib.suppress(OSError):
+        if not dry_run:
+            with contextlib.suppress(OSError):  # the other boxes must not go on reading old counts
                 path.unlink()
-            notify.clear_resolved(set(), prefix="projects:")
+            # Not for a typo or an unmounted drive: what was said stays said.
+            if not lines and path.parent.is_dir():
+                notify.clear_resolved(set(), prefix="projects:")
         return lines
     with ThreadPoolExecutor(max_workers=PROJECT_FETCHES) as pool:
         states = dict(zip((r.name for r in found), pool.map(lambda r: project_sync(r, dry_run), found), strict=True))
@@ -2124,20 +2126,23 @@ def sync_projects(root: Path = ROOT, dry_run: bool = False) -> list[str]:
         lines.append(f"projects: what they stand at was not written ({exc})")
     # No commit in a key: with one, a repository committed to every day would restart its grace each time and
     # never be said. Nothing repeats a key either, so one left diverged for a year is said once.
-    active = set()
+    active, failed = set(), {}
     for name, s in states.items():
         key = f"projects:{name}:{s['state']}"
         if s["state"] == "fetch-failed":  # not looked at, so what stood before still stands
-            active |= {f"projects:{name}:{state}" for state in PROJECT_NOTICES}
+            active |= {key} | {f"projects:{name}:{state}" for state in PROJECT_NOTICES}
+            if notify.notice(key, name, s["text"], grace_s=GRACE_S, escalate_s=float("inf"), send=lambda *a, **k: None):
+                failed[name] = key
         elif s["state"] in PROJECT_NOTICES:
             active.add(key)
             notify.notice(key, f"{name}: not level with the server", s["text"], grace_s=GRACE_S, escalate_s=float("inf"))
-    if failed := [name for name, s in states.items() if s["state"] == "fetch-failed"]:
-        # One for all: a server that is down fails every repository on it. Named, so one more failing is news.
-        key = f"projects:fetch-failed:{','.join(failed)}"
-        active.add(key)
-        notify.notice(key, "Some of your repositories could not be fetched", ", ".join(failed),
-                      grace_s=GRACE_S, escalate_s=float("inf"))
+    if failed:
+        # Counted one by one, said together: a server that is down fails every repository on it.
+        try:
+            notify.send("Some of your repositories could not be fetched", ", ".join(failed), key="projects:fetch-failed")
+        except Exception as exc:  # noqa: BLE001 - as in notify.notice: never ends the pass, and said again later
+            active -= set(failed.values())
+            lines.append(f"projects: the notice was not sent ({exc})")
     notify.clear_resolved(active, prefix="projects:")
     return lines
 
