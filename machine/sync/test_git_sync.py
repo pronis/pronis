@@ -2795,3 +2795,161 @@ def test_a_daily_pass_clears_them(pair, coding_runs, monkeypatch, capsys):
     monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **k: [])
     git_sync.main(["--root", str(root)])
     assert not (repo / ".deps").exists() and "package folders" in capsys.readouterr().out
+
+
+# The person's own repositories (`projects.toml` in the shared folder), beside this one.
+
+
+@pytest.fixture
+def projects(tmp_path: Path, monkeypatch):
+    """A root whose shared folder names a code folder holding one clone, `clone`; returns
+    `(root, (server, clone), sent)`, `sent` the notices that went out. The grace is off."""
+    code = tmp_path / "code"
+    code.mkdir()
+    pair = _pair(code, "app")
+    shutil.rmtree(code / "seed")
+    root = tmp_path / "pronis"
+    (root / ".pronis-shared").mkdir(parents=True)
+    (root / ".pronis-shared" / "projects.toml").write_text(f'folder = "{code}"\nskip = ["left"]\n')
+    sent: list[tuple[str, str]] = []
+    real = git_sync.notify.notice
+    state = tmp_path / "notices.json"
+    monkeypatch.setattr(git_sync, "GRACE_S", 0.0)
+    monkeypatch.setattr(git_sync.notify, "notice", lambda key, title, body, **kw: real(
+        key, title, body, **kw, state_file=state, send=lambda t, b, u, key="": sent.append((t, b))))
+    clear = git_sync.notify.clear_resolved
+    monkeypatch.setattr(git_sync.notify, "clear_resolved",
+                        lambda keys, *, prefix: clear(keys, prefix=prefix, state_file=state))
+    return root, pair, sent
+
+
+def standing(root: Path) -> dict:
+    (path,) = (root / ".pronis-shared" / "projects").glob("*.json")
+    return json.loads(path.read_text())["repos"]
+
+
+def test_without_the_projects_file_nothing_beside_pronis_is_touched(projects):
+    root, pair, _ = projects
+    (root / ".pronis-shared" / "projects.toml").unlink()
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    assert git_sync.sync_projects(root) == []
+    assert not (pair[1] / "theirs.txt").exists() and not (root / ".pronis-shared" / "projects").exists()
+
+
+def test_an_unreadable_projects_file_is_said(projects):
+    root, _, _ = projects
+    for text in ("folder = [", "folder = 3", 'folder = "~"\nskip = "x"'):
+        (root / ".pronis-shared" / "projects.toml").write_text(text)
+        (line,) = git_sync.sync_projects(root)
+        assert "your own repositories are not synced" in line
+
+
+def test_a_project_takes_what_the_other_box_pushed_even_with_updates_off(projects, settings):
+    root, pair, sent = projects
+    settings.write_text("auto_update = false\n")
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    (pair[1] / "file.txt").write_text("an edit the pull does not touch\n")
+    assert any("app: fast-forwarded 1" in line for line in git_sync.sync_projects(root))
+    assert (pair[1] / "theirs.txt").exists() and "an edit" in (pair[1] / "file.txt").read_text()
+    assert standing(root)["app"]["state"] == "level" and not sent
+
+
+def test_a_projects_own_commit_is_never_pushed_and_said_once(projects):
+    root, (server, clone), sent = projects
+    commit(clone, "mine\n", "mine")
+    before = run(server, "rev-parse", "main")
+    git_sync.sync_projects(root)
+    git_sync.sync_projects(root)
+    assert run(server, "rev-parse", "main") == before
+    assert len(sent) == 1 and "1 commit(s) only here" in sent[0][1]
+    assert standing(root)["app"]["state"] == "unpushed" and standing(root)["app"]["count"] == 1
+    commit(clone, "more\n", "more")
+    git_sync.sync_projects(root)
+    assert len(sent) == 2, "a new commit is news again"
+
+
+def test_a_diverged_project_is_left_as_it_is(projects):
+    root, pair, sent = projects
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    commit(pair[1], "mine\n", "mine")
+    head = run(pair[1], "rev-parse", "HEAD")
+    git_sync.sync_projects(root)
+    assert run(pair[1], "rev-parse", "HEAD") == head
+    assert standing(root)["app"]["state"] == "diverged" and len(sent) == 1
+
+
+def test_an_edit_or_an_untracked_file_in_the_way_is_kept(projects):
+    root, pair, sent = projects
+    push_from_other(pair, "file.txt", "theirs\n", "theirs")
+    (pair[1] / "file.txt").write_text("mine\n")
+    git_sync.sync_projects(root)
+    assert (pair[1] / "file.txt").read_text() == "mine\n" and standing(root)["app"]["state"] == "edits"
+    run(pair[1], "checkout", "--", "file.txt")
+    push_from_other(pair, "new.txt", "theirs\n", "new")
+    (pair[1] / "new.txt").write_text("mine\n")
+    git_sync.sync_projects(root)
+    assert (pair[1] / "new.txt").read_text() == "mine\n" and standing(root)["app"]["state"] == "stopped"
+    assert len(sent) == 2
+
+
+def test_a_branch_the_server_lacks(projects):
+    root, (_, clone), sent = projects
+    run(clone, "checkout", "--quiet", "-b", "topic")
+    git_sync.sync_projects(root)
+    assert standing(root)["app"]["state"] == "no-upstream" and not sent
+    commit(clone, "mine\n", "mine")
+    git_sync.sync_projects(root)
+    assert standing(root)["app"]["state"] == "unpushed" and len(sent) == 1
+
+
+def test_a_server_that_refuses_one_project_does_not_stop_the_others(projects):
+    root, pair, _ = projects
+    code = pair[1].parent
+    run(code, "clone", "--quiet", str(pair[0]), str(code / "gone"))
+    run(code / "gone", "remote", "set-url", "origin", str(code / "nowhere.git"))
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    git_sync.sync_projects(root)
+    assert standing(root)["gone"]["state"] == "fetch-failed" and (pair[1] / "theirs.txt").exists()
+
+
+def test_what_is_not_a_project_is_left_out(projects):
+    root, pair, _ = projects
+    code = pair[1].parent
+    run(code, "clone", "--quiet", str(pair[0]), str(code / "left"))  # skipped by name
+    run(pair[1], "worktree", "add", "--quiet", str(code / "tree"), "-b", "tree")
+    (code / "alias").symlink_to(pair[1])
+    (code / "notes").mkdir()
+    (code / "empty").mkdir()
+    run(code / "empty", "init", "--quiet")
+    root.rename(code / "pronis")
+    run(code / "pronis", "init", "--quiet")
+    assert [p.name for p in git_sync.project_repos(code / "pronis")] == ["app", "empty"]
+    git_sync.sync_projects(code / "pronis")
+    assert standing(code / "pronis")["empty"]["state"] == "local"
+
+
+def test_an_unmoved_pass_rewrites_nothing(projects):
+    root, _, _ = projects
+    git_sync.sync_projects(root)
+    (path,) = (root / ".pronis-shared" / "projects").glob("*.json")
+    os.utime(path, (1, 1))
+    git_sync.sync_projects(root)
+    assert path.stat().st_mtime == 1
+
+
+def test_a_dry_run_only_says_what_a_project_would_take(projects):
+    root, pair, sent = projects
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    assert any("would fast-forward 1" in line for line in git_sync.sync_projects(root, dry_run=True))
+    assert not (pair[1] / "theirs.txt").exists() and not (root / ".pronis-shared" / "projects").exists() and not sent
+
+
+def test_a_whole_pass_syncs_the_projects_too(projects, monkeypatch, capsys):
+    root, pair, _ = projects
+    run(root.parent, "clone", "--quiet", str(pair[0]), str(root.parent / "box"))
+    (root / ".pronis-shared").rename(root.parent / "box" / ".pronis-shared")
+    monkeypatch.setattr(git_sync, "restart_stale", lambda *a, **k: [])
+    monkeypatch.setattr(git_sync, "clone_missing", lambda *a, **k: [])
+    push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
+    assert git_sync.main(["--root", str(root.parent / "box")]) == 0
+    assert "project app: fast-forwarded 1" in capsys.readouterr().out
