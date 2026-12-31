@@ -2810,7 +2810,7 @@ def projects(tmp_path: Path, monkeypatch):
     shutil.rmtree(code / "seed")
     root = tmp_path / "pronis"
     (root / ".pronis-shared").mkdir(parents=True)
-    (root / ".pronis-shared" / "projects.toml").write_text(f'folder = "{code}"\nskip = ["left"]\n')
+    (root / ".pronis-shared" / "projects.toml").write_text(f'folder = "{code}"\nrepos = ["app", "two", "bad", "gone", "alias", "tree", "notes", "empty", "pronis", "absent"]\n')
     sent: list[tuple[str, str]] = []
     real = git_sync.notify.notice
     state = tmp_path / "notices.json"
@@ -2839,8 +2839,8 @@ def test_without_the_projects_file_nothing_beside_pronis_is_touched(projects):
 
 def test_an_unreadable_projects_file_is_said(projects):
     root, _, _ = projects
-    for text in ("folder = [", "folder = 3", 'folder = "~"\nskip = "x"', 'folder = "~nobody-here/x"',
-                 'folder = "/no/such/folder"'):
+    for text in ("folder = [", "folder = 3", 'folder = "~"\nrepos = "x"', 'folder = "~"',
+                 'folder = "~nobody-here/x"\nrepos = ["x"]', 'folder = "/no/such/folder"\nrepos = ["x"]'):
         (root / ".pronis-shared" / "projects.toml").write_text(text)
         (root / ".pronis-shared" / "projects").mkdir(exist_ok=True)
         (root / ".pronis-shared" / "projects" / f"{git_sync.socket.gethostname()}.json").write_text("{}")
@@ -3034,7 +3034,7 @@ def test_a_broken_project_never_moves_the_repository_around_it(projects):
     root, pair, _ = projects
     push_from_other(pair, "theirs.txt", "theirs\n", "theirs")
     (pair[1] / "bad" / ".git").mkdir(parents=True)
-    (root / ".pronis-shared" / "projects.toml").write_text(f'folder = "{pair[1]}"\n')
+    (root / ".pronis-shared" / "projects.toml").write_text(f'folder = "{pair[1]}"\nrepos = ["bad"]\n')
     git_sync.sync_projects(root)
     assert standing(root)["bad"]["state"] == "stopped" and not (pair[1] / "theirs.txt").exists()
 
@@ -3057,6 +3057,22 @@ def test_a_diverged_project_is_left_as_it_is(projects):
     git_sync.sync_projects(root)
     assert run(pair[1], "rev-parse", "HEAD") == head
     assert standing(root)["app"]["state"] == "diverged" and len(sent) == 1
+
+
+def test_a_commit_reworded_elsewhere_moves_the_branch_and_no_file(projects):
+    root, pair, sent = projects
+    commit(pair[1], "mine\n", "mine")
+    run(pair[1], "push", "--quiet", "origin", "HEAD:refs/heads/tmp")
+    tree = run(pair[1], "rev-parse", "HEAD^{tree}")
+    reworded = run(pair[1], "commit-tree", tree, "-p", "HEAD^", "-m", "reworded")
+    run(pair[1], "push", "--quiet", "origin", f"{reworded}:refs/heads/main")
+    (pair[1] / "file.txt").write_text("an edit\n")
+    (pair[1] / "staged.txt").write_text("staged\n")
+    run(pair[1], "add", "staged.txt")
+    before = run(pair[1], "status", "--porcelain")
+    git_sync.sync_projects(root)
+    assert run(pair[1], "rev-parse", "HEAD") == reworded and not sent
+    assert run(pair[1], "status", "--porcelain") == before and (pair[1] / "file.txt").read_text() == "an edit\n"
 
 
 def test_an_edit_or_an_untracked_file_in_the_way_is_kept(projects):
@@ -3096,7 +3112,7 @@ def test_a_server_that_refuses_one_project_does_not_stop_the_others(projects):
 def test_what_is_not_a_project_is_left_out(projects):
     root, pair, _ = projects
     code = pair[1].parent
-    run(code, "clone", "--quiet", str(pair[0]), str(code / "left"))  # skipped by name
+    run(code, "clone", "--quiet", str(pair[0]), str(code / "left"))  # never chosen
     run(pair[1], "worktree", "add", "--quiet", str(code / "tree"), "-b", "tree")
     (code / "alias").symlink_to(pair[1])
     (code / "notes").mkdir()

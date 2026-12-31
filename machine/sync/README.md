@@ -136,11 +136,11 @@ A file that is tracked by git _and_ carried by Syncthing gets deleted twice over
 Off until you write `.pronis-shared/projects.toml` in the pronis checkout. Syncthing carries that folder, so one file sets every computer that shares it:
 
 ```toml
-folder = "~/Documents/GitHub"   # every git repository directly in it
-skip = ["some-repo"]            # optional: names to leave alone
+folder = "~/Documents/GitHub"
+repos = ["my-site", "my-app"]   # the ones in it to sync, by folder name
 ```
 
-At the end of each pass (not of an Update you press) every repository there is fetched from `origin`, and the branch it is on is fast-forwarded. Nothing else is done to it: no push (a push can deploy a site), merge, rebase, reset, hook or restart, and no other branch moves. A local file in the way of an incoming one stays, even one `.gitignore` names, and the update waits. It runs whether or not "Update automatically" is ticked, which is about Pronis's own code. A symlink, a worktree and Pronis itself are left out, and a repository you never cloned is not cloned.
+At the end of each pass (not of an Update you press) every repository named in `repos` is fetched from `origin`, and the branch it is on is fast-forwarded. One you did not name is never touched, and a name this computer has no repository for is passed over. When both sides have commits but the files are identical (a commit reworded, rebased or squashed elsewhere), the branch moves onto the server's and no file changes. Nothing else is done: no push (a push can deploy a site), merge, rebase, hook or restart, and no other branch moves. A local file in the way of an incoming one stays, even one `.gitignore` names, and the update waits. It runs whether or not "Update automatically" is ticked, which is about Pronis's own code. A symlink, a worktree and Pronis itself are left out, and a repository you never cloned is not cloned.
 
 One notice goes out when a repository has needed you for more than an hour, and again only when what it needs changes or after it has been level: commits of its current branch that exist only here, commits on both sides, a local file or an uncommitted edit in the way, or a git lock that keeps an update waiting. Repositories that cannot be fetched share one notice. Commits the server holds on another branch or in a pull request, merged or not, are not counted as only here. Commits on a branch you are not on, on a detached HEAD, or in a repository with no `origin` are not looked for. Each pass prints a line per repository (`journalctl --user -u pronis-git-sync`), and `git_sync.py --dry-run` says what it would take.
 

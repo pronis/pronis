@@ -1994,8 +1994,9 @@ def _sync(repo: Path, dry_run: bool, update: bool = False) -> str:
     return f"{name}: {merged}pushed {pages} page change(s) alone; {held}"
 
 
-#: The person's own repositories, kept level beside this one: `folder` holds them, `skip` names the ones to leave
-#: alone. In the shared folder, so one file sets every box that shares it; absent, as on a new box, nothing is synced.
+#: The person's own repositories, kept level beside this one: `folder` holds them, `repos` names the ones to sync;
+#: any other is never touched. In the shared folder, so one file sets every box that shares it; absent, as on a new
+#: box, nothing is synced.
 PROJECTS_FILE = "projects.toml"
 #: Fetches at once: each is a second of waiting on the network, one after the other half a minute.
 PROJECT_FETCHES = 8
@@ -2008,15 +2009,15 @@ NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 
 
 def project_repos(root: Path = ROOT) -> list[Path]:
-    """The repositories directly in the folder `projects.toml` names, without this composition, a link, a
-    worktree (its `.git` is a file) or a skipped name. Raises ValueError on a file or folder that cannot be read."""
+    """The repositories `projects.toml` names in its folder that this box has, without this composition, a link
+    or a worktree (its `.git` is a file). Raises ValueError on a file or folder that cannot be read."""
     try:
         said = tomllib.loads(box_paths.shared(root, PROJECTS_FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
-    folder, skip = said.get("folder"), said.get("skip", [])
-    if not isinstance(folder, str) or not folder or not isinstance(skip, list):
-        raise ValueError('needs folder = "<path>" and, optionally, skip = ["<name>"]')
+    folder, chosen = said.get("folder"), said.get("repos")
+    if not isinstance(folder, str) or not folder or not isinstance(chosen, list):
+        raise ValueError('needs folder = "<path>" and repos = ["<name>"], the ones to sync')
     try:
         code = Path(folder).expanduser()
     except RuntimeError as exc:  # "~name" of nobody on this box
@@ -2024,14 +2025,14 @@ def project_repos(root: Path = ROOT) -> list[Path]:
     if not code.is_dir():
         raise ValueError(f"{folder} is not a folder on this computer")
     return sorted(p for p in code.glob("*")
-                  if (p / ".git").is_dir() and not p.is_symlink() and p.name not in skip
+                  if (p / ".git").is_dir() and not p.is_symlink() and p.name in chosen
                   and p.resolve() != root.resolve())
 
 
 def project_sync(repo: Path, dry_run: bool = False) -> dict:
     """Fast-forward the branch `repo` is on, or say why not: `{state, branch, head, count, text}`.
 
-    Narrower than `sync`: never a push (one can deploy), a merge, a reset or a build file put back."""
+    Narrower than `sync`: never a push (one can deploy), a merge, a build file put back, or a reset that changes a file."""
     try:
         return _project_sync(repo, dry_run)
     except (GitError, subprocess.TimeoutExpired, OSError, ValueError) as exc:  # one repository never ends the pass
@@ -2075,6 +2076,15 @@ def _project_sync(repo: Path, dry_run: bool) -> dict:
             return said("unpushed", f"{own} commit(s) only here, on {branch}, which {remote} does not have", own)
         return said("no-upstream", f"is on {branch}, which {remote} does not have")
     ahead, behind = (int(n) for n in git(repo, "rev-list", "--left-right", "--count", f"HEAD...{upstream}").split())
+    if ahead and behind and git(repo, "rev-parse", "HEAD^{tree}") == git(repo, "rev-parse", f"{upstream}^{{tree}}"):
+        # Amended, rebased or squashed elsewhere: the same files, so only the branch moves and no file or index does.
+        if reason := busy(repo):
+            return said("busy", f"{behind} behind but {reason}", behind)
+        if dry_run:
+            return said("behind", f"would move onto {remote}/{branch}, which has the same files", behind)
+        git(repo, *NO_HOOKS, "reset", "--soft", upstream)
+        head = git(repo, "rev-parse", "--short", "HEAD")
+        return said("level", f"moved onto {remote}/{branch} at {head}, which has the same files")
     if ahead and not own:
         return said("elsewhere", f"left alone: {ahead} commit(s) of {branch} are on the server under another branch or pull request")
     if ahead and behind:

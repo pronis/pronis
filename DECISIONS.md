@@ -3475,3 +3475,17 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** Only the branch a repository is on moves or is looked at. The fetch does not prune, so a branch deleted on the server still counts as pushed. The other computer reads the counts as of the last pass. There is no switch for it in the cockpit.
 
 **Who:** the owner, 2026-12-31 ("part of git sync but a customized version of it for me not for everyone"); design and build by Claude.
+
+## D.223 — The sync touches only the repositories a person names, and follows a reworded commit
+
+**Date:** 2026-12-31 · **Files:** `machine/sync/git_sync.py`, `machine/sync/README.md`
+
+**Decision.** `projects.toml` lists the repositories to sync in `repos`; `skip` is gone. A branch whose files are identical to the server's, with commits on both sides, moves onto the server's by `git reset --soft`. This overrules two parts of D.222: every repository in the folder, and never a reset.
+
+**Why.** On the first box it ran on, most notices were about other people's projects, cloned once and held back by a lock file a build had rewritten. One of the owner's own was called diverged when only a commit's message differed.
+
+**Rejected.** Keeping `skip`: every new clone would be synced until someone excluded it. Merging an uncommitted edit that applies cleanly: it changes a file someone may be working in.
+
+**Known limits.** A reworded commit is followed only while the server has nothing newer on top. The old commit stays in the reflog.
+
+**Who:** the owner, 2026-12-31 (only the ones you select); design and build by Claude.
