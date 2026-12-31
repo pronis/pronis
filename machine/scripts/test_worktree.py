@@ -24,7 +24,7 @@ def live(tmp_path, monkeypatch):
     """A root repo ignoring two sidecar repos, an alias to one, and an owner file, like the real composition."""
     root = tmp_path / "pronis"
     (root / "machine/alignment/proposals").mkdir(parents=True)
-    (root / ".gitignore").write_text("/side/\n/side\n/other/\n/other\n/old-side\n/machine/alignment/proposals/SOUL.md\n")
+    (root / ".gitignore").write_text("/side/\n/side\n/other/\n/other\n/old-side\n.hai-shared\n.pronis-shared/\n/machine/alignment/proposals/SOUL.md\n")
     (root / "machine/alignment/proposals/SOUL.template.md").write_text("t\n")
     git(tmp_path, "init", "-q", "-b", "main", str(root))
     git(root, "add", ".")
@@ -53,6 +53,16 @@ def test_add_links_sidecars_and_owner_files_and_leaves_a_clean_tree(live):
     assert str(wt / "other") in git(live / "other", "worktree", "list")
     assert not (wt / "scratch").exists()
     assert git(wt, "status", "--porcelain") == "", "a dirty tree fails the gate"
+
+
+def test_a_new_worktree_has_the_shared_folder_setup_makes_and_none_of_the_live_ones_files(live):
+    (live / ".pronis-shared").mkdir()
+    (live / ".pronis-shared/box.json").write_text("{}")
+    wt = wt_mod.add("topic", "main", real=[])
+    assert (wt / ".hai-shared").readlink() == Path(".pronis-shared") and list((wt / ".hai-shared").iterdir()) == []
+    assert git(wt, "status", "--porcelain") == ""
+    wt_mod.remove("topic")
+    assert not wt.exists() and (live / ".pronis-shared/box.json").is_file()
 
 
 def test_remove_takes_away_only_what_add_made(live):

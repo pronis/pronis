@@ -3,7 +3,7 @@
 A pronis worktree has none of the sidecars (each is its own git repo, ignored by the root) and none of the
 owner's composed files, so its gate fails on missing paths. `add` makes the worktree on a new branch and links
 each sidecar repo, and each old-name alias of one, to the live checkout, plus the owner files the alignment
-tests read. A sidecar named with `--real` gets a worktree of its own instead, detached at its `origin/main`
+tests read. It also gets an empty shared folder of its own, as setup gives a fresh checkout. A sidecar named with `--real` gets a worktree of its own instead, detached at its `origin/main`
 (its HEAD when it has none), for a change that spans pronis and that sidecar.
 
 A linked sidecar IS the live checkout: a git command run "inside" `<worktree>/surface` moves the live surface
@@ -114,6 +114,11 @@ def add(topic: str, base: str, real: list[str]) -> Path:
             if (root / rel).exists() and not (wt / rel).exists():
                 os.symlink(root / rel, wt / rel)
                 made.append(f"link {rel}")
+        # As install.sh leaves a fresh checkout. The gate's install tests would make them midway, and each test
+        # recorded before that (background/affected.py) would count as changed ever after.
+        (wt / ".pronis-shared").mkdir()
+        os.symlink(".pronis-shared", wt / ".hai-shared")
+        made.append("link .hai-shared")
     finally:  # recorded even when a step failed, so `remove` can still undo what was made
         manifest.write_text("".join(f"{m}\n" for m in made))
     print(f"{wt}: branch {topic} from {base}; {len(names) - len(real)} sidecars linked to {root}")
