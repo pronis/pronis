@@ -16,7 +16,7 @@ Each change is marked `pronis fork` in the source, and `../test_omp_hooks_fork.p
 - Claude Code plugins' own `hooks.json` files (caveman, batman, superpowers): only the `hooks` of the one settings file named by `OMP_HOOKS_SETTINGS` run.
 - Events with no omp counterpart: `InstructionsLoaded`, `Notification`, `PermissionRequest`, `SubagentStart`, `SubagentStop`.
 - A hook that reads `transcript_path` as a Claude Code transcript: it gets omp's session file, whose lines have another shape. `context-rules.sh` reads the context size there, so its `anneal-end` and `self-compact` rules never fire inside omp.
-- The Read tool: Claude Code loads a rule with `paths:` itself when a matching file is read, and omp does not, so `rules/code.md` arrives on the first Bash, Edit or Write that touches code.
+- The Read tool: Claude Code loads a rule with `paths:` itself when a matching file is read, and omp does not, so `rules/code.md` arrives on the first Bash, Edit or Write that changes code.
 
 ## Updating it
 
