@@ -764,6 +764,8 @@ The pages now live at `.hai-shared/memoryfield/pages` inside the hai-os checkout
 
 **Amended 2026-10-21 (audit chunk 3).** A landed call still stripped every _other_ tool: after a `read`, the first `edit` crossed as a name and a line, and was made blind. The rule is now per tool: a tool keeps its full schema until it has itself been called in the request's history, and only then compacts (unless the latest user turn names its skill). `force` still compacts everything. The price is that a tool never called is never compacted, so the saving is smaller than B2's; and a called tool's second call is made from the compact form, which nothing yet measures.
 
+**Amended 2027-01-01 (measured at last, and it was broken).** The second call from the compact form is blind too: a model given a tool name without `parameters` calls it with `{}`, even with its own earlier correct call in the history. Strix on `deepseek-v4.1-flash` through the pass-through lane (2026-12-22) made about one real call per tool name and then 57 to 471 empty ones per run, and each tool's first use made the next prompt about 200 tokens shorter, which is its schema leaving. The same Strix on Gemini, which does not go through the proxy, made 2. A called tool now keeps its `parameters` and loses only the description past its first line; `force` still drops both. The pass-through lane is no longer compacted at all: the share was measured against the local card's 32,768-token window, which says nothing about a cloud model's. Every agent whose request passed about 16k tokens got the stripped form, so the Strix `deepseek` result before this date does not grade Strix or the model, and the other cloud arms measured through the proxy (Decepticon, the coding lane) need a rerun before they are quoted; how much each lost is not measured.
+
 **Who:** the owner, asked which of three fixes to take: "do 1".
 
 ## D.38 — A parked permission row is retired by the tool call, not by the hook being killed
@@ -3493,3 +3495,17 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** A reworded commit is followed only while the server has nothing newer on top. The old commit stays in the reflog.
 
 **Who:** the owner, 2026-12-31 (only the ones you select); design and build by Claude.
+
+## D.224 — The day and month cloud caps cover all of the owner's boxes
+
+**Date:** 2027-01-01 · **Files:** `context/src/context/ledger.py`, `context/src/context/config.py`, `surface/src/surface/handlers/policy.py`
+
+**Decision.** Each box's ledger writes its own day and month totals to `.pronis-shared/spend/<hostname>.json` after every paid call, and adds the other boxes' files when it judges a call and when it reports its spend. The cockpit also writes the synced caps into this box's `cloud-caps.json` on every budget poll. The task cap stays per box.
+
+**Why.** The dial and its caps were synced (D.59), but each box counted only its own calls, so a $2 day was $2 on each. The enforced cap did not sync either: only a click published it, so a box showed the other's new $2 cap while still enforcing its own old $6.
+
+**Rejected.** Reading the cloud cost already in `.pronis-shared/boxes/` (D.27): it has no month total, and is written every five minutes at best, or only when the box is idle where the separate timer is off, which is not while a run is spending. Refusing calls when another box's file cannot be read: one broken file would stop every box.
+
+**Known limits.** A box that is offline counts at its last report, and boxes spending in the same few seconds can pass the cap by those calls. A box on an older release is not counted until it updates.
+
+**Who:** the owner, 2027-01-01 (the spend should sync like the limit does); design and build by Claude.
