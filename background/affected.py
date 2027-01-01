@@ -478,6 +478,8 @@ def _unescape(text: str) -> str:
     return raw.encode("latin-1", "replace").decode("utf-8", "surrogateescape")
 
 
+#: `git remote -v` and `git remote get-url` answer from git's settings; they open the branch's ref only to learn the branch's name.
+_ASKS_REMOTE = re.compile(r'execve\("[^"]*/git", \["[^"]*"(?:, "-[cC]", "(?:[^"\\]|\\.)*")*, "remote"(?:\]|, "(?:-v|--verbose)"\]|, "get-url", )')
 #: What git reads for an answer. Its other files (`config`, `HEAD`, and since 2.56 `objects/info/alternates`) are opened by every git command to find the repository.
 _GIT_DATA = re.compile(r"/(?:(index)$|objects/(?!info/)|refs/|packed-refs$)")
 
@@ -491,12 +493,16 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
     """
     seen: dict[str, set[tuple[str, str]]] = defaultdict(set)
     main, test, cwd, parent = None, "*", {}, None
+    remotes: set[str] = set()  # The processes that are such a `git remote`.
     # Most of a trace is the same call again (an import's search, a git command's): read once per test, a third of a
     # gigabyte takes seconds instead of minutes. The value is the folder the line says its process is in, if any.
-    again: dict[tuple[bool, str], str | None] = {}
+    again: dict[tuple[bool, bool, str], str | None] = {}
     for line in lines:
         number, _, said = line.partition(" ")
-        if (known := again.get((number == main, said), "")) != "":
+        if said.lstrip().startswith("execve(") and ") = -1 " not in said:
+            (remotes.add if _ASKS_REMOTE.search(said) else remotes.discard)(number)
+        # The same line counts from another git command, so what a `git remote` read is kept apart.
+        if (known := again.get((number == main, number in remotes, said), "")) != "":
             cwd[number] = known or cwd.get(number) or cwd.get(parent, tree.root)
             continue
         if fork := _FORK.match(line):
@@ -511,13 +517,14 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
         if path.startswith(MARK):
             test = path[len(MARK):]
             again.clear()
+            remotes.clear()
             continue
         at = _unescape(m["at"] or "")
         here = at if at and "(AT_FDCWD<" in line else None
         if here:
             cwd[pid] = here
         if call != "chdir" and (at or path.startswith("/")):
-            again[pid == main, said] = here
+            again[pid == main, pid in remotes, said] = here
         # A sandbox (bwrap) reads what it mounts under /oldroot, then shows it under another name.
         path = path.removeprefix("/oldroot")
         path = os.path.normpath(os.path.join(at or cwd[pid], path))
@@ -531,7 +538,7 @@ def read_trace(lines: Iterable[str], tree: Tree, git_dirs: tuple[str, ...], bind
             both |= {source + p[len(target):] for p in list(both) if p == target or p.startswith(target.rstrip("/") + "/")}
         opened = call in ("open", "openat", "openat2", "execve")
         for p in both:
-            if opened and (data := _GIT_DATA.search(p)):
+            if opened and pid not in remotes and (data := _GIT_DATA.search(p)):
                 repo = "." if p.startswith(git_dirs) else tree.relative(p.split("/.git/")[0]) if "/.git/" in p else None
                 if repo:
                     seen[test].add(("tracked" if data[1] else "head", repo))

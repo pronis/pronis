@@ -978,6 +978,30 @@ def test_a_trace_line_is_read_whatever_its_shape(tmp_path):
                                  ("head", ".")}}
 
 
+@pytest.mark.parametrize("asked, reads", [
+    ('"-C", "/clone", "remote", "-v"', False), ('"-c", "a=\\"b\\"", "remote", "get-url", "origin"', False), ('"remote"', False),
+    ('"remote", "show", "origin"', True), ('"remote", "-v", "update"', True), ('"-C", "remote", "log"', True), ('"rev-parse", "HEAD"', True)])
+def test_asking_for_a_remote_reads_no_commit(tmp_path, asked, reads):
+    """git opens the branch's commit for both; only the second command's answer depends on it."""
+    def git(pid, args):
+        return [f'{pid} execve("/usr/local/bin/git", ["git", {args}], 0x7ffd /* 9 vars */) = -1 ENOENT (No such file or directory)',
+                f'{pid} execve("/usr/bin/git", ["git", {args}], 0x7ffd /* 9 vars */) = 0',
+                f'{pid} openat(AT_FDCWD</>, "/clone/.git/refs/heads/x", O_RDONLY) = 3</clone/.git/refs/heads/x>']
+
+    def seen(*lines):
+        mark = f'10 openat(AT_FDCWD<{tmp_path}>, "/TESTMARK/t", O_RDONLY) = -1 ENOENT (No such file)'
+        return affected.read_trace([mark, *lines], affected.Tree(tmp_path, sys.executable), ("/clone/.git/",), {})["t"]
+
+    assert (("head", ".") in seen(*git(11, asked))) is reads
+    # The same lines again, from a git that does read it: another process, or this one running something else.
+    for pid in (11, 12):
+        assert ("head", ".") in seen(*git(11, asked), *git(pid, '"log"'))
+    # Only git's own data is left out: a file of the repository in a folder called `refs` stays an input.
+    (tmp_path / "refs").mkdir()
+    (tmp_path / "refs/gitconfig").touch()
+    assert ("file", "refs/gitconfig") in seen(*git(11, asked), f'11 openat(AT_FDCWD</>, "{tmp_path}/refs/gitconfig", O_RDONLY) = 3<{tmp_path}/refs/gitconfig>')
+
+
 #: Folder: its files, what is edited (file, old, new; no old text writes the file), and the test that then breaks.
 HOLES = {
     "early": ({"settings_early.py": "LIMIT = 3\n", "conftest.py": "import sys, pathlib\nsys.path.insert(0, str(pathlib.Path(__file__).parent))\nfrom settings_early import LIMIT\nimport pytest\n\n\n@pytest.fixture\ndef limit():\n    return LIMIT\n",

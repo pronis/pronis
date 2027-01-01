@@ -140,6 +140,9 @@ exit 0""")
     # Any other curl (the companions' release lookups) reaches the real one, as before the stub.
     real_curl = shutil.which("curl") or "/usr/bin/curl"
     stub(bin_dir, "curl", f'case "$*" in\n*/healthz*) echo "curl $*" >> {calls}; exit "${{FAKE_CURL_EXIT:-0}}";; esac\nexec {real_curl} "$@"')
+    # install.sh stamps the checkout's commit, which would tie every test here to it: each commit would run them all
+    # again (background/affected.py). test_a_finished_run_stamps_... takes this stub away.
+    stub(bin_dir, "git", f'[ "$*" = "-C {ROOT} rev-parse HEAD" ] && echo {"0" * 40} && exit 0\nexec {shutil.which("git")} "$@"')
     # The doctor's own engine check, answered from a recorded run; test_real_run_... asks the real engine.
     stub(bin_dir, "jarvis-doctor", f'echo "jarvis-doctor $*" >> {calls}\ncat {ROOT}/machine/doctor/jarvis_doctor_sample.json')
     env = dict(os.environ)
@@ -539,6 +542,7 @@ def test_setup_started_by_a_pre_d192_install_pulls_the_rest(box: dict, tmp_path:
 def test_a_finished_run_stamps_the_root_commit_it_set_up(box: dict) -> None:
     """git_sync.setup_changed reads the stamp: a later pull touching setup asks for Run setup again."""
     make_checkouts(box)
+    Path(box["env"]["PATH"].partition(":")[0], "git").unlink()  # The real commit, not the fake box's.
     stamp = box["home"] / ".local/state/pronis/setup-head"
     assert install(box, "--dry-run").returncode == 0
     assert not stamp.exists()
