@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from machine.patch_on_load import patch_on_load  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -19,9 +21,8 @@ def _no_restart_check(monkeypatch):
 def _no_memory_call(monkeypatch):
     """No test searches this box's real memory: the search brings the live index level first, which
     from a worktree took minutes of embedding and removed the box's own pages from it."""
-    import candidate
-
-    monkeypatch.setattr(candidate._coder(), "_memory_run", lambda args, timeout: [])
+    with patch_on_load({"coder": lambda coder: monkeypatch.setattr(coder, "_memory_run", lambda args, timeout: [])}):
+        yield
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
