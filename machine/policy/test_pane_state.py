@@ -51,7 +51,10 @@ class Pane:
             capture_output=True, text=True, check=True, timeout=5,
         ).stdout.strip()
         self.env = {**os.environ, "TMUX": f"{self.dir}/{socket},0,0", "TMUX_PANE": self.id,
-                    "PRONIS_PANE_STATE_LOG": f"{self.dir}/pane_state.log"}
+                    "PRONIS_PANE_STATE_LOG": f"{self.dir}/pane_state.log",
+                    # Every throwaway pane is `%0`, and so is a real one: without this a subagent
+                    # working there turns the tests red, and their SessionStart deletes its marker.
+                    "PRONIS_SUBAGENT_DIR": f"{self.dir}/subagents"}
 
     def state(self) -> str:
         return subprocess.run(
