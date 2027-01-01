@@ -45,7 +45,7 @@ The panel's lines, top to bottom:
 - **The TODAY line**, such as `$0.40/$2.00`, is the day's money spent against the daily cap; a dial with no cap reads `$0.40, no cap`. A mode word appears beside it only when it changes something: `terse` in amber once the soft line is crossed, `blocked` in red at the cap. It also carries `dial:` or `cap:` and a note when the dial could not be read or a cap was refused. The bar under it fills with the same ratio and takes the same colours. A thin marker on it is the soft line, the fraction of the cap where dreaming starts giving short answers; it is hidden when there is no cap.
 - **The tokens** on the right of the TODAY line read `12,000/150,000 tokens`, counting local and cloud together. On Experimental they show the count alone, since the dial already says there is no limit; they end in "no allowance" when the dial is not one this build knows. It is a count, not money.
 - **The month bar** fills with the cloud line's month plus the coder runs' month against the per-month cap, and turns red once the cap is reached. Its hover gives both figures.
-- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `context`, and the only figure the caps refuse on.
+- **The cloud line** is `cloud $0.10 billed today, $1.20 month`, then "auto allowed" or "asks first" (whether a cloud call may go without a question), or "no cloud route" when none is set up. It is what OpenRouter billed for calls through `context` on all your computers together, and the only figure the caps refuse on. Hover it to see how much of it each other computer spent.
 - **`+ coder runs`** adds the coding lane's runs that paid OpenRouter without passing through `context`, with the number of runs today. Together with the cloud line it makes up the headline. It is empty when the gateway does not send it.
 - **The agents line**, `agents $3.10 · $40.00 month · uncapped`, values your own Claude Code sessions at list API prices. It is subscription work the box did not decide to do, so no cap refuses it and the headline leaves it out. In place of "uncapped" it says "N unpriced" when some models have no known price.
 - **The subscription line**, `subscription chat 4 turns today · 5h 12% · 7d 30%`, counts cockpit chat turns answered by a Claude tier, with the share of Claude's five-hour and seven-day usage windows as Claude last reported it ("usage unknown" until a call). It is a flat subscription, so it spends no money.
@@ -54,7 +54,7 @@ The panel's lines, top to bottom:
 
 Only the cockpit can turn the dial or change a cap. An agent running in one of the cockpit's terminals holds a different key and is refused, so it cannot raise its own limits.
 
-Your position and your caps are saved in `background/dream.local.toml`. That file is not tracked by git; Syncthing carries it to your other machine, so both share one dial. If both machines change it at the same moment, Syncthing keeps one and leaves the other as a `sync-conflict` copy beside it.
+Your position and your caps are saved in `background/dream.local.toml`. That file is not tracked by git; Syncthing carries it to your other machine, so both share one dial, and a cap changed on one is in force on the other within about half a minute of the file arriving. If both machines change it at the same moment, Syncthing keeps one and leaves the other as a `sync-conflict` copy beside it.
 
 ## What an agent may run without asking
 
@@ -128,7 +128,7 @@ Local models cost nothing per call. The daily token limit above exists so backgr
 
 Only the cloud costs money, and a cloud call happens only when a lane explicitly asks for one for a named purpose (reasoning, code, long context, cheap, memory wrap). Each purpose maps to one fixed model, so where a request goes is known before it leaves. Every attempt is written to the cloud ledger, whether it was sent, refused or failed, with the model, the reason, the tokens and the cost.
 
-The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `context`; no agent ever sees it.
+The caps are hard stops, checked before anything leaves the machine: a call that would cross the task, day or month cap is refused and recorded as blocked. The day and month caps cover all your computers together: with a cap of $2 a day, $1.50 spent on the laptop leaves $0.50 for the desktop. Each computer tells the others its totals through the folder Syncthing carries between them, so a computer that is offline is counted at what it last reported, and two computers spending in the same few seconds can pass the cap by those few calls. The task cap is counted on the computer running the task. Before a request leaves, your texting history and vault notes are excluded from what is sent, and anything that looks like a secret or personal data is redacted. The cloud key lives only inside `context`; no agent ever sees it.
 
 The Trust panel shows three spends on three lines: context's fenced ledger, the coder lane's own runs, and the owner's interactive Claude Code priced from its transcripts.
 
@@ -178,6 +178,7 @@ When you pick a model a friend lends you, the request goes to their box through 
 
 **What costs money.**
 
+- Each computer's cloud totals for the day and month are in `.pronis-shared/spend/<hostname>.json`, written by `context` alone after each paid call (`context/src/context/ledger.py`); one that cannot be read is not counted, and the cloud line's hover says so.
 - The coder lane's own runs are in `~/.local/state/pronis/coder/runs.jsonl`.
 - Interactive Claude Code is priced from its transcripts by `surface/src/surface/agent_spend.py`.
 - The split of the day's tokens is left out until `background/observe.py` has written a snapshot.
