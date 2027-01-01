@@ -3356,6 +3356,8 @@ The wire and the box keep the product name (owner, 2026-12-05): the `x-pronis-*`
 
 **Who:** the owner, 2026-12-26 (the ask); the route and the kinds chosen by Claude.
 
+**Amended 2027-01-01.** `prospects.star` is the fourth kind on both lists, so the phone now has two writes: an answer, which may carry feedback on the event, and a star on a graded news item. Neither can make the box fetch a URL: a star is refused unless the address is already in the graded news. The news reply carries the range the phone asks for (the latest day, a week, a month or the starred items), no longer the day's drawer only.
+
 ## D.214 — Videos are made on the box, and the owner lets friends in one by one
 
 **Date:** 2026-12-26 · **Files:** `docs/plans/2026-12-26-video.md`, context `src/context/boxes.py`, `src/context/guests.py`, engine `src/openjarvis/tools/video_tool.py`, surface `cockpit/sharing.js`
