@@ -347,9 +347,9 @@ fi
 # context turns a recording (a browser's webm, an mp3, a phone's m4a) into wav for
 # the box's speech to text, which hears only wav; without ffmpeg such a clip is refused.
 if command -v ffmpeg >/dev/null 2>&1; then
-  note "ffmpeg   present — the box can transcribe any recording, not only wav"
+  note "ffmpeg   present — the box can transcribe any recording, and a made video says its length"
 else
-  note "WARNING: ffmpeg is missing; the box transcribes only wav clips (the app's mic is webm)"
+  note "WARNING: ffmpeg is missing; the box transcribes only wav clips (the app's mic is webm), and a saved video shows a wrong length"
   note "  sudo pacman -S ffmpeg"
   note "  sudo apt install ffmpeg"
 fi
