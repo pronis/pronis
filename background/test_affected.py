@@ -830,9 +830,10 @@ def test_the_failed_tests_are_written_once_under_several_workers(tmp_path):
     assert (tmp_path / "failed").read_text() == "test_a.py::test_x\n"
 
 
-def job(clone: Path) -> str:
-    done = subprocess.run([sys.executable, str(clone / "background/affected.py"), "job"], cwd="/", capture_output=True, text=True,
-                          check=True, env={k: v for k, v in os.environ.items() if k != "PRONIS_TEST_MAP"})
+def job(clone: Path, *args: str, code: int = 0) -> str:
+    done = subprocess.run([sys.executable, str(clone / "background/affected.py"), "job", *args], cwd="/", capture_output=True, text=True,
+                          check=False, env={k: v for k, v in os.environ.items() if k != "PRONIS_TEST_MAP"})
+    assert done.returncode == code, done.stderr
     return done.stdout
 
 
@@ -859,7 +860,7 @@ def test_a_developer_is_told_once_and_nothing_is_recorded_before_the_job_is_swit
     assert (tmp_path / "sent").read_text().startswith("test-map:offer")
     assert "the test-map job" in ran() and (tmp_path / "sent").read_text().count("test-map:offer") == 1
     assert not (clone / ".git/pronis-gate/tests.sqlite").exists(), "running the tests records nothing"
-    assert job(clone).startswith("1 recorded")
+    assert "1 recorded" in job(clone)
     assert ran().startswith("No recorded test uses")
 
 
@@ -1000,6 +1001,35 @@ def test_asking_for_a_remote_reads_no_commit(tmp_path, asked, reads):
     (tmp_path / "refs").mkdir()
     (tmp_path / "refs/gitconfig").touch()
     assert ("file", "refs/gitconfig") in seen(*git(11, asked), f'11 openat(AT_FDCWD</>, "{tmp_path}/refs/gitconfig", O_RDONLY) = 3<{tmp_path}/refs/gitconfig>')
+
+
+@traced
+def test_the_job_keeps_the_map_of_a_repository_inside_only_where_somebody_made_one(tmp_path):
+    here = Path(affected.__file__).parent
+    clone = tmp_path / "clone"
+    write(clone, {f"background/{n}.py": (here / f"{n}.py").read_text() for n in ("affected", "affected_plugin")})
+    write(clone, {".gitignore": "/mapped/\n/plain/\n/link\n", "test_root.py": "def test_root():\n    pass\n"})
+    for inside in ("mapped", "plain"):
+        write(clone / inside, {"lib.py": "N = 1\n", "test_in.py": "import lib\n\n\ndef test_in():\n    assert lib.N\n"})
+    for folder in (clone, clone / "mapped", clone / "plain"):
+        subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+    (clone / "link").symlink_to(clone / "mapped")
+
+    assert job(clone) == "clone: 1 recorded, 0 unrecorded, 0 left\n"
+    made = affected.map_path(clone / "mapped")
+    affected.record(clone / "mapped", sys.executable, made)
+    write(clone, {"mapped/lib.py": "N = 2\n"})
+    assert job(clone) == "clone: 0 recorded, 0 unrecorded, 0 left\nmapped: 1 recorded, 0 unrecorded, 0 left\n"
+    assert not affected.map_path(clone / "plain").exists()
+
+    # A map that cannot be read stops only its own repository; once the time is up, no other one starts.
+    affected.record(clone / "plain", sys.executable, affected.map_path(clone / "plain"))
+    write(clone, {"plain/lib.py": "N = 2\n", "test_root.py": "import time\n\n\ndef test_root():\n    time.sleep(2)\n"})
+    assert "plain" not in job(clone, "--budget", "2")
+    made.unlink()
+    made.mkdir()
+    said = job(clone, code=1).splitlines()
+    assert said[1].startswith("mapped: not recorded: ") and said[2] == "plain: 1 recorded, 0 unrecorded, 0 left"
 
 
 #: Folder: its files, what is edited (file, old, new; no old text writes the file), and the test that then breaks.
