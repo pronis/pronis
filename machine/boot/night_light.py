@@ -54,8 +54,11 @@ class Holder:
         self.cookie = None
 
     def call(self, target, method, args=None, reply=None):
+        # NO_AUTO_START: this runs from boot, before login. Starting the activity manager
+        # without a display crashes it, and the start D-Bus then keeps pending for 120 s
+        # leaves the desktop black.
         out = self.bus.call_sync(*target, method, args, GLib.VariantType(reply) if reply else None,
-                                 Gio.DBusCallFlags.NONE, -1, None)
+                                 Gio.DBusCallFlags.NO_AUTO_START, -1, None)
         return out.unpack() if reply else None
 
     def apply(self, activity_id: str) -> None:
@@ -76,9 +79,21 @@ def main() -> int:
     bus.signal_subscribe(ACTIVITIES[0], ACTIVITIES[2], "CurrentActivityChanged", ACTIVITIES[1],
                          None, Gio.DBusSignalFlags.NONE,
                          lambda *a: holder.apply(a[5].unpack()[0]))
-    holder.apply(holder.call(ACTIVITIES, "CurrentActivity", None, "(s)")[0])
-    GLib.MainLoop().run()
-    return 0
+    loop = GLib.MainLoop()
+    status = 0
+
+    def plasma_up(*_):
+        nonlocal status
+        try:
+            holder.apply(holder.call(ACTIVITIES, "CurrentActivity", None, "(s)")[0])
+        except GLib.Error as exc:
+            print(f"night-light: {exc.message}", file=sys.stderr)
+            status = 1  # systemd starts it again
+            loop.quit()
+
+    Gio.bus_watch_name_on_connection(bus, ACTIVITIES[0], Gio.BusNameWatcherFlags.NONE, plasma_up, None)
+    loop.run()
+    return status
 
 
 if __name__ == "__main__":
