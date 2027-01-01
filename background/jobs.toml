@@ -303,7 +303,7 @@ count_words = { before = "keeps", after = "days of temporary files", default = "
 # boxes never run them. Last in the pass and ten minutes at a time: the first map takes several
 # runs, after that only what changed is recorded. No model and no tokens.
 [jobs.test-map]
-description = "For whoever changes Pronis's own code. Runs Pronis's tests once each while you are away and notes what each one uses, so that after an edit only the tests it can affect run. The first time takes about 20 minutes of work, ten at a time. Costs no tokens."
+description = "For whoever changes Pronis's own code. Runs Pronis's tests once each while you are away and notes what each one uses, so that after an edit only the tests it can affect run; also those of a repository inside Pronis you recorded once by hand. The first time takes about 20 minutes of work, ten at a time. Costs no tokens."
 enabled = false
 repo = "~/.local/share/pronis/root"
 entrypoint = "background/affected.py"

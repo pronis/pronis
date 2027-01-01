@@ -6,7 +6,8 @@ the box is idle. By hand, in a repository:
     python affected.py record [test file ...]   record the tests that have no valid record
     python affected.py select                   name the tests that would run, and why
     python affected.py misses <file>            of the failed tests named in a file, those the selection would have left out
-    python affected.py job                      what the job does: record this clone (off until switched on)
+    python affected.py job                      what the job does: record this clone, then each repository inside it that
+                                                already has a map (off until switched on)
 
 A test is recorded by running it once under `strace` with `affected_plugin.py` loaded. Its record is
 a list of inputs, each with the value it had: a file's hash, whether a path existed, the names in a
@@ -798,6 +799,33 @@ def main(argv: list[str]) -> int:
         os.nice(19)
         if shutil.which("ionice"):
             subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], check=False)
+        end = time.time() + args.budget if args.budget else None
+        code = 0
+        for root in job_roots(Path.cwd()):
+            if end:
+                args.budget = end - time.time()
+                if args.budget <= 0:
+                    break
+            os.chdir(root)
+            print(f"{root.name}: ", end="", flush=True)
+            try:
+                code = _act(args) or code
+            except (OSError, ValueError, sqlite3.Error) as e:  # The next one is still recorded, and the job still fails.
+                print(f"not recorded: {e!r}")
+                code = 1
+        return code
+    return _act(args)
+
+
+def job_roots(root: Path) -> list[Path]:
+    """This repository, then each one inside it somebody has recorded once: a first map is a person's choice, keeping it is the job's."""
+    nested: list[str] = []
+    if "PRONIS_TEST_MAP" not in os.environ:  # It names one map, this repository's.
+        test_files(root, nested)
+    return [root, *(root / d for d in sorted(nested) if not (root / d).is_symlink() and (path := map_path(root / d)) and path.exists())]
+
+
+def _act(args: argparse.Namespace) -> int:
     root = Path.cwd()
     python = python_for(root)
     path = map_path(root)
