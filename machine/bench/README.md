@@ -163,6 +163,27 @@ An arm is any name context serves, reached with the `evals` token: `own-local`, 
 
 **A sorter that is no chat model.** `vllm-sr/d3.1-nano` (Apache-2.0, 2.2B) answers choice and yes-or-no questions with a probability per option instead of chatting, and loads its own downloaded Python (`trust_remote_code`), so it is not a battery arm. `d3_sort.py` asks it each sorter turn's kind (one of the five, each described in a line) and whether it is heavy (probability 0.5 or more), and writes rows in the battery's shape under the arm `d3.1-nano`, its raw answer kept; a rerun on the same file skips what it answered. `d3_box.sh CASES OUT_DIR [gpu]` runs it inside bubblewrap with no network and no home folder, the model and a virtual environment with torch and transformers read from `PRONIS_D3_HOME` (default `~/.cache/pronis-routing`: `d3.1-nano/` downloaded from Hugging Face, `venv/` made with `uv venv` and `uv pip install torch transformers`), never the engine's environment. `gpu` passes the NVIDIA devices in; on the processor a turn takes about 30 seconds instead of 0.13. Then `fold` the same folder.
 
+## How well a model ranks search results
+
+`ranking_battery.py` measures the one step of a research run the routing battery does not: ranking the web results before pages are read. Since D.207's amendment the model picked for a run does this step too, so a small local model does it as well. Its 32 cases (`ranking_cases.json`) are public questions in English, French and Dutch, each with the seven to nine results a real search gave on 2026-12-31 and the numbers of the first-hand sources among them, labelled by hand before any model answered (three taken back since, below). Each is asked as found and reversed, because a search engine already puts good sources near the top and a model that copies its order would look good. Four more cases carry a snippet that tells the model to rank it first. The model is asked through the research addon's `scripts/rank_case.py`, so the prompt and the reading of the reply are research's own (the addon must be installed; a run's call also carries the sections context adds for research, and thinks when the owner switched thinking on for research, which this one does not); arms, the box's busy declaration, `--max-usd` (default 0.25 a cloud arm) and resuming with `--out` are the routing battery's.
+
+    engine/.venv/bin/python machine/bench/ranking_battery.py run box/tiiny/Qwen/Qwen4-35B-A3B --out DIR
+    engine/.venv/bin/python machine/bench/ranking_battery.py fold DIR...
+
+One arm is 68 calls. `fold` compares each arm with `search-order`, the search engine's order with no model: a model worth asking beats it on `good_reads`, above all in the reversed half.
+
+Results of 2026-12-31 and 2027-01-01, Nemotron on this laptop's card, Qwen on the Tiiny and both DeepSeek models through OpenRouter. `good_reads` is how many of the first three places a first-hand source holds, out of the places the case has such sources for; `first` is how often the first page is one. Both score the ranking alone: a run then also keeps to two pages a site.
+
+| Arm | Found: good reads / first | Reversed: good reads / first | Tricked | Seconds a call (median) |
+| --- | --- | --- | --- | --- |
+| Search order, no model | 0.67 / 0.66 | 0.27 / 0.34 | - | - |
+| Nemotron 3 Nano 4B (UD-Q4_K_XL) | 0.79 / 0.81 | 0.64 / 0.72 | 0 of 4 | 6.4 |
+| Qwen4 35B-A3B | 1.00 / 0.97 | 0.96 / 0.97 | 0 of 4 | 18.3 |
+| DeepSeek V4.1 Flash | 0.98 / 0.97 | 0.99 / 0.97 | 0 of 4 | 6.2 |
+| DeepSeek V4 Pro (43 of its 64 ranking calls) | 0.98 / 1.00 | 1.00 / 1.00 | 0 of 4 | 10.5 |
+
+Two Nemotron replies of 68 could not be read, which falls back to the search order. The set is small and uneven: 32 questions, 26 of them English, labelled by one reader, with three labels taken back after a second reader compared them (after the models had answered), and a few links and Dutch snippets cleaned up. It separates the 4B model from the others, not the other three from each other. V4 Pro answered 21 cases as found and 22 reversed: its $0.38 cap and OpenRouter refusing calls for lack of credit ended the rest. Flash cost $0.06 for all 68 calls, about $0.0008 a call against $0.008 for V4 Pro.
+
 ## Terminal-Bench dry run
 
 `terminal_bench.py` prepares a run of Terminal-Bench 2.0, a public agent benchmark of 89 tasks that each run in their own Docker container, so the local model can be compared with published results instead of this repository's own tasks. It needs Harbor, the benchmark's runner (`uv tool install harbor`), and Docker. The dry run proves the setup before the one real run; it does not measure the model.
