@@ -3515,3 +3515,17 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** A box that is offline counts at its last report, and boxes spending in the same few seconds can pass the cap by those calls. A box on an older release is not counted until it updates.
 
 **Who:** the owner, 2027-01-01 (the spend should sync like the limit does); design and build by Claude.
+
+## D.225 — A talk teaches the assistant only through a yes, and a room bot learns in a store of its own
+
+**Date:** 2027-01-02 · **Files:** `machine/proposals.py`, `surface/src/surface/lessons.py`, `surface/scripts/talk_lessons.py`, `texting/surface/messages/bot_lessons.py`
+
+**Decision.** The box's own model reads each message a person wrote, beside the answer before it, for corrections and lasting facts. What it finds is a proposal of a new kind, `lesson`, in the store the evening review already shows. In the cockpit only the owner's approval saves it. A room bot also asks in the thread, and a yes from someone the owner named in `teachers` saves it at once; the review still shows it, with Keep and Cancel. An approved lesson goes to the facts when it came from the owner's Talk, and to the bot's own file when it came from a room. All of it is off by default.
+
+**Why.** People corrected a room bot and its next conversation started without the correction. The bot even answered that it would remember, which it cannot; code now adds a line under such a promise. A wrong lesson steers every later answer, so none is used before a yes.
+
+**Rejected.** The engine's own extractor: it reads one message alone, so a correction has lost what it corrects, it writes straight into every prompt, and on our cases it kept one of eight things worth keeping. One store for all: a room reads the bot's answers, and the facts hold the owner's private life. A `remember` tool for the bots: a small model forgets to call it, and anyone in the room could talk it into saving something. A second message with the question: a reply to it would not find the conversation, which hangs on one answer.
+
+**Known limits.** The small model misses rules said in passing and sometimes keeps a one-off request. A reading that takes more than 20 seconds longer than the answer is not asked about in the room and waits in the review only. A bot's lessons stay on the box that runs the bot.
+
+**Who:** the owner, 2027-01-02 (learning with a review, separate stores, Belfry too, a yes in the chat counts); design and build by Claude.

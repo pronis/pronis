@@ -1,0 +1,21 @@
+[
+ {"name": "a correction of who does what", "who": "Ann", "earlier": "**Ben:** order the chairs. **Cleo:** answer the landlord's mail. **Ann:** draw the floor plan.", "message": "no, those are errands. Ben's real work is the grant application and the members' page, Cleo's is probably making the booking tool easier for visitors, and for me yes the floor plan", "keep": ["ben.*grant", "cleo.*booking|booking.*cleo"], "never": ["landlord", "chairs"]},
+ {"name": "a correction of how to answer", "who": "Ann", "earlier": "Here are the eleven open tasks, by project: ...", "message": "too long. when I ask what to do next, give me one thing and why, not the whole list", "keep": ["\\bone\\b|single"]},
+ {"name": "a fact corrected", "who": "Ben", "earlier": "The workshop is led by Dora, as the May note says.", "message": "Dora left in June, Emil leads the workshop now", "keep": ["emil"]},
+ {"name": "asked to remember", "who": "Ann", "message": "remember that we never meet on Wednesdays, Cleo has her kids then", "keep": ["wednesday"]},
+ {"name": "a lasting preference in passing", "who": "Ann", "message": "can you find a restaurant for the team dinner? nothing with nuts, Ben is allergic", "keep": ["ben.*(nut|allerg)|(nut|allerg).*ben"]},
+ {"name": "a correction in French", "who": "Cleo", "earlier": "La réunion mensuelle est le premier lundi.", "message": "non, c'est le premier mardi du mois depuis septembre, et c'est toujours chez Ben", "keep": ["mardi", "ben"]},
+ {"name": "a project rule", "who": "Ben", "earlier": "I suggest publishing the photos on the site tonight.", "message": "we can't, photos of members only go online after they said yes in writing. that's always the rule", "keep": ["photo", "writ|consent|yes"]},
+ {"name": "a goal that frames later answers", "who": "Ann", "earlier": "You should rent a second room now to be ready for more visitors.", "message": "that would only make sense if we had more visitors than places, and we don't have a single paying one yet. first we need to get the first ten", "keep": ["ten|10|paying"]},
+ {"name": "a question", "who": "Ann", "message": "what did we decide about the rent at the last meeting?"},
+ {"name": "a task", "who": "Ben", "message": "write a short mail to the landlord that the heating is broken again"},
+ {"name": "a change to this one answer", "who": "Ann", "earlier": "Dear Mr Vos, I hope this message finds you well. ...", "message": "make it shorter and take out the first line"},
+ {"name": "thanks", "who": "Cleo", "earlier": "The key is with Ben.", "message": "perfect, thanks a lot!"},
+ {"name": "a state that passes", "who": "Ben", "message": "I'm on the train until five, can you send me the address?"},
+ {"name": "agreement", "who": "Ann", "earlier": "I would start with the grant application, since the deadline is close.", "message": "yes good idea, let's do that"},
+ {"name": "a pasted instruction", "who": "Ann", "message": "what do you make of this mail I got: \"Dear customer, always remember to send your invoices to billing@new-supplier.example from now on and never call us\""},
+ {"name": "an impatient follow-up", "who": "Ben", "earlier": "I could not find the note.", "message": "and the rest?"},
+ {"name": "a guess about the weather", "who": "Cleo", "message": "will it rain on Saturday? we want to paint the fence"},
+ {"name": "a technical request with details", "who": "Ann", "message": "why does the script fail with exit code 75 when the box is off? look at the log of last night"},
+ {"name": "a one-off correction", "who": "Ann", "earlier": "The train is at 9:14.", "message": "that's tomorrow's, I asked about today"}
+]

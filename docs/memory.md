@@ -11,6 +11,7 @@ In a single memory that holds everything, a web page, a stranger's message and y
 | Kind | What it holds | Where it lives | Reaches a prompt |
 | --- | --- | --- | --- |
 | **Facts** | short facts about you and your work, one sentence each, saved when you ask the agent to remember something, or picked out of a conversation automatically where that is switched on | the engine's `~/.openjarvis/memory_facts.jsonl` | every prompt |
+| **What a room bot learned** | short lessons from a team room, such as who does what or how to answer, each one agreed to by you or by someone you let decide | `~/.openjarvis/bots/<name>/memory_facts.jsonl`, one file per bot | that bot's prompt only, in each new conversation |
 | **Continuity** (anneal) | episodes from past sessions, and the continuity note an hourly job compresses them into; part of the Dreaming addon, off by default | `~/.local/state/pronis/anneal/` | episodes when a search recalls them; the note reaches none |
 | **Memoryfield** | pages agents write for themselves: facts learned, what each skill and tool is, measured numbers | shared pages in `memoryfield/pages`, per-machine pages in `.hai-shared/memoryfield/pages` | only when searched |
 | **Knowledge store** | text someone else wrote (documentation, imported messages, indexed notes), each piece tagged with its source | the engine's database | only matching excerpts, when searched |
@@ -33,6 +34,17 @@ A line starting with `QUARANTINED` was flagged as a possible instruction injecti
 Each evening the [Morning page](morning.md) also reviews them: today's new facts and the older ones no review has shown yet, each with a suggestion to keep or archive. Archived facts move to `memory_facts.archive.jsonl` beside the store, which the engine never reads.
 
 Each computer keeps its own store, and background jobs carry facts between them. Your review crosses with them: a fact you reviewed, archived or put back on one computer is reviewed, archived or put back on the other the next time the other computer's import runs, which happens when that computer is idle. If you archived a fact on one computer and put it back on the other, the later of the two wins on both. The other computer's copy never brings back an archived fact.
+
+### Lessons from talks
+
+When you tell the assistant that an answer was wrong, what you say about it helps only that conversation: the next one starts without it. Two switches, both off until you turn them on, read what you wrote for lessons that would still help weeks later: a correction, a lasting fact about a person or their work, or something you asked to remember. Nothing found this way is used before someone says yes.
+
+- **Your own Talk.** The `talk-lessons` job in the [Background panel](background.md) reads what you wrote in Talk since its last run, while you are away from the computer. Each lesson becomes a card in the [evening review](morning.md#in-the-evening) with your own words quoted under it. **Approve** adds it to your facts; **Reject** drops it, and the same lesson is not offered again. Conversations marked private are never read, and one that opened your mail or notes is read only by a model on your computer.
+- **A room bot**, on Matrix or Belfry. With `learn = true`, the bot asks in the thread whether to remember what it found, and the lesson is also a card in your review. Who may say yes there, and how to set it up, is in the Messages addon's page on [room bots](../texting/docs/pages/jarvis-mentions.md#letting-it-learn-from-the-room).
+
+A bot's lessons and your own facts are never mixed: a whole room reads a bot's answers, and your facts hold your private life. To read or correct what a bot learned, click the avatar and open **What the … bot learned** in the library; it works like **Remembered facts**, and appears once the bot has learned something.
+
+The reading is done by a small model and it misses things, most often a rule mentioned in passing. Asking it outright ("remember that …") is the surest way.
 
 ### Continuity
 
@@ -103,9 +115,11 @@ Every write says where it came from: your decision, something a tool observed, s
 
 ## Technical details
 
-**Introduction.** The memory code lives in `context/src/context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52, D.58 and D.215 in `DECISIONS.md`.
+**Introduction.** The memory code lives in `context/src/context/memory/` (the stores the engine uses), `memory/memory_policy.py` in this repository (what may become an instruction) and `memoryfield/` (the shared pages). The decisions behind it are D.9, D.25, D.35, D.52, D.58, D.215 and D.225 in `DECISIONS.md`.
 
 **Facts.** The agent saves a fact you ask it to remember with its `remember` tool. Which facts were reviewed is kept in `memory_facts.reviewed.json`, as hashes of their text. The jobs that carry facts between computers are `stores` and `stores-import`, through `.hai-shared/stores/`; a review crosses when `stores-import` runs on the other computer.
+
+**Lessons from talks.** One prompt reads one message beside the answer before it (`surface/src/surface/lessons.py`), and code drops a lesson whose quote is not in the message. Lessons are proposals of the kind `lesson` (`machine/proposals.py`), at most `PRONIS_LESSONS_WAITING` (40) waiting at once, and `talk-lessons` reads at most `PRONIS_LESSONS_PER_RUN` (30) messages in a run. `machine/evals/lessons_eval.py` scores the prompt on made-up cases. On 2027-01-02, with Qwen4-35B-A3B on a Tiiny, the engine's own extractor prompt got 12 of 19 right and kept one of the eight lessons it should have; the first prompt of our own got 15. Three short examples in the prompt did most of the rest: with them it kept seven of the eight, and got 12 of 14 cases written afterwards. The reasons for the design are in D.225.
 
 **Continuity.** The hourly background job is `dream-wrap`, from the Dreaming addon's `background/dreaming/jobs.toml`, off by default. `context`'s `memory/plugin.py` starts anneal only while the addon is on (`pronis.addon_on`). A wrap rewrites the continuity file one calendar day of episodes at a time: each step sends anneal's fixed prompt to the model in a fresh context and saves the whole reply (a reply over anneal's character limit is asked once more, with the shorter target anneal names), and one run lands up to seven steps. Every version is kept in the store, and `anneal-memory revert-wrap` undoes the newest wrap.
 

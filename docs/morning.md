@@ -128,7 +128,7 @@ The small moon right of the clock's digits turns the page to the evening at any 
 | **Today** | a short reflection on the day and the journal form | the local model, given the day below |
 | **Mail** becomes **the day** | a few sentences on the day's work, one closed line per repository with its own summary (click it for the commits), then the time you spent at the desk and in which applications, the tabs you spent time on in Brave, and the coding and research runs the agents made | git in every repository under your code folder, ActivityWatch (desk time, and Brave's window title, which is the tab you were looking at), Brave's own history (which sites), and the run records |
 | **Agenda** becomes **the memory review** | what the machine learned about you today, plus older facts you have not reviewed yet, each with a suggestion to keep or archive | the engine's fact store; see [Memory](memory.md) |
-| **Changes the machine made or proposes**, under the memory review | one card per skill, memory page, repository or coding branch the machine added or proposes, with its diff and the buttons to keep, cancel, approve or reject it | the proposals store |
+| **Changes the machine made or proposes**, under the memory review | one card per skill, memory page, repository, coding branch or [lesson from a talk](memory.md#lessons-from-talks) the machine added or proposes, with its diff and the buttons to keep, cancel, approve or reject it | the proposals store |
 
 A source that is missing is left out rather than breaking the page: without ActivityWatch there is no desk time, without Brave there is no browsing line.
 
