@@ -3515,3 +3515,17 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** A box that is offline counts at its last report, and boxes spending in the same few seconds can pass the cap by those calls. A box on an older release is not counted until it updates.
 
 **Who:** the owner, 2027-01-01 (the spend should sync like the limit does); design and build by Claude.
+
+## D.227 — The phone spots "hey jarvis" itself, in the app's service, with Home Assistant's engine
+
+**Date:** 2027-01-02 · **Files:** engine `frontend/src-tauri-android/gen/android/app/src/main/` (`WakeService.kt`, `WakeWord.kt`, `cpp/microwakeword/`), `docs/talk.md` · **Amends:** D.135, for the Android app that is the phone's assistant
+
+**Decision.** When the app holds Android's assistant role, a microphone service in it listens for the phrase and opens the assistant panel. It is off by default, and the person picks when it listens: screen on, charging, or always. The engine is microWakeWord (a 52 kB model on TensorFlow Lite Micro), copied from Home Assistant's Android app. The chat page's own spotter (D.135) is off while the service listens.
+
+**Why.** The page's spotter stops with the page, so it cannot open anything. On the owner's phone the service cost about 1% of the processor with the screen off.
+
+**Rejected.** The phone's low-power listening chip, which Google's assistant uses: Android gives it only to preinstalled apps (`MANAGE_HOTWORD_DETECTION`, `CAPTURE_AUDIO_HOTWORD`), on /e/OS too. An unlocked phone could take the app as a system app, redone at every system update and with a weaker phone for it. The EU has ordered Google to open the chip to other assistants by August 2027; look again then. The page's sherpa-onnx spotter run natively: a model many times larger for the same phrase. Google's or Picovoice's engines: closed, or a key per user.
+
+**Known limits.** On synthetic voices it heard 77 of 80, and 1 of 40 similar phrases set it off; no figure yet for real voices or for the battery. English only. Tried on one phone.
+
+**Who:** the owner, 2027-01-02 ("could it always work when I say hey jarvis to launch this thing?"); design and build by Claude.
