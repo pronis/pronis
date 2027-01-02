@@ -184,7 +184,15 @@ To set it up, open **Settings** in the app, then **Phone assistant**, and press 
 - **An action that needs your approval** shows with Approve and Deny in the panel, as it does in the app.
 - **The back gesture, the cross, or a tap beside the panel** closes it, and the microphone closes with it. An answer still being written is finished and kept.
 
-A question to your own box is part of the live talk, so the cockpit shows it too. The phone reads the answer, so the computer stays silent for it. On a locked phone the panel only asks you to unlock: it neither listens nor shows a conversation. Press **Unlock**, give your PIN, face or finger, and it opens again and listens. Turning the screen off closes the panel; an answer still being written is finished and kept. It never reads the screen of the app under it, and nothing is recorded while it is closed. Another app on the phone is able to open the panel, as with any assistant app; you would see it open, with Android's microphone mark at the top of the screen.
+A question to your own box is part of the live talk, so the cockpit shows it too. The phone reads the answer, so the computer stays silent for it. On a locked phone the panel only asks you to unlock: it neither listens nor shows a conversation. Press **Unlock**, give your PIN, face or finger, and it opens again and listens. Turning the screen off closes the panel; an answer still being written is finished and kept. It never reads the screen of the app under it. While it is closed the microphone is off, unless you turned on "hey jarvis" below. Another app on the phone is able to open the panel, as with any assistant app; you would see it open, with Android's microphone mark at the top of the screen.
+
+**Opening it by voice.** In the same settings section, **Open with "hey jarvis"** makes the phone listen for those two words and open the panel when it hears them. It is off until you choose when it may listen:
+
+- **While the screen is on** costs the least: the phone is awake anyway.
+- **While charging** suits a phone on a stand or by the bed.
+- **Always** also listens with the screen off. That keeps the phone's processor awake, so the battery drains faster; how much depends on the phone.
+
+Say "hey jarvis", wait for the panel, then ask. The phrase is English only, and now and then something that sounds like it opens the panel too. The phone finds the phrase by itself: what it hears before the panel opens is never kept or sent, not even to your box. While it listens, Android shows its microphone mark at the top of the screen and a notification stays, with **Turn off** in it. On a locked phone the screen lights up and the panel asks you to unlock. It pauses while the panel is open. Android may also silence it while another app records, during a call for example; it hears you again after. While it listens, the "hey jarvis" of the app's own chat page is off, so one phrase never starts two things.
 
 Hearing you and speaking are done by your box. If it has no speech recognition the panel says so and opens the keyboard; if it has no voice the answer stays as text.
 
@@ -243,7 +251,7 @@ If you continue the same talk on both boxes before Syncthing has carried the las
 
 **One conversation at a time, the others kept.** Talks from before this keep no lines, talks from before 11 November 2026 show all of an answer's lines above it, and talks from 11 to 14 November 2026 still show the text written before each tool, between the lines. Talks from before 18 November 2026 have no dim lines.
 
-**The phone's assistant.** In the engine: `AssistService.kt` and `AssistSession.kt` (the role and the window), and `frontend/src/assist/` (the page in it). A question sent with `speak: false` is not read aloud by the computer (surface `gateway.run_chat`).
+**The phone's assistant.** In the engine: `AssistService.kt` and `AssistSession.kt` (the role and the window), and `frontend/src/assist/` (the page in it). "Hey jarvis" on the phone is `WakeService.kt` and `WakeWord.kt`, over microWakeWord from Home Assistant's Android app (D.227). A question sent with `speak: false` is not read aloud by the computer (surface `gateway.run_chat`).
 
 **The box you write in.** The constitution (`SOUL.md`) names no tool. A box set never to speak is set with `PRONIS_SURFACE_SPEAK=0`. The listening service is `pronis-wake.service` (voice `--wake-service`).
 
