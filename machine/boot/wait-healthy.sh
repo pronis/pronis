@@ -11,6 +11,7 @@ url="$1"
 timeout_s="${2:-20}"
 mode="${3:-strict}"
 
+# Asked five times a second: a unit that starts on demand keeps a person waiting for this answer.
 elapsed=0
 while :; do
   if [ "$mode" = "strict" ]; then
@@ -19,9 +20,9 @@ while :; do
     curl -sS -o /dev/null "$url" 2>/dev/null && exit 0
   fi
   elapsed=$((elapsed + 1))
-  if [ "$elapsed" -ge "$timeout_s" ]; then
+  if [ "$elapsed" -ge "$((timeout_s * 5))" ]; then
     echo "wait-healthy: $url not answering ($mode) after ${timeout_s}s" >&2
     exit 1
   fi
-  sleep 1
+  sleep 0.2
 done
