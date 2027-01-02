@@ -178,7 +178,7 @@ On Android 12 and later, Pronis can be the phone's assistant, in the place of Go
 
 To set it up, open **Settings** in the app, then **Phone assistant**, and press **Choose**. Android shows its own page: tap "Default digital assistant app" and pick Pronis. No app can give itself this role, so this step is yours. Allow the microphone on the same settings page. On some phones the long press has to be turned on too, in Android's settings for the power button or for gestures. The same section has **Read answers aloud**, and **Send after quiet**, which sets how long a pause ends your question.
 
-- **The face** is the button: tap it to send what you said without waiting, to stop an answer being written, to interrupt the reading and speak, or to talk again.
+- **The face** is the button: tap it to send what you said without waiting, to stop an answer being written, to interrupt the reading and speak, or to talk again. With other people talking close to you, the panel cannot tell their voices from yours, so tap to send.
 - **The keyboard** is for when you cannot speak. A typed question is answered in text only.
 - **Open in Pronis** goes to the same conversation in the app: Talk if this is your own box, and otherwise a chat kept in the app's list, one for each time you open the panel.
 - **An action that needs your approval** shows with Approve and Deny in the panel, as it does in the app.
