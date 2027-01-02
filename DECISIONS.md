@@ -3531,3 +3531,17 @@ An addon that is off by default needs no such care: it is on only when the store
 **Videos, the same day.** A video model on the box takes a first frame and sometimes a last one, never pictures as an inspiration. `video_generate` takes `references`: the engine asks the image route for a first frame drawn from them, then films it, so any video model that starts from a picture gets this. Several pictures in the message and none named are references; one picture alone is still filmed as it is, because "make this move" is the common request. The door also takes the size from the box's own list when none is asked for and allows 1344x768, the only size SANA-Video 2.5 makes. Rejected: MiniMax-H3, whose reference variant reads pictures directly, because its licence excludes the European Union.
 
 **Who:** the owner, 2027-01-02 (route by whether the request carries pictures, and the same for videos); design and build by Claude.
+
+## D.226 — A video made without sound gets music from the box
+
+**Date:** 2027-01-02 · **Files:** `context/src/context/boxes.py`, `context/src/context/config.py`, `engine/src/openjarvis/tools/video_tool.py`
+
+**Decision.** After `POST /v1/videos/generations` has made a clip with no sound track, the door stops the video model, starts the box's music model (ACE-Step), lays the stretch of its 20 seconds that grows the most under the clip, and answers once. This is the default; the request's `music` is `false` for none, or names a style. The picture models are stopped before the filming so that the chat model can stay, and what ran before comes back behind the answer, except the model that only drew the first frame. `x-pronis-music` says `added` or `failed`; music that fails never costs the video.
+
+**Why.** The models do not fit together on a Tiiny (chat 48 %, music 40 %, pictures 32 %, video 32 %), but the picture model is out for the video anyway, so the music model can take the video model's place for a minute. The default mood is the one the owner picked among three.
+
+**Rejected.** A second call from the engine: the door would put the models back and take them out again in between, and every caller would need ffmpeg. Sound effects from MMAudio: it runs on a graphics card, not on the Tiiny, and its weights are non-commercial. Music behind a switch that is off: the owner asked for it by default.
+
+**Known limits.** A video takes about a minute longer. A video whose model makes its own sound keeps it and gets no music. When the box hangs off another of the owner's computers, the listing does not say that videos get music; the answer still does.
+
+**Who:** the owner, 2027-01-02 (music after the video, by default, in that mood); design and build by Claude.
