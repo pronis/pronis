@@ -49,7 +49,6 @@ Every change is a proposal, listed in the evening review as a diff, like a pull 
 | A skill another box shared | waiting | **Approve** installs it here; **Reject** drops it and it is not offered again |
 | A memoryfield page an agent wrote | already written | **Keep** closes the card; **Cancel** deletes it on every machine |
 | A repository that passed (a `code/github-repo` page) | waiting | **Approve** writes the page; **Reject** drops it |
-| A lesson from a talk ([Memory](memory.md#lessons-from-talks)) | waiting, or already kept when someone you let decide said yes in the bot's room | **Approve** or **Keep** lets the assistant, or that bot, use it; **Reject** drops it; **Cancel** takes a kept one out again |
 | A branch from the coding lane | waiting | **Approve** fast-forwards the base branch; **Reject** leaves the branch alone |
 
 A model wrote a drafted skill from web pages, and its text steers the agents that read it, so it is not live before you review it. Nothing the learning chain produces is installed until you approve it.

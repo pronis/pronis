@@ -105,10 +105,6 @@ gates = ["afk", "battery", "soft-budget"]
 
 `[jobs.inbox-drafts]` runs surface's `scripts/inbox_drafts.py` (the entry is in the `surface` repo, like `work-summary`). It drafts, once each, every waiting Inbox thread of an app that is ticked in the Inbox menu, whatever the app's Instant draft switch says (that switch is the gateway's immediate path; `docs/inbox.md`), and exits. Gates `afk` and `battery`, `min_interval = "15m"`, off by default. A thread whose draft fails is attempted once in the run; a thread still receiving messages is left for the next one.
 
-## The talk lessons job (`talk-lessons`)
-
-`[jobs.talk-lessons]` runs surface's `scripts/talk_lessons.py`. It reads the messages the owner wrote in Talk since its last run, one model call each and 30 at most in a run (`PRONIS_LESSONS_PER_RUN`), and puts each lesson it finds in the evening review; it remembers nothing itself. Talks started from a chat app and private talks are skipped. Its first run starts at that day's talks. Gates `afk` and `battery`, `min_interval = "1h"`, off by default. What counts as a lesson is in `docs/memory.md`, "Lessons from talks".
-
 ## The anneal sync (`anneal_sync.py`)
 
 The server (the Galaxy Book) holds the one real anneal-memory store and is the only box that wraps. The client laptop records episodes into its own local store and the `anneal-sync` job (`jobs.toml`, every 15 minutes, off by default) reconciles them. The runner passes an entrypoint no arguments, so one entry covers both boxes: with no subcommand the script runs `push` on the client and `import` on the server by hostname, and each half refuses on the other box. The server is named by `[anneal_sync] server_host` in the owner's gitignored `dream.local.toml` overlay, which Syncthing carries to both boxes; unset, the job does nothing.

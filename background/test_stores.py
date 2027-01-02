@@ -151,6 +151,17 @@ def test_the_facts_file_is_copied_whole(tmp_path):
     assert (tmp_path / "stores" / f"{os.uname().nodename}-facts.jsonl").read_text() == line
 
 
+def test_a_lesson_still_waiting_for_a_yes_stays_on_its_box(tmp_path):
+    facts = tmp_path / "home/.openjarvis/memory_facts.jsonl"
+    facts.parent.mkdir(parents=True)
+    kept = '{"text": "likes\u2028tea", "created_at": 1.5, "trust": "trusted"}\n'
+    waiting = '{"text": "Kim signs invoices", "created_at": 2.5, "trust": "pending", "quote": "Kim signs"}\n'
+    facts.write_text(kept + waiting + "not json\n", encoding="utf-8")
+    assert run(tmp_path).returncode == 0
+    out = tmp_path / "stores" / f"{os.uname().nodename}-facts.jsonl"
+    assert out.read_text(encoding="utf-8") == kept + "not json\n"
+
+
 def test_forget_tombstones_one_document_and_the_dump_carries_it(tmp_path):
     db = tmp_path / "home/.openjarvis/knowledge.db"
     db.parent.mkdir(parents=True)

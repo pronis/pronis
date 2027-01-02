@@ -199,18 +199,6 @@ gates = ["afk", "battery"]
 min_interval = "15m"
 model = "ctx-any-local"
 
-# What the owner wrote in Talk, read for lessons that outlive the talk; each waits for a yes in the
-# evening review (docs/memory.md, "Lessons from talks"). Off by default: it reads every talk.
-[jobs.talk-lessons]
-description = "Reads what you wrote in Talk for corrections and lasting facts, and puts each in the evening review for your yes. Nothing is remembered before it."
-enabled = false
-repo = "~/.local/share/pronis/root/surface"
-entrypoint = "scripts/talk_lessons.py"
-trigger = "idle"
-gates = ["afk", "battery"]
-min_interval = "1h"
-model = "ctx-any-local"
-
 # Meeting recordings dropped in a meetings folder, transcribed (diarized whisperX on a box
 # with an NVIDIA GPU, else the Tiiny's Qwen3-ASR through the owner door: never a CPU) and
 # drafted on the Tiiny's chat model through the door (whisperX's scripts/meeting.sh and

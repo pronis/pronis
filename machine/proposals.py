@@ -21,11 +21,6 @@ What a change is, by ``change["type"]``:
 - ``branch``: ``{"repo", "branch", "base"}``. Approving fast-forwards ``base`` to the
   branch in that checkout, and refuses when that is not a fast-forward. Rejecting leaves
   the branch where it is, so nothing the lane produced is deleted on a click.
-- ``lesson``: ``{"bot", "text", "quote"}``. One sentence a talk taught the assistant, with the
-  person's own words it rests on. Approving adds it to the remembered facts of the assistant
-  (``bot`` empty) or of that room bot alone (`facts_path`); cancelling takes it out again. It
-  waits for the owner, except when someone the bot's owner listed said yes in the room
-  (``confirm``): it is then applied, and the review still shows it.
 
 A pending skill may also be *approved and shared*: installed here like any approve,
 and copied into the ``learned`` package of the ``kit`` marketplace
@@ -40,7 +35,7 @@ box may.
 
 The surface reads and acts on proposals by running this file as a command
 (``list``, ``show``, ``approve``, ``approve-share``, ``keep``, ``keep-applied``, ``cancel``,
-``reject``, ``lesson``, ``confirm``); it prints one JSON object.
+``reject``); it prints one JSON object.
 """
 
 from __future__ import annotations
@@ -69,7 +64,7 @@ from machine.pronis_env import env as pronis_env, home as pronis_home  # noqa: E
 APPLIED, PENDING = "applied", "pending"
 APPROVED, REJECTED, CANCELLED, KEPT = "approved", "rejected", "cancelled", "kept"
 OPEN = (APPLIED, PENDING)
-KINDS = ("skill", "page", "repo", "code", "lesson")
+KINDS = ("skill", "page", "repo", "code")
 #: The marketplace package a shared skill goes into, and how kit describes it.
 SHARED_PACKAGE = "learned"
 SHARED_DESCRIPTION = f"Skills the {NAME} learning chain drafted and an owner reviewed and chose to share."
@@ -130,8 +125,6 @@ def diff_of(change: dict) -> str:
             capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
         )
         text = done.stdout if done.returncode == 0 else f"(no diff: {done.stderr.strip()})\n"
-    elif kind == "lesson":
-        return ""  # its one sentence is the title, its quote the reason
     else:
         raise ValueError(f"unknown change type {kind!r}")
     if len(text) > MAX_DIFF:
@@ -190,78 +183,6 @@ def _write_page(change: dict) -> str:
     return str(_run_memory(["write", "-"], json.dumps(change["page"]))["page_id"])
 
 
-#: A bot's name as `bots.toml` allows it: it becomes a folder.
-_BOT = re.compile(r"[A-Za-z0-9_-]+")
-#: Lessons waiting at once, all talks together: past it nothing is added until the owner has looked,
-#: so a busy room cannot bury the review. Set with PRONIS_LESSONS_WAITING.
-LESSONS_WAITING = 40
-
-
-def facts_path(bot: str) -> Path:
-    """The fact store a lesson goes to: the engine's own for the assistant, a room bot's beside it.
-    A bot's is never the assistant's, which every private prompt reads."""
-    if bot and not _BOT.fullmatch(bot):
-        raise ValueError(f"not a bot name: {bot!r}")
-    explicit = pronis_env("PRONIS_FACTS_PATH")
-    main = Path(explicit) if explicit else Path(
-        os.environ.get("OPENJARVIS_HOME") or Path.home() / ".openjarvis") / "memory_facts.jsonl"
-    return main.parent / "bots" / bot / main.name if bot else main
-
-
-def _fact_store(bot: str):
-    from openjarvis.memory.store import LocalFactStore  # the engine's venv, which runs this file
-
-    path = facts_path(bot)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return LocalFactStore(path)
-
-
-def _learn(change: dict) -> None:
-    from openjarvis.memory.store import TRUST_TRUSTED
-
-    _fact_store(change["bot"]).add_with_trust(change["text"], source="lesson", trust=TRUST_TRUSTED)
-
-
-def _unlearn(change: dict) -> None:
-    store = _fact_store(change["bot"])
-    for i, fact in reversed(list(enumerate(store.list()))):
-        if fact.text == change["text"]:
-            store.forget(i, fact.text)
-
-
-def _alike(a: str, b: str) -> bool:
-    """The same lesson in nearly the same words: a correction made twice is one card."""
-    one, two = (set(re.findall(r"\w+", t.casefold())) for t in (a, b))
-    return bool(one and two) and len(one & two) / len(one | two) >= 0.75
-
-
-def add_lesson(bot: str, text: str, quote: str, who: str, source: str) -> dict | None:
-    """Put one lesson up for the owner's yes; None when it is known, was decided before (a refused
-    one never comes back) or too many wait already."""
-    facts_path(bot)
-    text, quote = " ".join(text.split()), " ".join(quote.split())
-    if not text or not quote:
-        raise ValueError("a lesson has a text and the words it rests on")
-    earlier = [r for r in listing(every=True) if r["change"]["type"] == "lesson"]
-    known = [r["change"]["text"] for r in earlier if r["change"]["bot"] == bot]
-    if any(_alike(text, t) for t in [*known, *(f.text for f in _fact_store(bot).list())]):
-        return None
-    if sum(r["state"] == PENDING for r in earlier) >= int(pronis_env("PRONIS_LESSONS_WAITING") or LESSONS_WAITING):
-        return None
-    return add("lesson", text, f"{who or 'You'} said: “{quote}”" + (f" (to the {bot} bot)" if bot else ""),
-               source, {"type": "lesson", "bot": bot, "text": text, "quote": quote}, state=PENDING)
-
-
-def confirm(proposal_id: str) -> dict:
-    """A yes given in the room: the lesson is live, and the owner's review still shows it."""
-    record = load(proposal_id)
-    if record["state"] != PENDING or record["kind"] != "lesson":
-        raise ValueError(f"{proposal_id} is a {record['state']} {record['kind']}, and only a pending lesson is confirmed")
-    _local(record)
-    _learn(record["change"])
-    return _close(record, APPLIED, "confirmed in the room")
-
-
 def add(kind: str, title: str, why: str, source: str, change: dict, *,
         state: str | None = None, evidence: dict | None = None, apply: bool = True) -> dict:
     """Record a proposal. Skills and non-code pages are applied at once unless `state`
@@ -296,8 +217,6 @@ def add(kind: str, title: str, why: str, source: str, change: dict, *,
             _apply_files(change["files"], "after")
         elif change["type"] == "page":
             record["change"]["page_id"] = _write_page(change)
-        elif change["type"] == "lesson":
-            _learn(change)
         else:
             raise ValueError("a branch is never applied unasked: it is pending until approved")
     _write(record)
@@ -351,8 +270,6 @@ def approve(proposal_id: str) -> dict:
             _reseed()
     elif change["type"] == "page":
         change["page_id"] = _write_page(change)
-    elif change["type"] == "lesson":
-        _learn(change)
     elif change["type"] == "branch":
         head = subprocess.run(
             ["git", "-C", change["repo"], "symbolic-ref", "--short", "HEAD"],
@@ -535,8 +452,6 @@ def cancel(proposal_id: str) -> dict:
     elif change["type"] == "page":
         if change.get("page_id"):
             _run_memory(["delete", change["page_id"]])
-    elif change["type"] == "lesson":
-        _unlearn(change)
     return _close(record, CANCELLED)
 
 
@@ -552,11 +467,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     shown = sub.add_parser("list", help="open proposals, oldest first")
     shown.add_argument("--all", action="store_true", help="closed ones too")
-    for name in ("show", "approve", "approve-share", "keep", "cancel", "reject", "confirm"):
+    for name in ("show", "approve", "approve-share", "keep", "cancel", "reject"):
         sub.add_parser(name).add_argument("id")
     sub.add_parser("keep-applied", help="keep every applied proposal")
     sub.add_parser("offer-shared", help="offer the learned skills this box lacks")
-    sub.add_parser("lesson", help="propose lessons: a JSON list of {bot, text, quote, who, source} on stdin")
     args = parser.parse_args(argv)
     try:
         if args.command == "list":
@@ -565,11 +479,8 @@ def main(argv: list[str] | None = None) -> int:
             out = {"kept": [r["id"] for r in keep_applied()]}
         elif args.command == "offer-shared":
             out = {"offered": [r["id"] for r in offer_shared()]}
-        elif args.command == "lesson":
-            out = {"proposals": [r for row in json.load(sys.stdin) if (r := add_lesson(
-                *(str(row.get(k) or "") for k in ("bot", "text", "quote", "who", "source"))))]}
         else:
-            action = {"confirm": confirm, "show": load, "approve": approve, "approve-share": approve_share, "keep": keep,
+            action = {"show": load, "approve": approve, "approve-share": approve_share, "keep": keep,
                       "cancel": cancel, "reject": reject}[args.command]
             out = {"proposal": action(args.id)}
     except (OSError, ValueError, RuntimeError, PermissionError, json.JSONDecodeError) as exc:

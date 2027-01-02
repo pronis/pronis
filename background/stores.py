@@ -118,6 +118,18 @@ def _dump_store(path: Path, tables: list[tuple[str, tuple[str, ...]]]) -> list[s
     raise last if last else sqlite3.Error("no readable open mode")
 
 
+def settled(facts: str) -> str:
+    """The facts file without the lessons still waiting for a yes: each is asked about, and kept or
+    dropped, on the box that heard it, and crosses once kept (the import matches text and time)."""
+    def waits(line: str) -> bool:
+        try:
+            return json.loads(line).get("trust") == "pending"
+        except (ValueError, AttributeError):
+            return False
+    # Not splitlines(): a fact may hold U+2028, which JSON leaves as it is.
+    return "\n".join(line for line in facts.split("\n") if not waits(line))
+
+
 def _read_facts(path: Path) -> str:
     """Under the engine's `<file>.lock` (`facts.py` restates the convention), so
     a line the engine is mid-way through appending is never copied."""
@@ -216,7 +228,7 @@ def main(argv: list[str]) -> int:
         _write(out, "\n".join(lines))
         wrote.append(f"{name} ({len(lines)} rows) -> {out}")
     try:
-        facts = _read_facts(FACTS)
+        facts = settled(_read_facts(FACTS))
     except (FileNotFoundError, OSError) as exc:
         print(f"stores: skipping facts: {exc}")
     else:
