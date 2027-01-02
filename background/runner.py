@@ -1554,8 +1554,9 @@ def _run(args: argparse.Namespace) -> int:
     for job_id, status in statuses.items():
         print(f"{job_id}: {status}")
     if failures:
+        # Still 0: the runner did its work and `_notice_failing` told of the job. A failed unit
+        # would say "pronis-scheduler is down" about the same fault.
         print(f"{len(failures)} of {len(results)} job(s) failed", file=sys.stderr)
-        return 1
     return 0
 
 

@@ -869,8 +869,8 @@ def test_bench_slice_soft_budget_gate_stops_it_before_it_spends_anything(tmp_pat
 
 # ---------------------------------------------------------------------------
 # main(): one failing job must read as "a job failed", never as "the runner
-# itself is broken" -- the two used to share exit code 1 and be
-# indistinguishable in the systemd journal.
+# itself is broken" -- only the second fails pronis-scheduler.service, which
+# senses reports as a service that is down.
 
 
 def _write_dream_toml(tmp_path: Path, *, name: str = "dream.toml") -> Path:
@@ -923,7 +923,7 @@ def test_main_reports_a_job_failure_but_still_runs_and_reports_the_other(tmp_pat
     manifest = _cli_manifest(tmp_path, ok_exit=0, bad_exit=1)
     exit_code = main(["--manifest", str(manifest)])
     out, err = capsys.readouterr()
-    assert exit_code == 1
+    assert exit_code == 0, "a failed unit reads as the scheduler being down"
     assert "ok: ran" in out
     assert "bad: FAILED" in out
     assert "job(s) failed" in err
@@ -2151,10 +2151,10 @@ def test_a_briefing_whose_named_model_is_not_cleared_fails_loudly_and_never_wait
     monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
     monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
     (tmp_path / "elsewhere").mkdir()
-    with pytest.raises(JobRunError):  # a failure, not a wait: systemd sees it too
+    with pytest.raises(JobRunError):  # a failure, not a wait
         run_all([job], GatePorts(), store_path=tmp_path / "elsewhere" / "jobs_last_run.json")
     assert not (tmp_path / "elsewhere" / runner.WAITING_STORE).exists()
-    assert runner.main(["--manifest", str(manifest)]) == 1
+    assert runner.main(["--manifest", str(manifest)]) == 0
     status = json.loads((tmp_path / runner.STATUS_STORE).read_text())
     assert status["work-summary"]["status"] == "FAILED"
     assert len(sent) == 1 and sent[0][0] == "work-summary is failing"
@@ -2449,5 +2449,5 @@ def test_exit_76_on_a_job_with_no_model_set_names_none(tmp_path, monkeypatch):
     job = replace(job, model="", start=None)
     monkeypatch.setattr(runner, "build_gate_ports", lambda dream_toml: GatePorts(change=lambda: True))
     monkeypatch.setattr(runner, "load_jobs", lambda path: [job])
-    assert runner.main(["--manifest", str(manifest)]) == 1
+    assert runner.main(["--manifest", str(manifest)]) == 0
     assert sent[0][1].startswith("The model this job names is not cleared for human work")
