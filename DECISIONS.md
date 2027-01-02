@@ -3528,4 +3528,6 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Known limits.** On a Tiiny, Qwen-Image-2.1 does not fit beside a large chat model: drawing stops the chat model, and the next message starts it again. Its licence is non-commercial. A picture the assistant drew is not itself a source for the next one.
 
-**Who:** the owner, 2027-01-02 (route by whether the request carries pictures); design and build by Claude.
+**Videos, the same day.** A video model on the box takes a first frame and sometimes a last one, never pictures as an inspiration. `video_generate` takes `references`: the engine asks the image route for a first frame drawn from them, then films it, so any video model that starts from a picture gets this. Several pictures in the message and none named are references; one picture alone is still filmed as it is, because "make this move" is the common request. The door also takes the size from the box's own list when none is asked for and allows 1344x768, the only size SANA-Video 2.5 makes. Rejected: MiniMax-H3, whose reference variant reads pictures directly, because its licence excludes the European Union.
+
+**Who:** the owner, 2027-01-02 (route by whether the request carries pictures, and the same for videos); design and build by Claude.
