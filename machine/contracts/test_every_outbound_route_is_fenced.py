@@ -173,7 +173,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "text sent to the box's voice model for the owner's services or a guest he lends"
             " the box to; the audio comes back, nothing leaves the USB link",
         ),
-        ("context/boxes.py", "BoxLane.image"): (
+        ("context/boxes.py", "BoxLane.image.draw"): (
             OWN_BOX,
             "a prompt sent to the box's image model for the owner's phone engine or a guest he"
             " lends images and the box to; a PNG comes back, never a cloud model",
@@ -182,6 +182,12 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             OWN_BOX,
             "a prompt and optional pictures sent to the box's video model for the owner or a"
             " friend he lends videos and the box to, with that box's own key; never a cloud model",
+        ),
+        ("context/boxes.py", "BoxLane._scored"): (
+            OWN_BOX,
+            "a music style sent to the box's music model for a video just made there, for the"
+            " owner or a friend he lends videos and the box to; a WAV comes back, never a cloud"
+            " model",
         ),
         ("context/boxes.py", "BoxLane._film.ask"): (
             OWN_BOX,

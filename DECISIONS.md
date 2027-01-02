@@ -3515,3 +3515,33 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** A box that is offline counts at its last report, and boxes spending in the same few seconds can pass the cap by those calls. A box on an older release is not counted until it updates.
 
 **Who:** the owner, 2027-01-01 (the spend should sync like the limit does); design and build by Claude.
+
+## D.225 — A picture request that carries pictures goes to a model that reads them
+
+**Date:** 2027-01-02 · **Files:** `context/src/context/boxes.py`, `context/src/context/config.py`, `context/src/context/guests.py`, `engine/src/openjarvis/tools/image_tool.py`
+
+**Decision.** `POST /v1/images/generations` takes `images`. With any, the box's `PRONIS_IMAGE_EDIT_MODEL` (Qwen-Image-2.1) draws from them; with none, `PRONIS_IMAGE_MODEL` (Z-Image-Turbo) draws as before. The engine sends the pictures of the message being answered by itself, and an earlier one only when the model names it. The listing's `media.image.references` says whether the box holds such a model, and without it the engine describes the pictures in words as it did. A friend needs the tick that lets them make videos, or the one that lets them pick any model.
+
+**Why.** Z-Image-Turbo takes text only, so a picture "based on this one" was drawn from a description of it. The door is the one place the web chat, the desktop app and the phone app all pass through.
+
+**Rejected.** Asking the chat model to pick the image model: it would have to know what the box holds, and a small one forgets the pictures. Sending every request to Qwen-Image-2.1: it takes minutes where Z-Image-Turbo takes seconds. Using any picture of the conversation: a later "draw a cat" would be drawn from an unrelated photo.
+
+**Known limits.** On a Tiiny, Qwen-Image-2.1 does not fit beside a large chat model: drawing stops the chat model, and the next message starts it again. Its licence is non-commercial. A picture the assistant drew is not itself a source for the next one.
+
+**Videos, the same day.** A video model on the box takes a first frame and sometimes a last one, never pictures as an inspiration. `video_generate` takes `references`: the engine asks the image route for a first frame drawn from them, then films it, so any video model that starts from a picture gets this. Several pictures in the message and none named are references; one picture alone is still filmed as it is, because "make this move" is the common request. The door also takes the size from the box's own list when none is asked for and allows 1344x768, the only size SANA-Video 2.5 makes. Rejected: MiniMax-H3, whose reference variant reads pictures directly, because its licence excludes the European Union.
+
+**Who:** the owner, 2027-01-02 (route by whether the request carries pictures, and the same for videos); design and build by Claude.
+
+## D.226 — A video made without sound gets music from the box
+
+**Date:** 2027-01-02 · **Files:** `context/src/context/boxes.py`, `context/src/context/config.py`, `engine/src/openjarvis/tools/video_tool.py`
+
+**Decision.** After `POST /v1/videos/generations` has made a clip with no sound track, the door stops the video model, starts the box's music model (ACE-Step), lays the stretch of its 20 seconds that grows the most under the clip, and answers once. This is the default; the request's `music` is `false` for none, or names a style. When music will follow, the picture models are stopped before the filming so that the chat model can stay, and what ran before comes back behind the answer, except the model that only drew the first frame. A chat model chosen during the video stays instead. A box makes one video at a time, from that first stop until its models are back, because each video stops models the next would be using. `x-pronis-music` says `added` or `failed`; music that fails never costs the video.
+
+**Why.** The models do not fit together on a Tiiny (chat 48 %, music 40 %, pictures 32 %, video 32 %), but the picture model is out for the video anyway, so the music model can take the video model's place for a minute. The default mood is the one the owner picked among three.
+
+**Rejected.** A second call from the engine: the door would put the models back and take them out again in between, and every caller would need ffmpeg. Sound effects from MMAudio: it runs on a graphics card, not on the Tiiny, and its weights are non-commercial. Music behind a switch that is off: the owner asked for it by default.
+
+**Known limits.** A video takes one and a half to four minutes longer, since the box starts the same music model in 42 seconds one time and 170 the next. Without music nothing is put back, as before (except after a video that could not be made, when the model that draws from pictures had been stopped for it): each model starts again at its next request, and so does a chat model that the drawing of a first frame had pushed out. A video whose model makes its own sound keeps it and gets no music. When the box hangs off another of the owner's computers, the listing does not say that videos get music; the answer still does.
+
+**Who:** the owner, 2027-01-02 (music after the video, by default, in that mood); design and build by Claude.
