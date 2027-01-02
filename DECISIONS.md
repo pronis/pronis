@@ -3515,3 +3515,17 @@ An addon that is off by default needs no such care: it is on only when the store
 **Known limits.** A box that is offline counts at its last report, and boxes spending in the same few seconds can pass the cap by those calls. A box on an older release is not counted until it updates.
 
 **Who:** the owner, 2027-01-01 (the spend should sync like the limit does); design and build by Claude.
+
+## D.225 — A talk teaches the assistant in the moment, in every app, and only through a yes
+
+**Date:** 2027-01-02 · **Files:** `engine/src/openjarvis/memory/`, `surface/src/surface/facts.py`, `texting/surface/messages/bot_lessons.py`, `docs/plans/2027-01-02-learn-from-talks.md`
+
+**Decision.** The engine reads each message beside the answer before it, for corrections and lasting facts, and every app uses that one reader. What a person asks to remember is saved at once. Anything else is asked about where they said it, and a button, a 👍 on the question or a yes saves it. A no drops it. With no reply it waits, unused, for the owner's evening review. What was confirmed or asked for never goes to the review. A waiting lesson is a fact of the tier `pending` in the same file as the other facts, which an older engine never recalls. Memories are apart by audience: the owner's facts (cockpit, his phone, a chat with himself), one store per room bot, one per chat with other people, and a friend's on the friend's computer. In a bot's room, `teachers` may confirm how the bot should answer; a lesson that names someone or says who is responsible needs the owner's yes, or that of the one person it is about.
+
+**Why.** People corrected a room bot and its next conversation started without the correction; the bot even answered that it would remember, which it cannot. A wrong lesson steers every later answer, so none is used before a yes. Whoever reads an answer reads what the memory behind it holds, so the owner's private facts stay out of every chat with others.
+
+**Rejected.** A background job that reads finished talks: on 45 real messages it gave four lessons, one or two of them useful, and by then nobody remembers the context. Lessons as cards in the proposals store: the phone and desktop apps have no such store, and it needed a second copy of the facts' rules. The engine's own fact extractor: it reads one message alone, so a correction has lost what it corrects, and it writes straight into every prompt. A `remember` tool for the bots: a small model forgets to call it, and anyone in the room could talk it into saving something. Putting the question at the end of the answer: a 👍 on it could mean that the answer was good, and the answer had to wait for the reading.
+
+**Known limits.** The small model misses rules said in passing and sometimes keeps a one-off request. A bot's or chat's lessons stay on the box that runs it. A friend's phone app has no memory, since its assistant runs on the owner's box.
+
+**Who:** the owner, 2027-01-02 (asked in the moment, a thumbs up is enough, nothing confirmed comes back in the review, unanswered ones do, separate memories, who may confirm what); design and build by Claude.

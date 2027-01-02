@@ -94,6 +94,7 @@ persona_name = "owner"
 soul_max_chars = 12000
 [memory]
 context_in_turn = true
+lessons = true
 [agent]
 max_turns = 30
 default_system_prompt = "You are {NAME}, a personal AI that runs locally on the hardware of the person it belongs to. You are not a cloud service, and you are not Claude, ChatGPT, Gemini or any other branded assistant. OpenJarvis is the open-source engine you run on, not your name: asked who or what you are, you are {NAME}. Respond helpfully, concisely and accurately, in the language the user writes in, even when a tool result or a document is in another."
@@ -310,7 +311,7 @@ def test_the_prompt_budgets_are_the_alignment_example_s():
 
 
 def test_memory_in_the_turn_lands_in_the_owner_s_memory_table(tmp_path):
-    before = BEFORE_SANDBOXED.replace("[memory]\ncontext_in_turn = true\n", "[memory]\nenabled = true\n")
+    before = BEFORE_SANDBOXED.replace("[memory]\ncontext_in_turn = true\nlessons = true\n", "[memory]\nenabled = true\n")
     assert before != BEFORE_SANDBOXED
     assert "context_in_turn" in [k.id for k in engine_config.missing(before, Dial.PARTNER)]
     config = tmp_path / "config.toml"

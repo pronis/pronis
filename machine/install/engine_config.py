@@ -231,6 +231,9 @@ def keys(dial: Dial) -> tuple[Key, ...]:
             "every turn whose retrieved memory differs re-reads the whole system prompt "
             "and tool list, because the local model caches nothing before the first "
             "user message (D.112)", check="context_in_turn"),
+        Key("lessons", "memory", {"lessons": "true"},
+            "the assistant does not ask whether to remember what you correct or tell it, and the next "
+            "talk starts without it (D.225)", check="lessons"),
         Key("max_turns", "agent", {"max_turns": "30"},
             "a chat answer that needs more than upstream's 10 tool calls stops short; past the "
             "cap the engine asks the model once more, with no tools, for its answer",

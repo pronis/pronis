@@ -186,6 +186,8 @@ Every prompt the machine builds carries all the facts it remembers about you, so
 
 Untick what you want to keep and press **Archive ticked, keep the rest**; the button shows only while a fact is listed. The ticked facts move to an archive the engine never reads; every fact that was listed counts as reviewed and stops coming back, on your other computer too once its idle-time `stores-import` job has run (see [Memory](memory.md)). Up to 50 older facts are listed at a time, so a long backlog takes a few evenings. The **⛶** at the right of the panel's heading spreads it over the whole cockpit, so long facts can be read in full; press it again to put the panel back.
 
+At the top, when there are any, are the [lessons from talks](memory.md#lessons-from-talks) nobody has answered yet: something you or a team member said that the assistant could remember, with the exact words and where they were said. **Keep** saves it and **No** drops it. Until then no answer uses it, and it comes back every evening. What you already said yes to, or asked it to remember, is not listed.
+
 A row of buttons above the list opens the files that shape what the machine remembers and how it behaves: **SOUL.md** (its constitution), **USER.md** (who it works for), **CLAUDE.md** (the rules every coding agent here follows), **All facts** (the whole store, not only today's) and **How memory works**. Each opens in the same reader and editor as the avatar's file list, with the same limits on what a save may contain.
 
 ### Changes the machine made or proposes
