@@ -173,7 +173,7 @@ ROUTES: dict[str, dict[tuple[str, str], tuple[str, str]]] = {
             "text sent to the box's voice model for the owner's services or a guest he lends"
             " the box to; the audio comes back, nothing leaves the USB link",
         ),
-        ("context/boxes.py", "BoxLane.image"): (
+        ("context/boxes.py", "BoxLane.image.draw"): (
             OWN_BOX,
             "a prompt sent to the box's image model for the owner's phone engine or a guest he"
             " lends images and the box to; a PNG comes back, never a cloud model",
