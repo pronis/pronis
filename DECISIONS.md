@@ -2818,7 +2818,7 @@ Reading every short link ("Learn more") by the text since the previous link: tri
 
 **Tradeoff.** Other people's lines can steer a turn that then has no way to send text off the box without the owner seeing it, but the owner's card is one more tap and a trusted caller loses the web for that turn. Rejected: tainting the turn with `EXTERNAL`, which would also block a second `web_search` after a first, since web results are already `EXTERNAL`.
 
-**Amended 2027-01-02: a room bot can have the tool too.** `bots.toml` already accepted `chat_messages` in a bot's `tools`, but the reader used the owner's account, which is not in the bot's rooms, so it read nothing. The reader now signs in as the bot whose room it is (`room_bot.room_login`). The bot's own lines are never marked as the owner's. It stays out of the bot's default tools: everyone in `senders` can then have the room read, which each owner decides per bot. The owner asked for it.
+**Amended 2027-01-02: a room bot can have the tool too.** `bots.toml` already accepted `chat_messages` in a bot's `tools`, but the reader used the owner's account, which is not in the bot's rooms, so it read nothing. The reader now signs in as the bot whose room it is (`room_bot.room_login`). The bot's own lines are never marked as the owner's. It stays out of the bot's default tools: everyone in `senders` can then have the room read, which each owner decides per bot. A Belfry bot reads its channel from the community's relay with its own key; its turn is bound to `belfry:<bot>:<channel>`, since two communities can both have a `general`. The owner asked for both.
 
 **Who:** the owner, 2026-11-29; the code by Claude.
 
