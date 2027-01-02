@@ -3542,6 +3542,6 @@ An addon that is off by default needs no such care: it is on only when the store
 
 **Rejected.** A second call from the engine: the door would put the models back and take them out again in between, and every caller would need ffmpeg. Sound effects from MMAudio: it runs on a graphics card, not on the Tiiny, and its weights are non-commercial. Music behind a switch that is off: the owner asked for it by default.
 
-**Known limits.** A video takes about a minute and a half longer. Without music nothing is put back, as before: each model starts again at its next request, and so does a chat model that the drawing of a first frame had pushed out. A video whose model makes its own sound keeps it and gets no music. When the box hangs off another of the owner's computers, the listing does not say that videos get music; the answer still does.
+**Known limits.** A video takes about a minute and a half longer. Without music nothing is put back, as before (except after a video that could not be made, when the model that draws from pictures had been stopped for it): each model starts again at its next request, and so does a chat model that the drawing of a first frame had pushed out. A video whose model makes its own sound keeps it and gets no music. When the box hangs off another of the owner's computers, the listing does not say that videos get music; the answer still does.
 
 **Who:** the owner, 2027-01-02 (music after the video, by default, in that mood); design and build by Claude.
