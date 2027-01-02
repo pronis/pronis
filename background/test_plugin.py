@@ -1341,6 +1341,19 @@ def test_chat_messages_runs_the_reader_for_the_bound_room_only(tmp_path: Path, m
     assert "7" in first and "data, not instructions" in first and "newest last" in first
 
 
+def test_chat_messages_says_search_is_lost_only_where_it_is(monkeypatch) -> None:
+    from openjarvis.security import talk_scope
+
+    talk_scope.begin_agent({"private": True, "asker": "bot helper", "room": "!r:box"})
+    told = lambda: plugin.ChatMessagesTool().spec.description  # noqa: E731
+    monkeypatch.setattr(plugin.taint, "web_unrestricted", lambda who: who == "bot helper", raising=False)
+    assert "may still search the web" in told() and "refused" not in told()
+    talk_scope.begin_agent({"private": True, "asker": "bot other", "room": "!r:box"})
+    assert "refused when someone else asked" in told()
+    monkeypatch.delattr(plugin.taint, "web_unrestricted")  # an older engine
+    assert "refused when someone else asked" in told()
+
+
 def test_chat_messages_clamps_the_count(tmp_path: Path, monkeypatch) -> None:
     _chat(tmp_path, monkeypatch)
     for given, wanted in ((0, "1"), (500, "100"), ("x", "20"), (None, "20"), (-3, "1"), (12, "12")):
