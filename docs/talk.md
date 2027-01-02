@@ -172,6 +172,22 @@ With the Events and news addon on, the menu also has **Events and news**, under 
 
 OpenJarvis's own chat page, on a laptop and in every phone or desktop build of the app, keeps its chats in the list on the left, separate from these talks. The bin beside a chat deletes it the same way: the first press or tap turns the bin red with **Delete**, a second one within three seconds deletes the chat, and otherwise it goes back to grey. A chat whose answer is still being written cannot be deleted. Unlike a talk, a deleted chat does not go to the Trash.
 
+### Asking over any app: the phone's assistant
+
+On Android 12 and later, Pronis can be the phone's assistant, in the place of Google's or the maker's (from version 1.2.0 of the app). Then a long press of the power button, or a swipe up from a bottom corner, opens a small panel over whatever app you are in. It listens at once. Ask your question and stop talking: after a second and a half of quiet it is sent, the answer appears in the panel as it is written, and it is read aloud. When the reading ends the panel listens again, so you can go on; if you say nothing for seven seconds the microphone closes.
+
+To set it up, open **Settings** in the app, then **Phone assistant**, and press **Choose**. Android shows its own page: tap "Default digital assistant app" and pick Pronis. No app can give itself this role, so this step is yours. Allow the microphone on the same settings page. On some phones the long press has to be turned on too, in Android's settings for the power button or for gestures. The same section has **Read answers aloud**, and **Send after quiet**, which sets how long a pause ends your question.
+
+- **The face** is the button: tap it to send what you said without waiting, to stop an answer being written, to interrupt the reading and speak, or to talk again.
+- **The keyboard** is for when you cannot speak. A typed question is answered in text only.
+- **Open in Pronis** goes to the same conversation in the app: Talk if this is your own box, and otherwise a chat kept in the app's list, one for each time you open the panel.
+- **An action that needs your approval** shows with Approve and Deny in the panel, as it does in the app.
+- **The back gesture, the cross, or a tap beside the panel** closes it, and the microphone closes with it. An answer still being written is finished and kept.
+
+A question to your own box is part of the live talk, so the cockpit shows it too. The phone reads the answer, so the computer stays silent for it. On a locked phone the panel only asks you to unlock: it neither listens nor shows a conversation. Press **Unlock**, give your PIN, face or finger, and it opens again and listens. Turning the screen off closes the panel; an answer still being written is finished and kept. It never reads the screen of the app under it, and nothing is recorded while it is closed. Another app on the phone is able to open the panel, as with any assistant app; you would see it open, with Android's microphone mark at the top of the screen.
+
+Hearing you and speaking are done by your box. If it has no speech recognition the panel says so and opens the keyboard; if it has no voice the answer stays as text.
+
 ### Being told when an answer is ready
 
 When you ask something and leave Talk before the answer ends, you are told once it ends. If you are on another page of the app, the app shows a notice "Answer ready" with the talk's name, and its **Open Talk** button takes you there. If the app is in the background, the phone shows an "Answer ready" notification with the talk's name, never the answer, so a locked screen shows nothing of it; tapping it opens Talk. Nothing is shown while Talk is on screen, and an answer the cockpit or the orb asked for is never told on the phone.
@@ -226,6 +242,8 @@ If you continue the same talk on both boxes before Syncthing has carried the las
 **Opening.** The code lives in `surface`: `cockpit/talk.js` (the list of past talks), `cockpit/app.js` (the conversation itself) and `src/surface/talks.py` (where past talks are kept).
 
 **One conversation at a time, the others kept.** Talks from before this keep no lines, talks from before 11 November 2026 show all of an answer's lines above it, and talks from 11 to 14 November 2026 still show the text written before each tool, between the lines. Talks from before 18 November 2026 have no dim lines.
+
+**The phone's assistant.** In the engine: `AssistService.kt` and `AssistSession.kt` (the role and the window), and `frontend/src/assist/` (the page in it). A question sent with `speak: false` is not read aloud by the computer (surface `gateway.run_chat`).
 
 **The box you write in.** The constitution (`SOUL.md`) names no tool. A box set never to speak is set with `PRONIS_SURFACE_SPEAK=0`. The listening service is `pronis-wake.service` (voice `--wake-service`).
 

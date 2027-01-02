@@ -197,6 +197,8 @@ The phone app does not run its own assistant. When someone on the guest list ope
 
 A friend on the phone can chat, answer the assistant's approval requests, use speech, attach a document or a picture, run a deep research and, when you have lent images, ask the assistant for a picture.
 
+The phone's assistant: from 1.2.0, on Android 12 and later, a friend can make Pronis the assistant their phone opens with a long press of the power button, in the app's Settings under **Phone assistant**. They ask aloud over any app and the answer is shown and read to them; it counts as a chat like any other. [Talk](talk.md) describes it in full, under "Asking over any app".
+
 Pictures: from 1.0.16 the Image chip above the message box makes every message of that mode a picture request. The app shows the picture in the conversation. The assistant keeps the file in its own folder; from 1.0.17 the app also keeps a copy on the device the first time it shows the picture, so a reopened conversation shows it even when your computer is out of reach. A Save picture button under it puts it in the phone's gallery, in Pictures/Pronis, on Android 10 and later.
 
 Videos: a made video plays in the conversation, fetched from your computer each time, so it does not show while your computer is out of reach. From 1.1.2 a Save video button under it puts it in the phone's gallery, in Movies/Pronis, on Android 10 and later. A video takes several minutes; if the answer is cut off before the end, the conversation keeps the question and shows Run again, which asks for the video once more.
